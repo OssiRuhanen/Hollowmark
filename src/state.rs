@@ -170,6 +170,14 @@ pub struct World {
     /// How two peoples stand with each other, -100 to 100, by their pair ("a|b", in order): see `relate`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub relations: BTreeMap<String, i32>,
+    /// A people's spies among another ("by>on"): the web's strength and whether it is paid; places a web
+    /// forged a claim to (place -> claimant); peoples whose labourers are stirred, and until when (spy.rs).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spies: BTreeMap<String, (u32, bool)>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub claims: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unrest: BTreeMap<String, u64>,
     /// Each war's tally, by its two peoples ("a|b", in order): see war.rs.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub wars: BTreeMap<String, War>,
@@ -1998,6 +2006,9 @@ impl World {
             markets: BTreeMap::new(),
             markets_opened: false,
             wars: BTreeMap::new(),
+            spies: BTreeMap::new(),
+            claims: BTreeMap::new(),
+            unrest: BTreeMap::new(),
             relations: BTreeMap::new(),
             sights: content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect(),
         }
@@ -2708,8 +2719,10 @@ impl World {
         if !self.factions.contains_key(a) || !self.factions.contains_key(b) {
             return;
         }
+        // A war with a cause (a claim to the other's land, forged or not) is held less against its makers.
         if !self.is_hostile(a, b) {
-            self.relate(a, b, -30);
+            let cause = self.claims.iter().any(|(pid, by)| (by == a || by == b) && self.places.get(pid).is_some_and(|p| p.owner.as_deref().is_some_and(|o| o != by && (o == a || o == b))));
+            self.relate(a, b, if cause { -10 } else { -30 });
         }
         for (x, y) in [(a, b), (b, a)] {
             if let Some(f) = self.factions.get_mut(x) {

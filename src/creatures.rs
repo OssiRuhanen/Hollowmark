@@ -1097,6 +1097,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 }
             }
             Order::Gather { place, item } => {
+                // Spies may stir a people's labourers to half pace (spy.rs).
+                let stirred = if m.faction.as_deref().is_some_and(|f| crate::spy::slowed(world, f)) { 0.5 } else { 1.0 };
                 // Minions stop when the stockpile already holds plenty; the leader re-tasks them.
                 // One the voice wants more of goes on past plenty, till the store is full.
                 let more = |f: &str| world.factions[f].produce.get(&item).is_some_and(|w| *w > 0) && world.stock_held(f, content) < world.stock_capacity(f, content);
@@ -1126,7 +1128,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     let works = |r: &Resource| r.building.is_some_and(|b| own.contains(&b)) && r.def.stock >= 1.0;
                     p.resources.iter_mut().filter(|r| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill))).max_by(|a, b| works(a).cmp(&works(b)).then(a.def.stock.total_cmp(&b.def.stock)))
                 }) {
-                    let rate = kind.as_ref().map_or(0.5, |k| k.gather_rate) / r.def.hours_per_unit;
+                    let rate = stirred * kind.as_ref().map_or(0.5, |k| k.gather_rate) / r.def.hours_per_unit;
                     let got = if rng.gen_bool((rate.fract() as f64).clamp(0.0, 1.0)) { rate.ceil() } else { rate.floor() } as u32;
                     let got = got.min(r.def.stock.floor() as u32);
                     r.def.stock -= got as f32;

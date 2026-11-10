@@ -14358,6 +14358,41 @@ mod tests {
         assert!(w.relation(&b, &a) < crate::state::SHUT && !crate::economy::open_to(&w, &a, &there), "harm enough shuts the market");
     }
 
+    // Rule (grand strategy, Nov 10 2026): a people's paid web of spies grows a day at a time, and at
+    // its strengths forges a claim (the place it takes at a war's end) and stirs labourers.
+    #[test]
+    fn a_web_of_spies_grows_claims_and_stirs() {
+        let (mut w, _c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let a = w.characters["edda"].faction.clone();
+        let b = w.factions.keys().find(|f| **f != a && w.markets.contains_key(&w.factions[*f].home)).unwrap().clone();
+        w.factions.get_mut(&a).unwrap().treasury = 10_000;
+        crate::spy::lever(&mut w, &a, &format!("{b}=on"), &mut log).unwrap();
+        assert!(crate::spy::lever(&mut w, &a, &format!("{b}=unrest"), &mut log).is_err(), "a new web can do nothing yet");
+        w.tick += 24;
+        crate::spy::dawn(&mut w, &mut log);
+        assert!(w.factions[&a].treasury == 10_000 - crate::spy::COST && [0, crate::spy::GROW].contains(&crate::spy::strength(&w, &a, &b)), "paid, it grows (unless found out)");
+        w.spies.insert(format!("{a}>{b}"), (100, true));
+        w.places.get_mut("quarry").unwrap().owner = Some(b.clone());
+        crate::spy::lever(&mut w, &a, &format!("{b}=claim quarry"), &mut log).unwrap();
+        crate::spy::lever(&mut w, &a, &format!("{b}=unrest"), &mut log).unwrap_err();
+        assert!(w.claims.get("quarry") == Some(&a) && crate::spy::strength(&w, &a, &b) == 60);
+        // The claimed place is the leader's at the war's end, though it never held it.
+        w.peace(&a, &b, 0);
+        w.factions.get_mut(&a).unwrap().truces.clear();
+        w.factions.get_mut(&b).unwrap().truces.clear();
+        w.war(&a, &b);
+        for _ in 0..10 {
+            crate::war::points(&mut w, &a, &b, crate::war::SLAIN);
+        }
+        crate::war::dawn(&mut w, &mut log);
+        assert_eq!(w.places["quarry"].owner, Some(a.clone()));
+        w.spies.insert(format!("{a}>{b}"), (90, true));
+        crate::spy::lever(&mut w, &a, &format!("{b}=unrest"), &mut log).unwrap();
+        assert!(crate::spy::slowed(&w, &b) && !crate::spy::slowed(&w, &a));
+    }
+
     // Rule (regions, Nov 10 2026): at their people's own mine one works for wages: the ore is the
     // store's and the treasury pays; a treasury that cannot pay leaves them what they dug.
     #[test]

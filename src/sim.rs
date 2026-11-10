@@ -681,6 +681,7 @@ impl<'a> Sim<'a> {
             self.log.push(self.world.tick, "council", Some(&pid), &[], text);
         }
         crate::war::dawn(&mut self.world, &mut self.log);
+        crate::spy::dawn(&mut self.world, &mut self.log);
         // A lone ruler's people never go unruled: the Last Dawn's leader died while Brother Malachias
         // lay dead, and raised, its only member led no one and none could rule its buildings.
         let unruled: Vec<String> = self.world.factions.iter().filter(|(fid, f)| f.governance == "despot" && !self.world.characters.values().any(|o| o.alive && &o.faction == *fid && o.leader)).map(|(fid, _)| fid.clone()).collect();

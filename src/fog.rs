@@ -200,6 +200,12 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
             continue;
         }
         let mut f = keep(f, PEOPLE);
+        // A web of spies strong enough sees their store, treasury, wagons and what they would trade and make.
+        if eyes.people.as_deref().is_some_and(|p| crate::spy::strength(world, p, fid) >= crate::spy::EYES) {
+            for k in ["treasury", "stockpile", "wagons", "trade", "produce"] {
+                f[k] = whole["factions"][fid][k].clone();
+            }
+        }
         // The wyrm's hoard is the valley's talk, its stockpile and coins seen by all (the user, Nov 3 2026).
         if crate::wyrm::of_people(world, fid).is_some() {
             for k in ["treasury", "stockpile"] {
@@ -217,6 +223,13 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
         factions.insert(fid.clone(), f);
     }
     o.insert("factions".into(), Value::Object(factions));
+    // Webs of spies and forged claims are their makers' own secret; unrest is known to those it falls on.
+    let mine = |k: &str| eyes.people.as_deref().is_some_and(|p| k == p);
+    for (name, own) in [("spies", 0), ("claims", 1), ("unrest", 2)] {
+        if let Some(m) = o.get_mut(name).and_then(Value::as_object_mut) {
+            m.retain(|k, v| match own { 0 => mine(k.split('>').next().unwrap_or("")), 1 => v.as_str().is_some_and(mine), _ => mine(k) });
+        }
+    }
 
     let here = |x: &Value| x["place"].as_str().is_some_and(|p| eyes.here.contains(p));
     let mine = |x: &Value, keys: &[&str]| keys.iter().any(|k| among(&x[*k], eyes) || x[*k].as_array().is_some_and(|a| a.iter().any(|m| among(m, eyes))));

@@ -6,6 +6,7 @@ mod content;
 mod creatures;
 mod economy;
 mod war;
+mod spy;
 mod events;
 mod fog;
 mod health;

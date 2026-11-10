@@ -1851,6 +1851,9 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
                 let _ = writeln!(s, "How your people stands with others (-100 to 100): {}. Killing, burning and robbing theirs lowers it, war most; trade at their market, gifts, peace and alliance raise it; it fades with time. Below {} their market is shut to you and yours to them; from {} neither asks the other a toll.", stands.join(", "), crate::state::SHUT, crate::state::WARM);
             }
         }
+        if let Some(line) = Some(()).filter(|_| !day).and_then(|_| crate::spy::line(world, content, &c.faction)) {
+            let _ = writeln!(s, "{line}");
+        }
         if let Some(line) = crate::war::line(world, &c.faction, day) {
             let _ = writeln!(s, "{line}");
         }

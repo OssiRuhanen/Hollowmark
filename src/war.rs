@@ -59,7 +59,7 @@ pub fn line(world: &World, fid: &str, day: bool) -> Option<String> {
         return None;
     }
     let rules = if day { String::new() } else {
-        format!(" A foe slain counts {SLAIN}, a wagon taken {WAGON}, a building burnt {BURNT}, each place held {HELD}, each day their home is besieged 1. At {WIN} the leader ends the war on its terms (a place it holds becomes its land, else a quarter of the loser's treasury); a war nobody leads ends when both are spent, and none lasts past {MAX_DAYS} days.")
+        format!(" A foe slain counts {SLAIN}, a wagon taken {WAGON}, a building burnt {BURNT}, each place held {HELD}, each day their home is besieged 1. At {WIN} the leader ends the war on its terms (a place it claims or holds becomes its land, else a quarter of the loser's treasury); a war nobody leads ends when both are spent, and none lasts past {MAX_DAYS} days.")
     };
     Some(format!("Your people's wars stand: {}.{rules}", foes.join("; ")))
 }
@@ -97,7 +97,8 @@ pub fn dawn(world: &mut World, log: &mut Log) {
             let (win, lose, aim) = if score > 0 { (&a, &b, &aims[0]) } else { (&b, &a, &aims[1]) };
             let (wn, ln) = if score > 0 { (&names.0, &names.1) } else { (&names.1, &names.0) };
             // The leader's terms: a place it holds, unless it would rather have coin or holds none.
-            let land = world.places.iter().find(|(_, p)| p.owner.as_deref() == Some(lose.as_str()) && p.occupier.as_deref() == Some(win.as_str())).map(|(pid, _)| pid.clone()).filter(|_| aim != "tribute");
+            let claimed = world.claims.iter().find(|(pid, by)| *by == win && world.places.get(*pid).is_some_and(|p| p.owner.as_deref() == Some(lose.as_str()))).map(|(pid, _)| pid.clone());
+            let land = claimed.or_else(|| world.places.iter().find(|(_, p)| p.owner.as_deref() == Some(lose.as_str()) && p.occupier.as_deref() == Some(win.as_str())).map(|(pid, _)| pid.clone())).filter(|_| aim != "tribute");
             let terms = match land {
                 Some(pid) => {
                     let p = world.places.get_mut(&pid).unwrap();

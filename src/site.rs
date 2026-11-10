@@ -777,6 +777,14 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 }
             }
         }
+        // The people's spies among another ("vel=on", "=off", "=unrest", "=claim the old delving").
+        Some("spy") => {
+            if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
+                if let Err(e) = crate::spy::lever(world, &fid, &text, log) {
+                    eprintln!("mailbox spy for {to}: {e}");
+                }
+            }
+        }
         // What the voice would have at a war's end ("pact=land", "=tribute", "=any").
         Some("war_aim") => {
             let (other, what) = text.split_once('=').unwrap_or(("", ""));

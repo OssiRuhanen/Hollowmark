@@ -1,0 +1,110 @@
+//! A people's spies in another people's home (grand strategy; the user, Nov 8 2026: spying at both
+//! levels). Folk pry by themselves (actions::pry); this is the people's own web, paid from its
+//! treasury a day at a time and grown slowly. At EYES it sees the other's store, treasury and wagons;
+//! at CLAIM it can forge a claim to one of their places (a cause for war, and the place it takes at
+//! the war's end); at UNREST it can stir their labourers to half pace for a week. Each day a web may
+//! be found out, the likelier the stronger: it is torn up and held against its makers.
+
+use crate::content::Content;
+use crate::events::Log;
+use crate::state::World;
+
+pub const COST: u32 = 15;
+pub const GROW: u32 = 3;
+pub const EYES: u32 = 30;
+pub const CLAIM: u32 = 60;
+pub const UNREST: u32 = 80;
+pub const UNREST_DAYS: u64 = 7;
+
+fn key(by: &str, on: &str) -> String {
+    format!("{by}>{on}")
+}
+
+pub fn strength(world: &World, by: &str, on: &str) -> u32 {
+    world.spies.get(&key(by, on)).map_or(0, |s| s.0)
+}
+
+/// Whether a people's labourers are stirred to half pace.
+pub fn slowed(world: &World, fid: &str) -> bool {
+    world.unrest.get(fid).is_some_and(|until| *until > world.tick)
+}
+
+/// The voice's word on spying: "vel=on", "vel=off", "vel=unrest", "vel=claim the old delving".
+pub fn lever(world: &mut World, fid: &str, text: &str, log: &mut Log) -> Result<(), String> {
+    let (other, what) = text.split_once('=').ok_or("say whom and what: vel=on")?;
+    let (on, what) = (crate::actions::find_faction(world, other), what.trim().to_lowercase());
+    if on == fid || !world.factions.contains_key(&on) || !world.markets.contains_key(&world.factions[&on].home) {
+        return Err(format!("no people '{other}' to spy on"));
+    }
+    let (tick, name, k) = (world.tick, world.people_name(&on), key(fid, &on));
+    let web = world.spies.get(&k).map_or(0, |s| s.0);
+    let told = |log: &mut Log, text: String| log.push_data(tick, "council", None, &[], text, serde_json::json!({"news_for": fid}));
+    match what.split_once(' ').unwrap_or((what.as_str(), "")) {
+        ("on", _) | ("off", _) => {
+            world.spies.entry(k).or_default().1 = what == "on";
+            told(log, format!("A voice from beyond would have {} {} spies among {name}.", world.people_name(fid), if what == "on" { format!("keep ({COST} coins a day)") } else { "pay no more".into() }));
+        }
+        ("unrest", _) if web >= UNREST => {
+            world.spies.get_mut(&k).unwrap().0 -= 60;
+            world.unrest.insert(on.clone(), tick + UNREST_DAYS * 24);
+            told(log, format!("{}'s spies stir {name}'s labourers: they work at half pace for {UNREST_DAYS} days.", world.people_name(fid)));
+        }
+        ("claim", place) if web >= CLAIM => {
+            let pid = world.places.iter().find(|(pid, p)| p.owner.as_deref() == Some(on.as_str()) && **pid != world.factions[&on].home && (pid.as_str() == place.replace(' ', "_") || p.name.to_lowercase() == place)).map(|(pid, _)| pid.clone()).ok_or(format!("{name} hold no land '{place}' but their home"))?;
+            world.spies.get_mut(&k).unwrap().0 -= 40;
+            told(log, format!("{}'s spies forge a claim to {}: a cause for war with {name}, and theirs at its end if they lead it.", world.people_name(fid), world.places[&pid].name));
+            world.claims.insert(pid, fid.to_string());
+        }
+        ("unrest", _) | ("claim", _) => return Err(format!("the web among {name} is {web}: unrest needs {UNREST}, a claim {CLAIM}")),
+        _ => return Err("on, off, unrest, or claim <place>".into()),
+    }
+    Ok(())
+}
+
+/// Each dawn a paid web grows and an unpaid one frays; any may be found out.
+pub fn dawn(world: &mut World, log: &mut Log) {
+    let tick = world.tick;
+    world.unrest.retain(|_, until| *until > tick);
+    let owners: Vec<(String, Option<String>)> = world.claims.keys().map(|pid| (pid.clone(), world.places.get(pid).and_then(|p| p.owner.clone()))).collect();
+    world.claims.retain(|pid, by| owners.iter().any(|(p, o)| p == pid && o.as_ref().is_some_and(|o| o != by)));
+    for k in world.spies.keys().cloned().collect::<Vec<_>>() {
+        let Some((by, on)) = k.split_once('>').map(|(a, b)| (a.to_string(), b.to_string())) else { continue };
+        let (web, paid) = world.spies[&k];
+        let pays = paid && world.factions.get(&on).is_some() && world.factions.get(&by).is_some_and(|f| f.treasury >= COST);
+        if pays {
+            world.factions.get_mut(&by).unwrap().treasury -= COST;
+        }
+        let web = if pays { (web + GROW).min(100) } else { web.saturating_sub(1) };
+        if web > 0 && rand::random::<f32>() < web as f32 / 2000.0 {
+            world.spies.insert(k, (0, paid));
+            world.relate(&by, &on, -15);
+            log.push(tick, "council", None, &[], format!("Spies of {} are found out among {}: their web there is torn up, and it is held against them.", world.people_name(&by), world.people_name(&on)));
+        } else if web == 0 && !paid {
+            world.spies.remove(&k);
+        } else {
+            world.spies.insert(k, (web, paid));
+        }
+    }
+}
+
+/// The night's lines on spying: a people's webs and what their eyes see, and unrest among its own.
+pub fn line(world: &World, content: &Content, fid: &str) -> Option<String> {
+    let mut s = String::new();
+    if let Some(until) = world.unrest.get(fid).filter(|u| **u > world.tick) {
+        s += &format!("Unrest: your people's labourers work at half pace until Day {} (someone stirs them). ", until / 24 + 1);
+    }
+    let webs: Vec<(&str, u32, bool)> = world.spies.iter().filter_map(|(k, (web, paid))| k.strip_prefix(fid)?.strip_prefix('>').map(|on| (on, *web, *paid))).filter(|(on, ..)| world.factions.contains_key(*on)).collect();
+    if !webs.is_empty() {
+        let list: Vec<String> = webs.iter().map(|(on, web, paid)| format!("{} {web}{}", world.people_name(on), if *paid { "" } else { " (unpaid, fraying)" })).collect();
+        s += &format!("Your people's spies among others (web 0 to 100, {COST} coins a day each from the treasury): {}. From {EYES} a web shows their store and wagons, at {CLAIM} it can forge a claim to their land, at {UNREST} stir their labourers; found out, it is lost and held against you. ", list.join(", "));
+        for (on, ..) in webs.iter().filter(|(_, web, _)| *web >= EYES) {
+            let f = &world.factions[*on];
+            let mut dear: Vec<(&String, &u32)> = f.stockpile.iter().filter(|(_, n)| **n > 0).collect();
+            dear.sort_by_key(|(k, n)| std::cmp::Reverse(content.items.get(*k).map_or(0, |d| d.value) * **n));
+            let store: Vec<String> = dear.iter().take(5).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect();
+            let wagons: Vec<String> = f.wagons.iter().map(|w| match &w.heading { Some(h) => format!("one on the road to {}", world.place_name(h)), None => format!("one at {}", world.place_name(&w.place)) }).collect();
+            s += &format!("Your spies among {}: treasury {} coins; store {}{}. ", f.name, f.treasury, if store.is_empty() { "bare".into() } else { store.join(", ") }, if wagons.is_empty() { String::new() } else { format!("; wagons: {}", wagons.join(", ")) });
+        }
+    }
+    (!s.is_empty()).then(|| s.trim_end().to_string())
+}
