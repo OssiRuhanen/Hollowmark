@@ -385,5 +385,9 @@
   "oiled_hone": "whetstone",
   "oil_hones": "dress_whetstone",
   "gild_false_crowns": "strike_false_crowns",
-  "scrape_parchment": "seethe_flax_paper"
+  "scrape_parchment": "seethe_flax_paper",
+  "cipher_case": "cipher_wheel",
+  "seal_cipher_case": "cut_cipher_wheel",
+  "ash_folio_press": "copying_cradle",
+  "screw_ash_folio_press": "rig_copying_cradle"
 }

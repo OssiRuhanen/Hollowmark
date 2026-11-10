@@ -2057,6 +2057,8 @@ impl Content {
             format!(" (carried by the hurt or one beside them, rest mends {:.0} more health an hour{road}; who travels with it bears a friend lying senseless there along; a rest or journey may wear it out, {:.0}%)", i.mends, i.wear * 100.0)
         } else if i.lulls > 0.0 {
             format!(" (carried by you or one beside you, all asleep here rest {:.1} an hour (one's home 3, bare ground 1.5); a sleep may wear it out, {:.0}%)", i.lulls, i.wear * 100.0)
+        } else if i.ciphers && i.seals {
+            " (carried, your secret aim, wedding and people's secret pacts are kept in cipher: nobody prying into you finds them, unless drink has loosened your tongue; kept in your people's store, so are its pacts and weddings from any spy; one carrying a wheel reads them all; not spent)".into()
         } else if i.ciphers {
             " (carried, your secret aim is kept in cipher: nobody prying into you finds it, unless drink has loosened your tongue; not spent)".into()
         } else if i.seals {

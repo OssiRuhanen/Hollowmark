@@ -13473,8 +13473,8 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     Ok(format!("{me} pries into {them}'s affairs and learns what they hold: \"{}\"", found.join(" ... ")))
 }
 
-/// A people's secret alliances and weddings are in cipher while a sealed cipher case lies in their
-/// store, unless the one reading carries a cipher wheel: Corvin Thorne of the Library wanted a cipher
+/// A people's secret alliances and weddings are in cipher while a cipher wheel (once the sealed
+/// cipher case, folded in at craft wake 1363) lies in their store, unless the one reading carries a cipher wheel: Corvin Thorne of the Library wanted a cipher
 /// case for a spymaster (session 889), while Ashford and the Brotherhood kept a secret pact any pry could find.
 /// So are one's own while they carry a reply-sealed letter case (`own`, their pack): Seraphine Voss wanted
 /// marriages and bargains kept in the hand of those who made them, not in any archive's (session 910).
