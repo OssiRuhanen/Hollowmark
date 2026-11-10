@@ -259,3 +259,15 @@ $H mail $L beard wagon "1=guards"                 # vaatii miekan ja nahkapanssa
 jq '.factions.the_crimson_pact.stockpile.tilt_wagon=1' $L/state.json > /tmp/s && mv /tmp/s $L/state.json   # lahjoita kärry, jos haluat nopeasti
 grep -E '"(wagon|wagon_robbed|market_open|minion_work)"' $L/events.jsonl | tail
 ```
+
+
+## Tila 10.11.2026: haara `map` (worktree `../hollowmark-map`, ei pushattu)
+
+Regions-työ jatkuu haarassa `map`, joka on `regions` rebasettuna mainin päälle (10.11.) ja sen päälle tehty työ. Haara `regions` itse on vanhassa kannassa.
+
+- **Palkat (tehty).** Hahmo, joka tekee työtä kansansa omassa esiintymän tuotantorakennuksessa (`needs_land`), saa rakennuksen palkan tunnilta kansan kassasta, ja tuotos menee kansan varastoon. Jos kassa ei riitä, hän pitää tuotoksen.
+- **Kärryt kulkevat teitä kartalla (tehty).** `Wagon.way` ja `set_out`.
+- **Paikallinen postilaatikko (tehty).** `hollowmark serve` ottaa viewerin lähettämät viestit (`mail.jsonl`), ja seuraava pelattu tunti soveltaa ne. Kansan id on sen koodi Players-välilehdellä, `keeper` on ylläpitäjän.
+- **Käyttöliittymä (tehty).** Kartalla valtakuntapaneeli (`viewer/realm.js`): Economy (produce, rates, course), Trade (kärryt, reitti klikkaamalla paikkoja, varustelu, osto- ja myyntisäännöt, markkinoiden hinnat), Diplomacy, War, Spies, People. Kaikki menee postilaatikon kautta.
+- **Warscore, relations ja vakoilu (tehty):** ks. docs/grand-strategy.md, kohta 18.
+- **Auki:** menevätkö produce- ja trade-säädöt councilin päätettäviksi (käyttäjä 10.11.: pidetään auki; nyt pelaaja asettaa ne suoraan ja NPC-kansat ajavat oletuksilla). MCP-työkalut samoille vivuille (sivusto = MCP -pariteetti). Worker (peili) ei vielä tunne uusia viestilajeja `spy` ja `war_aim`.
