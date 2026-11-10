@@ -136,7 +136,12 @@ pub fn seen_lines(world: &World, content: &Content, c: &Character, max: usize) -
     let worth = |s: &Seen| s.ground.iter().map(|(k, n)| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) }).sum::<u32>();
     // 2500 coins lay at the Foundered Barge 3 sessions, known to all 29 but named last behind four
     // towns' stalls, while four sought a 1500-coin purse by shows (worth 3574, session 1145).
-    seen.sort_by_key(|(_, s)| (worth(s) < 1000, std::cmp::Reverse(s.tick)));
+    // A fortune's worth fades with the days since it was seen: Crowfield's 1500 coins (gone, seen
+    // Day 5233) and piles from Days 4140-4475 filled all five places, while the grain wagon's 120
+    // wheat and 40 salt meat at the Crossroads, told to all on Day 5396, went unnamed for three
+    // sessions of winter hunger and Roadman George starved 5h off (session 1379).
+    let fresh = |s: &Seen| worth(s) as u64 * 240 / (240 + world.tick.saturating_sub(s.tick));
+    seen.sort_by_key(|(_, s)| (fresh(s) < 1000, std::cmp::Reverse(s.tick)));
     seen.into_iter().take(max).map(|(pid, s)| seen_text(world, content, pid, s, false)).collect()
 }
 
