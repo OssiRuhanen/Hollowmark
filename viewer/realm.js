@@ -308,15 +308,16 @@ function realmSync(force) {
   if (!realm.tab) return;
   const body = { economy: realmEconomy, trade: realmTrade, diplomacy: realmDiplomacy, war: realmWar, spies: realmSpies, people: realmPeople, council: realmCouncil }[realm.tab](fid, f);
   const waits = (realm.sent = realm.sent.filter((w) => w.tick === state.tick));
-  const html = `<div class="realm-head"><b>${REALM_TABS.find(([t]) => t === realm.tab)[1]}</b> <span id="realm-result" class="muted"></span>${waits.length ? ` <span class="waits" title="${esc(waits.map((w) => w.what).join("\n"))}">⏳ ${waits.length} on the way: taken up the next hour played</span>` : ""}<button data-tab-close="1" title="Close">×</button></div>${body}`;
+  const html = `<div class="realm-head"><b>${REALM_TABS.find(([t]) => t === realm.tab)[1]}</b> <span id="realm-result" class="muted"></span>${waits.length ? ` <span class="waits" title="On the way, taken up the next hour played:\n${esc(waits.map((w) => w.what).join("\n"))}">⏳ ${waits.length}</span>` : ""}<button data-tab-close="1" title="Close">×</button></div>${body}`;
   const typing = panel.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
   if (html !== realm.html && (force || !typing)) { const top = panel.scrollTop; panel.innerHTML = realm.html = html; panel.scrollTop = top; if (realm.tab === "council") bindLevers("#realm"); }
   // What the last sending came to stays through redraws.
   if ($("#realm-result") !== realm.out) $("#realm-result").replaceWith(realm.out);
 }
 
-// What was sent this hour waits for the next hour played: the head says how much is on its way.
-const realmSend = (kind, text, to) => { realm.sent.push({ tick: state.tick, what: `${kind} ${text}` }); realmSync(true); return sendMessage({ kind, to: to || myPeoples.get(realm.fid), text }, realm.out); };
+// What was sent this hour waits for the next hour played: the head says how much is on its way, in a
+// word (the mailbox's whole sentence took the head three rows on a phone; a refusal is still said whole).
+const realmSend = (kind, text, to) => { realm.sent.push({ tick: state.tick, what: `${kind} ${text}` }); realmSync(true); return Promise.resolve(sendMessage({ kind, to: to || myPeoples.get(realm.fid), text }, realm.out)).then((r) => { if (/^Sent/.test(realm.out.textContent)) realm.out.textContent = "✓ sent"; return r; }); };
 
 function realmClick(e) {
   if (e.target.dataset.tabClose) { realm.tab = ""; realm.pick = null; return realmSync(true); }

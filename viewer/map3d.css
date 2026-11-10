@@ -115,3 +115,4 @@ header #tabs { display: none; }
 #alerts [data-fold] { border-left-width: 1px; padding: 1px 8px; }
 @media (max-width: 700px) { #rail [data-fold] { align-self: center; padding: 8px 12px; } #m3-modes .legend-open { order: -2; } #m3-modes [data-fold] { order: -1; } }
 @media (max-width: 700px) { .fold-rail #rail { right: auto; } }
+#realm .realm-head > b, .realm-head .waits { white-space: nowrap; } #realm .realm-head #realm-result { min-width: 0; }
