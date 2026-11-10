@@ -12593,7 +12593,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         let port = content.caravan.boats_at(&c.place, world.tick);
         let stock = world.caravan.stock_at(port);
-        if !stock.is_empty() && content.room(&c.inventory) > 0 {
+        // Only while something is within the purse: Archeon at 0 coins and Corvin at 2 chose it
+        // with every ware named beyond their purse (about 30 failed buys in sessions 1355-1374).
+        if stock.keys().any(|k| caravan_asks(content, k) <= c.coins) && content.room(&c.inventory) > 0 {
             // Hester's wares sat on her stall, so nothing offered to sell them: she took this for
             // selling and bought 885 coins of the caravan's wares, selling them back for 469 (session 520).
             let stall = match world.stalls.get(&c.id) {
@@ -12651,7 +12653,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if !dear.is_empty() {
         wares.push(format!("beyond your purse: {}", dear.iter().map(|(k, (p, o, _))| format!("{} {p}c from {o}", content.item_name(k))).collect::<Vec<_>>().join(", ")));
     }
-    if !wares.is_empty() && c.coins > 0 && content.room(&c.inventory) > 0 {
+    if !can.is_empty() && content.room(&c.inventory) > 0 {
         out.push(Choice {
             label: format!("buy here (you have {} coins): {}", c.coins, wares.join(", ")),
             template: json!({"verb":"buy","from":"","items":{}}),
