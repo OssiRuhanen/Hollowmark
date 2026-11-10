@@ -1256,6 +1256,9 @@ function talkStep(now) {
 // Bubbles, bursts and little signs over what happened; the newest few conversations speak.
 function fxLayer(ctx, W, now, posOf, keep, voices) {
   const taken = [];
+  // The panels over the map (the user, Nov 10 2026: speech was left under the side panel).
+  const base = $("#stage").getBoundingClientRect();
+  stage.cover = [...document.querySelectorAll("#m3-side .m3-panel, #rail, #alerts button, #legend")].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left - base.left - 6, r.top - base.top - 6, r.right - base.left + 6, r.bottom - base.top + 6]);
   const talking = Object.values(stage.talks).filter((t) => t.cur && keep({ at: t.at })).slice(-voices);
   for (const t of talking) {
     const pos = posOf({ who: t.cur.who });
@@ -1560,8 +1563,12 @@ function bubble(ctx, x, y, text, W, taken, to) {
   // A long speech shows its first lines; the place's talk keeps it whole.
   if (lines.length > 8) { lines.length = 8; lines[7] += " …"; }
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 14, h = lines.length * 15 + 8;
-  const bx = Math.min(W - w - 4, Math.max(4, x - w / 2));
+  let bx = Math.min(W - w - 4, Math.max(4, x - w / 2));
   let by = y - h - 8;
+  // Not under the panels that lie over the map: it steps out beside one, where there is room.
+  for (const [cx0, cy0, cx1, cy1] of stage.cover || []) {
+    if (bx < cx1 && cx0 < bx + w && by < cy1 && cy0 < by + h) bx = cx1 + w <= W - 4 ? cx1 : cx0 - w >= 4 ? cx0 - w : bx;
+  }
   for (let tries = 0; tries < 6; tries++) {
     const hit = taken.find(([tx, ty, tw, th]) => bx < tx + tw && tx < bx + w && by < ty + th && ty < by + h);
     if (!hit) break;
@@ -1570,7 +1577,8 @@ function bubble(ctx, x, y, text, W, taken, to) {
   by = Math.max(44, by);
   taken.push([bx, by, w, h]);
   ctx.fillStyle = "rgba(252,246,228,.96)"; ctx.strokeStyle = "#3c2a19"; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(x - 4, by + h - 1); ctx.lineTo(x, y + 2); ctx.lineTo(x + 4, by + h - 1); ctx.fill(); ctx.stroke();
+  const tx = Math.min(bx + w - 10, Math.max(bx + 10, x));
+  ctx.beginPath(); ctx.moveTo(tx - 4, by + h - 1); ctx.lineTo(x, y + 2); ctx.lineTo(tx + 4, by + h - 1); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.roundRect(bx, by, w, h, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = "#2a1c0f";
   lines.forEach((l, i) => { ctx.fillStyle = to && !i ? "#7a6448" : "#2a1c0f"; ctx.fillText(l, bx + 7, by + 12 + i * 15); });
