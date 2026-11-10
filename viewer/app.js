@@ -1140,6 +1140,8 @@ async function openCode(code) {
   $("#ask").hidden = !ids.length;
   $("#talk-open").hidden = !ids.length;
   chatPoll();
+  // One's people's levers on the map (realm.js) follow the code at once.
+  realmSync(true);
 }
 
 // ---------- the chat: at the bottom of the map, all that players say, as one stream with channels one may

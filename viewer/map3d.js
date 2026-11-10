@@ -576,12 +576,28 @@ function buildSettlements() {
   things.add(box, top);
 }
 
+// One's own people: on the Map tab the one the code speaks for, alone the one named in the address.
+const mine = () => (host ? [...myPeoples.keys()].find((f) => state.factions[f]) : query.get("code")) || "";
+const standWith = (a, b) => state.relations?.[a < b ? `${a}|${b}` : `${b}|${a}`] || 0;
+const mix = (a, b, t) => "#" + hexRgb(a).map((v, i) => Math.round(v + (hexRgb(b)[i] - v) * t).toString(16).padStart(2, "0")).join("");
+// A people's colour on the land: its own, or in the Diplomacy view how it stands with one's own people
+// (red to green through grey; dark red at war, blue allied).
+function landColor(fid) {
+  const me = mine();
+  if (mode !== 4 || !me || fid === me) return factionColor[fid] || "#888888";
+  const f = state.factions[me] || {};
+  if (f.hostile?.includes(fid)) return "#8a1f1a";
+  if (f.allies?.includes(fid)) return "#4a8fd0";
+  const r = standWith(me, fid);
+  return r < 0 ? mix("#8f8a80", "#d0553a", Math.min(1, -r / 60)) : mix("#8f8a80", "#6fb04f", Math.min(1, r / 60));
+}
+
 // Whose land each province is: the palette's rows are owner, marks (r: pointed at or chosen), occupier.
 function paintPeoples() {
   const f = field, owners = f.places.map((pl) => pl.p.owner || "");
   pal.fill(0);
   f.places.forEach((pl, k) => {
-    const o = pl.p.owner && hexRgb(factionColor[pl.p.owner]), occ = pl.p.occupier && hexRgb(factionColor[pl.p.occupier]);
+    const o = pl.p.owner && hexRgb(landColor(pl.p.owner)), occ = pl.p.occupier && hexRgb(landColor(pl.p.occupier));
     if (o) pal.set([...o, 255], k * 4);
     pal[(256 + k) * 4] = k === picked ? 255 : k === hovered ? 150 : 0;
     pal[(256 + k) * 4 + 1] = pl.p.scorched > state.tick ? 255 : 0;
@@ -652,7 +668,17 @@ function placeLabels() {
 function drawPeoples() {
   const lands = {};
   for (const pl of field.places) if (pl.p.owner) lands[pl.p.owner] = (lands[pl.p.owner] || 0) + 1;
-  $("#m3-peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${factionColor[fid]}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${mode === 3 ? `🛡 ${state.creatures.filter((m) => m.faction === fid).length}${f.hostile?.length ? " · at war with " + f.hostile.map((o) => esc(state.factions[o]?.name || o)).join(", ") : ""}` : lands[fid] || 0}</span></div>`).join("");
+  const me = mine(), of = (o) => esc(state.factions[o]?.name || o);
+  // What the list says of each people in this view: its lands, its troops and wars with their tallies, or how it stands with one's own.
+  const says = (fid, f) => {
+    if (mode === 3) {
+      const wars = (f.hostile || []).map((o) => { const k = fid < o ? `${fid}|${o}` : `${o}|${fid}`, w = state.wars?.[k], n = w ? (fid < o ? 1 : -1) * (w.standing || 0) : 0; return `${of(o)}${w ? ` (${n > 0 ? "+" : ""}${n}, day ${w.days})` : ""}`; });
+      return `🛡 ${state.creatures.filter((m) => m.faction === fid).length}${wars.length ? " · at war with " + wars.join(", ") : ""}`;
+    }
+    if (mode === 4 && me) return fid === me ? "your people" : `${(state.factions[me].hostile || []).includes(fid) ? "at war · " : (state.factions[me].allies || []).includes(fid) ? "allies · " : ""}stands ${standWith(me, fid) > 0 ? "+" : ""}${standWith(me, fid)}`;
+    return lands[fid] || 0;
+  };
+  $("#m3-peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${landColor(fid)}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${says(fid, f)}</span></div>`).join("") + (mode === 4 && !me ? '<div class="muted">Enter your code (Players) to see how each people stands with yours.</div>' : "");
 }
 
 // A home's market: its purse, what it pays most for and what it holds most of.
@@ -832,7 +858,7 @@ function render(now) {
   placeCamera(dt);
   const u = terrain.material.uniforms;
   u.time.value = now / 1000;
-  u.mode.value += ([0, 1, 0.3, 0.85][mode] - u.mode.value) * Math.min(1, dt / 150);
+  u.mode.value += ([0, 1, 0.3, 0.85, 1][mode] - u.mode.value) * Math.min(1, dt / 150);
   u.lines.value = show.borders ? 1 : 0;
   field.woods.visible = show.woods; things.visible = show.houses;
   drawTokens(now, dt);
@@ -871,7 +897,7 @@ function size(r) {
 function start() {
   // The map's own things: its canvas under the stage's, names over it, and a column of the views, the peoples and the card.
   const make = (tag, id, html = "") => { const el = document.createElement(tag); el.id = id; el.innerHTML = html; return el; };
-  const canvas = make("canvas", "map3d"), side = make("div", "m3-side", `<div id="m3-modes" class="m3-panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button><button id="m3-show-open" title="What the map shows">Show ▾</button>${host ? '<button id="m3-flat" title="The old flat map, or this one">2D</button>' : ""}</div><div id="m3-show" class="m3-panel" hidden>${Object.entries(SHOWS).map(([k, text]) => `<label><input type="checkbox" data-show="${k}"> ${text}</label>`).join("")}</div><div id="m3-list"><div id="m3-peoples" class="m3-panel"></div><div id="m3-card" class="m3-panel" hidden></div></div>`);
+  const canvas = make("canvas", "map3d"), side = make("div", "m3-side", `<div id="m3-modes" class="m3-panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button><button data-mode="4" title="How each people stands with yours">Diplomacy</button><button id="m3-show-open" title="What the map shows">Show ▾</button>${host ? '<button id="m3-flat" title="The old flat map, or this one">2D</button>' : ""}</div><div id="m3-show" class="m3-panel" hidden>${Object.entries(SHOWS).map(([k, text]) => `<label><input type="checkbox" data-show="${k}"> ${text}</label>`).join("")}</div><div id="m3-list"><div id="m3-peoples" class="m3-panel"></div><div id="m3-card" class="m3-panel" hidden></div></div>`);
   wrap.prepend(canvas);
   // Names lie under the stage's canvas, so its folk, plaques and words are over them.
   canvas.after(make("div", "m3-labels"));
@@ -901,7 +927,7 @@ function start() {
     box.checked = show[box.dataset.show] !== false;
     box.onchange = () => { box.blur(); show[box.dataset.show] = box.checked; try { localStorage.setItem("hollowmark-show", JSON.stringify(show)); } catch {} };
   }
-  for (const b of document.querySelectorAll("#m3-modes button[data-mode]")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#m3-modes button[data-mode]").forEach((o) => o.classList.toggle("on", o === b)); if (field) { buildLabels(); drawWays(); drawPeoples(); } };
+  for (const b of document.querySelectorAll("#m3-modes button[data-mode]")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#m3-modes button[data-mode]").forEach((o) => o.classList.toggle("on", o === b)); if (field) { buildLabels(); drawWays(); paintPeoples(); drawPeoples(); } };
   if (query.get("mode")) document.querySelector(`#m3-modes button[data-mode="${query.get("mode")}"]`)?.click();
   const flat = $("#m3-flat");
   const turn = () => { flat.textContent = on ? "2D" : "3D map"; for (const b of document.querySelectorAll("#m3-modes button[data-mode]")) b.hidden = !on; };
