@@ -7654,19 +7654,27 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     if tick < c.barred {
         return Err(format!("your people bar you from their store until {} for the theft they caught you at", clock(c.barred)));
     }
-    let coins = items.get(COINS).copied().unwrap_or(0);
-    if coins > 0 && f.governance == "despot" && !c.leader {
-        return Err("only your ruler spends the treasury".into());
-    }
-    if coins > 0 && f.governance != "despot" && !alone {
-        return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world)));
+    let mut items = items;
+    let mut coins = items.get(COINS).copied().unwrap_or(0);
+    // Corvin asked the treasury's coins with his smoke pot and vinegar and got neither, and the
+    // Brotherhood asked its treasury 38 times in sessions 1370-1377: goods asked with coins still go.
+    let mut kept = "";
+    if coins > 0 && !alone {
+        if items.keys().any(|k| k != COINS) {
+            items.remove(COINS);
+            coins = 0;
+            kept = if f.governance == "despot" { " (no coins: only the ruler spends the treasury)" } else { " (no coins: the treasury is spent only by a council's pay motion)" };
+        } else if f.governance == "despot" {
+            return Err("only your ruler spends the treasury".into());
+        } else {
+            return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world)));
+        }
     }
     if f.treasury < coins {
         return Err(format!("the treasury holds only {} coins", f.treasury));
     }
     // What the stockpile holds of what was asked is taken: Jory's twelve bandages stayed
     // in a store of 205 because it had no salve, and half of all withdrawals failed (session 158).
-    let mut items = items;
     let undone = stock_back(world, content, &c, &mut items);
     if items.is_empty() {
         return Err(format!("you stored {} in the stockpile within the last few hours: leave it there; a craft here draws on the stockpile without taking it out{house}", content.bag_text(&undone)));
@@ -7728,7 +7736,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         f.taken.remove(0);
     }
     let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
-    log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}.", bag_text_coins(content, &items)));
+    log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}{kept}.", bag_text_coins(content, &items)));
     Ok(())
 }
 
@@ -16132,6 +16140,14 @@ mod tests {
         assert_eq!(w.characters["edda"].inventory["bread"], had + 3);
         let none = Action::Withdraw { items: Bag::from([("salve".into(), 2)]) };
         assert!(begin(&mut w, &c, "edda", none, "", &mut log).is_err());
+        // Bug (sessions 1370-1377): Corvin asked the council's coins with his smoke pot and vinegar and got neither.
+        w.factions.get_mut("ashford").unwrap().treasury = 100;
+        let coins = w.characters["edda"].coins;
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("water".into(), 5);
+        let water = w.characters["edda"].inventory.get("water").copied().unwrap_or(0);
+        let ask = Action::Withdraw { items: Bag::from([("water".into(), 1), (COINS.into(), 50)]) };
+        begin(&mut w, &c, "edda", ask, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].inventory["water"], w.characters["edda"].coins, w.factions["ashford"].treasury), (water + 1, coins, 100));
     }
 
     // Bug (Nov 4 2026): Bennet carried three of the Brotherhood's relics out of its store to the Library

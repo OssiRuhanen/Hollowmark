@@ -1640,7 +1640,13 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     let kept: Vec<String> = f.stockpile.keys().filter(|k| named(k)).map(|k| words(&content.item_name(k))).collect();
     lacks.extend(content.items.iter().filter(|(k, d)| !f.stockpile.contains_key(*k) && said.contains(words(&d.name).trim_end()) && !kept.iter().any(|h| h.contains(&words(&d.name)))).map(|(_, d)| d.name.clone()).take(4));
     let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
-    format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
+    // Corvin asked it for its coins three times in a day, and the Brotherhood 38 times in sessions 1370-1377.
+    let whose = match () {
+        _ if f.treasury == 0 || (fid == c.faction && world.rules(c)) => "",
+        _ if f.governance == "despot" => ", the ruler's to spend",
+        _ => ", spent only by a pay motion in council",
+    };
+    format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins{whose}.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
 }
 
 /// At an enemy home too strong to raid, what its walls weigh and what takes them: Alban and Rufus
