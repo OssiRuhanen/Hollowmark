@@ -14719,6 +14719,14 @@ mod tests {
         assert_eq!(w.markets[&home].purse + w.characters["edda"].coins, total);
         assert!(crate::economy::pays(&w, &c, &home, "bread") < before);
         assert!(crate::economy::asks(&w, &c, &home, "bread") > crate::economy::pays(&w, &c, &home, "bread"));
+        // Sessions 1374-1383: some 30 sales refused for a purse a little short; it pays what it holds,
+        // down to half the price.
+        let sword = crate::economy::pays(&w, &c, &home, "sword");
+        w.markets.get_mut(&home).unwrap().purse = sword - 1;
+        w.characters.get_mut("edda").unwrap().inventory.insert("sword".into(), 1);
+        let coins = w.characters["edda"].coins;
+        begin(&mut w, &c, "edda", Action::Market { sell: Bag::from([("sword".into(), 1)]), buy: Bag::new() }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.markets[&home].purse), (coins + sword - 1, 0));
     }
 
     // Rule (regions): a labourer at a remote work leaves its load there when its people has a wagon,
