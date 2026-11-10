@@ -777,41 +777,15 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 }
             }
         }
-        // The people's spies among another ("vel=on", "=off", "=unrest", "=claim the old delving").
-        Some("spy") => {
+        // A realm's levers (economy::lever), set at once by the voice: "produce" (iron_ore=more), "trade"
+        // (iron_ore=buy 40, wood=sell 100, wood=off), "route" (1=mirelake,smugglers), "wagon" (1=capacity),
+        // "spy" (vel=on, =off, =unrest, =claim the old delving), "war_aim" (pact=land, =tribute, =any).
+        Some(k) if crate::economy::LEVERS.contains(&k) => {
             if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
-                if let Err(e) = crate::spy::lever(world, &fid, &text, log) {
-                    eprintln!("mailbox spy for {to}: {e}");
+                match crate::economy::lever(world, content, &fid, k, &text, log) {
+                    Ok(said) => log.push_data(tick, "council", None, &[to], format!("A voice from beyond would {said} ({}).", world.people_name(&fid)), serde_json::json!({"news_for": fid})),
+                    Err(e) => eprintln!("mailbox {k} for {to}: {e}"),
                 }
-            }
-        }
-        // What the voice would have at a war's end ("pact=land", "=tribute", "=any").
-        Some("war_aim") => {
-            let (other, what) = text.split_once('=').unwrap_or(("", ""));
-            if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
-                let other = crate::actions::find_faction(world, other);
-                crate::war::aim(world, &fid, &other, what.trim());
-            }
-        }
-        // Wagons and trade: "trade" (iron_ore=buy 40, wood=sell 100, wood=off), "route" (1=mirelake,smugglers),
-        // "wagon" (1=capacity|speed|guards, from the store at home).
-        Some(k @ ("trade" | "route" | "wagon")) => {
-            if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
-                if let Err(e) = crate::economy::lever(world, content, &fid, k, &text, log) {
-                    eprintln!("mailbox {k} for {to}: {e}");
-                }
-            }
-        }
-        // What the voice would have its people's works make more or less of ("iron_ore=more",
-        // "wood=less", "wheat=normal"): the engine sets its labourers to work by it.
-        Some("produce") => {
-            let (item, how) = text.split_once('=').unwrap_or(("", ""));
-            let (item, how) = (item.trim().to_lowercase().replace(' ', "_"), how.trim().to_lowercase());
-            let want = match how.as_str() { "more" => Some(1), "less" => Some(-1), "normal" => Some(0), _ => None };
-            if let (Some(fid), Some(want)) = (world.characters.get(to).map(|c| c.faction.clone()).filter(|_| content.items.contains_key(&item)), want) {
-                let f = world.factions.get_mut(&fid).unwrap();
-                if want == 0 { f.produce.remove(&item); } else { f.produce.insert(item.clone(), want); }
-                log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {}'s works make {how} {}.", f.name, content.item_name(&item)), serde_json::json!({"news_for": fid}));
             }
         }
         // A rate ("toll=5") goes to the council as a motion in a member's name, as any other.

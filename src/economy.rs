@@ -503,10 +503,13 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
 
 /// The voice's levers on wagons and trade, from the mailbox: "trade" ("iron_ore=buy 40", "wood=sell 100",
 /// "wood=off"), "route" ("1=mirelake,smugglers", "1=" for the engine's own), "wagon" ("1=capacity").
+/// The levers of a realm, each written "what=how": the map's panel sends them by the mailbox, and a
+/// council sets them by motion. Says what was set, as "have its works make more wheat".
+pub const LEVERS: [&str; 6] = ["produce", "trade", "route", "wagon", "spy", "war_aim"];
 pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: &str, log: &mut Log) -> Result<String, String> {
     let (a, b) = text.split_once('=').ok_or("write it as what=how")?;
     let (a, b) = (a.trim(), b.trim().to_lowercase());
-    let name = world.factions.get(fid).ok_or("no such people")?.name.clone();
+    world.factions.get(fid).ok_or("no such people")?;
     let said = match kind {
         "trade" => {
             let item = actions::find_item(content, a);
@@ -552,8 +555,37 @@ pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: 
             }
             format!("give wagon {id} more {b} ({})", content.bag_text(&need))
         }
+        // What its works make more or less of ("iron_ore=more", "wood=less", "wheat=normal"): the engine
+        // sets its labourers to work by it.
+        "produce" => {
+            let item = actions::find_item(content, a);
+            if !content.items.contains_key(&item) {
+                return Err(format!("no good called {a}"));
+            }
+            let want = match b.as_str() { "more" => 1, "less" => -1, "normal" => 0, _ => return Err("how is more, less or normal".into()) };
+            let f = world.factions.get_mut(fid).unwrap();
+            if want == 0 { f.produce.remove(&item); } else { f.produce.insert(item.clone(), want); }
+            format!("have its works make {b} {}", content.item_name(&item))
+        }
+        // Its spies among another ("vel=on", "=off", "=unrest", "=claim the old delving").
+        "spy" => {
+            crate::spy::lever(world, fid, text, log)?;
+            let among = world.people_name(&actions::find_faction(world, a));
+            match b.as_str() { "on" => format!("keep spies among {among}"), "off" => format!("call its spies home from {among}"), "unrest" => format!("have its spies stir unrest among {among}"), _ => format!("have its spies among {among} forge a {b}") }
+        }
+        // What it would have at a war's end ("pact=land", "=tribute", "=any").
+        "war_aim" => {
+            let foe = actions::find_faction(world, a);
+            if !world.is_hostile(fid, &foe) {
+                return Err(format!("your people are not at war with '{a}'"));
+            }
+            if !["land", "tribute", "any"].contains(&b.as_str()) {
+                return Err("the aim is land, tribute or any".into());
+            }
+            crate::war::aim(world, fid, &foe, &b);
+            format!("seek {} at the end of its war with {}", if b == "any" { "what it can get".to_string() } else { b.clone() }, world.people_name(&foe))
+        }
         _ => return Err("no such lever".into()),
     };
-    log.push_data(world.tick, "council", None, &[], format!("A voice from beyond has {name} {said}."), serde_json::json!({"news_for": fid}));
     Ok(said)
 }

@@ -1883,6 +1883,26 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
                 let _ = writeln!(s, "Gone from your store: {}, taken out {} ({who}){now}.", content.item_name(&t.item), clock(t.tick));
             }
         }
+        // The realm's levers, each named only to a people that has what it moves (grand strategy, Nov 10
+        // 2026: the peoples no player guides set none, and their works, wagons and wars ran unsteered).
+        if !day && (f.governance != "despot" || c.leader) {
+            let mut levers = vec![];
+            if f.produce.len() > 0 || world.places.values().any(|p| p.buildings.iter().any(|b| b.faction.as_deref() == Some(c.faction.as_str()) && p.resources.iter().any(|r| r.building == Some(b.id)))) {
+                levers.push("what your works make (motion produce, rule \"iron_ore=more\", less or normal)".to_string());
+            }
+            if !f.wagons.is_empty() {
+                levers.push("what your wagons buy and sell at markets (trade, \"iron_ore=buy 40\", \"wood=sell 100\" keeping 100, \"wood=off\"), a wagon's round (route, \"1=mirelake,ashford\") and its fitting out from your store (wagon, \"1=speed\", capacity or guards)".to_string());
+            }
+            if world.factions.iter().any(|(o, of)| *o != c.faction && world.markets.contains_key(&of.home)) {
+                levers.push(format!("spies among another people (spy, \"vel=on\" or off, {} coins a day: their web grows to show their store and wagons, then \"vel=claim <a place of theirs>\" forges a cause for war, then \"vel=unrest\" slows their labourers)", crate::spy::COST));
+            }
+            if !f.hostile.is_empty() {
+                levers.push("what you would have when your war ends (war_aim, \"pact=land\" or tribute)".to_string());
+            }
+            if !levers.is_empty() {
+                let _ = writeln!(s, "{} by motion at home, by day, written under rule as what=how: {}.", if f.governance == "despot" { "You set" } else { "Your council sets" }, levers.join("; "));
+            }
+        }
         if f.governance != "despot" {
             // The propose option names the meeting; say it here only when a motion waits.
             let council = if f.proposals.is_empty() { String::new() } else { format!("Your council votes at {} at {}. ", actions::next_council(world), world.place_name(&f.home)) };

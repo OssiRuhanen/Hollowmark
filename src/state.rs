@@ -616,7 +616,9 @@ pub enum Motion {
     Duty { rate: u32 },
     /// The coins each outsider pays on coming into their home.
     Toll { coins: u32 },
-    /// Hire this many to guard home, paid and kept from the treasury and stores.
+    /// A lever of the realm (economy::lever: what the works make, what the wagons trade and their rounds,
+    /// spies, a war's aim), `said` what it sets in words.
+    Lever { kind: String, text: String, said: String },
     /// Hire sellswords for home, or muster troops of a kind at the barracks (from the treasury and
     /// stores), to guard home or patrol.
     Guards {

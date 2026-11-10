@@ -754,6 +754,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Tax { rate } => format!("set the tax on every sale at home to {rate} coins in a hundred, for the treasury"),
         Motion::Tithe { rate } => format!("tithe {rate} coins in a hundred of every sale our people make away from home (packs and stalls elsewhere), for the treasury"),
         Motion::Duty { rate } => format!("set the duty on every sale to the caravan at home to {rate} coins in a hundred, for the treasury"),
+        Motion::Lever { said, .. } => said.clone(),
         Motion::Toll { coins } => format!("set the toll each outsider pays the treasury on coming into our home or past our watch posts to {coins} coins"),
         Motion::Guards { count, kind, patrol } => match troop_recipe(content, kind) {
             Some((k, r)) => format!("{} {count} {}(s) from the treasury and stores to {} ({} each, and their keep each dawn)", if kind.is_empty() { "hire" } else { "muster" }, k.replace('_', " "), if *patrol { "patrol at war" } else { "guard home" }, bag_text_coins(content, &r.inputs)),
@@ -950,6 +951,12 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
             Motion::Tithe { rate } => world.factions.get_mut(fid).unwrap().tithe = *rate,
             Motion::Duty { rate } => world.factions.get_mut(fid).unwrap().duty = Some(*rate),
             Motion::Toll { coins } => world.factions.get_mut(fid).unwrap().toll = *coins,
+            // Tried on a copy when it was put; what changed since may still undo it.
+            Motion::Lever { kind, text, .. } => {
+                if let Err(e) = crate::economy::lever(world, content, fid, kind, text, log) {
+                    done += &format!(" It comes to nothing: {e}.");
+                }
+            }
             Motion::Guards { count, kind, patrol } => done += &hire_guards(world, content, fid, *count, kind, *patrol),
             Motion::Pay { to, coins } => {
                 // Into a construction's purse, if it is one: Tilda put the palisade's planks to a
@@ -8715,7 +8722,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         settle_motions(world, content, &c.faction.clone(), &BTreeMap::from([(id, vote)]), log);
         return Ok(());
     }
-    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "treaty" | "break" | "tax" | "tithe" | "duty" | "toll" | "guards");
+    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "treaty" | "break" | "tax" | "tithe" | "duty" | "toll" | "guards") || crate::economy::LEVERS.contains(&motion.as_str());
     if despot && !(politics && c.leader) {
         return Err(if politics { "only your leader decides war, peace, alliances, the tax, the tithe, the toll and guards" } else { "your leader decides alone; there is no council to propose to" }.into());
     }
@@ -8884,7 +8891,13 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 _ => Motion::Break { faction },
             }
         }
-        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, law, repeal, war, peace, ally, pact, treaty or break; building needs nobody's leave".into()),
+        // A lever of the realm, tried on a copy first: one that could not be carried out is not put to a vote.
+        k if crate::economy::LEVERS.contains(&k) => {
+            let text = if rule.is_empty() { law.clone() } else { rule.clone() };
+            let said = crate::economy::lever(&mut world.clone(), content, &c.faction, k, &text, &mut Log::default()).map_err(|e| format!("{e} (write it under rule as what=how: produce \"iron_ore=more\", trade \"wood=sell 100\", route \"1=mirelake,ashford\", wagon \"1=speed\", spy \"vel=on\", war_aim \"pact=land\")"))?;
+            Motion::Lever { kind: k.to_string(), text, said }
+        }
+        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, law, repeal, war, peace, ally, pact, treaty, break, produce, trade, route, wagon, spy or war_aim; building needs nobody's leave".into()),
     };
     let council = f.name.clone();
     let id = world.new_id();
@@ -12249,7 +12262,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 template: json!({"verb":"propose","motion":"","why":""}),
                 // Each motion's own fields were spelt out here, 1,300 characters for 2 picks in 1,620 days
                 // (w1 sessions 1295-1296); a missing field's failure names it.
-                args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), why, its own fields beside them: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)",
+                args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break|produce|trade|route|wagon|spy|war_aim), why, its own fields beside them: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)",
             });
         }
     }
@@ -18650,6 +18663,26 @@ mod tests {
         (ours.hostile, ours.proposals) = (vec![foe.clone()], vec![]);
         begin(&mut w, &c, "edda", motion("peace", ""), "", &mut log).unwrap();
         assert!(w.factions["ashford"].proposals.iter().any(|p| matches!(&p.motion, Motion::Peace { faction, .. } if *faction == foe)));
+    }
+
+    // Rule (grand strategy, Nov 10 2026): a council sets a lever of the realm by motion; one that could
+    // not be carried out is refused when put, and one passed is set.
+    #[test]
+    fn a_council_sets_a_realm_lever_by_motion() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.faction) = (home, "ashford".into());
+        let motion = |m: &str, rule: &str| Action::Propose { motion: m.into(), building: 0, to: String::new(), coins: 0, faction: String::new(), why: "x".into(), rule: rule.into(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
+        let e = begin(&mut w, &c, "edda", motion("produce", "moonbeams=more"), "", &mut log).unwrap_err();
+        assert!(e.contains("no good called") && e.contains("what=how"), "{e}");
+        assert!(w.factions["ashford"].proposals.is_empty() && w.factions["ashford"].produce.is_empty(), "the trial on a copy sets nothing");
+        begin(&mut w, &c, "edda", motion("produce", "wheat=more"), "", &mut log).unwrap();
+        let id = w.factions["ashford"].proposals[0].id;
+        assert_eq!(motion_text(&w, &c, &w.factions["ashford"].proposals[0].motion), "have its works make more Wheat".to_lowercase().replace("wheat", &c.item_name("wheat")));
+        settle_motions(&mut w, &c, "ashford", &BTreeMap::from([(id, (5, 0))]), &mut log);
+        assert_eq!(w.factions["ashford"].produce.get("wheat"), Some(&1));
     }
 
     // Rule: a guards motion hires the dearest coin hire; the hired hand (hire_hand) sorts first by name.
