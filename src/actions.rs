@@ -11545,19 +11545,33 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 }
             }
             let got = got - drunk - eaten;
-            // What the pack cannot hold goes to the gatherer's people's store.
-            let kept = got.min(pack_room_for(content, &world.characters[cid], item));
             let faction = world.characters[cid].faction.clone();
+            let hours = act.ends.min(tick) - act.started;
+            // At one of their people's own works on a deposit (a mine, a pit) they work for wages: what
+            // they win is the people's and its treasury pays the work's wage for the hours (regions: the
+            // user, Nov 10 2026). A treasury that cannot pay leaves them what they dug.
+            let wage = at.and_then(|id| world.places[&here].buildings.iter().find(|b| b.id == id))
+                .filter(|b| b.owner.is_none() && b.faction.as_deref() == Some(faction.as_str()) && content.buildings.get(&b.kind).is_some_and(|d| d.needs_land.is_some()))
+                .map(|b| b.repair_wage() * hours as u32)
+                .filter(|w| got > 0 && world.factions.get(&faction).is_some_and(|f| f.treasury >= *w));
+            // What the pack cannot hold goes to the gatherer's people's store.
+            let kept = if wage.is_some() { 0 } else { got.min(pack_room_for(content, &world.characters[cid], item)) };
             let sent = match world.factions.get_mut(&faction) {
                 Some(f) if kept < got => {
                     bag_add(&mut f.stockpile, item, got - kept);
-                    format!("; {} go to {}'s store", got - kept, f.name)
+                    match wage {
+                        Some(w) => {
+                            f.treasury -= w;
+                            format!(" for {}'s store, paid {w} coins from its treasury", f.name)
+                        }
+                        None => format!("; {} go to {}'s store", got - kept, f.name),
+                    }
                 }
                 _ => String::new(),
             };
+            world.characters.get_mut(cid).unwrap().coins += wage.unwrap_or(0);
             bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, item, if sent.is_empty() { got } else { kept });
             // A master's eye turns up what others pass by.
-            let hours = act.ends.min(tick) - act.started;
             let skill = world.places[&here].resources.iter().find(|r| &r.def.item == item && r.building == *at).map(|r| r.def.skill.clone()).unwrap_or_default();
             let mut rng = rand::thread_rng();
             let found: Vec<String> = finds(content, &world.characters[cid], item, &skill).filter(|(_, p)| rng.gen_bool((1.0 - (1.0 - *p as f64).powi(hours as i32)).clamp(0.0, 1.0))).map(|(k, _)| k.clone()).collect();
@@ -14265,6 +14279,35 @@ mod tests {
             crate::creatures::step(&mut w, &c, &mut log);
         }
         assert!(w.places["quarry"].resources.iter().find(|r| r.building == Some(995)).unwrap().def.stock < 30.0);
+    }
+
+    // Rule (regions, Nov 10 2026): at their people's own mine one works for wages: the ore is the
+    // store's and the treasury pays; a treasury that cannot pay leaves them what they dug.
+    #[test]
+    fn work_at_the_peoples_mine_is_paid_from_its_treasury() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let mut def = c.buildings["iron_mine"].resource.clone().unwrap();
+        def.stock = 30.0;
+        let q = w.places.get_mut("quarry").unwrap();
+        q.buildings.push(Building { id: 995, kind: "iron_mine".into(), faction: Some(f.clone()), level: 1, ..Default::default() });
+        q.resources.push(Resource { def, building: Some(995), found: false, used: 0, sown: 0 });
+        let dig = |w: &mut World, log: &mut Log| {
+            w.characters.get_mut("edda").unwrap().place = "quarry".into();
+            begin(w, &c, "edda", Action::Gather { item: "iron_ore".into(), hours: 2, at: Some(995) }, "", log).unwrap();
+            w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+            complete(w, &c, "edda", log);
+        };
+        w.factions.get_mut(&f).unwrap().treasury = 1000;
+        let (coins, ore) = (w.characters["edda"].coins, w.characters["edda"].inventory.get("iron_ore").copied().unwrap_or(0));
+        dig(&mut w, &mut log);
+        let paid = w.characters["edda"].coins - coins;
+        assert!(paid > 0 && w.factions[&f].treasury == 1000 - paid, "the treasury pays the wage");
+        assert!(w.factions[&f].stockpile.get("iron_ore").copied().unwrap_or(0) > 0 && w.characters["edda"].inventory.get("iron_ore").copied().unwrap_or(0) == ore, "the ore is the store's");
+        w.factions.get_mut(&f).unwrap().treasury = 0;
+        dig(&mut w, &mut log);
+        assert!(w.characters["edda"].inventory.get("iron_ore").copied().unwrap_or(0) > ore, "unpaid, they keep what they dug");
     }
 
     // Rule (regions, Nov 8 2026): the voice's "more" sends labourers to work past a store's plenty,
