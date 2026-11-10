@@ -628,12 +628,16 @@ const worksOf = (p) => [...new Set((p.resources || []).filter((r) => r.building 
 function buildLabels() {
   const box = $("#m3-labels");
   box.innerHTML = "";
+  // How many places yield each good: a label names a place's rarest goods first (49 ossuaries made every
+  // other place read "bones" in the lab, Nov 10 2026).
+  const common = {};
+  for (const pl of field.places) for (const g of worksOf(pl.p)) common[g] = (common[g] || 0) + 1;
   labels = field.places.map((pl, k) => {
     const home = Object.entries(state.factions).find(([, f]) => f.home === pl.pid)?.[1];
     const el = document.createElement("div");
     el.className = "lbl" + (home ? " home" : "");
     const folk = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid).length;
-    const market = state.markets?.[pl.pid], works = worksOf(pl.p);
+    const market = state.markets?.[pl.pid], works = worksOf(pl.p).sort((a, b) => common[a] - common[b]);
     // The trade view names markets with their purses and works with what they yield; the rest stand back.
     if (mode === 2) {
       el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${market ? ` · ⚖ ${market.purse}c` : ""}${works.length ? " · " + works.slice(0, 3).join(", ") + (works.length > 3 ? " …" : "") : ""}`;

@@ -60,3 +60,6 @@
 #realm .picking { background: #3a2f1c; border: 1px dashed #d9a441; border-radius: 6px; padding: 4px 6px; }
 #realm .checks label { margin-right: 10px; white-space: nowrap; }
 #realm ul.plain { margin: 2px 0; padding-left: 16px; }
+.realm-head .waits { color: #d9a441; font-size: 12px; }
+/* The stage's first hint stands clear of the map's own buttons. */
+@media (min-width: 1000px) { #m3-side.on-stage ~ .stage-hint, .stage-hint:has(~ #m3-side.on-stage) { left: 444px; transform: none; max-width: calc(100% - 456px); } }

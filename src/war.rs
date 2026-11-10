@@ -19,6 +19,8 @@ pub const SLAIN: i32 = 10;
 pub const WAGON: i32 = 5;
 pub const BURNT: i32 = 3;
 pub const HELD: i32 = 15;
+/// Peoples at war stand no better than this with each other.
+pub const AT_WAR: i32 = -30;
 
 /// The war's key ("a|b", in order) and whether `a` is its first side.
 fn key(a: &str, b: &str) -> (String, bool) {
@@ -78,6 +80,11 @@ pub fn dawn(world: &mut World, log: &mut Log) {
     for (a, b) in pairs {
         if !world.factions.contains_key(&b) {
             continue;
+        }
+        // Peoples at war stand ill however long ago it began: a war older than the count read "stands 0".
+        let r = world.relation(&a, &b);
+        if r > AT_WAR {
+            world.relate(&a, &b, AT_WAR - r);
         }
         let sieged = |f: &str| world.factions[f].besieged as i32;
         let (sa, sb) = (sieged(&a), sieged(&b));

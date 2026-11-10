@@ -6,7 +6,7 @@
 // others and what they open) and People (one's own folk: follow, whisper, patrol, share). Everything
 // goes out as the mailbox takes it (sendMessage), so it is the same on the mirror and on a world served here.
 
-const realm = { tab: "", fid: "", html: "", pick: null, good: "", out: Object.assign(document.createElement("span"), { id: "realm-result", className: "muted" }) };
+const realm = { tab: "", fid: "", html: "", pick: null, good: "", sent: [], out: Object.assign(document.createElement("span"), { id: "realm-result", className: "muted" }) };
 const REALM_TABS = [["economy", "⚒ Economy"], ["trade", "⚖ Trade"], ["diplomacy", "🤝 Diplomacy"], ["war", "⚔ War"], ["spies", "🕵 Spies"], ["people", "👥 People"]];
 const gname = (k) => wiki?.items?.[k]?.name || String(k).replace(/_/g, " ");
 const pname = (pid) => state.places[pid]?.name || String(pid || "").replace(/_/g, " ");
@@ -114,7 +114,7 @@ function realmSpies(fid, f) {
   const rows = realmOthers().map((o) => {
     const [web, paid] = state.spies?.[`${fid}>${o}`] || [0, false], of = state.factions[o];
     const lands = Object.entries(state.places).filter(([pid, p]) => p.owner === o && pid !== of.home).map(([pid, p]) => `<option value="${esc(pid)}">${esc(p.name)}</option>`).join("");
-    const seen = of.stockpile ? `<div class="muted">Your spies report: treasury ${of.treasury} coins; store ${bagText(of.stockpile, 5) || "bare"}${(of.wagons || []).length ? `; wagons ${of.wagons.map((w) => (w.heading ? `to ${esc(pname(w.heading))}` : `at ${esc(pname(w.place))}`)).join(", ")}` : ""}</div>` : "";
+    const seen = of.stockpile ? `<div class="muted">${web >= 30 ? "Your spies report" : "Known to your people"}: treasury ${of.treasury} coins; store ${bagText(of.stockpile, 5) || "bare"}${(of.wagons || []).length ? `; wagons ${of.wagons.map((w) => (w.heading ? `to ${esc(pname(w.heading))}` : `at ${esc(pname(w.place))}`)).join(", ")}` : ""}</div>` : "";
     return `<div class="unit row" data-other="${esc(o)}"><div>${fname(o)}</div>
       <div>Web ${meter(web, 100, "#9b7fd6")} <b>${web}</b> <label><input type="checkbox" data-change="spy" data-other="${esc(o)}"${paid ? " checked" : ""}> keep spies (15 coins a day)</label></div>
       ${seen}
@@ -156,14 +156,16 @@ function realmSync(force) {
   if (bar.innerHTML !== head && bar.dataset.html !== head) { bar.innerHTML = head; bar.dataset.html = head; }
   if (!realm.tab) return;
   const body = { economy: realmEconomy, trade: realmTrade, diplomacy: realmDiplomacy, war: realmWar, spies: realmSpies, people: realmPeople }[realm.tab](fid, f);
-  const html = `<div class="realm-head"><b>${REALM_TABS.find(([t]) => t === realm.tab)[1]}</b> <span id="realm-result" class="muted"></span><button data-tab-close="1" title="Close">×</button></div>${body}`;
+  const waits = (realm.sent = realm.sent.filter((w) => w.tick === state.tick));
+  const html = `<div class="realm-head"><b>${REALM_TABS.find(([t]) => t === realm.tab)[1]}</b> <span id="realm-result" class="muted"></span>${waits.length ? ` <span class="waits" title="${esc(waits.map((w) => w.what).join("\n"))}">⏳ ${waits.length} on the way: taken up the next hour played</span>` : ""}<button data-tab-close="1" title="Close">×</button></div>${body}`;
   const typing = panel.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
   if (html !== realm.html && (force || !typing)) { const top = panel.scrollTop; panel.innerHTML = realm.html = html; panel.scrollTop = top; }
   // What the last sending came to stays through redraws.
   if ($("#realm-result") !== realm.out) $("#realm-result").replaceWith(realm.out);
 }
 
-const realmSend = (kind, text, to) => sendMessage({ kind, to: to || myPeoples.get(realm.fid), text }, realm.out);
+// What was sent this hour waits for the next hour played: the head says how much is on its way.
+const realmSend = (kind, text, to) => { realm.sent.push({ tick: state.tick, what: `${kind} ${text}` }); realmSync(true); return sendMessage({ kind, to: to || myPeoples.get(realm.fid), text }, realm.out); };
 
 function realmClick(e) {
   if (e.target.dataset.tabClose) { realm.tab = ""; realm.pick = null; return realmSync(true); }
