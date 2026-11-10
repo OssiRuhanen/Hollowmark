@@ -69,11 +69,17 @@ const skillTotal = (c) => Object.values(c.skills).reduce((s, x) => s + level(x),
 const bag = (b) => Object.entries(b || {}).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ") || "nothing";
 
 // ---------- tabs ----------
+// The map stays on screen and the game is played from it (the user, Nov 10 2026): every other tab opens as
+// a window over it, shut by its own button, its × or Esc.
+const activeTab = () => document.querySelector(".tab.open")?.id || "tab-map";
+document.querySelectorAll(".tab:not(#tab-map)").forEach((t) => t.insertAdjacentHTML("afterbegin", `<button class="win-close" title="Back to the map (Esc)" onclick="document.querySelector('#tabs button[data-tab=map]').click()">×</button>`));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.querySelector(".tab.open") && !e.target.matches("input, textarea, select")) document.querySelector('#tabs button[data-tab="map"]').click(); });
 document.querySelectorAll("#tabs button").forEach((b) =>
-  b.addEventListener("click", () => {
-    document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
-    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${b.dataset.tab}`));
-    if (b.dataset.tab === "logos") loadReports();
+  b.addEventListener("click", (e) => {
+    const sec = document.querySelector(`#tab-${b.dataset.tab}`), open = b.dataset.tab !== "map" && !(e.isTrusted && sec.classList.contains("open"));
+    document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", open ? x === b : x.dataset.tab === "map"));
+    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("open", open && t === sec));
+    if (open && b.dataset.tab === "logos") loadReports();
     render();
     if (wantWhole()) wholeNow();
   }),
@@ -108,7 +114,7 @@ const veiledNote = `<div class="muted">Only what your people know of them: go an
 // The map polls the lean state (no thoughts or minds past the last few); a person's page,
 // the Players tab and the map card's pages of a mind take the whole.
 let leanServed = true;
-const wantWhole = () => ["tab-people", "tab-join"].includes(document.querySelector(".tab.active")?.id) || (stage.card?.person && (["people", "mind", "deeds", "whispers"].includes(stage.cardTab) || state.characters[stage.card.person]?.veiled));
+const wantWhole = () => ["tab-people", "tab-join"].includes(activeTab()) || (stage.card?.person && (["people", "mind", "deeds", "whispers"].includes(stage.cardTab) || state.characters[stage.card.person]?.veiled));
 async function fetchState() {
   if (BASE && leanServed && !wantWhole()) {
     const r = await fetch(coded(API.lean), { cache: "no-cache" });
@@ -229,8 +235,8 @@ function render() {
   if (!state) return;
   $("#world-name").textContent = state.name;
   $("#clock").textContent = `${calendar(state.tick)} · ${clock(state.tick)}`;
-  const active = document.querySelector(".tab.active").id;
-  if (active === "tab-map") stageSync();
+  const active = activeTab();
+  stageSync();
   if (active === "tab-people") drawPeople();
   if (active === "tab-chronicle") drawChronicle();
   if (active === "tab-realms") drawRealms();

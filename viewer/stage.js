@@ -1652,7 +1652,7 @@ function leavePlace() {
   });
   cv.addEventListener("dblclick", () => { if (stage.scene) leavePlace(); else Object.assign(stage.aim, homeView(cv.clientWidth, cv.clientHeight)); });
   document.addEventListener("keydown", (e) => {
-    if (!$("#tab-map").classList.contains("active") || e.target.matches("input, textarea, select")) return;
+    if (document.querySelector(".tab.open") || e.target.matches("input, textarea, select")) return;
     const mine = myIds.filter((id) => state?.characters[id]?.alive);
     if (/^[1-9]$/.test(e.key) && mine[+e.key - 1]) { followPerson(mine[+e.key - 1]); drawMine_(); return; }
     if (e.key === " " && stage.follow) { e.preventDefault(); stage.follow = null; cardRefresh(true); drawMine_(); return; }
