@@ -92,7 +92,20 @@ pub fn dawn(world: &mut World, log: &mut Log) {
             world.relate(&by, &on, -15);
             log.push(tick, "council", None, &[], format!("Spies of {} are found out among {}: their web there is torn up, and it is held against them.", world.people_name(&by), world.people_name(&on)));
         } else {
-            world.spies.insert(k, (web, paid));
+            world.spies.insert(k.clone(), (web, paid));
+            // At war with no claim to the foe's land, a web strong enough forges one by itself, to the land
+            // nearest home: a war wins land only by a claim, and in 20 days of a copy of w1 no council
+            // set the lever (0 lever motions; the Brotherhood's web among the Pact stood at 66 in a
+            // war that could end only in coin).
+            if web >= CLAIM && world.is_hostile(&by, &on) && !world.claims.iter().any(|(pid, c)| *c == by && world.places.get(pid).is_some_and(|p| p.owner.as_deref() == Some(on.as_str()))) {
+                let far = world.distances(&world.factions[&by].home, &crate::economy::guide(world, &by));
+                let land = world.places.iter().filter(|(pid, p)| p.owner.as_deref() == Some(on.as_str()) && **pid != world.factions[&on].home).min_by_key(|(pid, _)| far.get(*pid).copied().unwrap_or(u64::MAX)).map(|(pid, p)| (pid.clone(), p.name.clone()));
+                if let Some((pid, name)) = land {
+                    world.spies.get_mut(&k).unwrap().0 -= 40;
+                    log.push_data(tick, "council", None, &[], format!("{}'s spies forge a claim to {name}: what its war with {} is for, and theirs at its end if they lead it.", world.people_name(&by), world.people_name(&on)), serde_json::json!({"news_for": by}));
+                    world.claims.insert(pid, by.clone());
+                }
+            }
         }
     }
 }

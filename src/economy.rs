@@ -27,7 +27,7 @@ pub const UPGRADES: [(&str, &[(&str, u32)]); 3] = [("capacity", &[("cart", 1)]),
 const UPGRADE_MAX: u32 = 3;
 
 /// Whose knowledge of hidden ways a people's wagons go by: a living member's, the leader's first.
-fn guide(world: &World, fid: &str) -> String {
+pub fn guide(world: &World, fid: &str) -> String {
     let mut folk: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.faction == fid).collect();
     folk.sort_by_key(|c| !c.leader);
     folk.first().map_or(fid.to_string(), |c| c.id.clone())

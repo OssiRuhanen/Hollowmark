@@ -14521,6 +14521,30 @@ mod tests {
         assert!(w.relation(&b, &a) < crate::state::SHUT && !crate::economy::open_to(&w, &a, &there), "harm enough shuts the market");
     }
 
+    // Rule: at war with no claim to the foe's land, a web of 60 forges one by itself (no council set the
+    // lever in 20 days of a copy of w1, and a war without a claim wins no land).
+    #[test]
+    fn a_web_at_war_forges_a_claim_by_itself() {
+        let (mut w, _c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let a = w.characters["edda"].faction.clone();
+        let b = w.factions.keys().find(|f| **f != a && w.markets.contains_key(&w.factions[*f].home)).unwrap().clone();
+        w.factions.get_mut(&a).unwrap().treasury = 10_000;
+        w.places.get_mut("quarry").unwrap().owner = Some(b.clone());
+        w.factions.get_mut(&a).unwrap().truces.clear();
+        w.factions.get_mut(&b).unwrap().truces.clear();
+        w.war(&a, &b);
+        // Found out one dawn in thirty at this strength: tried until it holds.
+        for _ in 0..20 {
+            w.spies.insert(format!("{a}>{b}"), (70, true));
+            crate::spy::dawn(&mut w, &mut log);
+            if !w.claims.is_empty() { break; }
+        }
+        assert_eq!(w.claims.get("quarry"), Some(&a));
+        assert!(crate::spy::strength(&w, &a, &b) < 40);
+    }
+
     // Rule (grand strategy, Nov 10 2026): a people's paid web of spies grows a day at a time, and at
     // its strengths forges a claim (the place it takes at a war's end) and stirs labourers.
     #[test]
