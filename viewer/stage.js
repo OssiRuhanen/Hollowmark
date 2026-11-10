@@ -87,6 +87,8 @@ function stageSync() {
   stage.loading ||= wiki ? Promise.resolve() : loadWiki();
   cardRefresh();
   chatDraw();
+  // The relief map (map3d.js) draws the valley from the same world.
+  window.map3d?.sync(state, lives, factionColor);
 }
 
 // A narrow screen (a phone held upright) gets its own framing.
@@ -1286,10 +1288,16 @@ function stageFrame(now) {
   const light = lightOf(hour, weather);
   stage.lights = []; stage.smoke = []; stage.tags = []; stage.panelBtns = [];
   const alpha = Math.min(1, stage.fade * 1.4);
-  const valley = stage.fade < 0.99 && drawValley(ctx, W, H, now, dt, weather.season);
+  // With the relief map on, the valley is its: this canvas lies clear over it (the hour's light and the weather
+  // still fall on it) and lets the pointer through until a place is stepped into.
+  const relief = window.map3d?.on;
+  cv.style.pointerEvents = relief && !stage.scene ? "none" : "";
+  if (relief) ctx.clearRect(0, 0, W, H);
+  const valley = stage.fade < 0.99 && !relief && drawValley(ctx, W, H, now, dt, weather.season);
   let place = null;
   if (stage.shown) { ctx.globalAlpha = alpha; place = drawScene(ctx, W, H, now, dt, weather.season); ctx.globalAlpha = 1; }
-  cloudShadows(ctx, now, weather, stage.scene && stage.view ? stage.view : stage.valleyView);
+  const under = stage.scene && stage.view ? stage.view : stage.valleyView;
+  if (under && !(relief && !stage.scene)) cloudShadows(ctx, now, weather, under);
   skyStep(ctx, W, H, dt, now, weather, light, stage.scene ? stage.smoke : []);
   drawLight(ctx, W, H, dpr, light, stage.lights);
   if (valley) valley();

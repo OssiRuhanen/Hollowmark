@@ -52,8 +52,13 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 let state = null, lives, field = null, scene, camera, renderer, terrain, water, things = new THREE.Group();
 let pal, palTex, distTex, labels = [], picked = null, hovered = -1, mode = 1;
 const factionColor = {};
-// With a people's code the valley is shown as that people knows it.
-const fogged = !!query.get("code");
+// Under fog of war (a people's code, or a visitor on the mirror) the valley is shown as that people knows it.
+let fogged = false;
+// On the viewer's Map tab this is the valley of the stage (stage.js), which keeps the scenes inside places;
+// on map3d.html it stands alone and reads the world itself.
+const host = $("#stage"), wrap = host ? host.parentElement : document.body, view = { w: 1, h: 1, left: 0, top: 0 };
+let on = true;
+try { on = !host || localStorage.getItem("hollowmark-map3d") !== "off"; } catch {}
 
 // ---- The land: heights, provinces and colours, computed once per set of places.
 
@@ -491,7 +496,7 @@ function tokenAt(sx, sy) {
   let best = null, near = 16;
   for (const s of tokens) {
     v.set(s.x, s.h + 2 * size, s.y).project(camera);
-    const d = Math.hypot((v.x * 0.5 + 0.5) * innerWidth - sx, (-v.y * 0.5 + 0.5) * innerHeight - sy);
+    const d = Math.hypot((v.x * 0.5 + 0.5) * view.w - sx, (-v.y * 0.5 + 0.5) * view.h - sy);
     if (v.z < 1 && d < near) { near = d; best = s; }
   }
   return best;
@@ -601,7 +606,7 @@ function paintPeoples() {
 const worksOf = (p) => [...new Set((p.resources || []).filter((r) => r.building != null).map((r) => words(r.item)))];
 
 function buildLabels() {
-  const box = $("#labels");
+  const box = $("#m3-labels");
   box.innerHTML = "";
   labels = field.places.map((pl, k) => {
     const home = Object.entries(state.factions).find(([, f]) => f.home === pl.pid)?.[1];
@@ -626,7 +631,7 @@ function buildLabels() {
 }
 
 function placeLabels() {
-  const W = innerWidth, H = innerHeight, taken = [], v = new THREE.Vector3();
+  const W = view.w, H = view.h, taken = [], v = new THREE.Vector3();
   for (const l of labels) {
     v.copy(l.at).project(camera);
     l.w ||= l.el.offsetWidth;
@@ -642,14 +647,8 @@ function placeLabels() {
 function drawPeoples() {
   const lands = {};
   for (const pl of field.places) if (pl.p.owner) lands[pl.p.owner] = (lands[pl.p.owner] || 0) + 1;
-  $("#peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${factionColor[fid]}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${mode === 3 ? `🛡 ${state.creatures.filter((m) => m.faction === fid).length}${f.hostile?.length ? " · at war with " + f.hostile.map((o) => esc(state.factions[o]?.name || o)).join(", ") : ""}` : lands[fid] || 0}</span></div>`).join("");
+  $("#m3-peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${factionColor[fid]}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${mode === 3 ? `🛡 ${state.creatures.filter((m) => m.faction === fid).length}${f.hostile?.length ? " · at war with " + f.hostile.map((o) => esc(state.factions[o]?.name || o)).join(", ") : ""}` : lands[fid] || 0}</span></div>`).join("");
 }
-
-// A people's name in the list flies to its home.
-$("#peoples").onclick = (e) => {
-  const pl = field.places.find((p) => p.pid === e.target.closest("[data-home]")?.dataset.home);
-  if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
-};
 
 // A home's market: its purse, what it pays most for and what it holds most of.
 function marketHtml(pid) {
@@ -664,9 +663,9 @@ function marketHtml(pid) {
 }
 
 function drawCard() {
-  const card = $("#card"), pl = field.places[picked], s = chosen && tokens.find((t) => t.id === chosen);
+  const card = $("#m3-card"), pl = field.places[picked], s = chosen && tokens.find((t) => t.id === chosen);
   card.hidden = !pl && !s;
-  const name = (fid) => `<b style="color:${factionColor[fid]};text-shadow:0 0 1px #2a1c0f">${esc(state.factions[fid]?.sigil || "")} ${esc(state.factions[fid]?.name || fid)}</b>`;
+  const name = (fid) => `<b style="color:${factionColor[fid]}">${esc(state.factions[fid]?.sigil || "")} ${esc(state.factions[fid]?.name || fid)}</b>`;
   if (s) {
     const at = (pid) => esc(state.places[pid]?.name || "somewhere"), bag = (b) => Object.entries(b || {}).map(([k, n]) => `${n} ${esc(words(k))}`).join(", ");
     const people = s.c?.faction || s.m?.faction || s.fid, where = s.to ? `on the road to ${at(s.to)}` : `at ${at((s.c || s.m || s.w).place)}`;
@@ -687,7 +686,8 @@ function drawCard() {
     ${p.resources?.length ? `<p><span class="muted">Yields</span> ${p.resources.map((r) => esc(r.item.replace(/_/g, " "))).join(", ")}</p>` : ""}
     ${p.buildings.length ? `<p><span class="muted">Buildings (${p.buildings.length})</span> ${Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => esc(k.replace(/_/g, " ")) + (n > 1 ? " ×" + n : "")).join(", ")}</p>` : ""}
     ${marketHtml(pl.pid)}${worksOf(p).length ? `<p><span class="muted">Works yield</span> ${esc(worksOf(p).join(", "))}</p>` : ""}
-    ${here.length ? `<p><span class="muted">Here (${here.length})</span> ${here.slice(0, 14).map((c) => `<span style="color:${factionColor[c.faction] || "#444"};text-shadow:0 0 1px #2a1c0f">${esc(c.name)}</span>`).join(", ")}${here.length > 14 ? " …" : ""}</p>` : ""}`;
+    ${host ? `<p><button data-enter="${esc(pl.pid)}">Step in ›</button></p>` : ""}
+    ${here.length ? `<p><span class="muted">Here (${here.length})</span> ${here.slice(0, 14).map((c) => `<span style="color:${factionColor[c.faction] || "#ccc"}">${esc(c.name)}</span>`).join(", ")}${here.length > 14 ? " …" : ""}</p>` : ""}`;
 }
 
 // ---- The camera: drag to move, wheel or pinch to come closer, right drag (or shift) to turn.
@@ -705,7 +705,7 @@ function placeCamera(dt) {
 // Where a point of the screen meets the land.
 function groundAt(sx, sy) {
   const ray = new THREE.Raycaster();
-  ray.setFromCamera(new THREE.Vector2((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1), camera);
+  ray.setFromCamera(new THREE.Vector2((sx / view.w) * 2 - 1, -(sy / view.h) * 2 + 1), camera);
   const o = ray.ray.origin, d = ray.ray.direction;
   if (d.y >= -1e-4) return null;
   let t = Math.max(0, (o.y - 80) / -d.y);
@@ -722,7 +722,7 @@ function controls(canvas) {
   let moved = 0, pinch = 0;
   const clamp = () => { goal.x = Math.min(1040, Math.max(-40, goal.x)); goal.z = Math.min(680, Math.max(-40, goal.z)); goal.dist = Math.min(1500, Math.max(170, goal.dist)); };
   const pan = (dx, dy) => {
-    const per = (2 * cam.dist * Math.tan((FOV * Math.PI) / 360)) / innerHeight, el = (36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI / 180;
+    const per = (2 * cam.dist * Math.tan((FOV * Math.PI) / 360)) / view.h, el = (36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI / 180;
     const rx = -dx * per, rz = (-dy * per) / Math.sin(el), c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
     goal.x += rx * c + rz * s; goal.z += -rx * s + rz * c;
   };
@@ -736,46 +736,60 @@ function controls(canvas) {
   canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, e); moved = 0; pinch = 0; });
   canvas.addEventListener("pointermove", (e) => {
     const was = pointers.get(e.pointerId);
-    if (!was) return hover(e.clientX, e.clientY);
-    const dx = e.clientX - was.clientX, dy = e.clientY - was.clientY;
+    if (!was) return hover((e.clientX - view.left), (e.clientY - view.top));
+    const dx = (e.clientX - view.left) - (was.clientX - view.left), dy = (e.clientY - view.top) - (was.clientY - view.top);
     pointers.set(e.pointerId, e);
     moved += Math.abs(dx) + Math.abs(dy);
     if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()], gap = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      if (pinch) zoom(pinch / gap, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+      const [a, b] = [...pointers.values()], gap = Math.hypot((a.clientX - view.left) - (b.clientX - view.left), (a.clientY - view.top) - (b.clientY - view.top));
+      if (pinch) zoom(pinch / gap, ((a.clientX - view.left) + (b.clientX - view.left)) / 2, ((a.clientY - view.top) + (b.clientY - view.top)) / 2);
       pinch = gap; pan(dx / 2, dy / 2);
     } else if (e.buttons & 2 || e.shiftKey) goal.yaw -= dx * 0.005;
     else pan(dx, dy);
     clamp();
   });
   const up = (e) => {
-    if (pointers.delete(e.pointerId) && moved < 6 && e.type === "pointerup") { const s = tokenAt(e.clientX, e.clientY), g = groundAt(e.clientX, e.clientY), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(k === 255 || k === picked ? null : k, s); }
+    if (pointers.delete(e.pointerId) && moved < 6 && e.type === "pointerup") { const s = tokenAt((e.clientX - view.left), (e.clientY - view.top)), g = groundAt((e.clientX - view.left), (e.clientY - view.top)), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(k === 255 || k === picked ? null : k, s); }
     pinch = 0;
   };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
-  canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012), e.clientX, e.clientY); }, { passive: false });
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012), (e.clientX - view.left), (e.clientY - view.top)); }, { passive: false });
 }
 
 function hover(sx, sy) {
-  const s = tokenAt(sx, sy), g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255, tip = $("#tip");
+  const s = tokenAt(sx, sy), g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255, tip = $("#m3-tip");
   tip.hidden = !s && k === 255;
   if (!tip.hidden) { tip.textContent = s ? tokenName(s) + (s.c?.activity?.label ? " · " + s.c.activity.label : "") : field.places[k].p.name; tip.style.left = sx + 14 + "px"; tip.style.top = sy + 12 + "px"; }
-  $("#map").style.cursor = s ? "pointer" : "";
+  $("#map3d").style.cursor = s ? "pointer" : "";
   if (k === hovered) return;
   hovered = k; paintPeoples();
 }
 
-function pick(k, token) { picked = token ? null : k; chosen = token?.id || null; paintPeoples(); drawCard(); }
+function pick(k, token) {
+  // On the stage, folk and creatures open its own cards.
+  if (host && token?.c) return cardOpen({ person: token.id });
+  if (host && token?.m) return cardOpen({ creature: token.m.id });
+  picked = token ? null : k; chosen = token?.id || null; paintPeoples(); drawCard();
+}
 
 // ---- The world, read every few seconds.
 
 async function poll() {
   try {
     const code = query.get("code");
-    state = await (await fetch(`${globalThis.API_BASE || ""}/api/state${code ? "?code=" + encodeURIComponent(code) : ""}`)).json();
-  } catch { return; }
-  Object.keys(state.factions).filter((f) => !FIXED_COLORS[f]).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
-  Object.assign(factionColor, FIXED_COLORS);
+    const world = await (await fetch(`${globalThis.API_BASE || ""}/api/state${code ? "?code=" + encodeURIComponent(code) : ""}`)).json();
+    lives ??= await fetch(`${globalThis.API_BASE || ""}/api/lives`).then((r) => r.json()).catch(() => null) || {};
+    Object.keys(world.factions).filter((f) => !FIXED_COLORS[f]).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
+    sync(world, lives, FIXED_COLORS);
+  } catch {}
+}
+
+// The world as it now is: the land is rebuilt only when its places change.
+function sync(world, trod, colors) {
+  if (!on || !world) return;
+  state = world; lives = trod || {};
+  Object.assign(factionColor, colors);
+  fogged = !!query.get("code") || Object.values(state.places).some((p) => "seen" in p);
   const known = Object.entries(state.places).filter(([, p]) => !p.hidden), proj = projector(known.map(([, p]) => p));
   const places = known.map(([pid, p]) => { const [x, y] = proj(p.x, p.y); return { pid, p, x, y, kind: p.kind }; });
   const index = Object.fromEntries(places.map((pl, k) => [pl.pid, k]));
@@ -786,7 +800,6 @@ async function poll() {
   const key = places.map((pl) => pl.pid + pl.kind + pl.x.toFixed(0) + pl.y.toFixed(0)).join();
   if (key !== field?.key) {
     // Trips along each road in the last month, in four steps of wear, as the old map has them.
-    lives ??= await fetch(`${globalThis.API_BASE || ""}/api/lives`).then((r) => r.json()).catch(() => null) || {};
     const trips = lives.roads, most = Math.max(1, ...Object.values(trips || {}));
     const wear = (a, b) => { if (!trips) return 2; const n = trips[a < b ? `${a}|${b}` : `${b}|${a}`] || 0; return n >= most / 6 ? 3 : n >= most / 25 ? 2 : n ? 1 : 0; };
     const roads = (state.routes || []).filter(([a, b]) => a in index && b in index).map(([a, b]) => [index[a], index[b], wear(a, b)]);
@@ -808,8 +821,20 @@ async function poll() {
 
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!field) return;
+  // On the stage the valley shows while no place is stepped into (and behind one as it fades in).
+  const tab = !host || $("#tab-map").classList.contains("active"), out = !host || !stage.scene, shown = on && !!field && tab && (out || stage.fade < 0.99);
+  $("#map3d").style.display = shown ? "" : "none";
+  $("#m3-labels").style.display = $("#m3-list").style.display = shown && out ? "" : "none";
+  $("#m3-side").style.display = out ? "" : "none";
+  if (host) $("#legend-open").style.display = on ? "none" : "";
+  if (!shown) return;
+  const r = $("#map3d").getBoundingClientRect();
+  if (r.width !== view.w || r.height !== view.h) size(r);
+  view.left = r.left; view.top = r.top;
   const dt = Math.min(100, now - (frame.last || now)); frame.last = now;
+  // Whoever the stage follows is kept in the middle while they are on the road.
+  const led = host && stage.follow && tokens.find((t) => t.id === stage.follow);
+  if (led) Object.assign(goal, { x: led.x, z: led.y, dist: Math.min(goal.dist, 420) });
   placeCamera(dt);
   terrain.material.uniforms.time.value = now / 1000;
   terrain.material.uniforms.mode.value += ([0, 1, 0.3, 0.85][mode] - terrain.material.uniforms.mode.value) * Math.min(1, dt / 150);
@@ -818,8 +843,27 @@ function frame(now) {
   placeLabels();
 }
 
+function size(r) {
+  view.w = Math.max(1, r.width); view.h = Math.max(1, r.height);
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(view.w, view.h, false);
+  camera.aspect = view.w / view.h; camera.updateProjectionMatrix();
+  for (const l of labels) l.w = 0;
+}
+
 function start() {
-  const canvas = $("#map");
+  // The map's own things: its canvas under the stage's, names over it, and a column of the views, the peoples and the card.
+  const make = (tag, id, html = "") => { const el = document.createElement(tag); el.id = id; el.innerHTML = html; return el; };
+  const canvas = make("canvas", "map3d"), side = make("div", "m3-side", `<div id="m3-modes" class="m3-panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button>${host ? '<button id="m3-flat" title="The old flat map, or this one">2D</button>' : ""}</div><div id="m3-list"><div id="m3-peoples" class="m3-panel"></div><div id="m3-card" class="m3-panel" hidden></div></div>`);
+  wrap.prepend(canvas);
+  (host || canvas).after(make("div", "m3-labels"), side, make("div", "m3-tip"));
+  if (host) host.style.position = "relative";
+  $("#m3-tip").hidden = true;
+  $("#m3-peoples").onclick = (e) => {
+    // A people's name in the list flies to its home.
+    const pl = field.places.find((p) => p.pid === e.target.closest("[data-home]")?.dataset.home);
+    if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
+  };
+  $("#m3-card").onclick = (e) => { if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); };
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   scene = new THREE.Scene();
   scene.background = new THREE.Color(...HAZE);
@@ -829,14 +873,18 @@ function start() {
   sun.position.set(-0.5, 0.72, -0.48);
   scene.add(sun);
   camera = new THREE.PerspectiveCamera(FOV, 1, 5, 6000);
-  const size = () => { renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); for (const l of labels) l.w = 0; };
-  addEventListener("resize", size); size();
   const at = query.get("cam")?.split(",").map(Number);
   if (at) { [goal.x, goal.z, goal.dist, goal.yaw = 0] = at; Object.assign(cam, goal); }
   controls(canvas);
-  for (const b of document.querySelectorAll("#modes button")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === b)); if (field) { buildLabels(); drawWays(); drawPeoples(); } };
-  if (query.get("mode")) document.querySelector(`#modes button[data-mode="${query.get("mode")}"]`)?.click();
-  poll().then(() => requestAnimationFrame(frame));
-  setInterval(poll, 5000);
+  canvas.addEventListener("dblclick", (e) => { const g = host && groundAt(e.clientX - view.left, e.clientY - view.top), k = g ? field.id[field.cell(g.x, g.z)] : 255; if (k !== 255) enterPlace(field.places[k].pid); });
+  for (const b of document.querySelectorAll("#m3-modes button[data-mode]")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#m3-modes button[data-mode]").forEach((o) => o.classList.toggle("on", o === b)); if (field) { buildLabels(); drawWays(); drawPeoples(); } };
+  if (query.get("mode")) document.querySelector(`#m3-modes button[data-mode="${query.get("mode")}"]`)?.click();
+  const flat = $("#m3-flat");
+  const turn = () => { flat.textContent = on ? "2D" : "3D map"; for (const b of document.querySelectorAll("#m3-modes button[data-mode]")) b.hidden = !on; };
+  if (flat) { flat.onclick = () => { on = !on; try { localStorage.setItem("hollowmark-map3d", on ? "on" : "off"); } catch {} turn(); }; turn(); }
+  requestAnimationFrame(frame);
+  // The stage hands the world over as it reads it; alone, the map reads it itself.
+  if (host) window.map3d = { get on() { return on && !!field; }, sync };
+  else { poll(); setInterval(poll, 5000); }
 }
 start();

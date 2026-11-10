@@ -4,38 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Hollowmark – the valley</title>
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #b9b8a8; font-family: Georgia, serif; color: #2a1c0f; }
-  canvas#map { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-  #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-  .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; color: #fff8e6; text-shadow: 0 0 3px #1c1208, 0 0 3px #1c1208, 0 1px 2px #1c1208; will-change: transform; }
-  .lbl.home { font-size: 15px; font-weight: bold; letter-spacing: .03em; }
-  .panel { position: fixed; background: rgba(244, 232, 204, .93); border: 1px solid #5a4632; border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
-  #modes { top: 10px; left: 10px; padding: 4px; display: flex; gap: 4px; }
-  #modes button { font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid #5a4632; border-radius: 4px; background: #e6d6ae; color: inherit; cursor: pointer; }
-  #modes button.on { background: #5a4632; color: #f4e8cc; }
-  #peoples { bottom: 10px; left: 10px; padding: 6px 10px; font-size: 13px; line-height: 1.5; }
-  #peoples i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; border: 1px solid rgba(0, 0, 0, .4); vertical-align: -1px; }
-  #card { top: 10px; right: 10px; width: min(300px, calc(100vw - 20px)); max-height: calc(100vh - 20px); overflow: auto; padding: 10px 12px; font-size: 13px; line-height: 1.4; box-sizing: border-box; }
-  #card h3 { margin: 0 0 2px; font-size: 17px; }
-  #card .muted { color: #6b5a44; }
-  #card p { margin: 6px 0; }
-  #card table.market { border-collapse: collapse; width: 100%; font-size: 12px; }
-  #card table.market td, #card table.market th { padding: 1px 4px; text-align: right; }
-  #card table.market td:first-child { text-align: left; }
-  #card table.market th { color: #6b5a44; font-weight: normal; }
-  #card table.market th[colspan] { text-align: left; padding-top: 5px; font-style: italic; }
-  #tip { position: fixed; pointer-events: none; padding: 2px 7px; font-size: 12px; background: rgba(28, 18, 8, .85); color: #f4e8cc; border-radius: 3px; }
-  @media (max-width: 700px) { #peoples { font-size: 11px; } #card { top: auto; bottom: 10px; max-height: 45vh; } }
-</style>
+<link rel="stylesheet" href="map3d.css">
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: #b9b8a8; } #map3d { border-radius: 0; }</style>
 </head>
 <body>
-<canvas id="map"></canvas>
-<div id="labels"></div>
-<div id="modes" class="panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button></div>
-<div id="peoples" class="panel"></div>
-<div id="card" class="panel" hidden></div>
-<div id="tip" hidden></div>
 <script src="terrain.js"></script>
 <script type="module" src="map3d.js"></script>
 </body>
