@@ -784,7 +784,9 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
             if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
                 match crate::economy::lever(world, content, &fid, k, &text, log) {
                     Ok(said) => log.push_data(tick, "council", None, &[to], format!("A voice from beyond would {said} ({}).", world.people_name(&fid)), serde_json::json!({"news_for": fid})),
-                    Err(e) => eprintln!("mailbox {k} for {to}: {e}"),
+                    // Said to the people, as its motions' failures are: the panel answered "Sent." and the
+                    // refusal went to the host's log alone (the review of Nov 10 2026).
+                    Err(e) => log.push_data(tick, "council", None, &[to], format!("A voice from beyond would set {k} \"{text}\" ({}), and it does not hold: {e}.", world.people_name(&fid)), serde_json::json!({"news_for": fid})),
                 }
             }
         }
