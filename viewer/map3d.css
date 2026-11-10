@@ -95,6 +95,7 @@ header #tabs { display: none; }
 #alerts button.bad { border-left-color: #d0553a; }
 #alerts button:hover { background: #3a2f22; }
 #m3-card .good, #realm .good { color: #8fc46a; } #m3-card .bad { color: #e07a5f; }
-@media (max-width: 700px) { #alerts { top: 122px; max-width: 70%; } #alerts button { font-size: 11px; } }
+/* On a phone the alerts stand over the finder at the foot, clear of the rail and the modes at the top, and the first hint in the middle. */
+@media (max-width: 700px) { #alerts { top: auto; bottom: 152px; right: 8px; max-width: 80%; } #alerts button { font-size: 11px; } .stage-hint { top: 38%; width: calc(100% - 40px); } }
 #realm .book { margin: 6px 0 8px; padding: 6px 8px; border: 1px solid #4a3d2c; border-radius: 6px; background: rgba(0, 0, 0, .18); line-height: 1.5; }
 #realm .bad { color: #e07a5f; }
