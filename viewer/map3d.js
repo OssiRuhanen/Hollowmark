@@ -888,12 +888,12 @@ const forStage = {
   hover, 
   pick(sx, sy) { const s = tokenAt(sx, sy), g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(k === 255 || k === picked ? null : k, s); },
   // Its lists stand back while a place is stepped into; the old flat valley has no use for the canvas.
-  shown(out) { $("#map3d").style.display = on ? "" : "none"; $("#m3-labels").style.display = $("#m3-list").style.display = on && out ? "" : "none"; $("#m3-side").style.display = out ? "" : "none"; },
+  shown(out) { $("#map3d").style.display = on ? "" : "none"; $("#m3-labels").style.display = $("#m3-list").style.display = on && out ? "" : "none"; $("#m3-modes").style.display = out ? "" : "none"; if (!out) $("#m3-show").hidden = true; },
 };
 
 function size(r) {
   view.w = Math.max(1, r.width); view.h = Math.max(1, r.height);
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(view.w, view.h, false);
+  renderer.setPixelRatio(Math.min(matchMedia("(pointer: coarse)").matches ? 1.5 : 2, devicePixelRatio)); renderer.setSize(view.w, view.h, false);
   camera.aspect = view.w / view.h; camera.updateProjectionMatrix();
   for (const l of labels) l.w = 0;
 }
@@ -938,7 +938,10 @@ function start() {
   if (flat) { flat.onclick = () => { on = !on; try { localStorage.setItem("hollowmark-map3d", on ? "on" : "off"); } catch {} turn(); }; turn(); }
   // The stage hands the world over as it reads it and asks for each picture; alone, the map reads and draws by itself.
   if (host) return (window.map3d = forStage);
-  const loop = (now) => { requestAnimationFrame(loop); if (field) render(now); };
+  let touched = 0;
+  for (const ev of ["pointermove", "pointerdown", "wheel", "keydown"]) addEventListener(ev, () => (touched = performance.now()), { passive: true, capture: true });
+  // Left alone it draws 20 times a second, as on the stage.
+  const loop = (now) => { requestAnimationFrame(loop); if (field && (now - touched < 1500 || now - (render.last || 0) >= 48)) render(now); };
   requestAnimationFrame(loop);
   poll(); setInterval(poll, 5000);
 }

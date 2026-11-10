@@ -652,39 +652,16 @@ function diplomacyBoard() {
 // is now two sliders and a note, and a motion shows only what it takes.
 const STANCE_STEPS = ["enemy", "rival", "neutral", "friend"];
 const TRADE_STEPS = ["shun", "wary", "open", "seek"];
-const STEP_SAY = {
-  enemy: "weaken them: raid, steal, war", rival: "outdo them, spy, hard bargains", neutral: "no word", friend: "seek treaties, stand by them",
-  shun: "trade nothing with them", wary: "only at a good price, nothing that arms them", open: "no word", seek: "seek their trade and markets",
-};
-
-function leversOf(fid, f) {
+// The motion form of a people one speaks for (the realm's Council on the map): any motion the engine's
+// propose takes, with its own fields.
+function councilForm(fid, f) {
   const to = myPeoples.get(fid);
   if (!to) return "";
   const others = Object.keys(state.factions).filter((x) => x !== fid);
-  // A row for each other people: the stance wished (the leader weighs it), trade and a note (all members read them).
-  const rows = others.map((o) => {
-    const now = f.stance?.[o] || "neutral", wish = f.wish?.[o] || now, t = f.toward?.[o] || {}, trade = t.trade || "open";
-    return `<div class="toward-row" data-other="${esc(o)}">
-      <div class="toward-name">${sig(o)}${esc(state.factions[o].name)}${wish === now ? "" : ` <span class="muted">held: ${now}</span>`}</div>
-      <label class="slider">Stance <input type="range" name="stance" min="0" max="3" step="1" value="${STANCE_STEPS.indexOf(wish)}"> <b>${wish}</b> <small class="muted">${STEP_SAY[wish]}</small></label>
-      <label class="slider">Trade <input type="range" name="trade" min="0" max="3" step="1" value="${TRADE_STEPS.indexOf(trade)}"> <b>${trade}</b> <small class="muted">${STEP_SAY[trade]}</small></label>
-      <input name="note" maxlength="150" placeholder="a word on them, in your own words (all your people read it)" value="${esc(t.note || "")}">
-      <span class="toward-result muted"></span></div>`;
-  }).join("");
-  const rate = (name, label, max, v) => `<label class="slider">${label} <input type="range" name="${name}" min="0" max="${max}" step="1" value="${v}" data-was="${v}"> <b>${v}</b></label>`;
   const home = state.places[f.home];
   const buildings = (home?.buildings || []).filter((b) => b.faction === fid && !b.owner).map((b) => `<option value="${b.id}">${esc(wiki?.buildings?.[b.kind]?.name || b.kind)} #${b.id}</option>`).join("");
   const people = Object.values(state.characters || {}).filter((c) => c.alive).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
-  return `<div class="realm levers" style="border-top-color:${factionColor[fid]}"><h2>🎚 ${sig(fid)}${esc(f.name)} · your levers</h2>
-    <div class="muted">treasury ${f.treasury ?? "?"} coins${f.proposals?.length ? ` · ${f.proposals.length} motion(s) waiting for the council` : ""} · You are a voice, not a ruler: your people's own minds decide, and others may sway them.</div>
-    <form class="course-form" data-to="${esc(to)}"><b>🧭 Course</b> <span class="muted">the long way your people goes, for seasons; its nights plan by it and its council sets aims that serve it</span>
-      <textarea name="text" maxlength="500" rows="2">${esc(f.course?.text || "")}</textarea> <button>Set course</button> <span class="lever-result muted"></span></form>
-    <div class="toward" data-to="${esc(to)}"><b>🤝 Toward each people</b> <span class="muted">stance is a wish your leader weighs at night; trade and the note every member reads at night</span>${rows}</div>
-    <form class="levy-form" data-to="${esc(to)}"><b>💰 Rates</b> <span class="muted">each one moved goes to your council as a motion</span>
-      <div class="rates">${rate("tax", "Tax %", 50, f.tax ?? 0)}${rate("tithe", "Tithe %", 50, f.tithe ?? 0)}${rate("duty", "Caravan duty %", 80, f.duty ?? f.tax ?? 0)}${rate("toll", "Toll (coins)", 50, f.toll ?? 0)}</div>
-      <button>Propose</button> <span class="lever-result muted"></span>
-      <details class="fold"><summary class="muted">what the rates do</summary><div class="rate-cards">${rateCards(f)}</div></details></form>
-    <form class="motion-form" data-to="${esc(to)}"><b>📜 Motion to your council</b>
+  return `<div class="levers"><form class="motion-form" data-to="${esc(to)}">
       <select name="motion">${Object.entries(MOTION_GROUPS).map(([g, ms]) => `<optgroup label="${g}">${ms.map((m) => `<option value="${m}">${MOTIONS[m][0]}</option>`).join("")}</optgroup>`).join("")}</select>
       <div class="motion-what muted"></div>
       <div class="motion-fields">${MOTION_FIELDS.filter(([, , , , , part]) => part !== "terms").map((x) => motionField(x, { others, buildings, people })).join("")}</div>
@@ -765,35 +742,8 @@ function motionField([name, label, only, help, type], { others, buildings, peopl
   return `<label class="field" data-only="${only}"><span>${label} <a class="hint" tabindex="0" title="${esc(help)}">ⓘ</a></span>${input}<small class="muted" hidden>${help}</small></label>`;
 }
 
-function bindLevers() {
-  for (const form of document.querySelectorAll("#realms .course-form")) form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    sendMessage({ kind: "course", to: form.dataset.to, text: form.elements.text.value.trim() }, form.querySelector(".lever-result"));
-  });
-  // A slider sends when let go; the note when left or Enter is pressed.
-  for (const box of document.querySelectorAll("#realms .toward")) for (const row of box.querySelectorAll(".toward-row")) {
-    const o = row.dataset.other, out = row.querySelector(".toward-result"), q = (n) => row.querySelector(`[name=${n}]`);
-    const say = (input, steps) => { const v = steps[+input.value]; input.nextElementSibling.textContent = v; input.nextElementSibling.nextElementSibling.textContent = STEP_SAY[v]; return v; };
-    q("stance").addEventListener("input", () => say(q("stance"), STANCE_STEPS));
-    q("trade").addEventListener("input", () => say(q("trade"), TRADE_STEPS));
-    q("stance").addEventListener("change", () => sendMessage({ kind: "stance", to: box.dataset.to, text: `${o}=${say(q("stance"), STANCE_STEPS)}` }, out));
-    const toward = () => { const note = q("note").value.trim().replace(/\s+/g, " "); sendMessage({ kind: "toward", to: box.dataset.to, text: `${o}=${TRADE_STEPS[+q("trade").value]}${note ? `: ${note}` : ""}` }, out); q("note").defaultValue = q("note").value; };
-    q("trade").addEventListener("change", toward);
-    q("note").addEventListener("change", () => q("note").value !== q("note").defaultValue && toward());
-    q("note").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); q("note").blur(); } });
-  }
-  // Only the rates moved go, each its own message.
-  for (const form of document.querySelectorAll("#realms .levy-form")) {
-    for (const i of form.querySelectorAll("input[type=range]")) i.addEventListener("input", () => (i.nextElementSibling.textContent = i.value));
-    form.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      const out = form.querySelector(".lever-result");
-      const changed = [...form.querySelectorAll("input[type=range]")].filter((i) => i.value !== i.dataset.was);
-      if (!changed.length) return (out.textContent = "move a rate first");
-      for (const i of changed) if (!(await sendMessage({ kind: "levy", to: form.dataset.to, text: `${i.name}=${i.value}` }, out))) return;
-    });
-  }
-  for (const form of document.querySelectorAll("#realms .motion-form")) {
+function bindLevers(root) {
+  for (const form of document.querySelectorAll(`${root} .motion-form`)) {
     const list = form.querySelector("datalist");
     for (const i of form.querySelectorAll("[data-people]")) i.setAttribute("list", list.id);
     // Only the fields the chosen motion takes show (and are sent), and the motion says what it does.
@@ -850,14 +800,14 @@ const renownParts = (f) => f.renown_from?.length
 
 function drawRealms() {
   // A refresh must not wipe a motion being written.
-  if (document.activeElement?.closest?.("#realms form, #realms select, #realms .toward")) return;
+  if (document.activeElement?.closest?.("#realms select")) return;
   // Renown is public: the worth of each people's treasures and treasury, most famed first.
   const famed = Object.entries(state.factions).sort((a, b) => (b[1].renown || 0) - (a[1].renown || 0));
   const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store (each more of a kind counts half the one before), the relics its folk carry or keep, its great works, the square root of its treasury, and glory: a lich or a lord of the wild slain wins renown for every people that fought it. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight. Click a people to see what theirs is made of.</div><ol class="laws">${famed.map(([fid, f]) => `<li><details class="fold"><summary>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></summary>${renownParts(f)}</details></li>`).join("")}</ol></div>`;
   // One's own peoples' levers first; a keeper picks whose eyes to see through here as well.
   const keeper = isKeeper ? `<div class="realm diplo-board"><label>👁 Keeper: see the valley as <select onchange="setViewAs(this.value)"><option value="">the whole valley</option>${Object.entries(state.factions).map(([id, x]) => `<option value="${esc(id)}"${id === viewAs ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label> <span class="muted">${viewAs ? "its players' levers show below; the mailbox takes them only from its own players" : "pick a people to see its levers as its players do"}</span></div>` : "";
-  const levers = [...myPeoples.keys()].filter((id) => state.factions[id]).map((id) => leversOf(id, state.factions[id])).join("");
-  $("#realms").innerHTML = keeper + levers + diplomacyBoard() + board + famed.map(([fid, f]) => {
+  // One's own people's levers are on the map (the realm's menu); here is every people as it is known.
+  $("#realms").innerHTML = keeper + diplomacyBoard() + board + famed.map(([fid, f]) => {
     const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
     const home = state.places[f.home];
     const minions = state.creatures.filter((m) => m.faction === fid);
@@ -899,7 +849,6 @@ function drawRealms() {
   }).join("");
   document.querySelectorAll("#realms .member").forEach((el) => el.addEventListener("click", () => openPerson(el.dataset.person)));
   keepFolds($("#realms"));
-  bindLevers();
 }
 
 // ---------- reports and Logos ----------

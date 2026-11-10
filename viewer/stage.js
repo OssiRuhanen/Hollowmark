@@ -1272,6 +1272,10 @@ function fxLayer(ctx, W, now, posOf, keep, voices) {
 function stageFrame(now) {
   if (!$("#tab-map").classList.contains("active")) { stage.on = false; return; }
   requestAnimationFrame(stageFrame);
+  // Left alone with the camera at rest, the map is drawn 20 times a second, not 60: the water, the clouds
+  // and those walking need no more, and a phone runs cooler (Nov 10 2026).
+  const still = now - (stage.touched || 0) > 1500 && Math.abs(stage.aim.x - stage.cam.x) + Math.abs(stage.aim.y - stage.cam.y) < 0.5 && Math.abs(stage.aim.s - stage.cam.s) < 0.002 && Math.abs((stage.scene ? 1 : 0) - stage.fade) < 0.01 && !stage.fx.length;
+  if (still && now - stage.last < 48) return;
   const dt = Math.min(100, now - stage.last) / 1000;
   stage.last = now;
   const cv = $("#stage"), ctx = cv.getContext("2d");
@@ -1687,3 +1691,5 @@ $("#legend-open").addEventListener("click", () => {
     <b>Lines</b><div class="grid"><span>┄</span><span>someone on the road, to where they are bound</span><span>➔</span><span>a people's band on the march; bold, a raid on another people's home</span><span style="color:#b0413e">▬</span><span>a people's border; its land faintly in its colour</span><span>━</span><span>a road; bolder the more it is walked</span></div>
     <b>Places</b><div class="grid">${Object.entries(kinds).map(([i, ks]) => `<span>${i}</span><span>${[...new Set(ks)].join(", ")}</span>`).join("")}<span>🏠</span><span>houses: a settlement; a people's home is named with its sign</span><span>🐪</span><span>the caravan, at a stop or on the road to the next; hover it</span><span>⛵</span><span>its boats at the cove while it is in the valley</span></div>`;
 });
+
+for (const ev of ["pointermove", "pointerdown", "wheel", "keydown", "touchmove"]) addEventListener(ev, () => (stage.touched = performance.now()), { passive: true, capture: true });

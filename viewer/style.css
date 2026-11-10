@@ -51,9 +51,9 @@ main { padding: 16px 18px; }
 .tab.active { display: block; }
 /* Every tab but the map is a window over it. */
 main { position: relative; }
-.tab.open { display: block; position: absolute; z-index: 40; top: 10px; bottom: 10px; left: 50%; transform: translateX(-50%); width: min(1080px, calc(100% - 20px)); overflow: auto; padding: 14px 18px; background: rgba(27, 23, 18, .97); border: 1px solid var(--gold); border-radius: 10px; box-shadow: 0 8px 40px rgba(0, 0, 0, .6); }
+.tab.open { display: block; position: absolute; z-index: 40; top: 10px; bottom: 10px; left: 96px; right: 12px; max-width: 1080px; overflow: auto; padding: 14px 18px; background: rgba(27, 23, 18, .97); border: 1px solid var(--gold); border-radius: 10px; box-shadow: 0 8px 40px rgba(0, 0, 0, .6); }
 .win-close { position: sticky; top: 0; float: right; z-index: 2; background: #2c251d; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: 16px; padding: 2px 9px; cursor: pointer; }
-@media (max-width: 700px) { .tab.open { top: 4px; bottom: 4px; width: calc(100% - 8px); padding: 10px; } }
+@media (max-width: 700px) { .tab.open { top: 118px; bottom: 4px; left: 4px; right: 4px; padding: 10px; } }
 @media (max-width: 900px) { #stage { height: calc(100dvh - 150px); min-height: 420px; } }
 
 /* A person's or a building's card over the stage; on a phone, along the bottom. */

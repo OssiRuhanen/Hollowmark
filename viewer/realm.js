@@ -7,7 +7,9 @@
 // goes out as the mailbox takes it (sendMessage), so it is the same on the mirror and on a world served here.
 
 const realm = { tab: "", fid: "", html: "", pick: null, good: "", sent: [], out: Object.assign(document.createElement("span"), { id: "realm-result", className: "muted" }) };
-const REALM_TABS = [["economy", "⚒ Economy"], ["trade", "⚖ Trade"], ["diplomacy", "🤝 Diplomacy"], ["war", "⚔ War"], ["spies", "🕵 Spies"], ["people", "👥 People"]];
+const REALM_TABS = [["economy", "⚒ Economy"], ["trade", "⚖ Trade"], ["diplomacy", "🤝 Diplomacy"], ["war", "⚔ War"], ["spies", "🕵 Spies"], ["people", "👥 People"], ["council", "📜 Council"]];
+// The windows over the map, opened from the same menu: each is a tab of the page.
+const WORLD_TABS = [["people", "🧑 Everyone"], ["realms", "🏛 Peoples"], ["chronicle", "📖 Chronicle"], ["logos", "💡 Logos"], ["wiki", "📚 Wiki"], ["join", "🔑 Players"]];
 const gname = (k) => wiki?.items?.[k]?.name || String(k).replace(/_/g, " ");
 const pname = (pid) => state.places[pid]?.name || String(pid || "").replace(/_/g, " ");
 const fname = (fid) => `<b style="color:${factionColor[fid] || "#ccc"}">${sig(fid)}${esc(state.factions[fid]?.name || fid)}</b>`;
@@ -40,6 +42,7 @@ function realmEconomy(fid, f) {
     <p class="muted">Hands: ${Object.entries(orders).map(([o, n]) => `${n} ${esc(o)}`).join(", ") || "none"}</p>
     <h4>Rates <span class="muted">each one changed goes to your council as a motion</span></h4>
     <div class="row rates">${rate("tax", "Tax %", 50, f.tax ?? 0)}${rate("tithe", "Tithe %", 50, f.tithe ?? 0)}${rate("duty", "Duty %", 80, f.duty ?? f.tax ?? 0)}${rate("toll", "Toll c", 50, f.toll ?? 0)} <button data-act="levy">Propose</button></div>
+    <details class="fold"><summary class="muted">what the rates do</summary>${rateCards(f)}</details>
     <h4>Course <span class="muted">the long way your people goes; its nights plan by it</span></h4>
     <div class="row"><textarea name="course" rows="2" maxlength="500">${esc(f.course?.text || "")}</textarea> <button data-act="course">Set course</button></div>`;
 }
@@ -136,30 +139,66 @@ function realmPeople(fid) {
   return rows || `<p class="muted">None of this people's folk are yours to whisper to.</p>`;
 }
 
-// Draws the bar and the open panel; a panel one is typing in is left alone until one is done.
+// Motions waiting for the council, the people's aims and laws, and the form to put a motion of any kind.
+function realmCouncil(fid, f) {
+  const who = (id) => esc(state.characters[id]?.name || id);
+  const waits = (f.proposals || []).map((p) => { const { motion, said, ...rest } = p.motion || {}; return `<li>#${p.id} <b>${esc(said || String(motion).replace(/_/g, " "))}</b> ${esc(said ? "" : Object.entries(rest).filter(([, v]) => v && typeof v !== "object").map(([k, v]) => `${k} ${v}`).join(", "))} <span class="muted">by ${who(p.by)}${p.why ? `: “${esc(p.why)}”` : ""}</span></li>`; }).join("");
+  const list = (title, xs) => (xs?.length ? `<h4>${title}</h4><ol class="plain">${xs.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ol>` : "");
+  return `<p class="muted">${esc(f.governance || "")}${f.governance_note ? ` · ${esc(f.governance_note)}` : ""}. You are its voice, not its ruler: a motion is put in a member's name and the council votes.</p>
+    <h4>Waiting for the council</h4>${waits ? `<ul class="plain">${waits}</ul>` : `<p class="muted">No motion waits.</p>`}
+    ${list("Aims", f.aims)}${list("Laws", f.laws)}
+    <h4>Put a motion</h4>${councilForm(fid, f)}`;
+}
+
+// The menu at the map's edge, as a grand strategy game has it: one's own realm above, the world's books below.
+function railSync(f) {
+  const wrap = document.querySelector(".stage-wrap");
+  if (!$("#rail")) {
+    const btn = (attr, [t, label]) => { const [icon, ...name] = label.split(" "); return `<button data-${attr}="${t}" title="${name.join(" ")}"><span>${icon}</span><small>${name.join(" ")}</small></button>`; };
+    wrap.insertAdjacentHTML("beforeend", `<div id="rail" class="m3-panel"><div class="rail-realm">${REALM_TABS.map((t) => btn("realm", t)).join("")}<hr></div>${WORLD_TABS.map((t) => btn("win", t)).join("")}</div>`);
+    $("#rail").addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.win) return document.querySelector(`#tabs button[data-tab="${b.classList.contains("on") ? "map" : b.dataset.win}"]`).click();
+      realm.tab = realm.tab === b.dataset.realm ? "" : b.dataset.realm; realm.pick = null;
+      // A realm panel and a window do not lie over each other.
+      if (document.querySelector(".tab.open")) document.querySelector('#tabs button[data-tab="map"]').click();
+      realmSync(true);
+    });
+    document.querySelector("#tabs").addEventListener("click", () => setTimeout(() => { if (document.querySelector(".tab.open")) realm.tab = ""; realmSync(true); }));
+  }
+  $("#rail .rail-realm").hidden = !f;
+  const open = document.querySelector(".tab.open")?.id;
+  for (const b of $("#rail").querySelectorAll("button")) b.classList.toggle("on", b.dataset.realm ? !!f && realm.tab === b.dataset.realm : open === `tab-${b.dataset.win}`);
+}
+
+// Draws the menu, the bar and the open panel; a panel one is typing in is left alone until one is done.
 function realmSync(force) {
   const side = $("#m3-side");
   if (!side || !state) return;
   if (!$("#realm-bar")) {
     $("#m3-modes").insertAdjacentHTML("afterend", `<div id="realm-bar" class="m3-panel" hidden></div><div id="realm" class="m3-panel" hidden></div>`);
-    $("#realm-bar").addEventListener("click", (e) => { const t = e.target.closest("[data-tab]")?.dataset.tab; if (t) { realm.tab = realm.tab === t ? "" : t; realm.pick = null; realmSync(true); } });
+    $("#realm-bar").addEventListener("change", (e) => { realm.want = e.target.value; realm.tab = ""; realmSync(true); });
     $("#realm").addEventListener("click", realmClick);
     $("#realm").addEventListener("change", realmChange);
   }
-  const fid = (realm.fid = [...myPeoples.keys()].find((id) => state.factions[id]) || ""), f = state.factions[fid], bar = $("#realm-bar"), panel = $("#realm");
+  const mine = [...myPeoples.keys()].filter((id) => state.factions[id]);
+  const fid = (realm.fid = mine.includes(realm.want) ? realm.want : mine[0] || ""), f = state.factions[fid], bar = $("#realm-bar"), panel = $("#realm");
+  railSync(f);
   bar.hidden = !f;
   panel.hidden = !f || !realm.tab;
   // An open panel takes the list of peoples' place.
   side.classList.toggle("realm-open", !!f && !!realm.tab);
   if (!f) return;
-  const head = `<span class="who">${fname(fid)} <span class="muted">💰 ${f.treasury ?? "?"}</span></span>${REALM_TABS.map(([t, label]) => `<button data-tab="${t}" class="${realm.tab === t ? "on" : ""}">${label}</button>`).join("")}`;
-  if (bar.innerHTML !== head && bar.dataset.html !== head) { bar.innerHTML = head; bar.dataset.html = head; }
+  // One who speaks for several peoples (the keeper) picks whose realm it is.
+  const head = `<span class="who">${mine.length > 1 ? `<select>${mine.map((id) => `<option value="${esc(id)}"${id === fid ? " selected" : ""}>${esc(state.factions[id].name)}</option>`).join("")}</select>` : fname(fid)} <span class="muted">💰 ${f.treasury ?? "?"}</span></span>`;
+  if (bar.dataset.html !== head && !bar.contains(document.activeElement)) { bar.innerHTML = head; bar.dataset.html = head; }
   if (!realm.tab) return;
-  const body = { economy: realmEconomy, trade: realmTrade, diplomacy: realmDiplomacy, war: realmWar, spies: realmSpies, people: realmPeople }[realm.tab](fid, f);
+  const body = { economy: realmEconomy, trade: realmTrade, diplomacy: realmDiplomacy, war: realmWar, spies: realmSpies, people: realmPeople, council: realmCouncil }[realm.tab](fid, f);
   const waits = (realm.sent = realm.sent.filter((w) => w.tick === state.tick));
   const html = `<div class="realm-head"><b>${REALM_TABS.find(([t]) => t === realm.tab)[1]}</b> <span id="realm-result" class="muted"></span>${waits.length ? ` <span class="waits" title="${esc(waits.map((w) => w.what).join("\n"))}">⏳ ${waits.length} on the way: taken up the next hour played</span>` : ""}<button data-tab-close="1" title="Close">×</button></div>${body}`;
   const typing = panel.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
-  if (html !== realm.html && (force || !typing)) { const top = panel.scrollTop; panel.innerHTML = realm.html = html; panel.scrollTop = top; }
+  if (html !== realm.html && (force || !typing)) { const top = panel.scrollTop; panel.innerHTML = realm.html = html; panel.scrollTop = top; if (realm.tab === "council") bindLevers("#realm"); }
   // What the last sending came to stays through redraws.
   if ($("#realm-result") !== realm.out) $("#realm-result").replaceWith(realm.out);
 }

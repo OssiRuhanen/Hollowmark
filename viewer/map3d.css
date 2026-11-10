@@ -62,4 +62,24 @@
 #realm ul.plain { margin: 2px 0; padding-left: 16px; }
 .realm-head .waits { color: #d9a441; font-size: 12px; }
 /* The stage's first hint stands clear of the map's own buttons. */
-@media (min-width: 1000px) { #m3-side.on-stage ~ .stage-hint, .stage-hint:has(~ #m3-side.on-stage) { left: 444px; transform: none; max-width: calc(100% - 456px); } }
+@media (min-width: 1000px) { #m3-side.on-stage ~ .stage-hint, .stage-hint:has(~ #m3-side.on-stage) { left: 490px; transform: none; max-width: calc(100% - 502px); } }
+/* The menu at the map's edge (realm.js): the realm above, the world's windows below. */
+#rail { position: absolute; z-index: 3; top: 46px; left: 12px; width: 54px; max-height: calc(100% - 130px); overflow-y: auto; scrollbar-width: none; padding: 4px; display: flex; flex-direction: column; gap: 3px; font-family: Georgia, serif; color: #e8dcc0; }
+#rail .rail-realm { display: flex; flex-direction: inherit; gap: 3px; }
+#rail .rail-realm[hidden] { display: none; }
+#rail hr { border: 0; border-top: 1px solid #5a4a36; margin: 2px 4px; align-self: stretch; }
+#rail button { flex: none; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 3px 0 2px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; cursor: pointer; font: inherit; }
+#rail button span { font-size: 19px; line-height: 1.2; }
+#rail button small { font-size: 9.5px; color: #a89878; letter-spacing: .02em; }
+#rail button:hover { border-color: #5a4a36; background: #2c251d; }
+#rail button.on { background: #d9a441; border-color: #d9a441; } #rail button.on small { color: #211c16; }
+#m3-side.on-stage { left: 76px; width: min(400px, calc(100% - 88px)); }
+#realm .levers .motion-fields { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+#realm ol.plain { margin: 2px 0; padding-left: 20px; }
+/* The page's tabs are the menu's windows now. */
+header #tabs { display: none; }
+@media (max-width: 700px) {
+  #rail { top: 44px; left: 6px; right: 6px; width: auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  #rail button { min-width: 50px; } #rail hr { border-top: 0; border-left: 1px solid #5a4a36; margin: 4px 2px; }
+  #m3-side.on-stage { top: 106px; left: 6px; width: calc(100% - 12px); max-height: calc(100% - 300px); }
+}
