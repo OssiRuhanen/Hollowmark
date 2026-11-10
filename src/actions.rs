@@ -14693,6 +14693,30 @@ mod tests {
         assert!(log.events.iter().any(|e| e.kind == "wagon_robbed"));
     }
 
+    // Rule: a people's treasury pays its townsfolk to keep its common buildings: the coins go to its home
+    // market's purse (none made, none lost), a kept building does not wear, one it cannot pay for does.
+    #[test]
+    fn a_peoples_keep_goes_to_its_home_market_and_the_unkept_wear() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let f = w.factions.keys().find(|k| w.markets.contains_key(&w.factions[*k].home)).unwrap().clone();
+        let home = w.factions[&f].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.retain(|b| b.faction.as_deref() != Some(f.as_str()));
+        for (id, used) in [(981, 5), (982, 1)] {
+            w.places.get_mut(&home).unwrap().buildings.push(Building { id, kind: "storehouse".into(), faction: Some(f.clone()), level: 1, used, condition: 80.0, ..Default::default() });
+        }
+        w.factions.get_mut(&f).unwrap().wagon_given = true;
+        w.factions.get_mut(&f).unwrap().treasury = crate::economy::KEEP;
+        let (purse, coins) = (w.markets[&home].purse, w.factions[&f].treasury);
+        crate::economy::dawn(&mut w, &c, &mut log);
+        assert_eq!(w.factions[&f].treasury, 0);
+        assert_eq!(w.markets[&home].purse, purse + coins, "the keep is the townsfolk's to spend");
+        let cond = |w: &World, id: u64| w.places[&home].buildings.iter().find(|b| b.id == id).unwrap().condition;
+        assert!(cond(&w, 981) > 80.0, "the one last used is kept: the day's wear is made good");
+        assert_eq!(cond(&w, 982), 80.0, "the other is left to wear");
+    }
+
     // Rule: a planted thought reaches the target as their own, burns the reagents, and a hallowed thing turns it.
     #[test]
     fn a_grave_whisper_plants_a_thought_unless_hallowed() {

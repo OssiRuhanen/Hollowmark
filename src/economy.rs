@@ -210,6 +210,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
         m.stock.retain(|_, v| *v > 0);
     }
+    keep(world, log);
     let tick = world.tick;
     // Each people with a market is given one wagon, once: in the first days only the two peoples that
     // had built one traded at all (a copy of w1, Nov 10 2026: Ashford and the Pact had none).
@@ -230,6 +231,50 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
     }
     let _ = content;
+}
+
+/// Coins a day a people's treasury pays its townsfolk to keep one building it holds in common, for each level.
+pub const KEEP: u32 = 1;
+
+/// What keeping all of a people's common buildings would cost it a day.
+pub fn keep_cost(world: &World, fid: &str) -> u32 {
+    world.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid) && b.owner.is_none()).map(|b| KEEP * b.level.max(1)).sum()
+}
+
+/// At dawn each people with a market pays its townsfolk to keep the buildings it holds in common: the
+/// coins go from its treasury to its home market's purse (so the market can buy again: four markets
+/// of 3,986 coins were sold dry in nine days of a copy of w1, Nov 10 2026, with nothing bringing
+/// coin back), and a building kept does not wear that day. What the treasury cannot pay for wears
+/// as ever, the buildings longest unused first. No coin is made or lost.
+fn keep(world: &mut World, log: &mut Log) {
+    let tick = world.tick;
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        let home = world.factions[&fid].home.clone();
+        if !world.markets.contains_key(&home) {
+            continue;
+        }
+        let mut theirs: Vec<(u64, u64, u32)> = world.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid.as_str()) && b.owner.is_none()).map(|b| (b.used, b.id, KEEP * b.level.max(1))).collect();
+        theirs.sort_by(|a, b| b.cmp(a));
+        let (mut left, mut kept, mut unkept) = (world.factions[&fid].treasury, std::collections::BTreeSet::new(), 0);
+        for (_, id, cost) in theirs {
+            if cost <= left {
+                left -= cost;
+                kept.insert(id);
+            } else {
+                unkept += 1;
+            }
+        }
+        let paid = world.factions[&fid].treasury - left;
+        world.factions.get_mut(&fid).unwrap().treasury = left;
+        world.markets.get_mut(&home).unwrap().purse += paid;
+        // The day's wear (sim's dawn) is made good beforehand.
+        for b in world.places.values_mut().flat_map(|p| &mut p.buildings).filter(|b| kept.contains(&b.id)) {
+            b.condition = (b.condition + actions::WEAR_PER_DAY).min(100.0 + actions::WEAR_PER_DAY);
+        }
+        if unkept > 0 {
+            log.push_data(tick, "keep", Some(&home), &[], format!("{}'s treasury pays its townsfolk {paid} coins to keep its buildings and cannot keep {unkept} more: those wear.", world.factions[&fid].name), serde_json::json!({"news_for": fid, "unkept": unkept}));
+        }
+    }
 }
 
 /// Load a wagon may carry.
@@ -488,6 +533,15 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
     (w.way, w.set_out) = (way, tick);
     w.busy_until = tick + hours.max(1);
     true
+}
+
+/// The keep of a people's buildings, for its folk at night once the treasury holds under 30 days of it.
+pub fn keep_line(world: &World, fid: &str) -> Option<String> {
+    let (f, cost) = (world.factions.get(fid)?, keep_cost(world, fid));
+    if cost == 0 || !world.markets.contains_key(&f.home) || f.treasury >= cost * 30 {
+        return None;
+    }
+    Some(format!("Keeping your people's buildings costs its treasury {cost} coins a day, paid to the townsfolk of your market; it holds {} ({} days). What it cannot keep wears: sell from the store at a market, or tear down what stands idle.", f.treasury, f.treasury / cost))
 }
 
 /// A people's wagons and trade, one line for its folk at night.

@@ -36,7 +36,10 @@ function realmEconomy(fid, f) {
     return `<tr><td>${esc(gname(item))}</td><td>${w.n}</td><td>${Math.floor(w.ground)}</td><td>${f.stockpile?.[item] || 0}</td><td>${w.hands}</td><td class="pick3">${btn("less", -1, "−")}${btn("normal", 0, "·")}${btn("more", 1, "+")}</td></tr>`;
   }).join("");
   const rate = (name, label, max, v) => `<label>${label} <input type="number" name="${name}" min="0" max="${max}" value="${v}" data-was="${v}"></label>`;
-  return `<p>💰 Treasury <b>${f.treasury ?? "?"}</b> coins · store holds ${Object.values(f.stockpile || {}).reduce((a, b) => a + b, 0)} goods of ${Object.keys(f.stockpile || {}).length} kinds${state.unrest?.[fid] > state.tick ? ` · <b class="bad">unrest: labourers at half pace until ${clock(state.unrest[fid])}</b>` : ""}</p>
+  // The keep of its common buildings, a coin a level each day, paid to the townsfolk of its market.
+  const keep = Object.values(state.places).flatMap((p) => p.buildings).filter((b) => b.faction === fid && !b.owner).reduce((t, b) => t + (b.level || 1), 0), purse = state.markets?.[f.home]?.purse;
+  const keepLine = keep && purse != null ? `<p>🏚 Keep of your buildings <b>${keep}</b> coins a day, paid to your market's townsfolk (their purse ${purse})${f.treasury < keep * 30 ? ` · <span class="bad">${Math.floor((f.treasury || 0) / keep)} days of it in the treasury; what is not kept wears</span>` : ""}</p>` : "";
+  return `<p>💰 Treasury <b>${f.treasury ?? "?"}</b> coins · store holds ${Object.values(f.stockpile || {}).reduce((a, b) => a + b, 0)} goods of ${Object.keys(f.stockpile || {}).length} kinds${state.unrest?.[fid] > state.tick ? ` · <b class="bad">unrest: labourers at half pace until ${clock(state.unrest[fid])}</b>` : ""}</p>${keepLine}
     <h4>Works <span class="muted">what your labourers make more or less of; work at a mine or pit is paid from the treasury</span></h4>
     ${rows ? `<table class="grid"><tr><th></th><th>works</th><th>in the ground</th><th>in store</th><th>hands</th><th>make</th></tr>${rows}</table>` : `<p class="muted">Your people has no works yet: a watch post claims land a road from yours, and a mine, pit or coppice there opens what lies in it.</p>`}
     <p class="muted">Hands: ${Object.entries(orders).map(([o, n]) => `${n} ${esc(o)}`).join(", ") || "none"}</p>
