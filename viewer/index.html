@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="style.css?v=54">
 <link rel="stylesheet" href="map3d.css?v=8">
 </head>
 <body>
@@ -101,6 +101,16 @@
     </div>
   </section>
 
+  <div id="gate" hidden>
+    <form id="gate-form">
+      <h2>Hollowmark</h2>
+      <p class="muted">Enter your invite code to see the valley as your people know it. It is asked only once.</p>
+      <input name="code" required maxlength="40" autocomplete="off" placeholder="Invite code">
+      <button type="submit">Enter the valley</button>
+      <div id="gate-result"></div>
+      <a id="gate-skip">Look around without a code ›</a>
+    </form>
+  </div>
   <section id="tab-join" class="tab">
     <form id="code-form" class="join">
       <h3>Your invite code</h3>
@@ -215,7 +225,7 @@
 
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=15"></script>
-<script src="app.js?v=109"></script>
+<script src="app.js?v=110"></script>
 <script src="stage-art.js?v=10"></script>
 <script src="stage.js?v=44"></script>
 <script src="stage-cards.js?v=24"></script>

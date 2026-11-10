@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS feedback (
 -- The tavern: one room where players with a code talk to each other. "reply" is the chats.id
 -- a Logos line answers (code NULL). Not part of the game: no character hears it. "room" is a people's
 -- hall (its faction id), read only by codes with someone in it; NULL the tavern.
+-- Two faction ids joined by "+" (sorted) are the letters between two peoples, read by the players of both.
 -- Added Oct 29 2026: ALTER TABLE talk ADD COLUMN room TEXT;
 CREATE TABLE IF NOT EXISTS talk (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT NOT NULL, grp TEXT, text TEXT NOT NULL,

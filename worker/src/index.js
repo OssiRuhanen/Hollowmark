@@ -572,8 +572,14 @@ async function talk(env, req) {
   const text = String(body.text || "").trim(), name = String(body.name || "").trim();
   if (!text || text.length > 500) return json({ error: "a line is 1-500 characters" }, 400);
   if (!name || name.length > 30 || /^logos$/i.test(name)) return json({ error: "pick a name (up to 30 characters)" }, 400);
-  const room = String(body.room || "").trim() || null;
-  if (room && !(await eyesOf(env, code)).peoples.includes(room)) return json({ error: "a people's hall is for its own players: you have no one in that people" }, 403);
+  // A room is one's people's hall ("ashford") or the letters between two peoples ("ashford+the_crimson_pact",
+  // sorted), read by the players of both.
+  const pair = String(body.room || "").trim().split("+").filter(Boolean).sort(), room = pair.join("+") || null;
+  if (room) {
+    const eyes = await eyesOf(env, code);
+    if (pair.length > 2 || pair[0] === pair[1] || !pair.some((p) => eyes.peoples.includes(p))) return json({ error: "a people's hall is for its own players, and letters go between your people and one other: you have no one there" }, 403);
+    if (!pair.every((p) => Object.values(eyes.of).some((m) => m.faction === p))) return json({ error: "no such people" }, 400);
+  }
   if (await env.DB.prepare("SELECT 1 FROM talk WHERE code = ? AND created > ?").bind(code, now() - 3).first()) return json({ error: "slow down a little" }, 429);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM talk WHERE code = ? AND created > ?").bind(code, now() - 86400).first();
   if (n.n >= TALK_A_DAY) return json({ error: `${TALK_A_DAY} lines a day per group` }, 429);
@@ -1211,13 +1217,13 @@ export default {
       if (req.method === "POST" && path === "/api/chat") return await ask(env, req);
       if (req.method === "POST" && path === "/api/feedback") return await feedback(env, req);
       if (req.method === "POST" && path === "/api/talk") return await talk(env, req);
-      // The tavern's lines and the halls of the code's own peoples after ?after= (the last 100 at first), for players with a code only.
+      // The tavern's lines, the halls of the code's own peoples and their letters with other peoples after ?after= (the last 100 at first), for players with a code only.
       if (req.method === "GET" && path.startsWith("/api/talk/")) {
         const code = decodeURIComponent(path.slice("/api/talk/".length)).trim().toLowerCase();
         const eyes = await eyesOf(env, code);
         if (!eyes.known) return json({ error: "this code has no group in the world" }, 403);
         const after = parseInt(url.searchParams.get("after") || "0", 10) || 0;
-        const { results } = await env.DB.prepare("SELECT id, name, grp, text, created, room, code = ? AS mine FROM talk WHERE id > ? AND (room IS NULL OR ? OR room IN (SELECT value FROM json_each(?))) ORDER BY id DESC LIMIT 100")
+        const { results } = await env.DB.prepare("SELECT id, name, grp, text, created, room, code = ? AS mine FROM talk WHERE id > ? AND (room IS NULL OR ? OR EXISTS (SELECT 1 FROM json_each(?) WHERE instr('+' || talk.room || '+', '+' || value || '+') > 0)) ORDER BY id DESC LIMIT 100")
           .bind(code, after, eyes.all ? 1 : 0, JSON.stringify(eyes.peoples)).all();
         return json(results.reverse());
       }

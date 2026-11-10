@@ -342,3 +342,14 @@ table.diplo tr th:first-child { text-align: left; }
 .rate-card p { margin: 6px 0 0; }
 .levers input:not([type=checkbox]):not([type=range]), .levers textarea, .levers select, .levers button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
 .levers button { cursor: pointer; }
+
+/* The gate: the invite code, asked once before the valley. */
+#gate { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,12,9,.82); backdrop-filter: blur(3px); }
+#gate[hidden] { display: none; }
+#gate-form { width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 22px; background: var(--panel, #211c16); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.6); text-align: center; }
+#gate-form h2 { margin: 0; letter-spacing: .08em; }
+#gate-form p { margin: 0; }
+#gate-form input { font-size: 16px; padding: 9px 10px; text-align: center; }
+#gate-form button { padding: 9px; font-size: 15px; }
+#gate-result { min-height: 1.2em; font-size: 13px; }
+#gate-skip { cursor: pointer; font-size: 13px; opacity: .75; }
