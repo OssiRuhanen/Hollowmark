@@ -17409,6 +17409,12 @@ mod tests {
         }
         w.end_if_none_left("vel");
         assert!(w.factions.contains_key("vel"), "a spirit waiting keeps them");
+        // Rule (the user, Nov 10 2026): the home falls last: not while its people has other land left.
+        w.places.get_mut("quarry").unwrap().owner = Some("vel".into());
+        for _ in 0..crate::state::OCCUPY_DAYS {
+            assert!(w.occupy().is_empty(), "a home is not taken while its people has other land");
+        }
+        w.places.get_mut("quarry").unwrap().occupier = Some("ashford".into());
         for _ in 1..crate::state::OCCUPY_DAYS {
             assert!(w.occupy().is_empty());
         }

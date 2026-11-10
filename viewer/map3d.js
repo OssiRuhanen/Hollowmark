@@ -826,7 +826,7 @@ function warHtml(pl, here) {
   const guards = state.creatures.filter((m) => m.place === pl.pid && m.faction === o).length, folk = here.filter((c) => c.faction === o).length, posts = p.buildings.filter((b) => b.faction === o && /watch|tower|lookout/.test(b.kind)).length;
   const near = (state.routes || []).some(([a, b]) => (a === pl.pid && state.places[b]?.owner === me) || (b === pl.pid && state.places[a]?.owner === me));
   const claim = state.claims?.[pl.pid] === me ? `<p class="good">⚑ Your claim: yours at the end of a war you lead, held or not.</p>`
-    : home ? `<p class="muted">A people's home is not claimed: it falls only when none of its folk live.</p>`
+    : home ? `<p class="muted">A people's home is not claimed and falls last: only when none of its folk live and it has no other land left.</p>`
     : web >= 60 ? `<p><button data-claim="${esc(o)}=claim ${esc(pl.pid)}" title="spends 40 of your web of ${web}">⚑ Forge a claim</button> <span class="muted">a cause for war, and the land at its end</span></p>`
     : `<p class="muted">⚑ A claim wants a web of 60 among them (yours ${web}).</p>`;
   return `<p><span class="muted">${war ? '<b class="bad">At war</b>' : `Stands ${standWith(me, o) > 0 ? "+" : ""}${standWith(me, o)} with you`} · seen here</span> ${guards} guards, ${folk} folk${posts ? `, ${posts} watch post${posts > 1 ? "s" : ""}` : ""} <span class="muted">· ${near ? "a road from your land" : "no road from your land"}</span></p>${taking}${p.occupier === me ? '<p class="good">🏴 You hold it</p>' : ""}${claim}`;

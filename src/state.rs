@@ -2476,15 +2476,18 @@ impl World {
         freed
     }
 
-    /// Each dawn, a people at war takes an enemy's land (not a home while one of them lives) by holding it OCCUPY_DAYS
+    /// Each dawn, a people at war takes an enemy's land (not a home while one of them lives or it has other land left) by holding it OCCUPY_DAYS
     /// with nobody of its masters' side (the occupier's or else the owner's, and their allies)
     /// there; one of them coming starts it over, and a day with nobody there counts for nothing.
     /// Their folk, their minions and a standing watch post of theirs hold it: a tower keeps a
     /// garrison's eye where the folk will not stand ten days. The owner, or an ally, takes it back
     /// the same way. Returns (place, people, freed) for each place that changed hands.
     pub fn occupy(&mut self) -> Vec<(String, String, bool)> {
-        // A home with none of its folk alive is land like any other: taking it ends them (`conquer`).
-        let homes: BTreeSet<String> = self.factions.iter().filter(|(fid, _)| self.characters.values().any(|c| c.alive && &c.faction == *fid)).map(|(_, f)| f.home.clone()).collect();
+        // A home with none of its folk alive and no other land left it (all lost, or held by another) is land
+        // like any other: taking it ends them (`conquer`). While it has land elsewhere its home is the last to fall
+        // (the user, Nov 10 2026: a capital should not be taken while other lands remain).
+        let landed: BTreeSet<&String> = self.places.iter().filter(|(_, p)| p.occupier.as_ref().is_none_or(|o| Some(o) == p.owner.as_ref())).filter_map(|(pid, p)| p.owner.as_ref().filter(|o| self.factions.get(*o).is_some_and(|f| &f.home != pid))).collect();
+        let homes: BTreeSet<String> = self.factions.iter().filter(|(fid, _)| landed.contains(fid) || self.characters.values().any(|c| c.alive && &c.faction == *fid)).map(|(_, f)| f.home.clone()).collect();
         let mut held: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
         for c in self.characters.values().filter(|c| c.alive && c.gaoled <= self.tick) {
             *held.entry(c.place.clone()).or_default().entry(c.faction.clone()).or_default() += 1;
