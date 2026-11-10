@@ -375,5 +375,13 @@
   "hew_ironstone_maul": "set_star_pick",
   "fire_set_face": "blast_face",
   "dig_pit_coal": "stack_clamp",
-  "cupel_silver": "cupel_galena"
+  "cupel_silver": "cupel_galena",
+  "star_lock": "tumbler_lock",
+  "forge_star_lock": "set_tumbler_lock",
+  "star_plough": "seed_drill",
+  "forge_star_plough": "build_seed_drill",
+  "chisels": "fine_tools",
+  "forge_chisels": "forge_fine_tools",
+  "oiled_hone": "whetstone",
+  "oil_hones": "dress_whetstone"
 }
