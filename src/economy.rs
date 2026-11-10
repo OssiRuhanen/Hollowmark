@@ -196,7 +196,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     log.push(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}.", c.name));
     // Trade warms two peoples to each other.
     if let Some(owner) = world.factions.iter().find(|(_, f)| f.home == here).map(|(k, _)| k.clone()) {
-        world.relate(&c.faction, &owner, 1);
+        world.warm(&c.faction, &owner);
     }
     Ok(())
 }
@@ -385,7 +385,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
     }
     // A wagon calling at another people's market warms the two to each other.
     if let Some(owner) = world.factions.iter().find(|(o, f)| f.home == here && o.as_str() != fid).map(|(k, _)| k.clone()) {
-        world.relate(fid, &owner, 1);
+        world.warm(fid, &owner);
     }
     // At a market: sell its wares, then buy what home lacks.
     let (mut sold, mut got) = (Bag::new(), 0u32);

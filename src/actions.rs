@@ -1240,7 +1240,7 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     char_give(world.characters.get_mut(to).unwrap(), &items);
     eat_now(world, content, to);
     let (mine, theirs) = (world.characters[from].faction.clone(), world.characters[to].faction.clone());
-    world.relate(&mine, &theirs, 1);
+    world.warm(&mine, &theirs);
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
     // Rufus and Corvin spent ten ideas in session 700 on a casket whose lid poisons whoever opens

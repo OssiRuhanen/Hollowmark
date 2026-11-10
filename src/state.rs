@@ -170,6 +170,9 @@ pub struct World {
     /// How two peoples stand with each other, -100 to 100, by their pair ("a|b", in order): see `relate`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub relations: BTreeMap<String, i32>,
+    /// The day each pair last warmed by trade or a gift: once a day at most (`warm`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub warmed: BTreeMap<String, u64>,
     /// A people's spies among another ("by>on"): the web's strength and whether it is paid; places a web
     /// forged a claim to (place -> claimant); peoples whose labourers are stirred, and until when (spy.rs).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -2007,6 +2010,7 @@ impl World {
             markets_opened: false,
             wars: BTreeMap::new(),
             spies: BTreeMap::new(),
+            warmed: BTreeMap::new(),
             claims: BTreeMap::new(),
             unrest: BTreeMap::new(),
             relations: BTreeMap::new(),
@@ -2716,6 +2720,16 @@ impl World {
         }
         let r = self.relations.entry(if a < b { format!("{a}|{b}") } else { format!("{b}|{a}") }).or_default();
         *r = (*r + by).clamp(-100, 100);
+    }
+
+    /// Trade and gifts warm two peoples by one, once a day at most: three wagons calling at Ashford's
+    /// market brought the Brotherhood and Ashford to 100 in ten days (lab, Nov 10 2026).
+    pub fn warm(&mut self, a: &str, b: &str) {
+        let (k, day) = (if a < b { format!("{a}|{b}") } else { format!("{b}|{a}") }, self.tick / 24);
+        if a != b && self.warmed.get(&k) != Some(&day) {
+            self.warmed.insert(k, day);
+            self.relate(a, b, 1);
+        }
     }
 
     /// Two peoples at war, both ways (a truce or an alliance between them ends).
