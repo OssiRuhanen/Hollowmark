@@ -14604,6 +14604,26 @@ mod tests {
         assert!(crate::spy::strength(&w, &a, &b) < 40);
     }
 
+    // Rule: a web with eyes shows its folk the hidden way to the foe's posts afield (Archeon sought an
+    // exposed Brotherhood post all session 1385, never knowing the roads to the two that stood).
+    #[test]
+    fn a_web_with_eyes_shows_the_way_to_the_foes_posts() {
+        let (mut w, _c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let a = w.characters["edda"].faction.clone();
+        let b = w.factions.keys().find(|f| **f != a && w.markets.contains_key(&w.factions[*f].home)).unwrap().clone();
+        let q = w.places.get_mut("quarry").unwrap();
+        (q.hidden, q.known) = (true, vec![]);
+        q.buildings.push(Building { id: 995, kind: "watch_post".into(), faction: Some(b.clone()), ..Default::default() });
+        for _ in 0..20 {
+            w.spies.insert(format!("{a}>{b}"), (crate::spy::EYES, true));
+            crate::spy::dawn(&mut w, &mut log);
+            if w.knows_way("edda", "quarry") { break; }
+        }
+        assert!(w.knows_way("edda", "quarry"));
+    }
+
     // Rule (grand strategy, Nov 10 2026): a people's paid web of spies grows a day at a time, and at
     // its strengths forges a claim (the place it takes at a war's end) and stirs labourers.
     #[test]

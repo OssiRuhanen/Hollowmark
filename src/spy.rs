@@ -93,6 +93,20 @@ pub fn dawn(world: &mut World, log: &mut Log) {
             log.push(tick, "council", None, &[], format!("Spies of {} are found out among {}: their web there is torn up, and it is held against them.", world.people_name(&by), world.people_name(&on)));
         } else {
             world.spies.insert(k.clone(), (web, paid));
+            // Eyes show the way to the foe's posts afield: Archeon's path was to burn the Brotherhood's
+            // exposed watch posts, and he spent session 1385 scouting Rustwater and Lead Gill for one,
+            // never told the hidden roads to the two that stood at the Starwatch and the Scarp (web 56).
+            if web >= EYES {
+                let folk: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == by).map(|c| c.id.clone()).collect();
+                let home = world.factions.get(&on).map(|f| f.home.clone()).unwrap_or_default();
+                for (_, p) in world.places.iter_mut().filter(|(pid, p)| p.hidden && **pid != home && p.buildings.iter().any(|b| b.condition > 0.0 && b.faction.as_deref() == Some(on.as_str()))) {
+                    for c in &folk {
+                        if !p.known.contains(c) {
+                            p.known.push(c.clone());
+                        }
+                    }
+                }
+            }
             // At war with no claim to the foe's land, a web strong enough forges one by itself, to the land
             // nearest home: a war wins land only by a claim, and in 20 days of a copy of w1 no council
             // set the lever (0 lever motions; the Brotherhood's web among the Pact stood at 66 in a
@@ -119,7 +133,7 @@ pub fn line(world: &World, content: &Content, fid: &str) -> Option<String> {
     let webs: Vec<(&str, u32, bool)> = world.spies.iter().filter_map(|(k, (web, paid))| k.strip_prefix(fid)?.strip_prefix('>').map(|on| (on, *web, *paid))).filter(|(on, ..)| world.factions.contains_key(*on)).collect();
     if !webs.is_empty() {
         let list: Vec<String> = webs.iter().map(|(on, web, paid)| format!("{} {web}{}", world.people_name(on), if *paid { "" } else { " (unpaid, fraying)" })).collect();
-        s += &format!("Your people's spies among others (web 0 to 100, {COST} coins a day each from the treasury): {}. From {EYES} a web shows their store and wagons, at {CLAIM} it can forge a claim to their land, at {UNREST} stir their labourers; found out, it is lost and held against you. ", list.join(", "));
+        s += &format!("Your people's spies among others (web 0 to 100, {COST} coins a day each from the treasury): {}. From {EYES} a web shows their store, wagons and the hidden ways to their posts afield, at {CLAIM} it can forge a claim to their land, at {UNREST} stir their labourers; found out, it is lost and held against you. ", list.join(", "));
         for (on, ..) in webs.iter().filter(|(_, web, _)| *web >= EYES) {
             let f = &world.factions[*on];
             let mut dear: Vec<(&String, &u32)> = f.stockpile.iter().filter(|(_, n)| **n > 0).collect();
