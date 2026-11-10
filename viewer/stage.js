@@ -1636,9 +1636,12 @@ function leavePlace() {
   cv.addEventListener("pointermove", (e) => {
     const [x, y] = at(e);
     if (touches.has(e.pointerId)) touches.set(e.pointerId, [x, y]);
-    if (touches.size === 2 && !stage.scene) {
+    if (touches.size === 2 && (!stage.scene || relief())) {
       const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch) stage.aim.s = Math.min(6, Math.max(1, stage.aim.s * (d / pinch)));
+      // In a place two fingers bring one nearer, and out of it from the farthest; on the valley, into the land under them from the nearest.
+      if (pinch && stage.scene) { if (d < pinch * 0.98 && stage.zoom <= 1) { leavePlace(); pinch = 0; touches.clear(); return; } stage.zoom = Math.min(3, Math.max(1, stage.zoom * (d / pinch))); }
+      else if (pinch && d > pinch && zoomInto((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) { pinch = 0; touches.clear(); return; }
+      else if (pinch) stage.aim.s = Math.min(6, Math.max(1, stage.aim.s * (d / pinch)));
       pinch = d;
       return;
     }
@@ -1720,11 +1723,14 @@ function leavePlace() {
     if (e.key !== "Escape") return;
     if (stage.card) cardClose(); else leavePlace();
   });
+  // Nearer than the valley's nearest is into the place whose land lies there (the user, Nov 10 2026: let one zoom in).
+  const zoomInto = (x, y) => { const land = relief() && stage.cam.s > 5.7 && map3d.land(x, y); if (land) enterPlace(land); return !!land; };
   cv.addEventListener("wheel", (e) => {
     e.preventDefault();
     if (stage.scene && relief() && (e.deltaY < 0 || stage.zoom > 1)) { stage.zoom = Math.min(3, Math.max(1, stage.zoom * Math.exp(-e.deltaY * 0.0015))); return; }
     if (stage.scene) { if (e.deltaY > 0) leavePlace(); return; }
     const [x, y] = at(e);
+    if (e.deltaY < 0 && zoomInto(x, y)) return;
     const [wx, wy] = stage.toWorld(x, y);
     const s = Math.min(6, Math.max(1, stage.aim.s * Math.exp(-e.deltaY * 0.0015)));
     // Keep the point under the pointer where it is.
