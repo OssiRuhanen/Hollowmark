@@ -1239,6 +1239,8 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     crate::wyrm::received(world, to, &items);
     char_give(world.characters.get_mut(to).unwrap(), &items);
     eat_now(world, content, to);
+    let (mine, theirs) = (world.characters[from].faction.clone(), world.characters[to].faction.clone());
+    world.relate(&mine, &theirs, 1);
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
     // Rufus and Corvin spent ten ideas in session 700 on a casket whose lid poisons whoever opens
@@ -11479,7 +11481,7 @@ fn pay_toll(world: &mut World, content: &Content, cid: &str, to: &str) -> String
         return String::new();
     }
     let mine = world.characters[cid].faction.clone();
-    let free: Vec<String> = world.factions.keys().filter(|h| world.free_trade(&mine, h)).cloned().collect();
+    let free: Vec<String> = world.factions.keys().filter(|h| world.free_trade(&mine, h) || world.relation(&mine, h) >= crate::state::WARM).cloned().collect();
     let p = &world.places[to];
     let gate = p.occupier.as_ref().or(p.owner.as_ref()).filter(|h| p.buildings.iter().any(|b| b.faction.as_ref() == Some(*h) && content.buildings.get(&b.kind).is_some_and(|d| d.sight))).cloned();
     let c = world.characters.get_mut(cid).unwrap();
@@ -14333,6 +14335,27 @@ mod tests {
         w.tick += 24;
         crate::war::dawn(&mut w, &mut log);
         assert!(!w.is_hostile(&a, &b), "a spent war ends");
+    }
+
+    // Rule (grand strategy, Nov 10 2026): two peoples' standing is one number: war sours it, and below
+    // SHUT each one's market is shut to the other.
+    #[test]
+    fn two_peoples_standing_shuts_their_markets() {
+        let (mut w, _c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let a = w.characters["edda"].faction.clone();
+        let b = w.factions.keys().find(|f| **f != a && w.markets.contains_key(&w.factions[*f].home)).unwrap().clone();
+        let there = w.factions[&b].home.clone();
+        w.peace(&a, &b, 0);
+        w.relations.clear();
+        assert!(crate::economy::open_to(&w, &a, &there));
+        w.war(&a, &b);
+        w.peace(&a, &b, 0);
+        assert_eq!(w.relation(&a, &b), -20);
+        assert!(crate::economy::open_to(&w, &a, &there), "not friends, but they deal");
+        crate::war::points(&mut w, &a, &b, 25);
+        assert!(w.relation(&b, &a) < crate::state::SHUT && !crate::economy::open_to(&w, &a, &there), "harm enough shuts the market");
     }
 
     // Rule (regions, Nov 10 2026): at their people's own mine one works for wages: the ore is the

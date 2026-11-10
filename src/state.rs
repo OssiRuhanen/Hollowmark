@@ -167,6 +167,9 @@ pub struct World {
     pub markets: BTreeMap<String, Market>,
     #[serde(default)]
     pub markets_opened: bool,
+    /// How two peoples stand with each other, -100 to 100, by their pair ("a|b", in order): see `relate`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub relations: BTreeMap<String, i32>,
     /// Each war's tally, by its two peoples ("a|b", in order): see war.rs.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub wars: BTreeMap<String, War>,
@@ -633,6 +636,9 @@ fn default_tax() -> u32 {
 pub const TRUCE_DAYS: u64 = 180;
 /// Days a people at war must hold an enemy's land, with none of its masters' side there, to occupy it.
 pub const OCCUPY_DAYS: u32 = 10;
+/// Two peoples' standing below which each one's market is shut to the other, and from which they ask each other no toll.
+pub const SHUT: i32 = -40;
+pub const WARM: i32 = 50;
 
 /// How a people may hold another, and what its night is told each means.
 pub const STANCES: [&str; 4] = ["friend", "neutral", "rival", "enemy"];
@@ -1992,6 +1998,7 @@ impl World {
             markets: BTreeMap::new(),
             markets_opened: false,
             wars: BTreeMap::new(),
+            relations: BTreeMap::new(),
             sights: content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect(),
         }
     }
@@ -2679,10 +2686,30 @@ impl World {
         }
     }
 
+    /// How two peoples stand with each other (grand strategy, Nov 10 2026): one number the engine
+    /// keeps from what they do to each other. Below SHUT each one's market is shut to the other;
+    /// from WARM they ask each other no toll.
+    pub fn relation(&self, a: &str, b: &str) -> i32 {
+        self.relations.get(&if a < b { format!("{a}|{b}") } else { format!("{b}|{a}") }).copied().unwrap_or(0)
+    }
+
+    /// A deed moves it: only between peoples that each keep a market (the Old Wyrm keeps none).
+    pub fn relate(&mut self, a: &str, b: &str, by: i32) {
+        let market = |f: &str| self.factions.get(f).is_some_and(|f| self.markets.contains_key(&f.home));
+        if a == b || !market(a) || !market(b) {
+            return;
+        }
+        let r = self.relations.entry(if a < b { format!("{a}|{b}") } else { format!("{b}|{a}") }).or_default();
+        *r = (*r + by).clamp(-100, 100);
+    }
+
     /// Two peoples at war, both ways (a truce or an alliance between them ends).
     pub fn war(&mut self, a: &str, b: &str) {
         if !self.factions.contains_key(a) || !self.factions.contains_key(b) {
             return;
+        }
+        if !self.is_hostile(a, b) {
+            self.relate(a, b, -30);
         }
         for (x, y) in [(a, b), (b, a)] {
             if let Some(f) = self.factions.get_mut(x) {
@@ -2699,6 +2726,7 @@ impl World {
     /// Peace between two peoples, with a truce until `until`: what each occupied of the other's
     /// goes back, and only a treaty's clauses give land away.
     pub fn peace(&mut self, a: &str, b: &str, until: u64) {
+        self.relate(a, b, 10);
         for (x, y) in [(a, b), (b, a)] {
             if let Some(f) = self.factions.get_mut(x) {
                 f.hostile.retain(|h| h != y);
@@ -2718,6 +2746,9 @@ impl World {
 
     /// Two peoples sworn allies (in secret, or not), or (false) the alliance broken.
     pub fn ally(&mut self, a: &str, b: &str, sworn: bool, secret: bool) {
+        if sworn {
+            self.relate(a, b, 20);
+        }
         for (x, y) in [(a, b), (b, a)] {
             if let Some(f) = self.factions.get_mut(x) {
                 f.allies.retain(|h| h != y);

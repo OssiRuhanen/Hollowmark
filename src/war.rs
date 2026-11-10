@@ -27,6 +27,8 @@ fn key(a: &str, b: &str) -> (String, bool) {
 
 /// `by` did `on` harm worth `n` in their war (nothing, if they are not at war).
 pub fn points(world: &mut World, by: &str, on: &str, n: i32) {
+    // Harm sours two peoples whether or not they are at war.
+    world.relate(by, on, -n);
     if by == on || !world.is_hostile(by, on) {
         return;
     }
@@ -66,6 +68,11 @@ pub fn line(world: &World, fid: &str, day: bool) -> Option<String> {
 /// won, spent or a year old ends, with a truce as any peace has.
 pub fn dawn(world: &mut World, log: &mut Log) {
     let tick = world.tick;
+    // Old grudges and old favours fade: a step toward nothing every seventh day.
+    if (tick / 24) % 7 == 0 {
+        world.relations.values_mut().for_each(|r| *r -= r.signum());
+        world.relations.retain(|_, r| *r != 0);
+    }
     let pairs: Vec<(String, String)> = world.factions.iter().flat_map(|(a, f)| f.hostile.iter().filter(move |b| a < *b).map(move |b| (a.clone(), b.clone()))).collect();
     world.wars.retain(|k, _| pairs.iter().any(|(a, b)| &key(a, b).0 == k));
     for (a, b) in pairs {

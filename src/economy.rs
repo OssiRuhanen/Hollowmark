@@ -110,7 +110,7 @@ pub fn asks(world: &World, content: &Content, place: &str, item: &str) -> u32 {
 /// nor one its owners shun.
 pub fn open_to(world: &World, fid: &str, place: &str) -> bool {
     let Some(owner) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()) else { return false };
-    owner == fid || !(world.is_hostile(fid, &owner) || world.factions[&owner].toward.get(fid).is_some_and(|t| t.trade == "shun") || world.factions.get(fid).is_some_and(|f| f.besieged && f.home == place))
+    owner == fid || !(world.is_hostile(fid, &owner) || world.relation(fid, &owner) < crate::state::SHUT || world.factions[&owner].toward.get(fid).is_some_and(|t| t.trade == "shun") || world.factions.get(fid).is_some_and(|f| f.besieged && f.home == place))
 }
 
 /// The day option's words for the market here: what it pays for what one has, what it sells.
@@ -142,7 +142,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
         return Err("there is no market here: each people's home has one".into());
     }
     if !open_to(world, &c.faction, &here) {
-        return Err(format!("the market at {} will not deal with your people (war, a siege or their shunning)", world.place_name(&here)));
+        return Err(format!("the market at {} will not deal with your people (war, a siege, their shunning, or your peoples standing below {})", world.place_name(&here), crate::state::SHUT));
     }
     if sell.is_empty() && buy.is_empty() {
         return Err("name what to sell (sell) or buy (buy)".into());
@@ -194,6 +194,10 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     let what = [(!sold.is_empty()).then(|| format!("sells {} for {got} coins", content.bag_text(&sold))), (!bought.is_empty()).then(|| format!("buys {} for {paid}", content.bag_text(&bought)))].into_iter().flatten().collect::<Vec<_>>().join(" and ");
     let tax = if tax > 0 { format!(" ({tax} to the treasury here)") } else { String::new() };
     log.push(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}.", c.name));
+    // Trade warms two peoples to each other.
+    if let Some(owner) = world.factions.iter().find(|(_, f)| f.home == here).map(|(k, _)| k.clone()) {
+        world.relate(&c.faction, &owner, 1);
+    }
     Ok(())
 }
 
@@ -378,6 +382,10 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
     }
     if !world.markets.contains_key(&here) || !open_to(world, fid, &here) {
         return;
+    }
+    // A wagon calling at another people's market warms the two to each other.
+    if let Some(owner) = world.factions.iter().find(|(o, f)| f.home == here && o.as_str() != fid).map(|(k, _)| k.clone()) {
+        world.relate(fid, &owner, 1);
     }
     // At a market: sell its wares, then buy what home lacks.
     let (mut sold, mut got) = (Bag::new(), 0u32);
