@@ -414,5 +414,11 @@
   "mix_beast_lure": "spread_carrion_reek",
   "set_beast_lure": "spread_carrion_reek",
   "stalking_cloak": "snare",
-  "sew_stalking_cloak": "knot_snares"
+  "sew_stalking_cloak": "knot_snares",
+  "fire_flask": "firepot",
+  "fill_fire_flask": "fill_firepot",
+  "fill_sea_fire": "fill_firepot",
+  "throwing_knives": "javelins",
+  "hone_throwing_knives": "cut_javelins",
+  "grind_daggers_to_knives": "cut_javelins"
 }

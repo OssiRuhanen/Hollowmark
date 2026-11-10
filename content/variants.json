@@ -107,7 +107,14 @@
     "id": "orders_keep",
     "note": "A wording: the minions' option says '(now: 2 sellsword guard home; orders stand)', and Ted restated a standing guard order 36 times in session 1367 (2.4% of all decisions, 'keep that shift in place'), as Mordekai, Severine and Nagash did before: does saying the orders keep without one's word stop the restating?",
     "replace": [["; orders stand)", "; they keep these orders without your word, so give one only to change them)"]],
-    "born": 1367
+    "born": 1367,
+    "ended": "even: failed 11.1% vs plain 11.0%, idle 12.1% vs 10.7%, deeds 52.5% vs 53.8%, with others 37.7% vs 36.5%, 1% shorter (not 5%), 3,014 decisions (session 1381)"
+  },
+  {
+    "id": "no_news",
+    "note": "A cut: leaves out the day's 'News: ...' lines under HERE (Seraphine saw four on one theft at the Stair, ~480 chars, session 1381); the night hears all the news and plans with it, and those beside one stand listed below. Does the day act better without being told twice?",
+    "cut": ["News: "],
+    "born": 1381
   },
   {
     "id": "no_sites",
