@@ -665,6 +665,11 @@ pub struct Wagon {
     pub heading: Option<String>,
     #[serde(default)]
     pub busy_until: u64,
+    /// The places it passes on the way to where it heads, and when it set out: the map shows it on the roads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub way: Vec<String>,
+    #[serde(default)]
+    pub set_out: u64,
     /// Stops the voice set, in turn; empty, the engine's own way.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub route: Vec<String>,

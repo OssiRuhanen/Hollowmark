@@ -303,7 +303,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             }
             let to = next_stop(world, content, &fid, &w);
             if to != w.place {
-                if let Some((h, _)) = world.route(&w.place, &to, &guide(world, &fid)) {
+                if let Some((h, way)) = world.route(&w.place, &to, &guide(world, &fid)) {
+                    (w.way, w.set_out) = (way, tick);
                     w.busy_until = tick + ((h as f32) * 3.0 / (3.0 + w.speed as f32)).ceil().max(1.0) as u64;
                     w.heading = Some(to);
                     if !w.route.is_empty() {
@@ -464,7 +465,9 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
     let by = if names.is_empty() { by } else { names.join(", ") };
     log.push_data(tick, "wagon_robbed", Some(&here), &folk.iter().map(String::as_str).collect::<Vec<_>>(), format!("{by} fall on {them}'s wagon {} at {} and take {text}{}.", w.id, world.place_name(&here), if coins > 0 { format!(" and {coins} coins") } else { String::new() }), serde_json::json!({"news_for": fid}));
     w.heading = Some(world.factions[fid].home.clone());
-    w.busy_until = tick + world.route(&here, &world.factions[fid].home, &guide(world, fid)).map_or(1, |(h, _)| h.max(1));
+    let (hours, way) = world.route(&here, &world.factions[fid].home, &guide(world, fid)).unwrap_or_default();
+    (w.way, w.set_out) = (way, tick);
+    w.busy_until = tick + hours.max(1);
     true
 }
 

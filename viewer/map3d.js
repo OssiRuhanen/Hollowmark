@@ -52,6 +52,8 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 let state = null, field = null, scene, camera, renderer, terrain, water, things = new THREE.Group();
 let pal, palTex, distTex, labels = [], picked = null, hovered = -1, mode = 1;
 const factionColor = {};
+// With a people's code the valley is shown as that people knows it.
+const fogged = !!query.get("code");
 
 // ---- The land: heights, provinces and colours, computed once per set of places.
 
@@ -248,6 +250,9 @@ function softDistance(edge) {
 
 const COMMON = `
   uniform vec3 haze; varying vec3 vPos;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
   vec3 mist(vec3 col) {
     float m = max(max(-vPos.x, vPos.x - 1000.), max(-vPos.z, vPos.z - 640.));
     float d = length(cameraPosition - vPos);
@@ -283,16 +288,19 @@ const LAND_FRAG = `precision highp float;
     col = mix(col, own.rgb * (.55 + .6 * lum), band * .6 * land);
     col *= 1. - (1. - smoothstep(.7, 1.7, dProv)) * .28 * land;
     col = mix(col, mix(vec3(.13, .09, .06), own.rgb * .42, own.a), (1. - smoothstep(1.1, 2.3, dOwn)) * .92 * land);
+    // Scorched land lies black with embers in it.
+    col = mix(col, vec3(.06, .05, .04) + vec3(.55, .2, .03) * smoothstep(.7, .9, noise(vPos.xz * .4)), flags.g * .6 * land);
     col += flags.r * (.11 + .03 * sin(time * 3.)) * land;
+    // Under fog of war: land the people is not in now is remembered, pale; land it knows nothing of lies under cloud.
+    col = mix(col, vec3(lum * .9 + .12) * vec3(1.03, 1., .93), flags.b * .7);
+    float drift = noise(vPos.xz * .011 + time * .012) * .6 + noise(vPos.xz * .045 - time * .02) * .4;
+    col = mix(col, vec3(.84, .83, .78) * (.82 + .3 * drift), flags.a * .94);
     gl_FragColor = vec4(mist(col), 1.);
   }`;
 const WATER_FRAG = `precision highp float;
   uniform sampler2D distTex; uniform float time; uniform vec3 sun;
   varying vec2 vUv;
   ${COMMON}
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-    return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
   void main() {
     float depth = texture2D(distTex, vUv).b * 255. / 8.;
     if (depth <= 0.02) discard;
@@ -360,7 +368,7 @@ function buildScene() {
   const spots = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), tint = new THREE.Color();
   for (let y = -60; y < 700; y += 5.5) for (let x = -60; x < 1060; x += 5.5) {
     const jx = x + (f.hash(x * 7 | 0, y * 13 | 0) - 0.5) * 5.5, jy = y + (f.hash(x * 11 | 0, y * 5 | 0) - 0.5) * 5.5, i = f.cell(jx, jy);
-    if (f.wet[i] || f.busy[i] || f.rawNear[i] < 20 || f.height[i] > 46) continue;
+    if (f.wet[i] || f.busy[i] || f.rawNear[i] < 20 || f.height[i] > 46 || (fogged && f.id[i] === 255)) continue;
     if (f.hash(i, 77) < Math.pow(f.trees[i], 1.6)) spots.push([jx, jy, f.hash(i, 5)]);
   }
   const cone = new THREE.ConeGeometry(1.8, 4.4, 5).translate(0, 2.2, 0);
@@ -388,6 +396,14 @@ function tokenTargets(now) {
   // A creature or wagon on its way walks from where it was to where it heads (half an hour a map unit).
   const roam = (s, m) => {
     if (!(m.place in index)) return;
+    const stops = [m.place, ...(m.way || [])].filter((pid) => pid in index);
+    if (stops.length > 1 && m.busy_until > state.tick) {
+      // Along the roads it takes, each stretch as long as it lies on the map.
+      const xy = stops.map((pid) => field.places[index[pid]]), legs = xy.slice(1).map((b, k) => Math.hypot(b.x - xy[k].x, b.y - xy[k].y) + 0.01);
+      let d = Math.min(1, Math.max(0, (t - m.set_out) / Math.max(1, m.busy_until - m.set_out))) * legs.reduce((a, b) => a + b, 0), k = 0;
+      while (k < legs.length - 1 && d > legs[k]) d -= legs[k++];
+      return walk(s, stops[k], stops[k + 1], d / legs[k]);
+    }
     const a = state.places[m.place], b = state.places[m.heading];
     if (b && m.heading in index && m.busy_until > state.tick) walk(s, m.place, m.heading, 1 - (m.busy_until - t) / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y) * 0.5));
     else (stand[m.place] ||= []).push(s);
@@ -454,27 +470,35 @@ const ways = new THREE.Group();
 function drawWays() {
   for (const o of ways.children) o.geometry.dispose();
   ways.clear();
-  if (mode !== 2) return;
-  const index = field.index;
-  for (const [fid, f] of Object.entries(state.factions)) for (const w of f.wagons || []) {
-    const stops = [w.place, w.heading, ...(w.route || [])].filter((pid, k, all) => pid in index && pid !== all[k - 1]), pts = [];
-    for (let k = 0; k + 1 < stops.length; k++) {
-      // A point every few units, so the band keeps to the ground over hills.
-      const A = field.places[index[stops[k]]], B = field.places[index[stops[k + 1]]], n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 5);
-      for (let j = 0; j <= n; j++) pts.push(field.along(index[stops[k]], index[stops[k + 1]], j / n));
-    }
-    if (pts.length < 2) continue;
+  const index = field.index, band = (pts, lift, col) => {
     const pos = [], idx = [];
     pts.forEach(([x, y], k) => {
       const [ax, ay] = pts[Math.max(0, k - 1)], [bx, by] = pts[Math.min(pts.length - 1, k + 1)], len = Math.hypot(bx - ax, by - ay) || 1, nx = (-(by - ay) / len) * 1.3, ny = ((bx - ax) / len) * 1.3;
-      const h = Math.max(0, field.heightAt(x, y)) + 1.2;
+      const h = Math.max(0, field.heightAt(x, y)) + lift(k / (pts.length - 1));
       pos.push(x + nx, h, y + ny, x - nx, h, y - ny);
       if (k) idx.push(2 * k - 2, 2 * k - 1, 2 * k, 2 * k, 2 * k - 1, 2 * k + 1);
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     geo.setIndex(idx);
-    ways.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: factionColor[fid], side: THREE.DoubleSide, transparent: true, opacity: 0.9, fog: false })));
+    ways.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.9, fog: false })));
+  };
+  // The war view: a red arc between the homes of two peoples at war.
+  if (mode === 3) for (const [fid, f] of Object.entries(state.factions)) for (const foe of f.hostile || []) {
+    const a = field.places[index[f.home]], b = field.places[index[state.factions[foe]?.home]];
+    if (!a || !b || fid > foe) continue;
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6);
+    band(Array.from({ length: n + 1 }, (_, j) => [a.x + ((b.x - a.x) * j) / n, a.y + ((b.y - a.y) * j) / n]), (t) => 14 + 45 * Math.sin(Math.PI * t), "#c8281e");
+  }
+  if (mode !== 2) return;
+  for (const [fid, f] of Object.entries(state.factions)) for (const w of f.wagons || []) {
+    const stops = [w.place, ...(w.way?.length && w.heading ? w.way : [w.heading]), ...(w.route || [])].filter((pid, k, all) => pid in index && pid !== all[k - 1]), pts = [];
+    for (let k = 0; k + 1 < stops.length; k++) {
+      // A point every few units, so the band keeps to the ground over hills.
+      const A = field.places[index[stops[k]]], B = field.places[index[stops[k + 1]]], n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 5);
+      for (let j = 0; j <= n; j++) pts.push(field.along(index[stops[k]], index[stops[k + 1]], j / n));
+    }
+    if (pts.length > 1) band(pts, () => 1.2, factionColor[fid]);
   }
 }
 
@@ -517,8 +541,12 @@ function paintPeoples() {
     const o = pl.p.owner && hexRgb(factionColor[pl.p.owner]), occ = pl.p.occupier && hexRgb(factionColor[pl.p.occupier]);
     if (o) pal.set([...o, 255], k * 4);
     pal[(256 + k) * 4] = k === picked ? 255 : k === hovered ? 150 : 0;
+    pal[(256 + k) * 4 + 1] = pl.p.scorched > state.tick ? 255 : 0;
+    // The fogged state marks a place its people is away from with when they last saw it.
+    pal[(256 + k) * 4 + 2] = "seen" in pl.p ? (pl.p.seen == null ? 255 : 150) : 0;
     if (occ) pal.set([...occ, 255], (512 + k) * 4);
   });
+  pal[(256 + 255) * 4 + 3] = fogged ? 255 : 0;
   palTex.needsUpdate = true;
   const key = owners.join();
   if (key === f.ownersKey) return;
@@ -551,9 +579,15 @@ function buildLabels() {
     if (mode === 2) {
       el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${market ? ` · ⚖ ${market.purse}c` : ""}${works.length ? " · " + works.slice(0, 3).join(", ") + (works.length > 3 ? " …" : "") : ""}`;
       if (!market && !works.length) el.style.opacity = 0.45;
+    } else if (mode === 3) {
+      // The war view names where troops stand and what war has done there.
+      const troops = state.creatures.filter((m) => m.faction && m.place === pl.pid).length, p = pl.p, of = (fid) => state.factions[fid]?.name || fid;
+      const marks = [troops && `🛡 ${troops}`, p.occupier && `held by ${of(p.occupier)}`, p.taking && `⚔ ${of(p.taking[0])} taking it, day ${p.taking[1]}`, p.scorched > state.tick && "🔥 scorched", home?.besieged && "⛓ besieged"].filter(Boolean);
+      el.textContent = `${home?.sigil || placeIcon(p.kind)} ${p.name}${marks.length ? " · " + marks.join(" · ") : ""}`;
+      if (!marks.length) el.style.opacity = 0.45;
     } else el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${folk ? " · " + folk : ""}`;
     box.append(el);
-    return { el, k, rank: home ? 1e6 : mode === 2 ? works.length * 100 : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
+    return { el, k, rank: home ? 1e6 : mode === 2 ? works.length * 100 : mode === 3 ? (el.style.opacity ? 0 : 1000) + pl.p.buildings.length : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
   }).sort((a, b) => b.rank - a.rank);
 }
 
@@ -574,7 +608,7 @@ function placeLabels() {
 function drawPeoples() {
   const lands = {};
   for (const pl of field.places) if (pl.p.owner) lands[pl.p.owner] = (lands[pl.p.owner] || 0) + 1;
-  $("#peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${factionColor[fid]}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${lands[fid] || 0}</span></div>`).join("");
+  $("#peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${factionColor[fid]}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${mode === 3 ? `🛡 ${state.creatures.filter((m) => m.faction === fid).length}${f.hostile?.length ? " · at war with " + f.hostile.map((o) => esc(state.factions[o]?.name || o)).join(", ") : ""}` : lands[fid] || 0}</span></div>`).join("");
 }
 
 // A people's name in the list flies to its home.
@@ -740,7 +774,7 @@ function frame(now) {
   const dt = Math.min(100, now - (frame.last || now)); frame.last = now;
   placeCamera(dt);
   terrain.material.uniforms.time.value = now / 1000;
-  terrain.material.uniforms.mode.value += ([0, 1, 0.3][mode] - terrain.material.uniforms.mode.value) * Math.min(1, dt / 150);
+  terrain.material.uniforms.mode.value += ([0, 1, 0.3, 0.85][mode] - terrain.material.uniforms.mode.value) * Math.min(1, dt / 150);
   drawTokens(now, dt);
   renderer.render(scene, camera);
   placeLabels();
@@ -762,7 +796,7 @@ function start() {
   const at = query.get("cam")?.split(",").map(Number);
   if (at) { [goal.x, goal.z, goal.dist, goal.yaw = 0] = at; Object.assign(cam, goal); }
   controls(canvas);
-  for (const b of document.querySelectorAll("#modes button")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === b)); if (field) { buildLabels(); drawWays(); } };
+  for (const b of document.querySelectorAll("#modes button")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === b)); if (field) { buildLabels(); drawWays(); drawPeoples(); } };
   if (query.get("mode")) document.querySelector(`#modes button[data-mode="${query.get("mode")}"]`)?.click();
   poll().then(() => requestAnimationFrame(frame));
   setInterval(poll, 5000);
