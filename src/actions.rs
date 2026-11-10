@@ -436,7 +436,7 @@ fn not_here(world: &World, cid: &str, id: &str) -> String {
             let kind = world.creature_kinds.get(&m.kind).map_or(m.kind.clone(), |k| k.name.clone());
             match world.characters.get(cid).filter(|c| commands(world, c, m)) {
                 Some(_) => format!("the {kind} #{} is a minion, not a person: give it orders with command", m.id),
-                None => format!("the {kind} #{} is a minion, not a person: it heeds command from whoever hired or raised it, else from its people's own beside it, a leader or a necromancer", m.id),
+                None => format!("the {kind} #{} is a minion, not a person: it heeds command from whoever hired or raised it, else from its people's own beside it, a leader or a necromancer, or any of its people if they have no leader", m.id),
             }
         }
         None => match world.factions.iter().find(|(k, _)| k.starts_with(id)) {
@@ -3524,7 +3524,11 @@ fn commands(world: &World, c: &Character, m: &Creature) -> bool {
         Some(o) => o == c.id,
         // The Pact's council-hired sellswords were set idle by Corvin, its one necromancer, from
         // afar before he fell on Jaquki; Ted and Mikey beside them could not put them back (session 1002).
-        None => c.leader || skill_level(c, "necromancy") >= 1 || m.place == c.place,
+        // The Brotherhood's council voted to hold Bloodbriar's roads with its four sellswords at
+        // the Swarm-Elm, but no brother led or raised the dead, and the Swarm-Elm is 14h from the
+        // Stair: no one could send them (0 raids in 20 sessions, session 1361). A people with no
+        // leader is answered by any of its folk.
+        None => c.leader || skill_level(c, "necromancy") >= 1 || m.place == c.place || !world.characters.values().any(|x| x.alive && x.leader && x.faction == c.faction),
     }
 }
 
@@ -15778,6 +15782,11 @@ mod tests {
         w.characters.get_mut("edda").unwrap().leader = false;
         assert!(can_command(&w, &w.characters["edda"]));
         w.creatures.last_mut().unwrap().place = "elsewhere".into();
+        // Rule: with no leader, any of the people commands them from afar: the Brotherhood's
+        // council voted its Swarm-Elm sellswords onto Bloodbriar's roads, 14h off, and none could send them (session 1361).
+        assert!(can_command(&w, &w.characters["edda"]));
+        let other = w.characters.iter().find(|(k, x)| *k != "edda" && x.faction == f && x.alive).map(|(k, _)| k.clone()).expect("a second of edda's people");
+        w.characters.get_mut(&other).unwrap().leader = true;
         assert!(!can_command(&w, &w.characters["edda"]));
     }
 
