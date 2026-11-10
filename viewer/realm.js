@@ -1,0 +1,203 @@
+// The realm: one's own people's levers, on the map, as a grand strategy game has its country panels.
+// A bar under the map's views names the people and its treasury and opens a panel: Economy (what its
+// works make, rates, course), Trade (wagons, their routes picked on the map, what they buy and sell,
+// the markets' prices), Diplomacy (how it stands with each people, stance, trade, war and peace), War
+// (each war's tally and what one would have at its end, land held, who patrols), Spies (webs among
+// others and what they open) and People (one's own folk: follow, whisper, patrol, share). Everything
+// goes out as the mailbox takes it (sendMessage), so it is the same on the mirror and on a world served here.
+
+const realm = { tab: "", fid: "", html: "", pick: null, good: "", out: Object.assign(document.createElement("span"), { id: "realm-result", className: "muted" }) };
+const REALM_TABS = [["economy", "⚒ Economy"], ["trade", "⚖ Trade"], ["diplomacy", "🤝 Diplomacy"], ["war", "⚔ War"], ["spies", "🕵 Spies"], ["people", "👥 People"]];
+const gname = (k) => wiki?.items?.[k]?.name || String(k).replace(/_/g, " ");
+const pname = (pid) => state.places[pid]?.name || String(pid || "").replace(/_/g, " ");
+const fname = (fid) => `<b style="color:${factionColor[fid] || "#ccc"}">${sig(fid)}${esc(state.factions[fid]?.name || fid)}</b>`;
+const bagText = (b, n = 6) => Object.entries(b || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${v} ${esc(gname(k))}`).join(", ");
+// A bar from -100 to 100 (or 0 to max), in a colour.
+const meter = (v, max, col, from = 0) => `<span class="meter"><i style="left:${from < 0 ? Math.min(50, 50 + (50 * v) / max) : 0}%;width:${from < 0 ? Math.abs((50 * v) / max) : (100 * v) / max}%;background:${col}"></i></span>`;
+// Other peoples one deals with: those that keep a market (the Old Wyrm keeps none).
+const realmOthers = () => Object.keys(state.factions).filter((o) => o !== realm.fid && state.markets?.[state.factions[o].home]);
+const standing = (a, b) => state.relations?.[a < b ? `${a}|${b}` : `${b}|${a}`] || 0;
+
+function realmEconomy(fid, f) {
+  // What the people's own works yield: the goods of resources one of its buildings works.
+  const works = {};
+  for (const p of Object.values(state.places)) for (const r of p.resources || []) {
+    const b = r.building != null && p.buildings.find((x) => x.id === r.building);
+    if (!b || b.faction !== fid || b.owner) continue;
+    const w = (works[r.item] ||= { n: 0, ground: 0, hands: 0 });
+    w.n++; w.ground += r.stock || 0;
+  }
+  const mine = state.creatures.filter((m) => m.faction === fid), orders = {};
+  for (const m of mine) { orders[m.order?.order || "idle"] = (orders[m.order?.order || "idle"] || 0) + 1; if (m.order?.order === "gather" && works[m.order.item]) works[m.order.item].hands++; }
+  const rows = Object.entries(works).sort((a, b) => a[0].localeCompare(b[0])).map(([item, w]) => {
+    const want = f.produce?.[item] || 0, btn = (how, v, text) => `<button class="${want === v ? "on" : ""}" data-act="produce" data-arg="${esc(item)}=${how}">${text}</button>`;
+    return `<tr><td>${esc(gname(item))}</td><td>${w.n}</td><td>${Math.floor(w.ground)}</td><td>${f.stockpile?.[item] || 0}</td><td>${w.hands}</td><td class="pick3">${btn("less", -1, "−")}${btn("normal", 0, "·")}${btn("more", 1, "+")}</td></tr>`;
+  }).join("");
+  const rate = (name, label, max, v) => `<label>${label} <input type="number" name="${name}" min="0" max="${max}" value="${v}" data-was="${v}"></label>`;
+  return `<p>💰 Treasury <b>${f.treasury ?? "?"}</b> coins · store holds ${Object.values(f.stockpile || {}).reduce((a, b) => a + b, 0)} goods of ${Object.keys(f.stockpile || {}).length} kinds${state.unrest?.[fid] > state.tick ? ` · <b class="bad">unrest: labourers at half pace until ${clock(state.unrest[fid])}</b>` : ""}</p>
+    <h4>Works <span class="muted">what your labourers make more or less of; work at a mine or pit is paid from the treasury</span></h4>
+    ${rows ? `<table class="grid"><tr><th></th><th>works</th><th>in the ground</th><th>in store</th><th>hands</th><th>make</th></tr>${rows}</table>` : `<p class="muted">Your people has no works yet: a watch post claims land a road from yours, and a mine, pit or coppice there opens what lies in it.</p>`}
+    <p class="muted">Hands: ${Object.entries(orders).map(([o, n]) => `${n} ${esc(o)}`).join(", ") || "none"}</p>
+    <h4>Rates <span class="muted">each one changed goes to your council as a motion</span></h4>
+    <div class="row rates">${rate("tax", "Tax %", 50, f.tax ?? 0)}${rate("tithe", "Tithe %", 50, f.tithe ?? 0)}${rate("duty", "Duty %", 80, f.duty ?? f.tax ?? 0)}${rate("toll", "Toll c", 50, f.toll ?? 0)} <button data-act="levy">Propose</button></div>
+    <h4>Course <span class="muted">the long way your people goes; its nights plan by it</span></h4>
+    <div class="row"><textarea name="course" rows="2" maxlength="500">${esc(f.course?.text || "")}</textarea> <button data-act="course">Set course</button></div>`;
+}
+
+function realmTrade(fid, f) {
+  const picking = realm.pick;
+  const wagons = (f.wagons || []).map((w) => {
+    const route = w.route?.length ? w.route.map(pname).map(esc).join(" → ") : "its own way (works home, surplus to the market that pays best)";
+    const pickRow = picking?.wagon === w.id
+      ? `<div class="picking">Click places on the map in turn: <b>${picking.stops.map(pname).map(esc).join(" → ") || "…"}</b> <button data-act="route-done">Done</button> <button data-act="route-cancel">Cancel</button></div>`
+      : `<button data-act="route-pick" data-arg="${w.id}">Set route on the map</button> ${w.route?.length ? `<button data-act="route" data-arg="${w.id}=">Its own way</button>` : ""}`;
+    return `<div class="unit"><b>Wagon ${w.id}</b> ${w.heading ? `on the road to ${esc(pname(w.heading))}` : `at ${esc(pname(w.place))}`}${bagText(w.cargo) ? ` · bound home: ${bagText(w.cargo)}` : ""}${bagText(w.wares) ? ` · wares: ${bagText(w.wares)}` : ""}${w.purse ? ` · ${w.purse}c` : ""}
+      <div class="muted">Route: ${route}</div><div class="row">${pickRow}</div>
+      <div class="row">Fit out (from the store at home): <button data-act="wagon" data-arg="${w.id}=capacity" title="a handcart">load ${w.capacity || 0}</button> <button data-act="wagon" data-arg="${w.id}=speed" title="a horse">speed ${w.speed || 0}</button> <button data-act="wagon" data-arg="${w.id}=guards" title="a sword and leather armor">guards ${w.guards || 0}</button></div></div>`;
+  }).join("");
+  const rules = Object.entries(f.trade || {}).map(([k, n]) => `<li>${esc(gname(k))}: ${n > 0 ? `buy up to ${n}` : `sell what the store holds past ${-n}`} <a data-act="trade" data-arg="${esc(k)}=off" title="drop this rule">✕</a></li>`).join("");
+  const goods = [...new Set([...Object.keys(f.stockpile || {}), ...Object.values(state.markets || {}).flatMap((m) => Object.keys(m.stock || {}))])].sort((a, b) => gname(a).localeCompare(gname(b)));
+  const opts = goods.map((k) => `<option value="${esc(k)}"${k === realm.good ? " selected" : ""}>${esc(gname(k))}</option>`).join("");
+  const good = realm.good || goods[0];
+  const markets = Object.entries(state.markets || {}).map(([pid, m]) => {
+    const owner = Object.keys(state.factions).find((o) => state.factions[o].home === pid), shut = owner !== fid && (f.hostile?.includes(owner) || standing(fid, owner) < -40);
+    return `<tr><td>${esc(pname(pid))}${shut ? ' <span class="bad">shut to you</span>' : ""}</td><td>${m.purse}</td><td>${m.stock?.[good] || 0}</td><td>${m.prices?.[good]?.[0] || "–"}</td><td>${m.prices?.[good]?.[1] || "–"}</td></tr>`;
+  }).join("");
+  return `<h4>Wagons <span class="muted">a tilt wagon laid in your store becomes one (three at most); the engine drives them</span></h4>
+    ${wagons || `<p class="muted">Your people has no wagon yet.</p>`}
+    <h4>What they buy and sell</h4>
+    ${rules ? `<ul class="plain">${rules}</ul>` : `<p class="muted">No rules set: they sell what the store holds past 300 of a good and buy what your building sites lack.</p>`}
+    <div class="row"><select name="item">${opts}</select> <select name="how"><option value="buy">buy up to</option><option value="sell">sell past</option></select> <input type="number" name="n" min="0" value="40"> <button data-act="trade-add">Add rule</button></div>
+    <h4>Markets <span class="muted">what each pays and asks for</span> <select name="good" data-change="good">${opts}</select></h4>
+    <table class="grid"><tr><th></th><th>purse</th><th>holds</th><th>pays</th><th>asks</th></tr>${markets}</table>`;
+}
+
+function realmDiplomacy(fid, f) {
+  const rows = realmOthers().map((o) => {
+    const of = state.factions[o], r = standing(fid, o), war = f.hostile?.includes(o), truce = f.truces?.[o] > state.tick, ally = f.allies?.includes(o);
+    const now = f.stance?.[o] || "neutral", wish = f.wish?.[o] || now, t = f.toward?.[o] || {};
+    const sel = (name, steps, v) => `<select name="${name}">${steps.map((s) => `<option${s === v ? " selected" : ""}>${s}</option>`).join("")}</select>`;
+    const state_ = war ? '<b class="bad">at war</b>' : ally ? '<b class="good">allies</b>' : truce ? `truce until ${clock(f.truces[o])}` : "at peace";
+    const acts = war ? `<button data-act="motion" data-arg="peace ${esc(o)}">Offer peace</button>` : `${ally ? "" : `<button data-act="motion" data-arg="ally ${esc(o)}">Offer alliance</button>`} <button data-act="motion" data-arg="${ally ? "break" : "war"} ${esc(o)}" class="danger"${truce && !ally ? " disabled title=\"a truce holds\"" : ""}>${ally ? "Break alliance" : "Declare war"}</button>`;
+    return `<div class="unit row" data-other="${esc(o)}"><div>${fname(o)} · ${state_}</div>
+      <div>Stand ${meter(r, 100, r < 0 ? "#c9573f" : "#7fae5b", -100)} <b>${r > 0 ? "+" : ""}${r}</b>${r < -40 ? ' <span class="bad">markets shut</span>' : r >= 50 ? ' <span class="good">no tolls</span>' : ""}</div>
+      <div>Hold them as ${sel("stance", STANCE_STEPS, wish)}${wish !== now ? ` <span class="muted">(now ${now})</span>` : ""} · trade ${sel("trade", TRADE_STEPS, t.trade || "open")}</div>
+      <div><input name="note" maxlength="150" placeholder="a word on them, for all your people" value="${esc(t.note || "")}"> <button data-act="toward">Save</button></div>
+      <div>${acts} <span class="muted">${of.renown ? `renown ${of.renown}` : ""}</span></div></div>`;
+  }).join("");
+  return `<p class="muted">Stance and trade are what you would have; how you stand is what has come of deeds (trade and gifts raise it, harm and war lower it). War, peace and alliances go to your council as motions.</p>${rows}`;
+}
+
+function realmWar(fid, f) {
+  const wars = (f.hostile || []).filter((o) => state.factions[o]).map((o) => {
+    const k = fid < o ? `${fid}|${o}` : `${o}|${fid}`, w = state.wars?.[k] || {}, first = fid < o, score = (first ? 1 : -1) * (w.standing || 0);
+    const weary = w.weary || [0, 0], aim = (w.aim || ["", ""])[first ? 0 : 1] || "any";
+    const lands = (owner, holder) => Object.values(state.places).filter((p) => p.owner === owner && p.occupier === holder).map((p) => esc(p.name)).join(", ") || "none";
+    const taking = Object.values(state.places).filter((p) => p.taking && [fid, o].includes(p.taking[0]) && [fid, o].includes(p.occupier || p.owner)).map((p) => `${esc(p.name)} (${p.taking[0] === fid ? "you" : "they"}, day ${p.taking[1]} of 10)`).join(", ");
+    const claim = Object.entries(state.claims || {}).filter(([pid, by]) => by === fid && state.places[pid]?.owner === o).map(([pid]) => esc(pname(pid))).join(", ");
+    return `<div class="unit"><div>${fname(o)} · day ${w.days || 1} of 365 at most</div>
+      <div>Tally ${meter(score, 100, score < 0 ? "#c9573f" : "#7fae5b", -100)} <b>${score > 0 ? "+" : ""}${score}</b> <span class="muted">at ±100 the leader ends it on its terms</span></div>
+      <div class="muted">Weariness: yours ${weary[first ? 0 : 1]}, theirs ${weary[first ? 1 : 0]} of 120 (both spent and no one 25 ahead: it ends with no winner)</div>
+      <div>You hold: ${lands(o, fid)} · they hold: ${lands(fid, o)}${taking ? ` · being taken: ${taking}` : ""}${claim ? ` · your claim: ${claim}` : ""}</div>
+      <div class="row">At its end you would have <select name="aim" data-change="war_aim" data-other="${esc(o)}">${["any", "land", "tribute"].map((a) => `<option${a === aim ? " selected" : ""}>${a}</option>`).join("")}</select> <button data-act="motion" data-arg="peace ${esc(o)}">Offer peace</button></div></div>`;
+  }).join("");
+  const troops = {};
+  for (const m of state.creatures) if (m.faction === fid) (troops[m.place] ||= []).push(m);
+  const posts = Object.entries(troops).map(([pid, ms]) => `${esc(pname(pid))} ${ms.length}`).join(", ");
+  const folk = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => `<label><input type="checkbox" data-change="patrol" data-to="${esc(c.id)}"${c.patrol ? " checked" : ""}> ${esc(c.name)}</label>`).join(" ");
+  return `${wars || `<p class="muted">Your people is at peace.${f.besieged ? "" : ""}</p>`}${f.besieged ? '<p class="bad">Your home is besieged: no wagon comes or goes, and every hand\'s keep is doubled.</p>' : ""}
+    <h4>Troops <span class="muted">your people's hands, by where they stand</span></h4><p>${posts || "none"}</p>
+    <h4>On patrol <span class="muted">at war they fight and burn by themselves where they stand</span></h4><p class="checks">${folk || '<span class="muted">none of your own folk</span>'}</p>`;
+}
+
+function realmSpies(fid, f) {
+  const rows = realmOthers().map((o) => {
+    const [web, paid] = state.spies?.[`${fid}>${o}`] || [0, false], of = state.factions[o];
+    const lands = Object.entries(state.places).filter(([pid, p]) => p.owner === o && pid !== of.home).map(([pid, p]) => `<option value="${esc(pid)}">${esc(p.name)}</option>`).join("");
+    const seen = of.stockpile ? `<div class="muted">Your spies report: treasury ${of.treasury} coins; store ${bagText(of.stockpile, 5) || "bare"}${(of.wagons || []).length ? `; wagons ${of.wagons.map((w) => (w.heading ? `to ${esc(pname(w.heading))}` : `at ${esc(pname(w.place))}`)).join(", ")}` : ""}</div>` : "";
+    return `<div class="unit row" data-other="${esc(o)}"><div>${fname(o)}</div>
+      <div>Web ${meter(web, 100, "#9b7fd6")} <b>${web}</b> <label><input type="checkbox" data-change="spy" data-other="${esc(o)}"${paid ? " checked" : ""}> keep spies (15 coins a day)</label></div>
+      ${seen}
+      <div><select name="place"${lands ? "" : " disabled"}>${lands || "<option>no land of theirs known</option>"}</select> <button data-act="spy-claim"${web >= 60 && lands ? "" : " disabled"} title="needs a web of 60, spends 40">Forge a claim</button> <button data-act="spy" data-arg="${esc(o)}=unrest"${web >= 80 ? "" : " disabled"} title="needs a web of 80, spends 60">Stir unrest</button></div></div>`;
+  }).join("");
+  const claims = Object.entries(state.claims || {}).filter(([, by]) => by === fid).map(([pid]) => esc(pname(pid))).join(", ");
+  return `<p class="muted">A web grows 3 a day while paid, toward 100. From 30 it shows their store, treasury and wagons; at 60 it can forge a claim to their land (a cause for war, and yours at its end if you lead it); at 80 stir their labourers to half pace for a week. Each day it may be found out, the likelier the stronger: it is lost and held against you.</p>
+    ${claims ? `<p>Claims you hold: ${claims}</p>` : ""}${rows}`;
+}
+
+// One's own folk of the people: on the mirror those one's code brought, on a world served here all of them.
+const realmMine = (id) => myIds.includes(id) || isKeeper;
+function realmPeople(fid) {
+  const rows = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => `<div class="unit row" data-to="${esc(c.id)}">
+      <div><a data-act="follow" data-arg="${esc(c.id)}"><b>${esc(c.name)}</b></a> <span class="muted">${esc(c.asleep ? "asleep" : c.activity?.label || "idle")} · ${esc(pname(c.place))}</span></div>
+      ${c.whisper ? `<div class="muted">carries: “${esc(c.whisper.text || c.whisper)}”</div>` : ""}
+      <div><input name="whisper" maxlength="500" placeholder="a whisper to them"> <button data-act="whisper">Whisper</button></div>
+      <div class="muted">What they bring home goes to <select name="share" data-change="share" data-to="${esc(c.id)}">${[["", "themselves"], ["half", "half to the people"], ["people", "the people"]].map(([v, t]) => `<option value="${v}"${(c.share || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></div></div>`).join("");
+  return rows || `<p class="muted">None of this people's folk are yours to whisper to.</p>`;
+}
+
+// Draws the bar and the open panel; a panel one is typing in is left alone until one is done.
+function realmSync(force) {
+  const side = $("#m3-side");
+  if (!side || !state) return;
+  if (!$("#realm-bar")) {
+    $("#m3-modes").insertAdjacentHTML("afterend", `<div id="realm-bar" class="m3-panel" hidden></div><div id="realm" class="m3-panel" hidden></div>`);
+    $("#realm-bar").addEventListener("click", (e) => { const t = e.target.closest("[data-tab]")?.dataset.tab; if (t) { realm.tab = realm.tab === t ? "" : t; realm.pick = null; realmSync(true); } });
+    $("#realm").addEventListener("click", realmClick);
+    $("#realm").addEventListener("change", realmChange);
+  }
+  const fid = (realm.fid = [...myPeoples.keys()].find((id) => state.factions[id]) || ""), f = state.factions[fid], bar = $("#realm-bar"), panel = $("#realm");
+  bar.hidden = !f;
+  panel.hidden = !f || !realm.tab;
+  // An open panel takes the list of peoples' place.
+  side.classList.toggle("realm-open", !!f && !!realm.tab);
+  if (!f) return;
+  const head = `<span class="who">${fname(fid)} <span class="muted">💰 ${f.treasury ?? "?"}</span></span>${REALM_TABS.map(([t, label]) => `<button data-tab="${t}" class="${realm.tab === t ? "on" : ""}">${label}</button>`).join("")}`;
+  if (bar.innerHTML !== head && bar.dataset.html !== head) { bar.innerHTML = head; bar.dataset.html = head; }
+  if (!realm.tab) return;
+  const body = { economy: realmEconomy, trade: realmTrade, diplomacy: realmDiplomacy, war: realmWar, spies: realmSpies, people: realmPeople }[realm.tab](fid, f);
+  const html = `<div class="realm-head"><b>${REALM_TABS.find(([t]) => t === realm.tab)[1]}</b> <span id="realm-result" class="muted"></span><button data-tab-close="1" title="Close">×</button></div>${body}`;
+  const typing = panel.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
+  if (html !== realm.html && (force || !typing)) { const top = panel.scrollTop; panel.innerHTML = realm.html = html; panel.scrollTop = top; }
+  // What the last sending came to stays through redraws.
+  if ($("#realm-result") !== realm.out) $("#realm-result").replaceWith(realm.out);
+}
+
+const realmSend = (kind, text, to) => sendMessage({ kind, to: to || myPeoples.get(realm.fid), text }, realm.out);
+
+function realmClick(e) {
+  if (e.target.dataset.tabClose) { realm.tab = ""; realm.pick = null; return realmSync(true); }
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const act = b.dataset.act, arg = b.dataset.arg || "", row = b.closest(".row") || b.closest(".unit") || $("#realm"), val = (name) => row.querySelector(`[name=${name}]`)?.value ?? "";
+  if (act === "produce" || act === "trade" || act === "route" || act === "wagon" || act === "spy") return realmSend(act, arg);
+  if (act === "course") return realmSend("course", val("course").trim());
+  if (act === "levy") return (async () => { for (const i of row.querySelectorAll("input")) if (i.value !== i.dataset.was) await realmSend("levy", `${i.name}=${i.value}`); })();
+  if (act === "trade-add") return realmSend("trade", `${val("item")}=${val("how")} ${val("n")}`);
+  if (act === "toward") return realmSend("stance", `${row.dataset.other}=${val("stance")}`).then(() => realmSend("toward", `${row.dataset.other}=${val("trade")}${val("note").trim() ? ": " + val("note").trim() : ""}`));
+  if (act === "motion") { const [motion, faction] = arg.split(" "); if (motion !== "war" || confirm(`Put a declaration of war on ${state.factions[faction]?.name} to your council?`)) realmSend("motion", JSON.stringify({ motion, faction, why: "the voice's wish, set on the map", coins: 0, ask: 0, clauses: {} })); return; }
+  if (act === "spy-claim") return realmSend("spy", `${row.dataset.other}=claim ${val("place")}`);
+  if (act === "whisper") { const text = val("whisper").trim(); if (text) sendWhisper(row.dataset.to, text, false, realm.out).then(() => (row.querySelector("[name=whisper]").value = "")); return; }
+  if (act === "follow") return followPerson(arg);
+  // A wagon's route is picked on the map: each place clicked is its next stop.
+  if (act === "route-pick") { realm.pick = { wagon: +arg, stops: [] }; return realmSync(true); }
+  if (act === "route-cancel") { realm.pick = null; return realmSync(true); }
+  if (act === "route-done") { const p = realm.pick; realm.pick = null; if (p.stops.length) realmSend("route", `${p.wagon}=${p.stops.join(",")}`); return realmSync(true); }
+}
+
+function realmChange(e) {
+  const el = e.target, what = el.dataset.change;
+  if (what === "good") { realm.good = el.value; return realmSync(true); }
+  if (what === "war_aim") return realmSend("war_aim", `${el.dataset.other}=${el.value}`);
+  if (what === "spy") return realmSend("spy", `${el.dataset.other}=${el.checked ? "on" : "off"}`);
+  if (what === "patrol") return realmSend("patrol", el.checked ? "on" : "off", el.dataset.to);
+  if (what === "share") return realmSend("share", el.value, el.dataset.to);
+}
+
+// While a route is picked, a place clicked on the map is a stop, not a step in.
+window.realmPick = (pid) => {
+  if (!realm.pick) return false;
+  if (realm.pick.stops[realm.pick.stops.length - 1] !== pid) realm.pick.stops.push(pid);
+  realmSync(true);
+  return true;
+};

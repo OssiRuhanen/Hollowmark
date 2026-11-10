@@ -2438,6 +2438,10 @@ impl World {
         }
         let mut changed = vec![];
         for (pid, p) in self.places.iter_mut() {
+            // No one's land is neither held nor being taken (the regions reset left both standing on freed land).
+            if p.owner.is_none() {
+                (p.taking, p.occupier) = (None, None);
+            }
             let Some(owner) = p.owner.clone().filter(|_| !homes.contains(pid)) else { continue };
             let master = p.occupier.clone().unwrap_or(owner.clone());
             let side = |f: &str| f == master || self.factions.get(&master).is_some_and(|m| m.allies.iter().any(|a| a == f));

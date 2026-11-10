@@ -3,7 +3,7 @@
 #m3-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; font-family: Georgia, serif; }
 #m3-labels .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; color: #fff8e6; text-shadow: 0 0 3px #1c1208, 0 0 3px #1c1208, 0 1px 2px #1c1208; will-change: transform; }
 #m3-labels .lbl.home { font-size: 15px; font-weight: bold; letter-spacing: .03em; }
-#m3-side { position: absolute; top: 12px; left: 12px; width: min(310px, calc(100% - 24px)); max-height: calc(100% - 90px); display: flex; flex-direction: column; gap: 6px; pointer-events: none; font-family: Georgia, serif; color: #e8dcc0; }
+#m3-side { position: absolute; top: 12px; left: 12px; width: min(400px, calc(100% - 24px)); max-height: calc(100% - 90px); display: flex; flex-direction: column; gap: 6px; pointer-events: none; font-family: Georgia, serif; color: #e8dcc0; }
 #m3-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 0 1 auto; }
 .m3-panel { pointer-events: auto; background: rgba(33, 28, 22, .93); border: 1px solid #5a4a36; border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
 #m3-modes { align-self: flex-start; padding: 4px; display: flex; gap: 4px; }
@@ -23,8 +23,40 @@
 #m3-card table.market th[colspan] { text-align: left; padding-top: 5px; font-style: italic; }
 #m3-tip { position: absolute; pointer-events: none; padding: 2px 7px; font: 12px Georgia, serif; background: rgba(28, 18, 8, .88); color: #f4e8cc; border-radius: 3px; white-space: nowrap; }
 @media (max-width: 700px) { #m3-side.on-stage #m3-peoples { display: none; } #m3-peoples { font-size: 11px; } #m3-card { max-height: 40vh; } }
-#m3-side.on-stage { top: 46px; max-height: calc(100% - 150px); }
+#m3-side.on-stage { top: 46px; max-height: calc(100% - 240px); }
+#m3-side.realm-open #m3-peoples { display: none; }
 #m3-card button[data-close] { float: right; padding: 0 7px; }
 #m3-show { align-self: flex-start; padding: 6px 10px; font-size: 13px; line-height: 1.6; display: flex; flex-direction: column; }
 #m3-show[hidden] { display: none; }
 #m3-show label { cursor: pointer; }
+/* The realm (realm.js): a people's own levers. */
+#realm-bar { align-self: flex-start; padding: 4px 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 13px; }
+#realm-bar[hidden], #realm[hidden] { display: none; }
+#realm-bar .who { margin-right: 4px; }
+#realm-bar button, #realm button { white-space: nowrap; font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid #5a4a36; border-radius: 6px; background: #2c251d; color: inherit; cursor: pointer; }
+#realm-bar button.on, #realm button.on { background: #d9a441; color: #211c16; border-color: #d9a441; }
+#realm button:disabled { opacity: .4; cursor: default; }
+#realm button.danger { border-color: #c9573f; }
+#realm { min-height: 0; overflow: auto; padding: 8px 12px 10px; font-size: 13px; line-height: 1.45; }
+#realm .realm-head { display: flex; gap: 8px; align-items: baseline; font-size: 15px; color: #f0e2be; }
+#realm .realm-head #realm-result { flex: 1; font-size: 12px; }
+#realm h4 { margin: 10px 0 3px; font-size: 13px; color: #d9a441; }
+#realm h4 .muted { font-weight: normal; }
+#realm p { margin: 4px 0; }
+#realm a { color: inherit; cursor: pointer; text-decoration: underline dotted; }
+#realm .unit { border-top: 1px solid #3d3428; padding: 6px 0; display: flex; flex-direction: column; gap: 3px; }
+#realm .row { margin: 3px 0; }
+#realm input, #realm select, #realm textarea { font: inherit; font-size: 12px; background: #2c251d; color: inherit; border: 1px solid #5a4a36; border-radius: 5px; padding: 2px 5px; max-width: 100%; }
+#realm input[type=number] { width: 56px; }
+#realm input[name=note], #realm input[name=whisper], #realm textarea { width: 100%; box-sizing: border-box; }
+#realm table.grid { border-collapse: collapse; width: 100%; font-size: 12px; }
+#realm table.grid td, #realm table.grid th { padding: 2px 4px; text-align: right; border-bottom: 1px solid rgba(61, 52, 40, .6); }
+#realm table.grid td:first-child, #realm table.grid th:first-child { text-align: left; }
+#realm table.grid th { color: #a89878; font-weight: normal; }
+#realm .pick3 button { padding: 0 7px; border-radius: 0; margin: 0 -1px 0 0; }
+#realm .meter { display: inline-block; position: relative; width: 110px; height: 8px; background: #2c251d; border: 1px solid #5a4a36; border-radius: 4px; vertical-align: middle; overflow: hidden; }
+#realm .meter i { position: absolute; top: 0; bottom: 0; }
+#realm .bad { color: #e08a72; } #realm .good { color: #9fcf7f; }
+#realm .picking { background: #3a2f1c; border: 1px dashed #d9a441; border-radius: 6px; padding: 4px 6px; }
+#realm .checks label { margin-right: 10px; white-space: nowrap; }
+#realm ul.plain { margin: 2px 0; padding-left: 16px; }

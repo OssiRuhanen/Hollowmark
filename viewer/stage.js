@@ -92,6 +92,7 @@ function stageSync() {
   chatDraw();
   // The relief map (map3d.js) draws the valley from the same world.
   window.map3d?.sync(state, lives, factionColor);
+  realmSync();
 }
 
 // A narrow screen (a phone held upright) gets its own framing.
@@ -1520,6 +1521,8 @@ function bubble(ctx, x, y, text, W, taken, to) {
 }
 
 function enterPlace(pid) {
+  // While a wagon's route is picked (realm.js), a place clicked is its next stop.
+  if (window.realmPick?.(pid)) return;
   hideHint();
   const pl = stage.places?.find((p) => p.pid === pid);
   if (pl) { const [wx, wy] = stage.toWorld(pl.x, pl.y); stage.back = { ...stage.aim }; Object.assign(stage.aim, { x: wx, y: wy, s: 5 }); }

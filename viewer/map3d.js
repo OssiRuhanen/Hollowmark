@@ -772,6 +772,7 @@ function hover(sx, sy) {
 }
 
 function pick(k, token) {
+  if (host && !token && k != null && window.realmPick?.(field.places[k].pid)) return;
   picked = token ? null : k; chosen = token?.id || null; paintPeoples(); drawCard();
 }
 
