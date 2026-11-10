@@ -779,7 +779,7 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
         }
         // A realm's levers (economy::lever), set at once by the voice: "produce" (iron_ore=more), "trade"
         // (iron_ore=buy 40, wood=sell 100, wood=off), "route" (1=mirelake,smugglers), "wagon" (1=capacity),
-        // "spy" (vel=on, =off, =unrest, =claim the old delving), "war_aim" (pact=land, =tribute, =any).
+        // "spy" (vel=on, =off, =unrest, =claim the old delving), "war_aim" (pact=land, =tribute, =any), "expand" (cairn_ridge=on, =off).
         Some(k) if crate::economy::LEVERS.contains(&k) => {
             if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
                 match crate::economy::lever(world, content, &fid, k, &text, log) {

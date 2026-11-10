@@ -638,7 +638,7 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
 /// "wood=off"), "route" ("1=mirelake,smugglers", "1=" for the engine's own), "wagon" ("1=capacity").
 /// The levers of a realm, each written "what=how": the map's panel sends them by the mailbox, and a
 /// council sets them by motion. Says what was set, as "have its works make more wheat".
-pub const LEVERS: [&str; 6] = ["produce", "trade", "route", "wagon", "spy", "war_aim"];
+pub const LEVERS: [&str; 7] = ["produce", "trade", "route", "wagon", "spy", "war_aim", "expand"];
 pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: &str, log: &mut Log) -> Result<String, String> {
     let (a, b) = text.split_once('=').ok_or("write it as what=how")?;
     let (a, b) = (a.trim(), b.trim().to_lowercase());
@@ -717,6 +717,30 @@ pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: 
             }
             crate::war::aim(world, fid, &foe, &b);
             format!("seek {} at the end of its war with {}", if b == "any" { "what it can get".to_string() } else { b.clone() }, world.people_name(&foe))
+        }
+        // The free place its land grows toward, a road at a time ("cairn_ridge=on", "=off").
+        "expand" => {
+            let pid = actions::find_place(world, a);
+            let name = world.place_name(&pid);
+            if b == "off" {
+                world.factions.get_mut(fid).unwrap().expand = None;
+                return Ok("let its land grow where its folk choose".into());
+            }
+            match world.places.get(&pid) {
+                None => return Err(format!("no place called {a}")),
+                Some(p) => if let Some(o) = p.owner.as_ref().or_else(|| world.factions.iter().find(|(_, f)| f.home == pid).map(|(k, _)| k)) {
+                    return Err(format!("{name} is the land of {}: land held is won by war or treaty, not grown toward", world.people_name(o)));
+                }
+            }
+            let was = world.factions.get_mut(fid).unwrap().expand.replace(pid.clone());
+            match world.expand_step(fid) {
+                Some((_, Some(next))) if next == pid => format!("grow its land to {name}, a road from its own: a watch post there takes it"),
+                Some((_, Some(next))) => format!("grow its land toward {name}, a road at a time: next {}, by a watch post there", world.place_name(&next)),
+                _ => {
+                    world.factions.get_mut(fid).unwrap().expand = was;
+                    return Err(format!("other peoples' land shuts every road from yours to {name}"));
+                }
+            }
         }
         _ => return Err("no such lever".into()),
     };

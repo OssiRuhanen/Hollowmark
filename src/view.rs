@@ -1924,6 +1924,9 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             if !f.hostile.is_empty() {
                 levers.push("what you would have when your war ends (war_aim, \"pact=land\" or tribute)".to_string());
             }
+            if world.places.values().any(|p| p.owner.is_none()) {
+                levers.push("the free place your land grows toward, a road at a time (expand, \"cairn_ridge=on\" or off)".to_string());
+            }
             if !levers.is_empty() {
                 let _ = writeln!(s, "{} by motion at home, by day, written under rule as what=how: {}.", if f.governance == "despot" { "You set" } else { "Your council sets" }, levers.join("; "));
             }
@@ -3504,8 +3507,14 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
     // With the valley all claimed (the Brotherhood held 49 places, 4 lay unowned and none open to
     // it), six brothers spent session 1240 carrying watch-post loads to "genuinely unowned ground"
     // their path still asked for, and never laid one: say there is none, and where land is won now.
+    // The place its land grows toward (the expand lever) and the next step there, named first.
+    let grow = match world.expand_step(fid) {
+        Some((to, Some(next))) => format!(" Your people's land grows toward {}: the next land to take on the way is {} ({}h from home), by a watch post there.", world.place_name(&to), world.place_name(&next), world.distances(&f.home, who).get(&next).copied().unwrap_or(0)),
+        Some((to, None)) => format!(" Your people would grow toward {}, but other peoples' land shuts every road there.", world.place_name(&to)),
+        None => String::new(),
+    };
     let free = if !free.is_empty() {
-        format!(" Land no people holds, nearest your home: {}.", free.join(", "))
+        format!("{grow} Land no people holds, nearest your home: {}.", free.join(", "))
     } else {
         let mut theirs: Vec<(u64, String)> = world.distances(&f.home, who).into_iter().filter_map(|(pid, h)| {
             let o = world.places.get(&pid)?.owner.as_deref()?;

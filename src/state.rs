@@ -500,6 +500,10 @@ pub struct Faction {
     /// voice has set them no trade.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub asked: Bag,
+    /// The free place its land grows toward, a road at a time (the "expand" lever; the user, Nov 10 2026:
+    /// the player picks the direction and the place to make for).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expand: Option<String>,
     /// Its first wagon has been given it (each people with a market begins with one).
     #[serde(default)]
     pub wagon_given: bool,
@@ -1979,6 +1983,7 @@ impl World {
                     wagons: vec![],
                     trade: BTreeMap::new(),
                     wagon_given: false,
+                    expand: None,
                     asked: Bag::new(),
                     ledger: Default::default(),
                         broken: 0,
@@ -2461,7 +2466,36 @@ impl World {
         for (pid, f) in &new {
             self.places.get_mut(pid).unwrap().owner = Some(f.clone());
         }
+        // A place a people grew toward, once anyone's land, is no longer made for.
+        for f in self.factions.values_mut() {
+            if f.expand.as_ref().is_some_and(|t| self.places.get(t).is_none_or(|p| p.owner.is_some())) {
+                f.expand = None;
+            }
+        }
         new
+    }
+
+    /// Where a people's land grows next toward the place it makes for (`Faction.expand`): the first
+    /// free place on the shortest way there by roads over its own and free land, a road from its
+    /// land. (the place made for, the next step); no step when other peoples' land shuts the way.
+    pub fn expand_step(&self, fid: &str) -> Option<(String, Option<String>)> {
+        let to = self.factions.get(fid)?.expand.clone()?;
+        let ours = |pid: &str| self.places.get(pid).is_some_and(|p| p.owner.as_deref() == Some(fid)) || self.factions[fid].home == pid;
+        // From the place made for back to one's land: each place's next stop toward it.
+        let mut toward: BTreeMap<String, String> = BTreeMap::new();
+        let mut open = std::collections::VecDeque::from([to.clone()]);
+        while let Some(cur) = open.pop_front() {
+            for n in self.roads_from(&cur) {
+                if ours(&n) {
+                    return Some((to, Some(cur)));
+                }
+                if n != to && !toward.contains_key(&n) && self.places.get(&n).is_some_and(|p| p.owner.is_none()) && !self.factions.values().any(|f| f.home == n) {
+                    toward.insert(n.clone(), cur.clone());
+                    open.push_back(n);
+                }
+            }
+        }
+        Some((to, None))
     }
 
     /// Once, when outposts came to claim land (regions, Nov 8 2026, the user's choice a): a people
@@ -3315,6 +3349,7 @@ impl World {
                     wagons: vec![],
                     trade: BTreeMap::new(),
                     wagon_given: false,
+                    expand: None,
                     asked: Bag::new(),
                     ledger: Default::default(),
                     broken: 0,

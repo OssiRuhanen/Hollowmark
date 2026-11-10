@@ -8923,7 +8923,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             let said = crate::economy::lever(&mut world.clone(), content, &c.faction, k, &text, &mut Log::default()).map_err(|e| format!("{e} (write it under rule as what=how: produce \"iron_ore=more\", trade \"wood=sell 100\", route \"1=mirelake,ashford\", wagon \"1=speed\", spy \"vel=on\", war_aim \"pact=land\")"))?;
             Motion::Lever { kind: k.to_string(), text, said }
         }
-        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, law, repeal, war, peace, ally, pact, treaty, break, produce, trade, route, wagon, spy or war_aim; building needs nobody's leave".into()),
+        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, law, repeal, war, peace, ally, pact, treaty, break, produce, trade, route, wagon, spy, war_aim or expand; building needs nobody's leave".into()),
     };
     let council = f.name.clone();
     let id = world.new_id();
@@ -12362,7 +12362,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 template: json!({"verb":"propose","motion":"","why":""}),
                 // Each motion's own fields were spelt out here, 1,300 characters for 2 picks in 1,620 days
                 // (w1 sessions 1295-1296); a missing field's failure names it.
-                args: "motion (demolish|pay|bounty|guards|tax|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break|produce|trade|route|wagon|spy|war_aim), why, its own fields beside them: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)",
+                args: "motion (demolish|pay|bounty|guards|tax|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break|produce|trade|route|wagon|spy|war_aim|expand), why, its own fields beside them: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)",
             });
         }
     }
@@ -15769,6 +15769,27 @@ mod tests {
         assert_eq!(w.claim_lands(), vec![(place.clone(), "ashford".to_string())]);
         let road = w.roads_from(&place)[0].clone();
         assert!(w.watched("ashford").contains(&road) && !w.watched("vel").contains(&road));
+    }
+
+    // Rule: a people's land grows toward the place it makes for a road at a time: the next step is the
+    // free place on the way that a road joins to its land, another people's land shuts a way, and the
+    // aim is let go once the place is anyone's (the user, Nov 10 2026: the player picks the direction).
+    #[test]
+    fn land_grows_toward_the_place_made_for_a_road_at_a_time() {
+        let (mut w, c) = world();
+        w.claim_lands();
+        let free = |w: &World, p: &str| w.places[p].owner.is_none() && !w.factions.values().any(|f| f.home == p);
+        // A free place two roads from Ashford's home, by a free place between.
+        let (mid, far) = w.roads_from("ashford").into_iter().filter(|m| free(&w, m)).find_map(|m| w.roads_from(&m).into_iter().find(|t| free(&w, t) && !w.roads_from(t).contains(&"ashford".to_string())).map(|t| (m, t))).unwrap();
+        crate::economy::lever(&mut w, &c, "ashford", "expand", &format!("{far}=on"), &mut Log::default()).unwrap();
+        let (to, step) = w.expand_step("ashford").unwrap();
+        assert_eq!(to, far);
+        let step = step.unwrap();
+        assert!(free(&w, &step) && w.roads_from(&step).contains(&"ashford".to_string()) && w.roads_from(&step).contains(&far), "the step is a road from Ashford and a road from {far}: {step} (or {mid})");
+        assert!(crate::economy::lever(&mut w, &c, "ashford", "expand", "ashford=on", &mut Log::default()).is_err(), "land held is not grown toward");
+        w.places.get_mut(&far).unwrap().owner = Some("vel".into());
+        w.claim_lands();
+        assert_eq!(w.factions["ashford"].expand, None);
     }
 
     // Rule: land once owned is not built away (the user's wish, Oct 23: the map must not flip with

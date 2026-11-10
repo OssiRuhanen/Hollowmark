@@ -817,6 +817,33 @@ function marketHtml(pid) {
 
 // What one's own people would weigh of a place that is another's: how they stand, what was seen to guard it,
 // whether a road joins it to their land, their claim to it, and the claim forged from here.
+// Where one's people's land grows (the expand lever): the place made for and the next free place on the
+// way, a road from its land, as the engine counts it (World::expand_step).
+function growOf(me) {
+  const to = me && state.factions[me]?.expand;
+  if (!to || !state.places[to]) return {};
+  const ours = (pid) => state.places[pid]?.owner === me || state.factions[me].home === pid, homes = new Set(Object.values(state.factions).map((f) => f.home));
+  const roads = (pid) => (state.routes || []).flatMap(([a, b]) => (a === pid ? [b] : b === pid ? [a] : []));
+  const seen = new Set([to]), open = [to];
+  while (open.length) {
+    const cur = open.shift();
+    for (const n of roads(cur)) {
+      if (ours(n)) return { to, step: cur };
+      if (!seen.has(n) && state.places[n] && !state.places[n].owner && !homes.has(n)) seen.add(n), open.push(n);
+    }
+  }
+  return { to };
+}
+function growHtml(pl) {
+  const me = host && mine(), p = pl.p;
+  if (!me || !myPeoples.has(me)) return "";
+  const g = growOf(me), at = (pid) => esc(state.places[pid]?.name || pid);
+  if (g.to === pl.pid) return `<p class="good">🧭 Your land grows toward here${g.step === pl.pid ? ": a watch post here takes it" : g.step ? `: next ${at(g.step)}` : ", but other peoples' land shuts the way"} <button data-grow="${esc(pl.pid)}=off">Let go</button></p>`;
+  if (g.step === pl.pid) return `<p class="good">🧭 The next land on your way to ${at(g.to)}: a watch post here takes it.</p>`;
+  if (p.owner || Object.values(state.factions).some((f) => f.home === pl.pid)) return "";
+  return `<p><button data-grow="${esc(pl.pid)}=on" title="Your folk are told each night the next free place on the way; a watch post takes each">🧭 Grow our land toward here</button>${g.to ? ` <span class="muted">instead of ${at(g.to)}</span>` : ""}</p>`;
+}
+
 function warHtml(pl, here) {
   const me = host && mine(), p = pl.p, o = p.owner;
   if (!me || !o || !state.factions[o]) return "";
@@ -852,7 +879,7 @@ function drawCard() {
   const here = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid);
   card.innerHTML = `<button data-close="1" title="Close">×</button><h3>${placeIcon(p.kind)} ${esc(p.name)}</h3>
     ${host ? `<button class="m3-enter" data-enter="${esc(pl.pid)}" title="Or click the place twice">Step in ›</button>` : ""}
-    ${warHtml(pl, here)}
+    ${warHtml(pl, here)}${growHtml(pl)}
     <div class="muted">${esc(p.kind)} · ${p.owner ? "land of " + name(p.owner) : "no one's land"}${p.occupier ? " · held by " + name(p.occupier) : ""}</div>
     <p>${esc((p.description || "").split(/(?<=[.;]) /)[0])}</p>
     ${p.resources?.length ? `<p><span class="muted">Yields</span> ${p.resources.map((r) => esc(r.item.replace(/_/g, " "))).join(", ")}</p>` : ""}
@@ -1109,7 +1136,7 @@ function start() {
     const pl = field.places.find((p) => p.pid === e.target.closest("[data-home]")?.dataset.home);
     if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
   };
-  $("#m3-card").onclick = (e) => { if (e.target.dataset.claim) { realmSend("spy", e.target.dataset.claim); e.target.disabled = true; e.target.textContent = "⚑ Sent: forged the next hour played"; return; } if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); if (e.target.dataset.enter || e.target.dataset.close) pick(null); };
+  $("#m3-card").onclick = (e) => { if (e.target.dataset.grow) { realmSend("expand", e.target.dataset.grow); e.target.disabled = true; e.target.textContent = "🧭 Sent: set the next hour played"; return; } if (e.target.dataset.claim) { realmSend("spy", e.target.dataset.claim); e.target.disabled = true; e.target.textContent = "⚑ Sent: forged the next hour played"; return; } if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); if (e.target.dataset.enter || e.target.dataset.close) pick(null); };
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   scene = new THREE.Scene();
   scene.background = new THREE.Color(...HAZE);
