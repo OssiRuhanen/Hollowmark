@@ -15,6 +15,8 @@ pub const EYES: u32 = 30;
 pub const CLAIM: u32 = 60;
 pub const UNREST: u32 = 80;
 pub const UNREST_DAYS: u64 = 7;
+/// The treasury from which a people keeps spies among its enemies by itself.
+pub const KEEPS: u32 = 2000;
 
 fn key(by: &str, on: &str) -> String {
     format!("{by}>{on}")
@@ -67,6 +69,15 @@ pub fn dawn(world: &mut World, log: &mut Log) {
     world.unrest.retain(|_, until| *until > tick);
     let owners: Vec<(String, Option<String>)> = world.claims.keys().map(|pid| (pid.clone(), world.places.get(pid).and_then(|p| p.owner.clone()))).collect();
     world.claims.retain(|pid, by| owners.iter().any(|(p, o)| p == pid && o.as_ref().is_some_and(|o| o != by)));
+    // A people with coin to spare keeps spies among those it is at war with or holds as enemies, until
+    // its voice says otherwise: with no player to set it, no people would ever spy.
+    let wanted: Vec<String> = world.factions.iter().filter(|(_, f)| f.treasury >= KEEPS)
+        .flat_map(|(by, f)| f.hostile.iter().chain(f.stance.iter().filter(|(_, s)| *s == "enemy").map(|(o, _)| o)).map(move |on| key(by, on)))
+        .filter(|k| !world.spies.contains_key(k) && k.split_once('>').is_some_and(|(_, on)| world.factions.get(on).is_some_and(|o| world.markets.contains_key(&o.home))))
+        .collect();
+    for k in wanted {
+        world.spies.insert(k, (0, true));
+    }
     for k in world.spies.keys().cloned().collect::<Vec<_>>() {
         let Some((by, on)) = k.split_once('>').map(|(a, b)| (a.to_string(), b.to_string())) else { continue };
         let (web, paid) = world.spies[&k];
@@ -79,8 +90,6 @@ pub fn dawn(world: &mut World, log: &mut Log) {
             world.spies.insert(k, (0, paid));
             world.relate(&by, &on, -15);
             log.push(tick, "council", None, &[], format!("Spies of {} are found out among {}: their web there is torn up, and it is held against them.", world.people_name(&by), world.people_name(&on)));
-        } else if web == 0 && !paid {
-            world.spies.remove(&k);
         } else {
             world.spies.insert(k, (web, paid));
         }
