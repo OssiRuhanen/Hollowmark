@@ -21,11 +21,12 @@ const DRIVERS: i32 = 6;
 pub const SURPLUS: u32 = 300;
 /// Coins a wagon takes from the treasury to buy with, at most.
 const WAGON_PURSE: u32 = 600;
-/// Days of its buildings' keep a treasury holds back from its wagons' buying.
-pub const KEEP_DAYS: u32 = 30;
-/// Coins of a market's purse wagons leave for folk: a wagon sells only while more than this is left.
-/// The day's keep (some 100 coins) went to the first wagon that called, and folk were paid nothing.
-pub const FOLK_PURSE: u32 = 300;
+/// The share of its treasury a wagon takes to buy with (one in so many), and of a market's purse it
+/// may be paid at one call: shares, not sums, so that they hold in a new world too (ten days into
+/// one, purses stood at 18 and 20 coins and treasuries at 0 and 46: a reserve of 300 coins and of
+/// 30 days' keep, tried first, would have stopped all wagon trade there).
+const TREASURY_SHARE: u32 = 5;
+const PURSE_SHARE: u32 = 2;
 /// The item a wagon is made from, and what each upgrade costs from the store.
 pub const WAGON_ITEM: &str = "tilt_wagon";
 pub const UPGRADES: [(&str, &[(&str, u32)]); 3] = [("capacity", &[("cart", 1)]), ("speed", &[("horse", 1)]), ("guards", &[("sword", 1), ("leather_armor", 1)])];
@@ -83,10 +84,10 @@ fn price_at(content: &Content, held: u32, item: &str) -> u32 {
 fn sale_value(world: &World, content: &Content, place: &str, item: &str, n: u32) -> u32 {
     let Some(m) = world.markets.get(place) else { return 0 };
     let floor = content.items.get(item).map_or(1, |d| d.value.div_ceil(2)).max(1);
-    let (mut held, mut purse, mut got) = (m.stock.get(item).copied().unwrap_or(0), m.purse, 0);
+    let (mut held, mut purse, mut got) = (m.stock.get(item).copied().unwrap_or(0), m.purse / PURSE_SHARE, 0);
     for _ in 0..n {
         let p = price_at(content, held, item);
-        if p < floor || p + FOLK_PURSE > purse {
+        if p < floor || p > purse {
             break;
         }
         (held, purse, got) = (held + 1, purse - p, got + p);
@@ -229,7 +230,9 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
 pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     for m in world.markets.values_mut() {
         for v in m.stock.values_mut() {
-            *v -= ((*v as f32) * MARKET_EATS).ceil() as u32;
+            // Rounded down: a lot under 20 is not used up at all. Rounded up, one of every good went each
+            // dawn, a fifth of a lot of five, and in a new world what was sold one day was gone the next.
+            *v -= ((*v as f32) * MARKET_EATS) as u32;
         }
         m.stock.retain(|_, v| *v > 0);
     }
@@ -455,7 +458,6 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         // Wares to sell, and coins to buy with, when some market is open to them.
         if world.markets.keys().any(|p| *p != home && open_to(world, fid, p)) {
             let (sell, buy) = rules(world, content, fid);
-            let reserve = keep_cost(world, fid) * KEEP_DAYS;
             let f = world.factions.get_mut(fid).unwrap();
             let mut room = load_of(w);
             for (k, keep) in sell {
@@ -467,8 +469,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
                 }
             }
             if !buy.is_empty() {
-                // What the treasury holds past 30 days of its buildings' keep: the keep comes first.
-                let n = f.treasury.saturating_sub(reserve).min(WAGON_PURSE);
+                let n = (f.treasury / TREASURY_SHARE).min(WAGON_PURSE);
                 f.treasury -= n;
                 f.flow("wagons", -(n as i64));
                 w.purse += n;
@@ -484,12 +485,14 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         world.warm(fid, &owner);
     }
     // At a market: sell its wares, then buy what home lacks.
+    // Of the purse it finds, a wagon is paid half at most: the rest is for the folk who sell there.
+    let spare = world.markets[&here].purse / PURSE_SHARE;
     let (mut sold, mut got) = (Bag::new(), 0u32);
     for (k, n) in w.wares.clone() {
         let floor = content.items.get(&k).map_or(1, |d| d.value.div_ceil(2)).max(1);
         for _ in 0..n {
             let p = pays(world, content, &here, &k);
-            if p == 0 || p < floor || p + FOLK_PURSE > world.markets[&here].purse {
+            if p == 0 || p < floor || got + p > spare {
                 break;
             }
             let m = world.markets.get_mut(&here).unwrap();
