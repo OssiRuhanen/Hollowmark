@@ -388,6 +388,8 @@ impl<'a> Sim<'a> {
             }
         }
 
+        crate::site::local_mail(&self.dir, &mut self.world, self.content, &mut self.log);
+
         self.needs();
         self.finish_activities();
         if tick == self.world.pack_from {

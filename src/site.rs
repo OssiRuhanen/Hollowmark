@@ -656,6 +656,17 @@ mod tests {
     }
 }
 
+/// What the viewer of a world played here (hollowmark serve) sent since the last hour: mail.jsonl, taken and emptied.
+pub fn local_mail(dir: &Path, world: &mut World, content: &crate::content::Content, log: &mut Log) {
+    let path = dir.join("mail.jsonl");
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let _ = std::fs::remove_file(&path);
+    for m in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+        let said: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(1000).collect();
+        apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), m["to"].as_str().unwrap_or(""), said, "A player");
+    }
+}
+
 /// One mailbox message as it lands: a whisper, a share, a lever. The site's mailbox brings them in
 /// play; `hollowmark mail` puts one into a world that is not published (a lab copy, regions, Nov 8 2026).
 pub fn apply_message(world: &mut World, content: &crate::content::Content, log: &mut Log, kind: &str, to: &str, text: String, group: &str) {

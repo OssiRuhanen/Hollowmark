@@ -17,14 +17,22 @@ fn mime(path: &str) -> &'static str {
 pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::Content) -> anyhow::Result<()> {
     let server = Server::http(("127.0.0.1", port)).map_err(|e| anyhow::anyhow!("{e}"))?;
     eprintln!("Viewer at http://127.0.0.1:{port}/");
-    for req in server.incoming_requests() {
+    for mut req in server.incoming_requests() {
         let url = req.url().to_string();
         let (path, query) = url.split_once('?').unwrap_or((&url, ""));
+        let posted = (*req.method() == tiny_http::Method::Post).then(|| {
+            let mut s = String::new();
+            let _ = std::io::Read::read_to_string(&mut std::io::Read::take(req.as_reader(), 20_000), &mut s);
+            s
+        });
+        let arg = |k: &str| query.split('&').find_map(|q| q.strip_prefix(k)?.strip_prefix('=')).filter(|c| !c.is_empty());
+        // Whose eyes: a people's id as the code, or the keeper's ("keeper") looking as one (&as=), else the whole valley.
+        let eyes = match arg("code") { Some("keeper") => arg("as"), c => c };
         let body: Option<(Vec<u8>, &str)> = match path {
             // As the mirror has it: with plots in use and fighting sheets the viewer shows.
             // The keeper's whole world; with ?code=<people> as that people's players see it on the mirror,
             // with any other code as a visitor does (there are no codes here).
-            "/api/state" => match query.split('&').find_map(|q| q.strip_prefix("code=")).filter(|c| !c.is_empty()) {
+            "/api/state" => match eyes {
                 Some(p) => crate::site::fog_state(world, content, Some(p)),
                 None => crate::site::public_state(world, content),
             }
@@ -37,7 +45,7 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
                 let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
                 let lines: Vec<&str> = text.lines().collect();
                 // With ?code=<people>, the lines that people sees as if they stood where they stand now.
-                let eyes = query.split('&').find_map(|q| q.strip_prefix("code=")).filter(|c| !c.is_empty()).and_then(|p| {
+                let eyes = eyes.and_then(|p| {
                     let mut w = crate::state::World::load(world).ok()?;
                     w.read_hiding(content);
                     Some(crate::fog::Eyes::of(&w, Some(p)))
@@ -46,6 +54,10 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
                 let tail = lines.get(since.min(lines.len())..).unwrap_or(&[]).iter().filter(seen).copied().collect::<Vec<_>>().join(",");
                 Some((format!("{{\"from\":{},\"total\":{},\"events\":[{tail}]}}", since.min(lines.len()), lines.len()).into_bytes(), "application/json"))
             }
+            // A world played here has no mirror: a people's id is its players' code, "keeper" the keeper's, and
+            // what they send waits in mail.jsonl for the next hour played (site::local_mail).
+            p if p.starts_with("/api/groups/") => Some((serde_json::to_vec(&local_group(world, &p[12..]))?, "application/json")),
+            "/api/messages" if posted.is_some() => Some((serde_json::to_vec(&local_message(world, posted.as_deref().unwrap_or("")))?, "application/json")),
             "/api/reports" => Some((serde_json::to_vec(&reports(world))?, "application/json")),
             "/api/lives" => Some((lives(world), "application/json")),
             _ => {
@@ -68,6 +80,32 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
         let _ = req.respond(resp);
     }
     Ok(())
+}
+
+fn local_group(world: &Path, code: &str) -> serde_json::Value {
+    let Ok(w) = crate::state::World::load(world) else { return serde_json::json!({"status": "unknown"}) };
+    if code == "keeper" {
+        return serde_json::json!({"status": "accepted", "keeper": true, "group": {"name": "the keeper"}, "ids": [], "founders": []});
+    }
+    let Some(f) = w.factions.get(code) else { return serde_json::json!({"status": "unknown"}) };
+    let ids: Vec<&String> = w.characters.values().filter(|c| c.faction == code).map(|c| &c.id).collect();
+    let voice: Vec<&String> = w.characters.values().filter(|c| c.faction == code && c.alive).map(|c| &c.id).take(1).collect();
+    serde_json::json!({"status": "accepted", "group": {"name": f.name}, "ids": ids, "founders": voice})
+}
+
+/// A message from the viewer, kept only when it is for one of the sender's own (the keeper's for anyone).
+fn local_message(world: &Path, body: &str) -> serde_json::Value {
+    let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let (code, to) = (v["code"].as_str().unwrap_or(""), v["to"].as_str().unwrap_or(""));
+    let Ok(w) = crate::state::World::load(world) else { return serde_json::json!({"error": "no world"}) };
+    if !w.characters.get(to).is_some_and(|c| code == "keeper" || c.faction == code) {
+        return serde_json::json!({"error": "not one of yours"});
+    }
+    let line = serde_json::json!({"kind": v["kind"], "to": to, "text": v["text"]}).to_string() + "\n";
+    match std::fs::OpenOptions::new().create(true).append(true).open(world.join("mail.jsonl")).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes())) {
+        Ok(()) => serde_json::json!({"ok": true}),
+        Err(e) => serde_json::json!({"error": e.to_string()}),
+    }
 }
 
 /// Sessions a book of chapters spans: 1,550 chapters (4.3 MB) in the reports filled most of the mirror's blob.

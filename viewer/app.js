@@ -971,7 +971,8 @@ window.addEventListener("load", () => {
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => history.replaceState(null, "", `#${b.dataset.tab}`)));
 
 // ---------- join (public mirror only) ----------
-if (BASE) $("#join-button").hidden = false;
+// The Players tab is where a code is entered: on the mirror an invite code, on a world served here a people's id (or "keeper").
+$("#join-button").hidden = false;
 
 function charBlock(i) {
   return `<fieldset class="char"><legend>Character ${i + 1}</legend>
@@ -1501,7 +1502,7 @@ $("#code-form").addEventListener("submit", (ev) => {
 });
 try {
   const saved = localStorage.getItem("hollowmark-code");
-  if (saved && BASE) {
+  if (saved) {
     $("#code-form").elements.code.value = saved;
     openCode(saved);
   }
