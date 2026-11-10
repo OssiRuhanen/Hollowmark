@@ -3,7 +3,7 @@
 
 const BASE = window.HOLLOWMARK_API || "";
 const API = { state: `${BASE}api/state`, lean: `${BASE}api/lean`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, lives: `${BASE}api/lives`, groups: `${BASE}api/groups` };
-const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
+const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#d1345b", "#3fb0a0", "#d27fb0"];
 // A people that came later has its own colour, so those before it keep theirs (the Wyrm, Nov 3 2026).
 const FIXED_COLORS = { old_wyrm: "#8f3a3a" };
 const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", altar: "🕯️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺",

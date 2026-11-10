@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const query = new URLSearchParams(location.search);
 
 // As app.js has them.
-const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
+const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#d1345b", "#3fb0a0", "#d27fb0"];
 const FIXED_COLORS = { old_wyrm: "#8f3a3a" };
 const PLACE_ICONS = { village: "🏘️", town: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", altar: "🕯️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺",
   grove: "🌳", weir: "🐟", strongroom: "🔐", strand: "🐚", reef: "🪸", pasture: "🐑", mint: "🪙", grave: "✝️", ford: "💧", burn: "🔥", bog: "🐸", battlefield: "⚔️", archive: "📜", pipe: "💎", marsh: "🐸", lair: "🐉", wreck: "⚓", sawmill: "🪚", crag: "⛰️" };
@@ -822,12 +822,16 @@ function drawCard() {
 // ---- The camera: drag to move, wheel or pinch to come closer, right drag (or shift) to turn.
 
 const cam = { x: 500, z: 330, dist: 760, yaw: 0 }, goal = { ...cam };
+cam.lift = 0;
 const FOV = 34;
 const tilt = () => ((36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI) / 180;
+// The height the camera looks at: the land's lie round the middle of the view, taken slowly, so moving
+// over hills does not bob the whole map (the user, Nov 10 2026: it bounces with the height, hard on the eye).
+const liftAt = (x, z) => [[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60], [42, 42], [-42, 42], [42, -42], [-42, -42]].reduce((t, [dx, dz]) => t + Math.max(0, field.heightAt(x + dx, z + dz)), 0) / 9;
 function placeCamera(dt) {
   const k = 1 - Math.exp(-dt / 90);
-  for (const key in cam) cam[key] += (goal[key] - cam[key]) * k;
-  const el = (36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI / 180, y = field ? Math.max(0, field.heightAt(cam.x, cam.z)) : 0;
+  for (const key in goal) cam[key] += (goal[key] - cam[key]) * k;
+  const el = (36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI / 180, y = (cam.lift += ((field ? liftAt(cam.x, cam.z) : 0) - cam.lift) * (1 - Math.exp(-dt / 1500)));
   camera.position.set(cam.x + Math.sin(cam.yaw) * Math.cos(el) * cam.dist, y + Math.sin(el) * cam.dist, cam.z + Math.cos(cam.yaw) * Math.cos(el) * cam.dist);
   camera.lookAt(cam.x, y, cam.z);
 }
@@ -918,7 +922,7 @@ function sync(world, trod, colors) {
   state = world; lives = trod || {};
   Object.assign(factionColor, colors);
   fogged = !!query.get("code") || Object.values(state.places).some((p) => "seen" in p);
-  const known = Object.entries(state.places).filter(([, p]) => !p.hidden), proj = projector(known.map(([, p]) => p));
+  const known = Object.entries(state.places), proj = projector(known.map(([, p]) => p));
   const places = known.map(([pid, p]) => { const [x, y] = proj(p.x, p.y); return { pid, p, x, y, kind: p.kind }; });
   const index = Object.fromEntries(places.map((pl, k) => [pl.pid, k]));
   // Ticks per millisecond, so walkers keep going between polls.
