@@ -500,7 +500,11 @@ function drawValley(ctx, W, H, now, dt, season) {
     fxLayer(ctx, W, now, (f) => {
       if (f.place) { const p = state.places[f.place]; return p && toScreen(...proj(p.x, p.y)); }
       const s = stage.actors[f.who];
-      return s && [s.sx, s.sy];
+      if (!s || s.sx > -900) return s && [s.sx, s.sy];
+      // One not drawn (folded into a crowd's pill from afar) speaks from the pill, else from their place:
+      // their bubbles went to the top left corner of the map (the user, Nov 10 2026).
+      const crowd = stage.crowdBoxes?.find((c) => c[4] === s.c?.place), p = state.places[s.c?.place];
+      return crowd ? [crowd[0] + crowd[2] / 2, crowd[1] + 12] : p && toScreen(...proj(p.x, p.y));
     }, () => show.talk, 4);
   };
 }
