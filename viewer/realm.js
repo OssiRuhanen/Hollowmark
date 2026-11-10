@@ -59,7 +59,12 @@ function realmTrade(fid, f) {
       <div class="row">Fit out (from the store at home): <button data-act="wagon" data-arg="${w.id}=capacity" title="a handcart">load ${w.capacity || 0}</button> <button data-act="wagon" data-arg="${w.id}=speed" title="a horse">speed ${w.speed || 0}</button> <button data-act="wagon" data-arg="${w.id}=guards" title="a sword and leather armor">guards ${w.guards || 0}</button></div></div>`;
   }).join("");
   const rules = Object.entries(f.trade || {}).map(([k, n]) => `<li>${esc(gname(k))}: ${n > 0 ? `buy up to ${n}` : `sell what the store holds past ${-n}`} <a data-act="trade" data-arg="${esc(k)}=off" title="drop this rule">✕</a></li>`).join("");
-  const goods = [...new Set([...Object.keys(f.stockpile || {}), ...Object.values(state.markets || {}).flatMap((m) => Object.keys(m.stock || {}))])].sort((a, b) => gname(a).localeCompare(gname(b)));
+  // The goods a rule may name: materials, and made things only where more than 5 are to be had (in the markets or
+  // one's own store); nothing broken (the user, Nov 10 2026). A good already under a rule stays.
+  const held = {};
+  for (const bag of [f.stockpile, ...Object.values(state.markets || {}).map((m) => m.stock)]) for (const [k, n] of Object.entries(bag || {})) held[k] = Math.max(held[k] || 0, n);
+  const raw = (k) => ["material", "raw_food"].includes(wiki?.items?.[k]?.kind);
+  const goods = Object.keys(held).filter((k) => !k.startsWith("broken_") && (raw(k) || held[k] > 5 || k in (f.trade || {}))).sort((a, b) => gname(a).localeCompare(gname(b)));
   const opts = goods.map((k) => `<option value="${esc(k)}"${k === realm.good ? " selected" : ""}>${esc(gname(k))}</option>`).join("");
   const good = realm.good || goods[0];
   const markets = Object.entries(state.markets || {}).map(([pid, m]) => {
