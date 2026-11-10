@@ -517,15 +517,6 @@ pub struct Faction {
     /// The share in a hundred of every sale at their home that goes to the treasury; their council sets it.
     #[serde(default = "default_tax")]
     pub tax: u32,
-    /// The share in a hundred of every sale its members make away from home (their packs and
-    /// stalls elsewhere) that goes to the treasury: the Crimson Pact asked for an order that
-    /// runs in the background and collects tithes (session 587).
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub tithe: u32,
-    /// The share in a hundred of each sale to the caravan at their home, in place of the tax: the
-    /// Brotherhood asked for 80 so goods stay at the Stair, bought in person (session 641).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub duty: Option<u32>,
     /// Coins each outsider pays its treasury on coming into their home: the Brotherhood made it
     /// law that outsiders pay five to enter the Stair (tick 63164), and none ever did (chat note 61.1).
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -791,7 +782,7 @@ pub struct Clauses {
     /// Days the treaty runs; 0, until one breaks it.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub days: u32,
-    /// Neither people's tax, duty or toll falls on the other's.
+    /// Neither people's tax or toll falls on the other's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub trade: bool,
     /// Lands the offerer gives up to them, and those it asks of them.
@@ -1989,8 +1980,6 @@ impl World {
                         truces: BTreeMap::new(),
                         besieged: false,
                         tax: default_tax(),
-                        tithe: 0,
-                        duty: None,
                         toll: 0,
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
@@ -2871,7 +2860,7 @@ impl World {
         self.treaties.iter().find(|t| (t.a == a && t.b == b) || (t.a == b && t.b == a))
     }
 
-    /// Does a treaty free the two peoples of each other's tax, duty and toll?
+    /// Does a treaty free the two peoples of each other's tax and toll?
     pub fn free_trade(&self, a: &str, b: &str) -> bool {
         self.treaty(a, b).is_some_and(|t| t.clauses.trade)
     }
@@ -3323,8 +3312,6 @@ impl World {
                     truces: BTreeMap::new(),
                     besieged: false,
                     tax: default_tax(),
-                    tithe: 0,
-                    duty: None,
                     toll: 0,
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),

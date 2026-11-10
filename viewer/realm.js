@@ -51,7 +51,7 @@ function realmEconomy(fid, f) {
     ${rows ? `<table class="grid"><tr><th></th><th>works</th><th>in the ground</th><th>in store</th><th>hands</th><th>make</th></tr>${rows}</table>` : `<p class="muted">Your people has no works yet: a watch post claims land a road from yours, and a mine, pit or coppice there opens what lies in it.</p>`}
     <p class="muted">Hands: ${Object.entries(orders).map(([o, n]) => `${n} ${esc(o)}`).join(", ") || "none"}</p>
     <h4>Rates <span class="muted">each one changed goes to your council as a motion</span></h4>
-    <div class="row rates">${rate("tax", "Tax %", 50, f.tax ?? 0)}${rate("tithe", "Tithe %", 50, f.tithe ?? 0)}${rate("duty", "Duty %", 80, f.duty ?? f.tax ?? 0)}${rate("toll", "Toll c", 50, f.toll ?? 0)} <button data-act="levy">Propose</button></div>
+    <div class="row rates">${rate("tax", "Tax %", 50, f.tax ?? 0)}${rate("toll", "Toll c", 50, f.toll ?? 0)} <button data-act="levy">Propose</button></div>
     <details class="fold"><summary class="muted">what the rates do</summary>${rateCards(f)}</details>
     <h4>Course <span class="muted">the long way your people goes; its nights plan by it</span></h4>
     <div class="row"><textarea name="course" rows="2" maxlength="500">${esc(f.course?.text || "")}</textarea> <button data-act="course">Set course</button></div>`;
