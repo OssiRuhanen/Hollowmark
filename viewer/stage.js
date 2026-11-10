@@ -4,7 +4,7 @@
 // and its people work by the building their task needs. Positions inside a
 // place are only for show. Uses app.js's and terrain.js's globals.
 
-const stage = {
+const stage = { zoom: 1, yaw: 0, turn: 0,
   on: false, last: 0, seen: -1, pollAt: 0, pollTick: 0, rate: 0,
   cam: { x: 500, y: 320, s: 1 }, aim: { x: 500, y: 320, s: 1 }, back: null,
   actors: {}, near: {}, fx: [], queue: [], images: {}, hover: null, drag: null,
@@ -102,7 +102,9 @@ const homeView = (W, H) => ({ x: 500, y: 320, s: narrow(W) ? Math.min(3, Math.ma
 // How a place's 1000x640 is scaled: all of it on a wide screen; on a phone its height, dragged sideways.
 const sceneFit = (W, H) => (narrow(W) ? Math.max(W / 1000, (H * 0.85) / 640) : Math.min(W / 1000, H / 640));
 // The painted part of a place, around its 1000x640: as far as the screen shows, and the outer ring past the walls.
-const sceneExt = (W, H, f) => ({ hw: Math.max(W / 2 / f, 580) + 20, hh: Math.max(H / 2 / f, 340) + 20 });
+// On the relief map a place is seen in depth, and its far side shows more ground.
+const relief = () => !!window.map3d?.on;
+const sceneExt = (W, H, f, m = relief() ? 1.35 : 1) => ({ hw: (Math.max(W / 2 / f, 580) + 20) * m, hh: (Math.max(H / 2 / f, 340) + 20) * m });
 
 // What stays after a line is played: a grave for two days, a building new for two days.
 function remember(e) {
@@ -662,7 +664,7 @@ function paintScene(L, W, H, dpr, season) {
   const f = sceneFit(W, H), { hw, hh } = sceneExt(W, H, f);
   const cv = document.createElement("canvas");
   cv.width = Math.round(2 * hw * f * dpr); cv.height = Math.round(2 * hh * f * dpr);
-  const ctx = cv.getContext("2d");
+  let ctx = cv.getContext("2d");
   ctx.setTransform(dpr * f, 0, 0, dpr * f, dpr * (hw - 500) * f, dpr * (hh - 320) * f);
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const x0 = 500 - hw, y0 = 320 - hh, w = 2 * hw, h = 2 * hh;
@@ -721,24 +723,22 @@ function paintScene(L, W, H, dpr, season) {
     if (!L.dry(x, y)) continue;
     if (!L.clear(x, y)) continue;
     const h_ = hashOf(seed + "k" + i);
-    things.push({ y, draw: () => prop(ctx, kinds[Math.floor(h_ * kinds.length)], x, y, 0.9 + h_ * 0.5, season, h_) });
+    things.push({ x, y, hw: 50, up: 140, down: 14, draw: () => prop(ctx, kinds[Math.floor(h_ * kinds.length)], x, y, 0.9 + h_ * 0.5, season, h_) });
     put++;
   }
   if (L.water) for (let i = 0; i < 24; i++) {
     const a = hashOf(seed + "r" + i) * 2 * Math.PI, x = L.water.x + Math.cos(a) * (L.water.rx + 10), y = L.water.y + Math.sin(a) * (L.water.ry + 8);
-    things.push({ y, draw: () => reeds(ctx, x, y, 1) });
+    things.push({ x, y, hw: 22, up: 44, down: 8, draw: () => reeds(ctx, x, y, 1) });
   }
   if (p.buildings.length >= 4) for (const a of [0.8, 2.35, 3.9, 5.45]) {
     const x = SQUARE.x + Math.cos(a) * 138, y = SQUARE.y + Math.sin(a) * 88;
-    things.push({ y, draw: () => {
+    things.push({ x, y, hw: 10, up: 38, down: 6, draw: () => {
       shadow(ctx, x, y, 4, 1.5);
       ctx.strokeStyle = "#3a2c20"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 24); ctx.stroke();
       ctx.fillStyle = "#e8c070"; ctx.fillRect(x - 3, y - 30, 6, 6);
       L.lights.push({ x, y: y - 27, r: 50, col: [255, 190, 110], k: 1, flicker: true });
     } });
   }
-  for (const l of lots) things.push({ y: l.y, draw: () => l.home ? drawHome(ctx, l, wiki?.buildings?.[l.base] || {}, L, season) : drawBuilding(ctx, l, wiki?.buildings?.[l.kind] || {}, L, season, l.progress) });
-  things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
   // A signpost inside each gate, an arm for every road that leaves by it, pointing its way, with the
   // hours it takes (half an hour a map unit, as the engine counts). Edge labels for a dozen roads piled
   // up at the sides, far from their roads, and covered one another. The post is painted here; its arms
@@ -750,9 +750,11 @@ function paintScene(L, W, H, dpr, season) {
     const arms = L.roads.filter((r) => r.gate === g).sort((a, b) => Math.sin(a.ang) - Math.sin(b.ang));
     const step = arms.length > 8 ? 11 : 13, px = g.x - ox * 52 - oy * 30, py = g.y - oy * 52 + ox * 30 + (oy < -0.5 ? arms.length * step : 0);
     const top = py - 12 - arms.length * step;
-    shadow(ctx, px, py, 6, 2);
-    ctx.fillStyle = "#4a3320"; ctx.fillRect(px - 2, top - 2, 4, py - top + 2);
-    ctx.fillStyle = "#6b4a2a"; ctx.beginPath(); ctx.arc(px, top - 2, 3, 0, 7); ctx.fill();
+    things.push({ x: px, y: py, hw: 9, up: py - top + 8, down: 5, draw: () => {
+      shadow(ctx, px, py, 6, 2);
+      ctx.fillStyle = "#4a3320"; ctx.fillRect(px - 2, top - 2, 4, py - top + 2);
+      ctx.fillStyle = "#6b4a2a"; ctx.beginPath(); ctx.arc(px, top - 2, 3, 0, 7); ctx.fill();
+    } });
     arms.forEach((rd, i) => {
       const to = state.places[rd.to], fid = homeOf(rd.to), sig = fid && state.factions[fid]?.sigil;
       const hours = Math.max(1, Math.ceil(Math.hypot(to.x - state.places[L.pid].x, to.y - state.places[L.pid].y) * 0.5));
@@ -761,8 +763,44 @@ function paintScene(L, W, H, dpr, season) {
       const aw = ctx.measureText(text).width + 16, y = top + 4 + i * step;
       let dir = Math.cos(rd.ang) >= 0 ? 1 : -1;
       if (px + dir * (aw + 2) > right || px + dir * (aw + 2) < left) dir = -dir;
-      L.signs.push({ to: rd.to, text, bold: !!fid, dir, x1: px + dir * 2, x2: px + dir * aw, y, h: step - 1 });
+      L.signs.push({ foot: { x: px, y: py }, to: rd.to, text, bold: !!fid, dir, x1: px + dir * 2, x2: px + dir * aw, y, h: step - 1 });
     });
+  }
+  for (const l of lots) things.push({ x: l.x, y: l.y, hw: l.landmark ? 210 : 100, up: l.landmark ? 380 : 180, down: 40, draw: () => l.home ? drawHome(ctx, l, wiki?.buildings?.[l.base] || {}, L, season) : drawBuilding(ctx, l, wiki?.buildings?.[l.kind] || {}, L, season, l.progress) });
+  things.sort((a, b) => a.y - b.y);
+  // What a thing lights, flies or smokes stands over its foot (the relief map raises them with it).
+  const FX = ["lights", "smoke", "flags", "bees", "sails"];
+  const draw = (t) => { const was = FX.map((k) => L[k].length); t.draw(); FX.forEach((k, i) => { for (const e of L[k].slice(was[i])) e.foot = t; }); };
+  if (!relief()) things.forEach(draw);
+  else {
+    // For the relief map each standing thing is painted into a cell of its own on a second canvas, and
+    // stands up from the ground as a picture; the cells shrink until the canvas is one a phone can hold.
+    const wide = matchMedia("(pointer: coarse)").matches ? 2048 : 4096;
+    let A = Math.min(2.5, f * dpr * 1.25), tall;
+    for (;; A *= 0.85) {
+      let x = 0, y = 0, row = 0;
+      for (const t of [...things].sort((a, b) => b.up + b.down - a.up - a.down)) {
+        const cw = Math.ceil(2 * t.hw * A) + 2, ch = Math.ceil((t.up + t.down) * A) + 2;
+        if (x + cw > wide) { x = 0; y += row; row = 0; }
+        Object.assign(t, { cx: x + 1, cy: y + 1, cw: cw - 2, ch: ch - 2 });
+        x += cw; row = Math.max(row, ch);
+      }
+      tall = y + row;
+      if (tall <= (wide === 2048 ? 3072 : 4096)) break;
+    }
+    const atlas = document.createElement("canvas"), ground = ctx;
+    atlas.width = wide; atlas.height = Math.max(1, tall);
+    ctx = atlas.getContext("2d");
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const t of things) {
+      ctx.save();
+      ctx.setTransform(A, 0, 0, A, t.cx - (t.x - t.hw) * A, t.cy - (t.y - t.up) * A);
+      ctx.beginPath(); ctx.rect(t.x - t.hw, t.y - t.up, 2 * t.hw, t.up + t.down); ctx.clip();
+      draw(t);
+      ctx.restore();
+    }
+    ctx = ground;
+    Object.assign(cv, { atlas, sprites: things });
   }
   return cv;
 }
@@ -870,21 +908,30 @@ function sceneTargets(L, now) {
 function drawScene(ctx, W, H, now, dt, season) {
   const pid = stage.shown, p = state.places[pid];
   if (!p) { stage.shown = stage.scene = null; return null; }
+  // On the relief map a place left is gone at once: its ground is not the stage's to fade.
+  if (relief() && !stage.scene) { stage.shown = null; return null; }
   const dpr = window.devicePixelRatio || 1;
-  const key = JSON.stringify([art.v, art.off, pid, p.buildings.map((b) => [b.kind, b.faction, b.owner]), p.sites.map((s) => [s.kind, Math.round(10 * s.work_done / s.work_needed)]), W, H, dpr, season, Object.keys(factionColor).length, !!wiki]);
+  const key = JSON.stringify([relief(), art.v, art.off, pid, p.buildings.map((b) => [b.kind, b.faction, b.owner]), p.sites.map((s) => [s.kind, Math.round(10 * s.work_done / s.work_needed)]), W, H, dpr, season, Object.keys(factionColor).length, !!wiki]);
   if (stage.cache?.key !== key) { stage.layout = layoutOf(pid); stage.cache = { key, cv: paintScene(stage.layout, W, H, dpr, season) }; }
   const L = stage.layout;
-  const f = sceneFit(W, H), { hw, hh } = sceneExt(W, H, f), pan = stage.pan;
+  const R = !!stage.cache.cv.sprites, f0 = sceneFit(W, H), { hw, hh } = sceneExt(W, H, f0), pan = stage.pan;
+  // In relief one comes down into the place, and may come nearer and turn it.
+  stage.turn += (stage.yaw - stage.turn) * (1 - Math.exp(-dt * 6));
+  const f = R ? f0 * stage.zoom * (0.7 + 0.3 * Math.min(1, stage.fade * 1.1)) : f0;
   // A phone shows part of a place; dragging moves along it, no further than its painted edge.
   pan.x = Math.max(-(hw - 20 - W / 2 / f), Math.min(hw - 20 - W / 2 / f, pan.x));
   pan.y = Math.max(-(hh - 20 - H / 2 / f), Math.min(hh - 20 - H / 2 / f, pan.y));
-  const toScreen = (x, y) => [(x - 500 - pan.x) * f + W / 2, (y - 320 - pan.y) * f + H / 2];
-  const [cx0, cy0] = toScreen(500 - hw, 320 - hh);
-  ctx.drawImage(stage.cache.cv, cx0, cy0, 2 * hw * f, 2 * hh * f);
-  stage.lotsOnScreen = Object.values(L.lots).map((l) => [l.kind, ...toScreen(l.x, l.y), f]);
-  stage.signsOnScreen = (L.signs || []).map((s) => [s.to, ...toScreen(Math.min(s.x1, s.x2), s.y - s.h / 2), Math.abs(s.x2 - s.x1) * f, s.h * f]);
+  // Where a point of the place falls on the screen, and how much nearer (larger) it is than the middle.
+  const toScreen = R ? window.map3d.town(stage.cache, { x: pan.x, y: pan.y, f, yaw: stage.turn, hw, hh }) : (x, y) => [(x - 500 - pan.x) * f + W / 2, (y - 320 - pan.y) * f + H / 2, 1];
+  // What stands over a thing's foot (a flag, a lamp's light, a signpost's arm) rises with the thing.
+  const up = (e) => { if (!R || !e.foot) return toScreen(e.x, e.y); const [sx, sy, k] = toScreen(e.foot.x, e.foot.y); return [sx + (e.x - e.foot.x) * f * k, sy + (e.y - e.foot.y) * f * k, k]; };
+  // The ground is the map's canvas under this one, which is wiped clear to show it.
+  if (R) { ctx.save(); ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H); ctx.restore(); }
+  if (!R) { const [cx0, cy0] = toScreen(500 - hw, 320 - hh); ctx.drawImage(stage.cache.cv, cx0, cy0, 2 * hw * f, 2 * hh * f); }
+  stage.lotsOnScreen = Object.values(L.lots).map((l) => [l.kind, ...toScreen(l.x, l.y).slice(0, 2), f]);
+  stage.signsOnScreen = (L.signs || []).map((s) => [s.to, ...up({ x: Math.min(s.x1, s.x2), y: s.y - s.h / 2, foot: s.foot }).slice(0, 2), Math.abs(s.x2 - s.x1) * f, s.h * f]);
   // Water glints; flags wave; bees go round their hives.
-  if (L.water) {
+  if (L.water && !R) {
     const [wx, wy] = toScreen(L.water.x, L.water.y);
     ctx.save(); ctx.beginPath(); ctx.ellipse(wx, wy, L.water.rx * f, L.water.ry * f, 0, 0, 7); ctx.clip();
     ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1.5;
@@ -896,7 +943,7 @@ function drawScene(ctx, W, H, now, dt, season) {
     ctx.globalAlpha = 1; ctx.restore();
   }
   for (const sl of L.sails) {
-    const [sx, sy] = toScreen(sl.x, sl.y), a0 = now / 1600;
+    const [sx, sy] = up(sl), a0 = now / 1600;
     ctx.strokeStyle = "#4a3420"; ctx.lineWidth = 2 * f; ctx.fillStyle = "rgba(236,226,200,.92)";
     for (let i = 0; i < 4; i++) {
       const a = a0 + (i * Math.PI) / 2, c = Math.cos(a), n = Math.sin(a), r = sl.r * f;
@@ -906,14 +953,14 @@ function drawScene(ctx, W, H, now, dt, season) {
     }
     ctx.fillStyle = "#3a2a1a"; ctx.beginPath(); ctx.arc(sx, sy, 2.5 * f, 0, 7); ctx.fill();
   }
-  for (const fl of L.flags) { const [x, y] = toScreen(fl.x, fl.y); drawFlag(ctx, x, y, fl.col, now + fl.x * 37, f); }
+  for (const fl of L.flags) { const [x, y] = up(fl); drawFlag(ctx, x, y, fl.col, now + fl.x * 37, f); }
   for (const b of L.bees) {
-    const [bx, by] = toScreen(b.x, b.y);
+    const [bx, by] = up(b);
     ctx.fillStyle = "#3a2a10";
     for (let i = 0; i < 6; i++) { const t = now / 500 + i * 1.7; ctx.fillRect(bx + Math.cos(t) * 22 * f + Math.sin(t * 2.3) * 5, by + Math.sin(t * 1.3) * 10 * f, 1.6, 1.6); }
   }
-  for (const l of L.lights) { const [x, y] = toScreen(l.x, l.y); stage.lights.push({ x, y, r: l.r * f, col: l.col, k: l.flicker ? 0.75 + 0.25 * Math.sin(now / 90 + l.x) : l.k }); }
-  for (const s of L.smoke) { const [x, y] = toScreen(s.x, s.y); stage.smoke.push({ x, y, k: s.k, scale: s.scale * f }); }
+  for (const l of L.lights) { const [x, y] = up(l); stage.lights.push({ x, y, r: l.r * f, col: l.col, k: l.flicker ? 0.75 + 0.25 * Math.sin(now / 90 + l.x) : l.k }); }
+  for (const s of L.smoke) { const [x, y] = up(s); stage.smoke.push({ x, y, k: s.k, scale: s.scale * f }); }
   // The open building glows.
   const open = stage.card?.building && L.lots[stage.card.building];
   if (open) {
@@ -936,14 +983,16 @@ function drawScene(ctx, W, H, now, dt, season) {
   if (fol) { pan.x += (fol.x + fol.ox - 500 - pan.x) * 0.05; pan.y += (fol.y - 320 - pan.y) * 0.05; }
   const all = [];
   for (const s of Object.values(stage.near)) {
-    let [x, y] = toScreen(s.x + s.ox, s.y);
+    let [x, y, k] = toScreen(s.x + s.ox, s.y);
+    s.k = k;
     if (s.shake && now - s.shake < 3200) { x += Math.sin(now / 45 + s.step) * 6; y -= Math.abs(Math.cos(now / 60 + s.step)) * 4; }
     s.fx = x; s.fy = y;
     all.push(s);
   }
   all.sort((a, b) => a.fy - b.fy);
-  const fs = 1.3 * f;
   for (const s of all) {
+    // One nearer stands larger.
+    const fs = 1.3 * f * s.k;
     if (s.inside) {
       // Sleeping indoors: no figure, a drift of z's over the roof.
       s.sx = s.sy = -999; s.feet = undefined;
@@ -979,7 +1028,7 @@ function drawScene(ctx, W, H, now, dt, season) {
   return () => {
     // The signposts' arms, pointed planks over the dark.
     for (const s of L.signs || []) {
-      const [x1, y] = toScreen(s.x1, s.y), [x2] = toScreen(s.x2, s.y), hh = (s.h / 2) * f, tip = 6 * f;
+      const [x1, y] = up({ x: s.x1, y: s.y, foot: s.foot }), [x2] = up({ x: s.x2, y: s.y, foot: s.foot }), hh = (s.h / 2) * f, tip = 6 * f;
       ctx.fillStyle = s.bold ? "#8a5a30" : "#6b4a2a"; ctx.strokeStyle = "#3a2614"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x1, y - hh); ctx.lineTo(x2 - s.dir * tip, y - hh); ctx.lineTo(x2, y); ctx.lineTo(x2 - s.dir * tip, y + hh); ctx.lineTo(x1, y + hh); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.font = `${s.bold ? "bold " : ""}${Math.round(10 * f)}px Georgia, serif`; ctx.fillStyle = "#f6ead0";
@@ -1534,6 +1583,7 @@ function enterPlace(pid) {
   $("#legend-open").hidden = true; $("#legend").hidden = true;
   stage.near = {};
   stage.pan = { x: 0, y: 0 };
+  Object.assign(stage, { zoom: 1, yaw: 0, turn: 0 });
   stage.hover = null;
 }
 function leavePlace() {
@@ -1596,9 +1646,11 @@ function leavePlace() {
       const [dx, dy] = [x - stage.drag.p[0], y - stage.drag.p[1]];
       if (Math.hypot(dx, dy) > 4) stage.drag.moved = true;
       if (stage.drag.moved) {
-        const f = sceneFit(cv.clientWidth, cv.clientHeight);
-        stage.drag.pan ||= { ...stage.pan };
-        stage.pan.x = stage.drag.pan.x - dx / f; stage.pan.y = stage.drag.pan.y - dy / f;
+        const f = sceneFit(cv.clientWidth, cv.clientHeight) * (relief() ? stage.zoom : 1), c = Math.cos(stage.turn), n = Math.sin(stage.turn);
+        stage.drag.pan ||= { ...stage.pan, yaw: stage.yaw };
+        // With shift held a drag turns the place; else it moves one along the ground as it now lies.
+        if (e.shiftKey && relief()) stage.yaw = stage.drag.pan.yaw - dx * 0.006;
+        else { stage.pan.x = stage.drag.pan.x - (dx * c + dy * n / 0.65) / f; stage.pan.y = stage.drag.pan.y - (dy * c - dx * n * 0.65) / f; }
       }
     }
     if (stage.drag && !stage.scene) {
@@ -1663,11 +1715,14 @@ function leavePlace() {
     if (e.key === "/") { e.preventDefault(); $("#stage-find").focus(); return; }
     // P: painted buildings or drawn ones.
     if (e.key === "p" || e.key === "P") { art.off = !art.off; try { localStorage.setItem("hollowmark-art", art.off ? "off" : "on"); } catch {} return; }
+    // Q and E turn a place on the relief map.
+    if (stage.scene && relief() && /^[qe]$/i.test(e.key)) { stage.yaw += (e.key.toLowerCase() === "q" ? 1 : -1) * Math.PI / 8; return; }
     if (e.key !== "Escape") return;
     if (stage.card) cardClose(); else leavePlace();
   });
   cv.addEventListener("wheel", (e) => {
     e.preventDefault();
+    if (stage.scene && relief() && (e.deltaY < 0 || stage.zoom > 1)) { stage.zoom = Math.min(3, Math.max(1, stage.zoom * Math.exp(-e.deltaY * 0.0015))); return; }
     if (stage.scene) { if (e.deltaY > 0) leavePlace(); return; }
     const [x, y] = at(e);
     const [wx, wy] = stage.toWorld(x, y);

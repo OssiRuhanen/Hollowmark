@@ -870,11 +870,61 @@ function render(now) {
   placeLabels();
 }
 
+// A place stepped into, on the same canvas (the user, Nov 10 2026: the places in relief too): its painted
+// ground lies flat, and every building, tree and post the stage painted stands up from it as a picture
+// turned to the camera, so the place has depth, shifts as one moves over it and can be turned. The
+// painting is made for a look down at 40 degrees (its square is an ellipse 0.65 as deep as wide), so the
+// ground is stretched back to its true depth and the camera stands at that height. Returns where a point
+// of the place's 1000x640 falls on the screen, and how much nearer or farther it is than the middle.
+const TOWN = { fov: 26, sin: 0.65, cos: Math.sqrt(1 - 0.65 * 0.65) };
+let town = null;
+function townFrame(cache, c) {
+  const cv = cache.cv;
+  if (town?.cv !== cv) {
+    town?.scene.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+    const tex = (canvas) => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const sc = new THREE.Scene();
+    const px = cv.getContext("2d").getImageData(6, 6, 1, 1).data;
+    sc.background = new THREE.Color(`rgb(${px[0] >> 1},${px[1] >> 1},${px[2] >> 1})`);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * c.hw, (2 * c.hh) / TOWN.sin).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex(cv) }));
+    sc.add(ground);
+    const mat = new THREE.MeshBasicMaterial({ map: tex(cv.atlas), transparent: true, depthTest: false, depthWrite: false });
+    const ups = cv.sprites.map((t) => {
+      const w = 2 * t.hw, h = t.up + t.down, g = new THREE.PlaneGeometry(w, h).translate(0, h / 2 - t.down, 0);
+      const [u0, u1, v1, v0] = [t.cx / cv.atlas.width, (t.cx + t.cw) / cv.atlas.width, 1 - t.cy / cv.atlas.height, 1 - (t.cy + t.ch) / cv.atlas.height];
+      g.setAttribute("uv", new THREE.Float32BufferAttribute([u0, v1, u1, v1, u0, v0, u1, v0], 2));
+      const m = new THREE.Mesh(g, mat);
+      m.position.set(t.x - 500, 0, (t.y - 320) / TOWN.sin);
+      sc.add(m);
+      return m;
+    });
+    town = { cv, scene: sc, ups, cam: new THREE.PerspectiveCamera(TOWN.fov, 1, 20, 30000) };
+  }
+  const r = $("#map3d").getBoundingClientRect();
+  if (r.width !== view.w || r.height !== view.h) size(r);
+  view.left = r.left; view.top = r.top;
+  const cam = town.cam, d = view.h / (2 * Math.tan((TOWN.fov * Math.PI) / 360) * c.f), tx = c.x, tz = c.y / TOWN.sin;
+  cam.aspect = view.w / view.h; cam.updateProjectionMatrix();
+  cam.position.set(tx + Math.sin(c.yaw) * TOWN.cos * d, TOWN.sin * d, tz + Math.cos(c.yaw) * TOWN.cos * d);
+  cam.lookAt(tx, 0, tz); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+  // Each picture faces the camera squarely, so a tower at the edge stands as straight as it was painted.
+  for (const m of town.ups) m.quaternion.copy(cam.quaternion);
+  renderer.render(town.scene, cam);
+  const v = new THREE.Vector3();
+  return (x, y) => {
+    v.set(x - 500, 0, (y - 320) / TOWN.sin).applyMatrix4(cam.matrixWorldInverse);
+    const depth = Math.max(1, -v.z);
+    v.applyMatrix4(cam.projectionMatrix);
+    return [(v.x * 0.5 + 0.5) * view.w, (-v.y * 0.5 + 0.5) * view.h, d / depth];
+  };
+}
+
 // What the stage asks of the map (window.map3d): the land drawn from where the stage's camera stands (its
 // zoom is how near), where a point of the map falls on the screen and back, and what lies under the pointer.
 const forStage = {
   get on() { return on && !!field; },
   sync,
+  town: townFrame,
   frame(now, c) {
     // Its nearest zoom (6) would bring the land closer than it is drawn fine.
     Object.assign(cam, { x: c.x, z: c.y, dist: 760 / Math.pow(c.s, 0.75), yaw: 0 }); Object.assign(goal, cam);
