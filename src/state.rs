@@ -496,6 +496,9 @@ pub struct Faction {
     pub wagons: Vec<Wagon>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub trade: BTreeMap<String, i32>,
+    /// Its first wagon has been given it (each people with a market begins with one).
+    #[serde(default)]
+    pub wagon_given: bool,
     /// Treaties it broke: every people sees its word by them (diplomacy went unused after peace
     /// was made in Oct 2026, nothing it agreed to running on or able to be broken).
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -1931,6 +1934,7 @@ impl World {
                     produce: BTreeMap::new(),
                     wagons: vec![],
                     trade: BTreeMap::new(),
+                    wagon_given: false,
                         broken: 0,
                         truces: BTreeMap::new(),
                         besieged: false,
@@ -3263,6 +3267,7 @@ impl World {
                     produce: BTreeMap::new(),
                     wagons: vec![],
                     trade: BTreeMap::new(),
+                    wagon_given: false,
                     broken: 0,
                     truces: BTreeMap::new(),
                     besieged: false,

@@ -211,7 +211,17 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         m.stock.retain(|_, v| *v > 0);
     }
     let tick = world.tick;
+    // Each people with a market is given one wagon, once: in the first days only the two peoples that
+    // had built one traded at all (a copy of w1, Nov 10 2026: Ashford and the Pact had none).
+    let homes: Vec<String> = world.markets.keys().cloned().collect();
+    let living: std::collections::BTreeSet<String> = world.characters.values().filter(|c| c.alive).map(|c| c.faction.clone()).collect();
     for (fid, f) in world.factions.iter_mut() {
+        if !f.wagon_given && homes.contains(&f.home) && living.contains(fid) {
+            f.wagon_given = true;
+            if f.wagons.is_empty() {
+                bag_add(&mut f.stockpile, WAGON_ITEM, 1);
+            }
+        }
         while f.wagons.len() < WAGONS_MAX && f.stockpile.get(WAGON_ITEM).copied().unwrap_or(0) > 0 {
             bag_take(&mut f.stockpile, WAGON_ITEM, 1);
             let id = f.wagons.iter().map(|w| w.id).max().unwrap_or(0) + 1;

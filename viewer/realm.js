@@ -58,7 +58,7 @@ function realmTrade(fid, f) {
       <div class="muted">Route: ${route}</div><div class="row">${pickRow}</div>
       <div class="row">Fit out (from the store at home): <button data-act="wagon" data-arg="${w.id}=capacity" title="a handcart">load ${w.capacity || 0}</button> <button data-act="wagon" data-arg="${w.id}=speed" title="a horse">speed ${w.speed || 0}</button> <button data-act="wagon" data-arg="${w.id}=guards" title="a sword and leather armor">guards ${w.guards || 0}</button></div></div>`;
   }).join("");
-  const rules = Object.entries(f.trade || {}).map(([k, n]) => `<li>${esc(gname(k))}: ${n > 0 ? `buy up to ${n}` : `sell what the store holds past ${-n}`} <a data-act="trade" data-arg="${esc(k)}=off" title="drop this rule">✕</a></li>`).join("");
+  const rules = Object.entries(f.trade || {}).map(([k, n]) => `<li>${esc(gname(k))}: ${n > 0 ? `bring home until the store holds ${n}` : `keep ${-n} at home, sell the rest`} <a data-act="trade" data-arg="${esc(k)}=off" title="drop this rule">✕</a></li>`).join("");
   // The goods a rule may name: materials, and made things only where more than 5 are to be had (in the markets or
   // one's own store); nothing broken (the user, Nov 10 2026). A good already under a rule stays.
   const held = {};
@@ -76,11 +76,11 @@ function realmTrade(fid, f) {
     return `<tr><td>${esc(pname(pid))}${shut ? ' <span class="bad">shut to you</span>' : ""}</td><td>${m.purse}</td><td>${m.stock?.[good] || 0}</td><td>${m.prices?.[good]?.[0] || "–"}</td><td>${m.prices?.[good]?.[1] || "–"}</td></tr>`;
   }).join("");
   return `<h4>Wagons <span class="muted">a tilt wagon laid in your store becomes one (three at most); the engine drives them</span></h4>
-    ${wagons || `<p class="muted">Your people has no wagon yet.</p>`}
+    ${wagons || `<p class="muted">Your people has no wagon, and without one the rules below do nothing: nothing of the store is sold. A linen-tilted wagon laid in the store at home becomes one.</p>`}
     ${finder}
     <h4>What they buy and sell</h4>
-    ${rules ? `<ul class="plain">${rules}</ul>` : `<p class="muted">No rules set: they sell what the store holds past 300 of a good and buy what your building sites lack.</p>`}
-    <div class="row"><select name="item">${opts}</select> <select name="how"><option value="buy">buy up to</option><option value="sell">sell past</option></select> <input type="number" name="n" min="0" value="40"> <button data-act="trade-add">Add rule</button></div>
+    ${rules ? `<ul class="plain">${rules}</ul>` : `<p class="muted">No rules set, so the wagons decide: they sell what the store holds past 300 of a good where it pays best, and buy what your building sites lack. A rule changes that for one good; with any rule set, only the goods under a rule are traded.</p>`}
+    <div class="row"><select name="item">${opts}</select> <select name="how"><option value="buy">bring home until the store holds</option><option value="sell">sell all but</option></select> <input type="number" name="n" min="0" value="40"> <button data-act="trade-add">Add rule</button></div>
     <h4>Markets <span class="muted">what each pays and asks for</span> <select name="good" data-change="good">${opts}</select></h4>
     <table class="grid"><tr><th></th><th>purse</th><th>holds</th><th>pays</th><th>asks</th></tr>${markets}</table>`;
 }
