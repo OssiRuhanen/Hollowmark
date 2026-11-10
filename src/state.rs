@@ -2426,8 +2426,8 @@ impl World {
     }
 
     /// Land taken by building: each home is its people's, and an unowned place goes to the people
-    /// with 2 or more buildings there and more than any other, a watch post counting as two (the
-    /// user, Oct 29 2026: a tower marks the land as its people's). Returns the places newly taken.
+    /// whose watch stands there a road from its land (the user, Oct 29 2026: a tower marks the land
+    /// as its people's). Returns the places newly taken.
     pub fn claim_lands(&mut self) -> Vec<(String, String)> {
         // Land grows by outposts, a road at a time (regions, Nov 8 2026): an unowned place becomes a
         // people's when a watch post of theirs stands there and a road joins it to their land or home.

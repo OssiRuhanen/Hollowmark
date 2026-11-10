@@ -9958,7 +9958,7 @@ pub fn sieges(world: &mut World, log: &mut Log) {
         f.besieged = now;
         let (name, home) = (f.name.clone(), f.home.clone());
         let text = if now {
-            format!("{name}'s home at {} is besieged: the enemy holds {} of its {roads} roads ({}). No caravan trades there, its tax brings half, and its minions' keep is doubled until the roads are won back.", world.place_name(&home), cut.len(), cut.iter().map(|p| world.place_name(p)).collect::<Vec<_>>().join(", "))
+            format!("{name}'s home at {} is besieged: the enemy holds {} of its {roads} roads ({}). No other people trades at its market, its tax brings half, and its minions' keep is doubled until the roads are won back.", world.place_name(&home), cut.len(), cut.iter().map(|p| world.place_name(p)).collect::<Vec<_>>().join(", "))
         } else {
             format!("The siege of {name}'s home at {} is broken: its roads are open again.", world.place_name(&home))
         };

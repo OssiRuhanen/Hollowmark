@@ -110,7 +110,7 @@ pub fn asks(world: &World, content: &Content, place: &str, item: &str) -> u32 {
 /// nor one its owners shun.
 pub fn open_to(world: &World, fid: &str, place: &str) -> bool {
     let Some(owner) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()) else { return false };
-    owner == fid || !(world.is_hostile(fid, &owner) || world.relation(fid, &owner) < crate::state::SHUT || world.factions[&owner].toward.get(fid).is_some_and(|t| t.trade == "shun") || world.factions.get(fid).is_some_and(|f| f.besieged && f.home == place))
+    owner == fid || !(world.is_hostile(fid, &owner) || world.relation(fid, &owner) < crate::state::SHUT || world.factions[&owner].toward.get(fid).is_some_and(|t| t.trade == "shun") || world.factions[&owner].besieged)
 }
 
 /// The day option's words for the market here: what it pays for what one has, what it sells; and

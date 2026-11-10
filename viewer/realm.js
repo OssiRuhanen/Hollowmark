@@ -139,7 +139,7 @@ function realmWar(fid, f) {
   for (const m of state.creatures) if (m.faction === fid) (troops[m.place] ||= []).push(m);
   const posts = Object.entries(troops).map(([pid, ms]) => `${esc(pname(pid))} ${ms.length}`).join(", ");
   const folk = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => `<label><input type="checkbox" data-change="patrol" data-to="${esc(c.id)}"${c.patrol ? " checked" : ""}> ${esc(c.name)}</label>`).join(" ");
-  return `${wars || `<p class="muted">Your people is at peace.${f.besieged ? "" : ""}</p>`}${f.besieged ? '<p class="bad">Your home is besieged: no wagon comes or goes, and every hand\'s keep is doubled.</p>' : ""}
+  return `${wars || `<p class="muted">Your people is at peace.${f.besieged ? "" : ""}</p>`}${f.besieged ? '<p class="bad">Your home is besieged: no other people trades at your market, your tax brings half, and every hand\'s keep is doubled.</p>' : ""}
     <h4>Troops <span class="muted">your people's hands, by where they stand</span></h4><p>${posts || "none"}</p>
     <h4>On patrol <span class="muted">at war they fight and burn by themselves where they stand</span></h4><p class="checks">${folk || '<span class="muted">none of your own folk</span>'}</p>`;
 }

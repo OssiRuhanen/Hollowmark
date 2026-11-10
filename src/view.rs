@@ -2194,7 +2194,7 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
             }
             let need = (roads * actions::SIEGE_SHARE.0).div_ceil(actions::SIEGE_SHARE.1).saturating_sub(cut.len());
             let open: Vec<String> = world.roads_from(&f.home).into_iter().filter(|p| world.places.contains_key(p) && !cut.contains(p)).collect();
-            let _ = writeln!(s, "Your minions hold {} of the {roads} roads to {}'s home ({}){}.", ours.len(), f.name, names(&ours), if f.besieged { ": it is besieged, no caravan trading there, half its tax, its minions' keep doubled".to_string() } else { format!("; hold {need} more ({} open) with minions told to guard a place there, and it is besieged: no caravan trades there, its tax brings half, its minions' keep is doubled", names(&open)) });
+            let _ = writeln!(s, "Your minions hold {} of the {roads} roads to {}'s home ({}){}.", ours.len(), f.name, names(&ours), if f.besieged { ": it is besieged, no other people trading at its market, half its tax, its minions' keep doubled".to_string() } else { format!("; hold {need} more ({} open) with minions told to guard a place there, and it is besieged: no other people trades at its market, its tax brings half, its minions' keep is doubled", names(&open)) });
         }
         // What its barracks can field, and how: the council musters them from the treasury and stores.
         let home = world.factions.get(&c.faction).map_or("", |f| f.home.as_str());
