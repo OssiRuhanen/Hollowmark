@@ -375,7 +375,7 @@ function drawValley(ctx, W, H, now, dt, season) {
     s.sx = x; s.sy = y;
     if (!s.m) { people.push(s); continue; }
     if (cam.s < 1.5 || !show.beasts) { s.sx = -999; continue; }
-    if (cam.s > 2.2) { ctx.font = "14px serif"; ctx.fillStyle = "#000"; ctx.fillText(BEAST_ICONS[s.m.kind] || "🐾", x, y); }
+    if (cam.s > 2.2) creature(ctx, s, x, y + 6, near ? 1.1 : 0.8, now);
     else { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fillStyle = s.m.faction ? (factionColor[s.m.faction] || "#ddd") : "#5a4632"; ctx.fill(); }
   }
   // A band on the march (a people's minions bound for one place) goes under its banner.
@@ -1010,18 +1010,8 @@ function drawScene(ctx, W, H, now, dt, season) {
       if (s.shake && now - s.shake < 3200 && Math.sin(now / 110 + s.step) > 0.6) { ctx.fillStyle = "rgba(220,40,30,.35)"; ctx.beginPath(); ctx.arc(s.sx, s.sy + 10 * fs, 16 * fs, 0, 7); ctx.fill(); }
       continue;
     }
-    const m = s.m, col = m.faction ? hexRgb(factionColor[m.faction]) || [150, 150, 150] : [96, 84, 70];
-    if (UPRIGHT.has(m.kind)) {
-      const big = /troll|colossus/.test(m.kind) ? 1.5 : 1;
-      figure(ctx, s.fx, s.fy, { s: fs * 0.9 * big, col: RISEN.has(m.kind) ? [120, 116, 110] : col, dead: RISEN.has(m.kind), walk: s.walking ? s.step : null, seed: "m" + m.id, now });
-      s.sx = s.fx; s.sy = s.fy - 18 * fs * big;
-    } else {
-      const size = { hen: 12, pig: 16, sheep: 16 }[m.kind] || 22, ph = m.herd ? hashOf(m.id) * 9 : m.id;
-      shadow(ctx, s.fx, s.fy, size * 0.4 * f, 2.5 * f);
-      // An emoji is drawn at the fill's alpha: the shadow's left beasts pale as ghosts.
-      ctx.font = `${Math.round(size * f)}px serif`; ctx.fillStyle = "#000"; ctx.fillText(BEAST_ICONS[m.kind] || "🐾", s.fx, s.fy - size * 0.45 * f + Math.sin(now / 400 + ph) * 1.5);
-      s.sx = s.fx; s.sy = s.fy - 10 * f;
-    }
+    creature(ctx, s, s.fx, s.fy, fs, now);
+    s.sx = s.fx; s.sy = s.fy - (isBeast(s.m.kind) ? 8 : 18) * fs;
   }
 
   stage.view = { ox: toScreen(0, 0)[0], oy: toScreen(0, 0)[1], k: f };
@@ -1393,6 +1383,17 @@ function stageFrame(now) {
     ctx.fillStyle = "rgba(30,22,12,.9)"; ctx.fillRect(s.sx - w / 2, s.sy - 34, w, 18);
     ctx.fillStyle = "#f0e2be"; ctx.fillText(label, s.sx, s.sy - 25);
   }
+}
+
+// A creature, its feet at (x, y): one that walks upright as a little figure (the risen grey and hollow-eyed, orcs and
+// trolls green and large), a shade or a beast drawn by its kind.
+const SHADES = /wight|ashen|wraith|unbound/, GREEN = /orc|troll/;
+function creature(ctx, s, x, y, fs, now) {
+  const m = s.m, col = m.faction ? hexRgb(factionColor[m.faction]) || [150, 150, 150] : /bandit|highwayman|reaver|wrecker/.test(m.kind) ? [58, 50, 46] : [96, 84, 70];
+  if (!SHADES.test(m.kind) && !isBeast(m.kind)) {
+    const big = /troll|colossus/.test(m.kind) ? 1.5 : 1;
+    figure(ctx, x, y, { s: fs * 0.9 * big, col: RISEN.has(m.kind) ? [120, 116, 110] : col, dead: RISEN.has(m.kind), skin: GREEN.test(m.kind) ? [118, 150, 92] : null, walk: s.walking ? s.step : null, seed: "m" + m.id, now });
+  } else beast(ctx, x, y, m.kind, { s: fs * 1.4 * ({ hen: 0.8, hare: 0.9 }[m.kind] || 1), walk: s.walking ? s.step : null, seed: "m" + m.id, now });
 }
 
 // A person: their portrait (or initial) in a ring of their people's colour, a sign of what they are at.

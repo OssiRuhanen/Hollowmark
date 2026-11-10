@@ -870,7 +870,7 @@ const HAIRS = [[50, 36, 26], [110, 72, 40], [196, 160, 90], [140, 60, 36], [90, 
 // o: { s: size, col, dead, img, walk (a step phase or null), work (bool), sleep (bool), seed, now }
 function figure(ctx, x, y, o) {
   const s = o.s, now = o.now, h = hashOf(o.seed);
-  const skin = o.dead ? [214, 210, 196] : SKINS[Math.floor(h * 4)], hair = HAIRS[Math.floor(hashOf(o.seed + "h") * 5)];
+  const skin = o.skin || (o.dead ? [214, 210, 196] : SKINS[Math.floor(h * 4)]), hair = HAIRS[Math.floor(hashOf(o.seed + "h") * 5)];
   const body = o.col;
   if (o.sleep) {
     // Lying down, a blanket over them.
@@ -945,6 +945,130 @@ function figure(ctx, x, y, o) {
     }
   }
   return head(ctx, x, top - 5.5 * s, 7.5 * s, skin, hair, o);
+}
+
+// ---------- beasts ----------
+
+// A beast drawn small, its feet at `y`: four-footed kinds by their build, and the few that are not.
+// o: { s: size, walk (a step phase or null), seed, now }
+const BEASTS = {
+  wolf: { c: [112, 112, 120], len: 10, tall: 4.6, leg: 4.6, ear: "point", tail: "brush", snout: 3.4 },
+  hound: { c: [150, 108, 66], len: 8, tall: 4, leg: 4, ear: "flop", tail: "up", snout: 3 },
+  boar: { c: [72, 58, 50], len: 9, tall: 5, leg: 3, ear: "point", tail: "curl", snout: 3.6, tusk: 1, mane: 1 },
+  deer: { c: [172, 124, 76], len: 10, tall: 5, leg: 6.5, ear: "point", tail: "scut", snout: 2.6, neck: 5, antlers: 1 },
+  hare: { c: [176, 154, 124], len: 4.2, tall: 2.6, leg: 2, ear: "long", tail: "scut", snout: 1.2 },
+  aurochs: { c: [62, 46, 36], len: 13, tall: 6.6, leg: 5.5, ear: "none", tail: "rope", snout: 3.6, horns: 2, hump: 1 },
+  cow: { c: [224, 214, 196], len: 11.5, tall: 5.6, leg: 5, ear: "none", tail: "rope", snout: 3.2, horns: 1, patch: [96, 64, 42], udder: 1 },
+  bear: { c: [86, 60, 40], len: 12, tall: 7.4, leg: 4.2, ear: "round", tail: "none", snout: 3.2, thick: 1 },
+  honey_bear: { c: [120, 84, 46], len: 10, tall: 6.4, leg: 3.8, ear: "round", tail: "none", snout: 3, thick: 1 },
+  sheep: { c: [236, 230, 214], len: 7.5, tall: 5, leg: 3.2, ear: "none", tail: "none", snout: 2, wool: 1, face: [60, 52, 48] },
+  fell_sheep: { c: [200, 196, 186], len: 8, tall: 5.2, leg: 3.4, ear: "none", tail: "none", snout: 2, wool: 1, face: [44, 40, 40], horns: 1 },
+  pig: { c: [226, 166, 156], len: 7.5, tall: 4.6, leg: 2.4, ear: "flop", tail: "curl", snout: 2.6 },
+  drake: { c: [74, 122, 86], len: 12, tall: 4.6, leg: 3.6, ear: "none", tail: "long", snout: 4.4, wings: 1, neck: 4 },
+};
+BEASTS.basilisk = { ...BEASTS.drake, c: [96, 120, 60], wings: 0, leg: 2.4 };
+// A creature's build by its kind's name (a tamed boar is a boar); what is none of these walks upright.
+const beastOf = (kind) => BEASTS[kind] || BEASTS[Object.keys(BEASTS).find((k) => kind.includes(k))];
+const isBeast = (kind) => !!beastOf(kind) || /hen|rat|conger|eel|spider|bat|snake|crow$|raven|stag|ox$|goat|horse|mule/.test(kind);
+function beast(ctx, x, y, kind, o) {
+  const s = o.s, now = o.now, h = hashOf(o.seed), walk = o.walk != null, ph = walk ? o.walk : now / 900 + h * 6;
+  const dark = "rgba(30,20,12,.55)";
+  ctx.save(); ctx.translate(x, y); if (h < 0.5) ctx.scale(-1, 1); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  if (kind === "hen") {
+    shadow(ctx, 0, 0, 4 * s, 1.3 * s);
+    const peck = walk ? 0 : Math.max(0, Math.sin(now / 300 + h * 9)) * 2 * s;
+    ctx.strokeStyle = "#c98a2a"; ctx.lineWidth = 0.8 * s; ctx.beginPath(); ctx.moveTo(-0.8 * s, -2 * s); ctx.lineTo(-0.8 * s, 0); ctx.moveTo(0.8 * s, -2 * s); ctx.lineTo(0.8 * s, 0); ctx.stroke();
+    ctx.fillStyle = rgb([236, 226, 204]); ctx.beginPath(); ctx.ellipse(0, -4 * s, 3.4 * s, 2.6 * s, -0.2, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-2.4 * s, -4.5 * s); ctx.lineTo(-5 * s, -7 * s); ctx.lineTo(-2 * s, -6 * s); ctx.fill();
+    ctx.beginPath(); ctx.arc(3 * s, -6.6 * s + peck, 1.5 * s, 0, 7); ctx.fill();
+    ctx.fillStyle = "#c8322a"; ctx.beginPath(); ctx.arc(3 * s, -8.2 * s + peck, 0.8 * s, 0, 7); ctx.fill();
+    ctx.fillStyle = "#d9a02a"; ctx.beginPath(); ctx.moveTo(4.3 * s, -6.8 * s + peck); ctx.lineTo(5.8 * s, -6.2 * s + peck); ctx.lineTo(4.3 * s, -5.8 * s + peck); ctx.fill();
+    ctx.restore(); return;
+  }
+  if (/rat/.test(kind)) {
+    // A run of rats, the king larger among them.
+    const n = kind === "rat_king" ? 5 : 4;
+    for (let i = 0; i < n; i++) {
+      const big = kind === "rat_king" && i === 0 ? 1.7 : 1, rx = (hashOf(o.seed + i) - 0.5) * 16 * s + Math.sin(now / 350 + i * 2) * 1.5 * s, ry = (hashOf(i + o.seed) - 0.5) * 6 * s, k = s * big;
+      ctx.strokeStyle = "#b48c84"; ctx.lineWidth = 0.6 * k; ctx.beginPath(); ctx.moveTo(rx - 2.4 * k, ry - 1 * k); ctx.quadraticCurveTo(rx - 5 * k, ry - 3 * k, rx - 6.5 * k, ry - 0.6 * k); ctx.stroke();
+      ctx.fillStyle = rgb([92, 84, 80]); ctx.beginPath(); ctx.ellipse(rx, ry - 1.3 * k, 2.8 * k, 1.5 * k, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(rx + 2 * k, ry - 2.3 * k); ctx.lineTo(rx + 4.6 * k, ry - 1.1 * k); ctx.lineTo(rx + 2 * k, ry - 0.4 * k); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx + 1.8 * k, ry - 2.6 * k, 0.8 * k, 0, 7); ctx.fill();
+    }
+    ctx.restore(); return;
+  }
+  if (kind === "conger") {
+    // An eel: a dark coil sliding, pale under the jaw.
+    ctx.strokeStyle = rgb([52, 70, 84]); ctx.lineWidth = 2.6 * s; ctx.beginPath();
+    for (let i = 0; i <= 12; i++) { const px = (i - 6) * 1.7 * s, py = -2 * s + Math.sin(i * 0.9 + now / 280 + h * 6) * 1.8 * s; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.stroke();
+    const hy = -2 * s + Math.sin(12 * 0.9 + now / 280 + h * 6) * 1.8 * s;
+    ctx.fillStyle = rgb([52, 70, 84]); ctx.beginPath(); ctx.ellipse(11 * s, hy, 2.4 * s, 1.7 * s, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#e8e4d0"; ctx.beginPath(); ctx.arc(11.8 * s, hy - 0.5 * s, 0.5 * s, 0, 7); ctx.fill();
+    ctx.restore(); return;
+  }
+  if (/wight|ashen|wraith|unbound/.test(kind)) {
+    // A shade: a hooded pale shape that drifts off the ground, its hem torn, two lights for eyes.
+    const lift = 3 * s + Math.sin(now / 500 + h * 6) * 1.5 * s, pale = kind === "ashen" ? [150, 140, 132] : [196, 214, 226];
+    shadow(ctx, 0, 0, 5 * s, 1.5 * s);
+    ctx.globalAlpha = 0.82; ctx.fillStyle = rgb(pale);
+    ctx.beginPath(); ctx.moveTo(-5 * s, -lift);
+    for (let i = 0; i <= 4; i++) ctx.lineTo((-5 + i * 2.5) * s, -lift + (i % 2 ? -2 : 0) * s + Math.sin(now / 240 + i) * 0.6 * s);
+    ctx.quadraticCurveTo(5.5 * s, -lift - 10 * s, 3 * s, -lift - 15 * s); ctx.quadraticCurveTo(0, -lift - 19 * s, -3 * s, -lift - 15 * s); ctx.quadraticCurveTo(-5.5 * s, -lift - 10 * s, -5 * s, -lift); ctx.fill();
+    ctx.fillStyle = "rgba(20,24,34,.85)"; ctx.beginPath(); ctx.ellipse(0, -lift - 13.5 * s, 2.3 * s, 2.8 * s, 0, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = kind === "ashen" ? "#ffb060" : "#bfeaff";
+    for (const ex of [-0.9, 0.9]) { ctx.beginPath(); ctx.arc(ex * s, -lift - 13.8 * s, 0.55 * s, 0, 7); ctx.fill(); }
+    ctx.restore(); return;
+  }
+  const b = beastOf(kind) || { c: [110, 88, 64], len: 8, tall: 4, leg: 4, ear: "point", tail: "brush", snout: 2.8 };
+  const L = b.len * s, T = b.tall * s, G = b.leg * s, top = -G - T, mid = -G - T / 2, fx = L / 2, sw = walk ? Math.sin(ph) : 0;
+  const bob = walk ? Math.abs(Math.cos(ph)) * 0.8 * s : Math.sin(ph) * 0.25 * s;
+  shadow(ctx, 0, 0, (L / 2 + 3 * s), 1.6 * s + T * 0.12);
+  ctx.translate(0, -bob);
+  // The far legs darker, then the near.
+  const leg = (lx, swing, k) => { ctx.strokeStyle = rgb(b.face || b.c, k); ctx.lineWidth = (b.thick ? 2.6 : 1.7) * s; ctx.beginPath(); ctx.moveTo(lx, -G - 0.5 * s); ctx.lineTo(lx + swing * G * 0.45, bob); ctx.stroke(); };
+  leg(-fx * 0.6, sw, 0.5); leg(fx * 0.7, -sw, 0.5);
+  // The tail behind.
+  ctx.strokeStyle = rgb(b.c, 0.8); ctx.lineWidth = 1.4 * s;
+  const tx = -fx - 0.3 * s, ty = mid - T * 0.2, wag = Math.sin(now / 260 + h * 9);
+  ctx.beginPath();
+  if (b.tail === "brush") { ctx.lineWidth = 2.4 * s; ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx - 3 * s, ty + 1 * s, tx - 4.5 * s, ty + (3 + wag * 0.6) * s); }
+  else if (b.tail === "up") { ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx - 2 * s, ty - 2 * s, tx - 1.5 * s + wag * s, ty - 4.5 * s); }
+  else if (b.tail === "curl") { ctx.lineWidth = 0.9 * s; ctx.arc(tx - 1 * s, ty, 1.1 * s, 0, 5); }
+  else if (b.tail === "rope") { ctx.lineWidth = 1 * s; ctx.moveTo(tx, ty); ctx.lineTo(tx - 1.2 * s + wag * s, ty + T * 0.9); }
+  else if (b.tail === "long") { ctx.lineWidth = 2.6 * s; ctx.moveTo(tx + s, ty + T * 0.2); ctx.quadraticCurveTo(tx - 5 * s, ty + T * 0.5, tx - 9 * s, ty + (wag - 1) * s); }
+  ctx.stroke();
+  if (b.tail === "scut") { ctx.fillStyle = "#f2ece0"; ctx.beginPath(); ctx.arc(tx, ty, 1.1 * s, 0, 7); ctx.fill(); }
+  // Wings folded back along a drake.
+  if (b.wings) { ctx.fillStyle = rgb(b.c, 0.7); ctx.beginPath(); ctx.moveTo(-1 * s, top + 1 * s); ctx.lineTo(-7 * s, top - (6 + wag) * s); ctx.lineTo(-3 * s, top - 2 * s); ctx.lineTo(1 * s, top - (7 + wag) * s); ctx.lineTo(3 * s, top + 1 * s); ctx.fill(); }
+  // The body, lit along the back.
+  ctx.fillStyle = rgb(b.c);
+  if (b.wool) { for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc((-0.42 + i * 0.17) * L, mid + (i % 2 ? -0.18 : 0.12) * T, T * 0.52, 0, 7); ctx.fill(); } }
+  else { ctx.beginPath(); ctx.ellipse(0, mid, L / 2, T / 2, 0, 0, 7); ctx.fill(); if (b.hump) { ctx.beginPath(); ctx.ellipse(fx * 0.45, top + T * 0.2, L * 0.22, T * 0.35, 0, 0, 7); ctx.fill(); } }
+  ctx.fillStyle = rgb(b.c, 1.25, 0.5); ctx.beginPath(); ctx.ellipse(-0.05 * L, mid - T * 0.22, L * 0.36, T * 0.18, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = rgb(b.c, 0.62, 0.55); ctx.beginPath(); ctx.ellipse(0, mid + T * 0.3, L * 0.38, T * 0.16, 0, 0, 7); ctx.fill();
+  if (b.patch) { ctx.fillStyle = rgb(b.patch); ctx.beginPath(); ctx.ellipse(-L * 0.18, mid - T * 0.05, L * 0.16, T * 0.28, 0.4, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(L * 0.2, mid + T * 0.1, L * 0.1, T * 0.2, -0.3, 0, 7); ctx.fill(); }
+  if (b.udder) { ctx.fillStyle = "#e6a8a0"; ctx.beginPath(); ctx.arc(-L * 0.2, -G + 0.2 * s, 1.2 * s, 0, 7); ctx.fill(); }
+  if (b.mane) { ctx.strokeStyle = rgb(b.c, 0.6); ctx.lineWidth = 0.9 * s; ctx.beginPath(); for (let i = 0; i < 6; i++) { const mx = (-0.25 + i * 0.12) * L; ctx.moveTo(mx, top + 0.6 * s); ctx.lineTo(mx - 0.6 * s, top - 1.2 * s); } ctx.stroke(); }
+  leg(-fx * 0.75, -sw, 0.72); leg(fx * 0.55, sw, 0.72);
+  // Neck and head: grazing now and then when it stands.
+  const graze = !walk && (b.neck || b.wool || b.udder || b.horns) && Math.sin(now / 1700 + h * 20) > 0.55 ? 1 : 0;
+  const nk = (b.neck || 0) * s, hx = fx + nk * 0.45 + b.snout * 0.3 * s, hy = graze ? -G * 0.35 : top - nk * 0.8 + T * 0.25, hr = Math.max(1.5 * s, T * (b.thick ? 0.42 : 0.4));
+  const fc = b.face || b.c;
+  ctx.strokeStyle = rgb(fc, 0.95); ctx.lineWidth = hr * 1.25; ctx.beginPath(); ctx.moveTo(fx * 0.72, mid - T * 0.1); ctx.lineTo(hx, hy); ctx.stroke();
+  ctx.fillStyle = rgb(fc); ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(hx, hy - hr * 0.75); ctx.lineTo(hx + b.snout * s, hy + hr * 0.15); ctx.lineTo(hx, hy + hr * 0.8); ctx.fill();
+  ctx.fillStyle = rgb(fc, 0.5); ctx.beginPath(); ctx.arc(hx + b.snout * s - 0.2 * s, hy + hr * 0.15, 0.6 * s, 0, 7); ctx.fill();
+  ctx.fillStyle = rgb(fc, 0.8);
+  if (b.ear === "point") { ctx.beginPath(); ctx.moveTo(hx - hr * 0.7, hy - hr * 0.5); ctx.lineTo(hx - hr * 0.5, hy - hr * 1.9); ctx.lineTo(hx + hr * 0.3, hy - hr * 0.8); ctx.fill(); }
+  else if (b.ear === "round") { ctx.beginPath(); ctx.arc(hx - hr * 0.5, hy - hr * 0.85, hr * 0.42, 0, 7); ctx.fill(); }
+  else if (b.ear === "flop") { ctx.beginPath(); ctx.ellipse(hx - hr * 0.5, hy + hr * 0.1, hr * 0.4, hr * 0.8, 0.3, 0, 7); ctx.fill(); }
+  else if (b.ear === "long") { ctx.beginPath(); ctx.ellipse(hx - hr * 0.5, hy - hr * 1.7, hr * 0.32, hr * 1.3, -0.25, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(hx + hr * 0.1, hy - hr * 1.8, hr * 0.3, hr * 1.3, 0.1, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#1c130c"; ctx.beginPath(); ctx.arc(hx + hr * 0.25, hy - hr * 0.2, Math.max(0.5, 0.42 * s), 0, 7); ctx.fill();
+  if (b.tusk) { ctx.strokeStyle = "#f0e8d4"; ctx.lineWidth = 0.8 * s; ctx.beginPath(); ctx.moveTo(hx + b.snout * 0.6 * s, hy + hr * 0.5); ctx.lineTo(hx + b.snout * 0.75 * s, hy - hr * 0.4); ctx.stroke(); }
+  if (b.horns) { ctx.strokeStyle = "#e9e0c8"; ctx.lineWidth = (b.horns > 1 ? 1.2 : 0.9) * s; ctx.beginPath(); ctx.moveTo(hx - hr * 0.3, hy - hr * 0.8); ctx.quadraticCurveTo(hx + hr * 0.2, hy - hr * (1.6 + b.horns * 0.5), hx + hr * (0.9 + b.horns * 0.3), hy - hr * (1.5 + b.horns * 0.4)); ctx.stroke(); }
+  if (b.antlers) { ctx.strokeStyle = "#d8c8a4"; ctx.lineWidth = 0.8 * s; ctx.beginPath(); for (const d of [-1, 1]) { const ax = hx - hr * 0.2 + d * 0.5 * s, ay = hy - hr * 0.8; ctx.moveTo(ax, ay); ctx.lineTo(ax + d * 1.2 * s - 0.8 * s, ay - 4.6 * s); ctx.moveTo(ax + d * 0.5 * s - 0.3 * s, ay - 2 * s); ctx.lineTo(ax + d * 0.6 * s + 1.4 * s, ay - 3.4 * s); ctx.moveTo(ax + d * 0.9 * s - 0.6 * s, ay - 3.4 * s); ctx.lineTo(ax + d * 0.9 * s - 2 * s, ay - 4.4 * s); } ctx.stroke(); }
+  ctx.restore();
 }
 
 // A head: their portrait in a ring of their people's colour, or a face drawn plainly.

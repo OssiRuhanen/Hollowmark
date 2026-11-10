@@ -348,6 +348,19 @@ function dataTexture(data, w, h, filter) {
   return t;
 }
 
+// Several shapes as one, each in a colour of its own (the instance's colour is laid over it).
+function merge(...parts) {
+  const pos = [], nor = [], col = [];
+  for (const [geo, c] of parts) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(...c);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
+
 function buildScene() {
   const f = field, sun = new THREE.Vector3(-0.5, 0.72, -0.48).normalize(), haze = new THREE.Vector3(...HAZE);
   for (const o of [terrain, water]) if (o) { scene.remove(o); o.geometry.dispose(); }
@@ -392,25 +405,38 @@ function buildScene() {
   scene.add(water);
 
   // Woods: a tree where the land is wooded, off the roads and out of the villages.
-  const spots = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), tint = new THREE.Color();
+  const spots = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), tint = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   for (let y = -60; y < 700; y += 5.5) for (let x = -60; x < 1060; x += 5.5) {
     const jx = x + (f.hash(x * 7 | 0, y * 13 | 0) - 0.5) * 5.5, jy = y + (f.hash(x * 11 | 0, y * 5 | 0) - 0.5) * 5.5, i = f.cell(jx, jy);
     if (f.wet[i] || f.busy[i] || f.rawNear[i] < 20 || f.height[i] > 46 || (fogged && f.id[i] === 255)) continue;
-    if (f.hash(i, 77) < Math.pow(f.trees[i], 1.6)) spots.push([jx, jy, f.hash(i, 5)]);
+    if (f.hash(i, 77) < Math.pow(f.trees[i], 1.6)) spots.push([jx, jy, f.hash(i, 5), f.height[i] > 16 || f.hash(i, 31) < 0.55]);
   }
-  const cone = new THREE.ConeGeometry(1.8, 4.4, 5).translate(0, 2.2, 0);
-  const woods = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial(), spots.length);
-  spots.forEach(([x, y, h], k) => {
-    const s = 0.7 + h * 0.7;
-    woods.setMatrixAt(k, m.compose(new THREE.Vector3(x, f.heightAt(x, y) - 0.2, y), q, new THREE.Vector3(s, s * (0.9 + h * 0.5), s)));
-    woods.setColorAt(k, tint.setRGB(0.13 + h * 0.07, 0.25 + h * 0.1, 0.11 + h * 0.04));
-  });
-  woods.frustumCulled = false;
+  // A fir is a trunk under three skirts of boughs, a broadleaf a trunk under a rough crown; each kind is one mesh.
+  const season = +(query.get("season") ?? Math.floor(((Math.floor(state.tick / 24) % 365) * 4) / 365));
+  const skirt = (r, h, y) => new THREE.ConeGeometry(r, h, 5, 1, true).translate(0, y + h / 2, 0), trunk = (h) => new THREE.CylinderGeometry(0.22, 0.32, h, 3, 1, true).translate(0, h / 2, 0);
+  const fir = merge([skirt(1.9, 2.6, 0.5), [0.86, 0.9, 0.86]], [skirt(1.45, 2.2, 2.2), [1, 1, 1]], [skirt(0.95, 2, 3.6), [1.12, 1.14, 1.08]]);
+  const crown = (r, x, y, z) => new THREE.IcosahedronGeometry(r, 0).scale(1, 0.82, 1).translate(x, y, z);
+  const leaf = merge([trunk(2.2), [0.5, 0.36, 0.24]], [crown(1.75, 0, 3.2, 0), [1, 1, 1]], [crown(1.15, 0.95, 2.8, 0.5), [0.86, 0.88, 0.84]]);
+  const firs = spots.filter((t) => t[3]), leaves = spots.filter((t) => !t[3]);
+  const wood = (geo, list, colour) => {
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), list.length);
+    list.forEach(([x, y, h], k) => {
+      const s = 0.7 + h * 0.7;
+      mesh.setMatrixAt(k, m.compose(new THREE.Vector3(x, f.heightAt(x, y) - 0.2, y), q.setFromAxisAngle(up, h * 40), new THREE.Vector3(s, s * (0.9 + h * 0.5), s)));
+      mesh.setColorAt(k, tint.setRGB(...colour(h, f.hash(x * 3 | 0, y * 3 | 0))));
+    });
+    mesh.frustumCulled = false;
+    return mesh;
+  };
+  // Broadleaves turn in autumn and stand bare and grey in winter; firs keep their green under the snow.
+  const woods = new THREE.Group();
+  woods.add(wood(fir, firs, (h) => season === 3 ? [0.42 + h * 0.1, 0.52 + h * 0.1, 0.5 + h * 0.08] : [0.13 + h * 0.07, 0.27 + h * 0.1, 0.13 + h * 0.04]),
+    wood(leaf, leaves, (h, v) => season === 2 ? [0.5 + v * 0.3, 0.26 + h * 0.16, 0.08] : season === 3 ? [0.36 + h * 0.06, 0.33 + h * 0.05, 0.31] : season === 0 ? [0.3 + h * 0.1, 0.46 + v * 0.1, 0.16] : [0.2 + h * 0.08, 0.38 + v * 0.1, 0.12]));
   if (f.woods) scene.remove(f.woods);
   scene.add((f.woods = woods));
 
   // Bridges: a plank deck from bank to bank on stone piers.
-  const parts = [], up = new THREE.Vector3(0, 1, 0);
+  const parts = [];
   for (const run of f.bridges) {
     const [ax, ay] = run[0], [bx, by] = run[run.length - 1], len = Math.hypot(bx - ax, by - ay) + 7, turn = -Math.atan2(by - ay, bx - ax), cx = (ax + bx) / 2, cy = (ay + by) / 2;
     parts.push([cx, 1.2, cy, len, 0.5, 3.4, turn, [0.5, 0.36, 0.22]]);
@@ -473,20 +499,45 @@ function tokenTargets(now) {
 
 function drawTokens(now, dt) {
   if (!pawns) {
-    const mesh = (geo) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), 900); m.frustumCulled = false; scene.add(m); return m; };
-    pawns = { cone: mesh(new THREE.ConeGeometry(1.15, 3.4, 8).translate(0, 1.7, 0)), ball: mesh(new THREE.SphereGeometry(0.85, 10, 8).translate(0, 3.7, 0)), box: mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)) };
+    const mesh = (geo, vertexColors = false, side = THREE.FrontSide) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors, side }), 900); m.frustumCulled = false; scene.add(m); return m; };
+    pawns = { cone: mesh(new THREE.ConeGeometry(1.15, 3.4, 8).translate(0, 1.7, 0)), ball: mesh(new THREE.SphereGeometry(0.85, 10, 8).translate(0, 3.7, 0)), box: mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)),
+      wheel: mesh(merge([new THREE.CylinderGeometry(0.5, 0.5, 0.14, 12).rotateX(Math.PI / 2), [1, 1, 1]], [new THREE.CylinderGeometry(0.16, 0.16, 0.22, 6).rotateX(Math.PI / 2), [1.7, 1.5, 1.2]]), true),
+      hoop: mesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), false, THREE.DoubleSide) };
   }
   tokens = tokenTargets(now);
   const k = 1 - Math.exp(-dt / 350), size = Math.min(3.4, Math.max(1.5, cam.dist / 240));
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), n = { cone: 0, ball: 0, box: 0 };
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), n = { cone: 0, ball: 0, box: 0, wheel: 0, hoop: 0 }, up = new THREE.Vector3(0, 1, 0), turned = new THREE.Quaternion(), off = new THREE.Vector3();
+  // A piece of a thing that faces its road: set out from its middle along the way it heads.
+  const part = (kind, s, u, lx, ly, lz, sx, sy, sz, col) => {
+    if (n[kind] >= 900) return;
+    off.set(lx * u, ly * u, lz * u).applyQuaternion(turned);
+    pawns[kind].setMatrixAt(n[kind], m.compose(new THREE.Vector3(s.x + off.x, s.h + off.y, s.y + off.z), turned, new THREE.Vector3(sx * u, sy * u, sz * u))); pawns[kind].setColorAt(n[kind]++, c.set(col));
+  };
   const put = (kind, x, y, z, sx, sy, sz, col) => { if (n[kind] >= 900) return; pawns[kind].setMatrixAt(n[kind], m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz))); pawns[kind].setColorAt(n[kind]++, c.set(col)); };
   for (const s of tokens) {
     const at = (spots[s.id] ||= { x: s.at[0], y: s.at[1] });
-    at.x += (s.at[0] - at.x) * k; at.y += (s.at[1] - at.y) * k; at.seen = now;
+    const mx = (s.at[0] - at.x) * k, my = (s.at[1] - at.y) * k;
+    if (Math.hypot(mx, my) > 0.002) at.dir = Math.atan2(my, mx);
+    at.x += mx; at.y += my; at.seen = now;
     s.x = at.x; s.y = at.y; s.h = field.standAt(at.x, at.y);
     const big = (s.id === chosen ? 1.35 : 1) * size, people = s.c?.faction || s.m?.faction || s.fid, col = people ? factionColor[people] || "#888" : "#6a5a48";
     if (s.c) { put("cone", s.x, s.h, s.y, big, big, big, col); put("ball", s.x, s.h, s.y, big, big, big, s.id === chosen ? "#ffffff" : s.c.player ? "#f2c84b" : "#dcb893"); }
-    else if (s.w) { put("box", s.x, s.h, s.y, 3.4 * big, 1.3 * big, 2 * big, col); put("box", s.x, s.h + 1.3 * big, s.y, 3 * big, 1.2 * big, 1.8 * big, "#e9dfc4"); }
+    else if (s.w) {
+      // A wagon: a bed on four wheels under a hooped cover with a band in its people's colour, an ox in the shafts.
+      const u = 0.95 * big, going = s.to ? Math.sin(now / 130 + hashOf(s.id) * 6) : 0;
+      turned.setFromAxisAngle(up, -(at.dir ?? hashOf(s.id) * 6));
+      part("box", s, u, -0.2, 0.5, 0, 3.3, 0.22, 1.6, "#6b4a2c");
+      for (const z of [-0.8, 0.8]) part("box", s, u, -0.2, 0.7, z, 3.3, 0.5, 0.1, col);
+      for (const x of [-1.85, 1.45]) part("box", s, u, x, 0.7, 0, 0.1, 0.5, 1.6, "#7a5634");
+      part("hoop", s, u, -0.2, 1.15, 0, 2.9, 1.2, 0.84, "#ece2c6");
+      part("hoop", s, u, -0.2, 1.15, 0, 0.5, 1.24, 0.88, col);
+      for (const x of [-1.25, 0.85]) for (const z of [-0.95, 0.95]) part("wheel", s, u, x, 0.5, z, 1, 1, 1, "#4a3422");
+      for (const z of [-0.36, 0.36]) part("box", s, u, 2.3, 0.72, z, 1.9, 0.07, 0.07, "#5a3e26");
+      part("box", s, u, 2.75, 0.55, 0, 1.5, 0.72, 0.62, "#7d5b3a");
+      part("box", s, u, 3.62, 0.86 + going * 0.03, 0, 0.5, 0.46, 0.42, "#6e4f32");
+      for (const z of [-0.2, 0.2]) part("box", s, u, 3.75, 1.3, z, 0.06, 0.2, 0.06, "#e8e0cc");
+      [[2.2, -0.2, 1], [2.2, 0.2, -1], [3.25, -0.2, -1], [3.25, 0.2, 1]].forEach(([x, z, ph]) => part("box", s, u, x + going * ph * 0.12, 0, z, 0.17, 0.58, 0.17, "#5e442b"));
+    }
     else if (s.m.faction || UPRIGHT.has(s.m.kind)) { put("cone", s.x, s.h, s.y, 0.7 * big, 0.7 * big, 0.7 * big, col); put("ball", s.x, s.h, s.y, 0.7 * big, 0.7 * big, 0.7 * big, s.m.faction ? "#9a968c" : "#b9c4a8"); }
     else put("box", s.x, s.h, s.y, 2.2 * big, 1.1 * big, 1.1 * big, "#5c4630");
   }
@@ -546,34 +597,77 @@ function drawWays() {
 }
 
 // Houses stand for a place's buildings; a people's home has its keep.
+// What a building is on the map, by its kind: a tower, a house of prayer, a hall, a works or a cottage.
+const SHAPES = [[/tower|watch|lookout|beacon|lighthouse/, "tower"], [/church|chapel|shrine|temple|cathedral|abbey|sanct|ossuary|crypt/, "chapel"], [/hall|tavern|inn|barracks|storehouse|guild|market|library|court|gaol|brothel|lantern/, "hall"], [/mine|pit|quarry|kiln|forge|smith|mill|saw|cutting|burn|tannery|brew/, "works"]];
+const shapeOf = (kind) => SHAPES.find(([re]) => re.test(kind))?.[1] || "cottage";
+let shapes = null;
+
 function buildSettlements() {
   things.clear();
-  const walls = [], roofs = [];
+  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  if (!shapes) {
+    // A roof with a ridge: two slopes and two gable ends over a unit of ground.
+    const g = new THREE.BufferGeometry(), A = [-0.56, 0, -0.6], B = [0.56, 0, -0.6], C = [0.56, 0, 0.6], D = [-0.56, 0, 0.6], E = [-0.56, 1, 0], F = [0.56, 1, 0];
+    g.setAttribute("position", new THREE.Float32BufferAttribute([D, C, F, D, F, E, B, A, E, B, E, F, A, D, E, C, B, F].flat(), 3)); g.computeVertexNormals();
+    const dark = [0.34, 0.25, 0.18], pane = [0.3, 0.32, 0.4];
+    shapes = {
+      // Walls with a door and windows front and back, and a chimney that stands through the roof.
+      body: merge([box(1, 1, 1, 0, 0.5, 0), [1, 1, 1]], [box(0.2, 0.55, 0.04, 0.12, 0.275, 0.51), dark], [box(0.16, 0.2, 0.04, -0.26, 0.58, 0.51), pane], [box(0.16, 0.2, 0.04, 0.26, 0.58, -0.51), pane], [box(0.16, 0.2, 0.04, -0.2, 0.58, -0.51), pane],
+        [box(1.04, 0.12, 1.04, 0, 0.06, 0), [0.7, 0.68, 0.66]], [box(0.13, 0.75, 0.16, 0.3, 1.3, 0.12), [0.62, 0.58, 0.55]]),
+      box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+      gable: g,
+      spire: new THREE.ConeGeometry(0.75, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0),
+    };
+  }
+  const list = { body: [], box: [], gable: [], spire: [] }, STONE = [0.72, 0.68, 0.6], PLASTER = [0.82, 0.75, 0.62], TIMBER = [0.5, 0.36, 0.24];
+  const put = (kind, x, y, z, w, h, d, turn, col) => list[kind].push([x, y, z, w, h, d, turn, col]);
   field.places.forEach((pl) => {
     const p = pl.p, home = Object.entries(state.factions).find(([, f]) => f.home === pl.pid)?.[0];
     const count = Math.min(16, Math.ceil(Math.sqrt(p.buildings.length) * 1.7));
     if (home) {
-      const y = field.heightAt(pl.x, pl.y);
-      walls.push([pl.x, y, pl.y, 4.4, 8, 4.4, 0.3, [0.72, 0.68, 0.6]]);
-      roofs.push([pl.x, y + 8, pl.y, 4, 4.5, 0.3, new THREE.Color(factionColor[home]).toArray()]);
+      // A people's home: a keep with a turret at each corner, roofed in its colour, and its banner over all.
+      const y = field.heightAt(pl.x, pl.y), col = new THREE.Color(factionColor[home]).toArray(), dim = col.map((v) => v * 0.75);
+      put("box", pl.x, y, pl.y, 5, 7.5, 5, 0.3, STONE);
+      put("box", pl.x, y + 7.5, pl.y, 5.5, 0.7, 5.5, 0.3, STONE.map((v) => v * 0.9));
+      put("spire", pl.x, y + 8.2, pl.y, 4.2, 3.6, 4.2, 0.3, dim);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const tx = pl.x + (dx * Math.cos(0.3) + dz * Math.sin(0.3)) * 2.7, tz = pl.y + (dz * Math.cos(0.3) - dx * Math.sin(0.3)) * 2.7;
+        put("box", tx, y, tz, 1.7, 9, 1.7, 0.3, STONE.map((v) => v * 0.94));
+        put("spire", tx, y + 9, tz, 1.9, 2.6, 1.9, 0.3, col);
+      }
+      put("box", pl.x, y + 11.6, pl.y, 0.22, 4.4, 0.22, 0, TIMBER);
+      put("box", pl.x + 1.3, y + 14.2, pl.y, 2.5, 1.6, 0.12, 0, col);
     }
     for (let k = 0; k < count; k++) {
-      const b = p.buildings[Math.floor((k * p.buildings.length) / count)], r = (home ? 7 : 2.5) + 3.3 * Math.sqrt(k), a = k * 2.4 + field.hash(pl.x | 0, k) * 0.6;
+      const b = p.buildings[Math.floor((k * p.buildings.length) / count)], r = (home ? 9 : 2.5) + 3.3 * Math.sqrt(k), a = k * 2.4 + field.hash(pl.x | 0, k) * 0.6;
       const x = pl.x + Math.cos(a) * r, z = pl.y + Math.sin(a) * r * 0.85;
       if (field.wet[field.cell(x, z)]) continue;
-      const y = field.heightAt(x, z), s = 0.8 + field.hash(k, pl.y | 0) * 0.5, turn = field.hash(k, 9) * 3;
-      const owner = b.faction || p.owner;
-      walls.push([x, y, z, 3 * s, 2 * s, 2.3 * s, turn, [0.8, 0.73, 0.6]]);
-      roofs.push([x, y + 2 * s, z, 2.4 * s, 1.7 * s, turn, owner ? new THREE.Color(factionColor[owner]).multiplyScalar(0.75).toArray() : [0.36, 0.25, 0.16]]);
+      const y = field.heightAt(x, z) - 0.3, s = 0.8 + field.hash(k, pl.y | 0) * 0.5, turn = field.hash(k, 9) * 3;
+      const owner = b.faction || p.owner, roof = owner ? new THREE.Color(factionColor[owner]).multiplyScalar(0.75).toArray() : [0.36, 0.25, 0.16];
+      const shape = shapeOf(b.kind), wall = field.hash(k, 21) < 0.4 ? STONE : PLASTER;
+      if (shape === "tower") {
+        put("box", x, y, z, 1.7 * s, 5.4 * s, 1.7 * s, turn, STONE);
+        put("box", x, y + 5.4 * s, z, 2.1 * s, 0.5 * s, 2.1 * s, turn, TIMBER);
+        put("spire", x, y + 5.9 * s, z, 1.9 * s, 1.8 * s, 1.9 * s, turn, roof);
+        continue;
+      }
+      const [w, h, d] = shape === "hall" ? [4.6, 2.5, 2.8] : shape === "chapel" ? [3.8, 2.6, 2.3] : shape === "works" ? [3.2, 1.7, 2.6] : [3, 2, 2.3];
+      put("body", x, y, z, w * s, h * s, d * s, turn, shape === "works" ? TIMBER.map((v) => v * 1.25) : shape === "chapel" ? STONE : wall);
+      put("gable", x, y + h * s, z, w * s, (shape === "chapel" ? 2.3 : shape === "works" ? 1.1 : 1.6) * s, d * s, turn, shape === "works" ? roof.map((v) => v * 0.6 + 0.08) : roof);
+      if (shape === "chapel") {
+        const tx = x - Math.cos(turn) * (w / 2 + 0.6) * s, tz = z + Math.sin(turn) * (w / 2 + 0.6) * s;
+        put("box", tx, y, tz, 1.5 * s, 4.6 * s, 1.5 * s, turn, STONE);
+        put("spire", tx, y + 4.6 * s, tz, 1.6 * s, 3 * s, 1.6 * s, turn, roof);
+      }
     }
   });
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
-  const box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial(), walls.length);
-  walls.forEach(([x, y, z, w, h, d, turn, col], k) => { box.setMatrixAt(k, m.compose(new THREE.Vector3(x, y - 0.3, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(w, h + 0.3, d))); box.setColorAt(k, c.setRGB(...col)); });
-  const top = new THREE.InstancedMesh(new THREE.ConeGeometry(0.75, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0), new THREE.MeshLambertMaterial(), roofs.length);
-  roofs.forEach(([x, y, z, w, h, turn, col], k) => { top.setMatrixAt(k, m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(w, h, w * 0.8))); top.setColorAt(k, c.setRGB(...col)); });
-  box.frustumCulled = top.frustumCulled = false;
-  things.add(box, top);
+  for (const [kind, rows] of Object.entries(list)) {
+    const mesh = new THREE.InstancedMesh(shapes[kind], new THREE.MeshLambertMaterial({ vertexColors: kind === "body", side: kind === "gable" ? THREE.DoubleSide : THREE.FrontSide }), rows.length);
+    rows.forEach(([x, y, z, w, h, d, turn, col], k) => { mesh.setMatrixAt(k, m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(w, h, d))); mesh.setColorAt(k, c.setRGB(...col)); });
+    mesh.frustumCulled = false;
+    things.add(mesh);
+  }
 }
 
 // One's own people: on the Map tab the one the code speaks for, alone the one named in the address.
