@@ -6888,6 +6888,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 o.mind.relations.entry(cid.to_string()).or_default().shift(-2);
             }
             scorch(world, content, &here, &fid);
+            let own = world.characters[cid].faction.clone();
+            crate::war::points(world, &own, &fid, crate::war::BURNT);
             let owners = world.factions[&fid].name.clone();
             log.push_data(tick, "raze", Some(&here), &[cid], format!("{me} burns down {owners}' {} at {}{}!", def.name, world.place_name(&here), if took.is_empty() { String::new() } else { format!(" and carries off {}", content.bag_text(&took)) }), json!({"news_for": fid}));
             start(world, cid, action, "burning a building".into(), 4, why, Bag::new());
@@ -9549,6 +9551,12 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
         // Work cut off by death ends as a fight ends it, and drops with the rest: Edda, dead
         // halfway through sawing 20 wood, left 10 wood and no planks (review of Oct 23).
         interrupt(world, content, cid, log);
+        // Slain by a foe at war (one of theirs by name, or a hand of that people), it counts in the war.
+        let slayer = world.characters.values().find(|k| k.name == by).map(|k| k.faction.clone()).or_else(|| world.factions.iter().find(|(_, f)| by.contains(&f.name)).map(|(k, _)| k.clone()));
+        if let Some(s) = slayer {
+            let own = world.characters[cid].faction.clone();
+            crate::war::points(world, &s, &own, crate::war::SLAIN);
+        }
         let c = world.characters.get_mut(cid).unwrap();
         c.alive = false;
         c.health = 0.0;
@@ -14279,6 +14287,52 @@ mod tests {
             crate::creatures::step(&mut w, &c, &mut log);
         }
         assert!(w.places["quarry"].resources.iter().find(|r| r.building == Some(995)).unwrap().def.stock < 30.0);
+    }
+
+    // Rule (grand strategy, Nov 10 2026): a war is counted and ends: at 100 the leader takes a place it
+    // holds (else a quarter of the loser's treasury), and a war nobody leads ends when both are spent.
+    #[test]
+    fn a_war_is_counted_and_ends_on_the_leaders_terms_or_spent() {
+        let (mut w, _c) = world();
+        let mut log = Log::default();
+        let a = w.characters["edda"].faction.clone();
+        let b = w.factions.keys().find(|f| **f != a).unwrap().clone();
+        w.war(&a, &b);
+        crate::war::dawn(&mut w, &mut log);
+        // A place of theirs held counts; with the foes slain it passes 100.
+        let p = w.places.get_mut("quarry").unwrap();
+        (p.owner, p.occupier) = (Some(b.clone()), Some(a.clone()));
+        for _ in 0..9 {
+            crate::war::points(&mut w, &a, &b, crate::war::SLAIN);
+        }
+        assert_eq!(crate::war::standing(&w, &a, &b).unwrap().0, 105);
+        assert_eq!(crate::war::standing(&w, &b, &a).unwrap().0, -105);
+        w.tick += 24;
+        crate::war::dawn(&mut w, &mut log);
+        assert!(!w.is_hostile(&a, &b), "the war ends");
+        assert_eq!((w.places["quarry"].owner.clone(), w.places["quarry"].occupier.clone()), (Some(a.clone()), None), "the place held is the winner's");
+        // No place held: a quarter of the loser's treasury.
+        w.factions.get_mut(&a).unwrap().truces.clear();
+        w.factions.get_mut(&b).unwrap().truces.clear();
+        w.war(&a, &b);
+        (w.factions.get_mut(&a).unwrap().treasury, w.factions.get_mut(&b).unwrap().treasury) = (400, 0);
+        for _ in 0..10 {
+            crate::war::points(&mut w, &b, &a, crate::war::SLAIN);
+        }
+        crate::war::dawn(&mut w, &mut log);
+        assert_eq!((w.factions[&a].treasury, w.factions[&b].treasury), (300, 100));
+        // Nobody leading, both spent: it ends with no winner.
+        w.factions.get_mut(&a).unwrap().truces.clear();
+        w.factions.get_mut(&b).unwrap().truces.clear();
+        w.war(&a, &b);
+        for _ in 0..crate::war::SPENT - 1 {
+            w.tick += 24;
+            crate::war::dawn(&mut w, &mut log);
+        }
+        assert!(w.is_hostile(&a, &b));
+        w.tick += 24;
+        crate::war::dawn(&mut w, &mut log);
+        assert!(!w.is_hostile(&a, &b), "a spent war ends");
     }
 
     // Rule (regions, Nov 10 2026): at their people's own mine one works for wages: the ore is the

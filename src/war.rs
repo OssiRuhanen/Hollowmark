@@ -1,0 +1,124 @@
+//! The tally of a war (grand strategy, the user, Nov 8 and 10 2026): wars ran on for twenty
+//! sessions with nothing to end them. Each war between two peoples keeps a score: a foe slain, a
+//! wagon taken, a building burnt, land held and a home besieged count for the side that did it. At
+//! WIN the leader ends the war on its terms; when both are spent with neither clearly ahead, or after
+//! a year at most, it ends by itself. The engine keeps the count; the peoples fight as they did.
+
+use crate::events::Log;
+use crate::state::{World, TRUCE_DAYS};
+
+/// The lead that ends a war on the leader's terms, and the lead that counts as one at all.
+pub const WIN: i32 = 100;
+pub const LEAD: i32 = 25;
+/// A war lasts a year at most; both sides' weariness (a day each, and their losses) at SPENT ends
+/// one that nobody leads.
+pub const MAX_DAYS: u64 = 365;
+pub const SPENT: u32 = 120;
+/// What counts: a foe slain, a wagon taken, a building burnt, each place held, each day of siege.
+pub const SLAIN: i32 = 10;
+pub const WAGON: i32 = 5;
+pub const BURNT: i32 = 3;
+pub const HELD: i32 = 15;
+
+/// The war's key ("a|b", in order) and whether `a` is its first side.
+fn key(a: &str, b: &str) -> (String, bool) {
+    if a < b { (format!("{a}|{b}"), true) } else { (format!("{b}|{a}"), false) }
+}
+
+/// `by` did `on` harm worth `n` in their war (nothing, if they are not at war).
+pub fn points(world: &mut World, by: &str, on: &str, n: i32) {
+    if by == on || !world.is_hostile(by, on) {
+        return;
+    }
+    let (k, first) = key(by, on);
+    let tick = world.tick;
+    let w = world.wars.entry(k).or_insert_with(|| crate::state::War { since: tick, ..Default::default() });
+    w.score += if first { n } else { -n };
+    w.weary[if first { 1 } else { 0 }] += (n / 2).max(1) as u32;
+}
+
+/// How a people's war with a foe stands: the tally in its favour (land held counted in) and the war's day.
+pub fn standing(world: &World, fid: &str, foe: &str) -> Option<(i32, u64)> {
+    let (k, first) = key(fid, foe);
+    let w = world.wars.get(&k)?;
+    let holds = |a: &str, b: &str| world.places.values().filter(|p| p.owner.as_deref() == Some(b) && p.occupier.as_deref() == Some(a)).count() as i32;
+    let score = if first { w.score } else { -w.score } + HELD * (holds(fid, foe) - holds(foe, fid));
+    Some((score, (world.tick - w.since) / 24 + 1))
+}
+
+/// A line for a people at war, one for each foe: the tally and the day; the night also reads what counts.
+pub fn line(world: &World, fid: &str, day: bool) -> Option<String> {
+    let foes: Vec<String> = world.factions.get(fid)?.hostile.iter().filter_map(|foe| {
+        let (score, days) = standing(world, fid, foe)?;
+        let how = match score { 0 => "even".to_string(), s if s > 0 => format!("{s} in your favour"), s => format!("{} against you", -s) };
+        Some(format!("{}: {how}, day {days}", world.people_name(foe)))
+    }).collect();
+    if foes.is_empty() {
+        return None;
+    }
+    let rules = if day { String::new() } else {
+        format!(" A foe slain counts {SLAIN}, a wagon taken {WAGON}, a building burnt {BURNT}, each place held {HELD}, each day their home is besieged 1. At {WIN} the leader ends the war on its terms (a place it holds becomes its land, else a quarter of the loser's treasury); a war nobody leads ends when both are spent, and none lasts past {MAX_DAYS} days.")
+    };
+    Some(format!("Your people's wars stand: {}.{rules}", foes.join("; ")))
+}
+
+/// Each dawn: wars begun are counted from now, a day wearies both sides, a siege counts, and a war
+/// won, spent or a year old ends, with a truce as any peace has.
+pub fn dawn(world: &mut World, log: &mut Log) {
+    let tick = world.tick;
+    let pairs: Vec<(String, String)> = world.factions.iter().flat_map(|(a, f)| f.hostile.iter().filter(move |b| a < *b).map(move |b| (a.clone(), b.clone()))).collect();
+    world.wars.retain(|k, _| pairs.iter().any(|(a, b)| &key(a, b).0 == k));
+    for (a, b) in pairs {
+        if !world.factions.contains_key(&b) {
+            continue;
+        }
+        let sieged = |f: &str| world.factions[f].besieged as i32;
+        let (sa, sb) = (sieged(&a), sieged(&b));
+        let w = world.wars.entry(key(&a, &b).0).or_insert_with(|| crate::state::War { since: tick, ..Default::default() });
+        w.score += sb - sa;
+        w.weary[0] += 1;
+        w.weary[1] += 1;
+        let (weary, aims) = (w.weary, w.aim.clone());
+        let (score, days) = standing(world, &a, &b).unwrap();
+        let (won, old, spent) = (score.abs() >= WIN, days > MAX_DAYS, weary[0] >= SPENT && weary[1] >= SPENT);
+        if !won && !old && !(spent && score.abs() < LEAD) {
+            continue;
+        }
+        let (names, until) = ((world.people_name(&a), world.people_name(&b)), tick + TRUCE_DAYS * 24);
+        let truce = format!("neither may make war on the other until Day {}", until / 24 + 1);
+        let text = if score.abs() >= LEAD {
+            let (win, lose, aim) = if score > 0 { (&a, &b, &aims[0]) } else { (&b, &a, &aims[1]) };
+            let (wn, ln) = if score > 0 { (&names.0, &names.1) } else { (&names.1, &names.0) };
+            // The leader's terms: a place it holds, unless it would rather have coin or holds none.
+            let land = world.places.iter().find(|(_, p)| p.owner.as_deref() == Some(lose.as_str()) && p.occupier.as_deref() == Some(win.as_str())).map(|(pid, _)| pid.clone()).filter(|_| aim != "tribute");
+            let terms = match land {
+                Some(pid) => {
+                    let p = world.places.get_mut(&pid).unwrap();
+                    (p.owner, p.occupier) = (Some(win.clone()), None);
+                    format!("{} is {wn}'s land now", p.name)
+                }
+                None => {
+                    let coins = world.factions[lose].treasury / 4;
+                    world.factions.get_mut(lose).unwrap().treasury -= coins;
+                    world.factions.get_mut(win).unwrap().treasury += coins;
+                    format!("{ln} pay {wn} {coins} coins from their treasury")
+                }
+            };
+            format!("The war between {wn} and {ln} ends on {wn}'s terms after {days} days, the tally {} in their favour: {terms}; {truce}.", score.abs())
+        } else {
+            let why = if old { "a year of war is the most the valley bears" } else { "both peoples are spent and neither leads" };
+            format!("The war between {} and {} ends after {days} days with no winner: {why}; {truce}.", names.0, names.1)
+        };
+        world.peace(&a, &b, until);
+        world.wars.remove(&key(&a, &b).0);
+        log.push(tick, "council", None, &[], text);
+    }
+}
+
+/// The voice's wish for a war's end ("pact=land", "=tribute", "=any"), kept with the war.
+pub fn aim(world: &mut World, fid: &str, foe: &str, what: &str) {
+    let (k, first) = key(fid, foe);
+    if let Some(w) = world.wars.get_mut(&k) {
+        w.aim[if first { 0 } else { 1 }] = if what == "tribute" || what == "land" { what.to_string() } else { String::new() };
+    }
+}

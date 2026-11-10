@@ -167,6 +167,9 @@ pub struct World {
     pub markets: BTreeMap<String, Market>,
     #[serde(default)]
     pub markets_opened: bool,
+    /// Each war's tally, by its two peoples ("a|b", in order): see war.rs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub wars: BTreeMap<String, War>,
     /// Building kinds whose people see other councils' motions (the mirror reads it with no content).
     #[serde(skip)]
     pub watching: BTreeSet<String>,
@@ -654,6 +657,19 @@ pub struct Market {
     pub stock: Bag,
     #[serde(default)]
     pub purse: u32,
+}
+
+/// A war's tally: when it began, the score (above 0 the first side leads), how weary each side is
+/// and what each would have at its end ("land", "tribute", or either).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct War {
+    pub since: u64,
+    #[serde(default)]
+    pub score: i32,
+    #[serde(default)]
+    pub weary: [u32; 2],
+    #[serde(default)]
+    pub aim: [String; 2],
 }
 
 /// A people's wagon: driven by the engine round its people's works, home and markets (regions).
@@ -1975,6 +1991,7 @@ impl World {
             lands_reset: true,
             markets: BTreeMap::new(),
             markets_opened: false,
+            wars: BTreeMap::new(),
             sights: content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect(),
         }
     }

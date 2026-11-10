@@ -1844,6 +1844,9 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         if day && !f.aims.is_empty() {
             let _ = writeln!(s, "Your people's aims: {}", law_list(&f.aims, true));
         }
+        if let Some(line) = crate::war::line(world, &c.faction, day) {
+            let _ = writeln!(s, "{line}");
+        }
         // 20 sessions with no band or raid while the Brotherhood held the Pact's Crossroads and was 4
         // days into taking its Sunk Meadow (session 1232): the day never said so, the night only deep
         // in its land rules. Land being lost is what a people must react to now, so the day says it.

@@ -443,6 +443,7 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         log.push(tick, "wagon", Some(&here), &[], format!("{by} fall on {them}'s wagon {} at {} and are beaten off by its guards.", w.id, world.place_name(&here)));
         return false;
     }
+    crate::war::points(world, &who, fid, crate::war::WAGON);
     let mut loot = std::mem::take(&mut w.cargo);
     for (k, n) in std::mem::take(&mut w.wares) {
         bag_add(&mut loot, &k, n);

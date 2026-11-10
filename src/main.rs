@@ -5,6 +5,7 @@ mod combat;
 mod content;
 mod creatures;
 mod economy;
+mod war;
 mod events;
 mod fog;
 mod health;

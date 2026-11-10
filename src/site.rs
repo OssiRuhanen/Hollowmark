@@ -363,6 +363,13 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         v["places"][pid]["plots_used"] = json!(total - free);
         v["places"][pid]["plots_total"] = json!(total);
     }
+    // How each war stands, for the map's war view: the tally in its first people's favour and its day.
+    for k in world.wars.keys() {
+        if let Some((score, days)) = k.split_once('|').and_then(|(a, b)| crate::war::standing(&world, a, b)) {
+            v["wars"][k]["standing"] = json!(score);
+            v["wars"][k]["days"] = json!(days);
+        }
+    }
     // What each market pays and asks for what it holds (regions), for the map's trade view.
     for (pid, m) in &world.markets {
         let prices: BTreeMap<&String, (u32, u32)> = m.stock.keys().map(|i| (i, (crate::economy::pays(&world, content, pid, i), crate::economy::asks(&world, content, pid, i)))).collect();
@@ -768,6 +775,14 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                     let said = if note.is_empty() { String::new() } else { format!(": \"{note}\"") };
                     log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {} {trade} trade with {name}{said}.", f.name), serde_json::json!({"news_for": fid}));
                 }
+            }
+        }
+        // What the voice would have at a war's end ("pact=land", "=tribute", "=any").
+        Some("war_aim") => {
+            let (other, what) = text.split_once('=').unwrap_or(("", ""));
+            if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
+                let other = crate::actions::find_faction(world, other);
+                crate::war::aim(world, &fid, &other, what.trim());
             }
         }
         // Wagons and trade: "trade" (iron_ore=buy 40, wood=sell 100, wood=off), "route" (1=mirelake,smugglers),

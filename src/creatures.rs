@@ -1212,6 +1212,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     let owner = b.faction.clone().unwrap();
                     actions::tear_down(world, content, &here, bid, true);
                     actions::scorch(world, content, &here, &owner);
+                    crate::war::points(world, &f, &owner, crate::war::BURNT);
                     let text = format!("A {name} of {} burns down {}' {} at {}!", world.factions[&f].name, world.factions[&owner].name, content.building_name(&b.kind), world.place_name(&here));
                     log.push_data(tick, "raze", Some(&here), &[], text, serde_json::json!({"news_for": owner}));
                 } else if let Some(bid) = actions::burnable(world, &f, &here) {
