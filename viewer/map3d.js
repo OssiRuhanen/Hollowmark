@@ -49,7 +49,7 @@ const DOM = { x0: -300, y0: -250, w: 1600, h: 1140 }, C = 2, GW = DOM.w / C, GH 
 const HAZE = [0.725, 0.72, 0.66];
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-let state = null, field = null, scene, camera, renderer, terrain, water, things = new THREE.Group();
+let state = null, lives, field = null, scene, camera, renderer, terrain, water, things = new THREE.Group();
 let pal, palTex, distTex, labels = [], picked = null, hovered = -1, mode = 1;
 const factionColor = {};
 // With a people's code the valley is shown as that people knows it.
@@ -125,6 +125,7 @@ function buildField(places, roads, seedText) {
     wet[i] = w ? 1 : 0;
   }
   // Rivers: drawn as lines on a small canvas and read back as water.
+  const stream = new Uint8Array(N);
   if (sea) {
     const toSea = (p) => p.x * sea.dx + p.y * sea.dy, waters = places.filter((p) => WATERS.has(p.kind));
     const bank = (p) => [p.x - (lakeR[places.indexOf(p)] ? 0 : 9), p.y - (lakeR[places.indexOf(p)] ? 0 : 6)];
@@ -160,7 +161,7 @@ function buildField(places, roads, seedText) {
       run(pts, 9);
     }
     const drawn = r.getImageData(0, 0, GW, GH).data;
-    for (let i = 0; i < N; i++) if (drawn[i * 4] > 110) wet[i] = 1;
+    for (let i = 0; i < N; i++) if (drawn[i * 4] > 110 && !wet[i]) wet[i] = stream[i] = 1;
   }
   const toLand = distance(wet.map((w) => 1 - w), GW, GH), toWater = distance(wet, GW, GH);
   for (let i = 0; i < N; i++) height[i] = wet[i] ? -0.3 - Math.min(10, toLand[i] * 0.9) : 0.4 + height[i] * smooth(0, 10, toWater[i]);
@@ -198,20 +199,36 @@ function buildField(places, roads, seedText) {
   ctx.drawImage(small, 0, 0, DOM.w, DOM.h);
   ctx.translate(-DOM.x0, -DOM.y0);
   ctx.lineCap = "round";
-  const busy = new Uint8Array(N), bends = {};
-  for (const [a, b] of roads) {
+  // Worn roads are drawn bold and the little walked faint (202 alike were a tangle), and where a worn one
+  // crosses a river a bridge carries it.
+  const WEAR = [[0.6, 0.3], [0.8, 0.5], [1.1, 0.75], [1.6, 0.9]];
+  const busy = new Uint8Array(N), deck = new Uint8Array(N), bends = {}, bridges = [];
+  for (const [a, b, wear] of roads) {
     const A = places[a], B = places[b], len = Math.hypot(B.x - A.x, B.y - A.y);
     const bend = (hash(a * 31 + b, b * 17 + a) - 0.5) * 0.3 * len;
     const mx = (A.x + B.x) / 2 - ((B.y - A.y) / len) * bend, my = (A.y + B.y) / 2 + ((B.x - A.x) / len) * bend;
     bends[a + "|" + b] = [mx, my];
     ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.quadraticCurveTo(mx, my, B.x, B.y);
-    ctx.strokeStyle = "rgba(70,50,30,.3)"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.strokeStyle = "rgba(226,206,160,.7)"; ctx.lineWidth = 0.9; ctx.stroke();
-    for (let t = 0; t <= 1; t += 3 / len) {
+    const [width, alpha] = WEAR[wear];
+    ctx.strokeStyle = `rgba(70,50,30,${alpha * 0.4})`; ctx.lineWidth = width + 1.1; ctx.stroke();
+    ctx.strokeStyle = `rgba(226,206,160,${alpha})`; ctx.lineWidth = width; ctx.stroke();
+    let run = null;
+    for (let t = 0; t <= 1; t += 1.5 / len) {
       const u = 1 - t, x = u * u * A.x + 2 * u * t * mx + t * t * B.x, y = u * u * A.y + 2 * u * t * my + t * t * B.y;
       const gx = Math.round((x - DOM.x0) / C), gy = Math.round((y - DOM.y0) / C);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) busy[(gy + dy) * GW + gx + dx] = 1;
+      // A stretch of water between two banks, short enough to span.
+      if (wet[gy * GW + gx]) { (run ||= []).push([x, y]); run.lake ||= !stream[gy * GW + gx]; }
+      else if (run) { if (wear >= 2 && !run.lake && run.length > 1 && Math.hypot(x - run[0][0], y - run[0][1]) < 24) bridges.push(Object.assign(run, { wear })); run = null; }
     }
+  }
+  // Roads that cross side by side share the busiest one's bridge.
+  const mid = (r) => r[r.length >> 1];
+  bridges.sort((a, b) => b.wear - a.wear);
+  for (let k = bridges.length - 1; k > 0; k--) if (bridges.slice(0, k).some((o) => Math.hypot(mid(o)[0] - mid(bridges[k])[0], mid(o)[1] - mid(bridges[k])[1]) < 30)) bridges.splice(k, 1);
+  for (const run of bridges) for (const [x, y] of run) {
+    const gx = Math.round((x - DOM.x0) / C), gy = Math.round((y - DOM.y0) / C);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) deck[(gy + dy) * GW + gx + dx] = 1;
   }
 
   // Borders between provinces, as a distance the shader turns into a line.
@@ -233,7 +250,9 @@ function buildField(places, roads, seedText) {
     const A = places[a], B = places[b], m = bends[a + "|" + b] || bends[b + "|" + a] || [(A.x + B.x) / 2, (A.y + B.y) / 2], u = 1 - t;
     return [u * u * A.x + 2 * u * t * m[0] + t * t * B.x, u * u * A.y + 2 * u * t * m[1] + t * t * B.y];
   };
-  return { places, id, wet, height, trees, busy, rawNear, toLand, toEdge, paint, nrm, heightAt, cell, hash, along };
+  // Where one stands: on the land, the water, or a bridge's deck.
+  const standAt = (x, y) => (deck[cell(x, y)] ? 1.7 : Math.max(0, heightAt(x, y)));
+  return { places, id, wet, height, trees, busy, rawNear, toLand, toEdge, paint, nrm, heightAt, standAt, cell, hash, along, bridges };
 }
 
 // The distance to the nearest marked cell, in map units, softened so a line drawn from it does not step with the cells.
@@ -381,6 +400,21 @@ function buildScene() {
   woods.frustumCulled = false;
   if (f.woods) scene.remove(f.woods);
   scene.add((f.woods = woods));
+
+  // Bridges: a plank deck from bank to bank on stone piers.
+  const parts = [], up = new THREE.Vector3(0, 1, 0);
+  for (const run of f.bridges) {
+    const [ax, ay] = run[0], [bx, by] = run[run.length - 1], len = Math.hypot(bx - ax, by - ay) + 7, turn = -Math.atan2(by - ay, bx - ax), cx = (ax + bx) / 2, cy = (ay + by) / 2;
+    parts.push([cx, 1.2, cy, len, 0.5, 3.4, turn, [0.5, 0.36, 0.22]]);
+    for (const side of [-1, 1]) parts.push([cx + Math.sin(turn) * 1.6 * side, 1.7, cy + Math.cos(turn) * 1.6 * side, len, 0.6, 0.3, turn, [0.36, 0.25, 0.15]]);
+    const piers = Math.max(2, Math.round(len / 7));
+    for (let k = 0; k < piers; k++) { const t = (k + 0.5) / piers - 0.5; parts.push([cx + Math.cos(turn) * len * t, -3, cy - Math.sin(turn) * len * t, 1.1, 4.2, 3.8, turn, [0.55, 0.53, 0.5]]); }
+  }
+  const spans = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial(), parts.length);
+  parts.forEach(([x, y, z, w, h, d, turn, col], k) => { spans.setMatrixAt(k, m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(up, turn), new THREE.Vector3(w, h, d))); spans.setColorAt(k, tint.setRGB(...col)); });
+  spans.frustumCulled = false;
+  if (f.spans) scene.remove(f.spans);
+  scene.add((f.spans = spans));
 }
 
 // ---- Folk, creatures and wagons: pawns that stand before their place or walk the road between two.
@@ -440,7 +474,7 @@ function drawTokens(now, dt) {
   for (const s of tokens) {
     const at = (spots[s.id] ||= { x: s.at[0], y: s.at[1] });
     at.x += (s.at[0] - at.x) * k; at.y += (s.at[1] - at.y) * k; at.seen = now;
-    s.x = at.x; s.y = at.y; s.h = Math.max(0, field.heightAt(at.x, at.y));
+    s.x = at.x; s.y = at.y; s.h = field.standAt(at.x, at.y);
     const big = (s.id === chosen ? 1.35 : 1) * size, people = s.c?.faction || s.m?.faction || s.fid, col = people ? factionColor[people] || "#888" : "#6a5a48";
     if (s.c) { put("cone", s.x, s.h, s.y, big, big, big, col); put("ball", s.x, s.h, s.y, big, big, big, s.id === chosen ? "#ffffff" : s.c.player ? "#f2c84b" : "#dcb893"); }
     else if (s.w) { put("box", s.x, s.h, s.y, 3.4 * big, 1.3 * big, 2 * big, col); put("box", s.x, s.h + 1.3 * big, s.y, 3 * big, 1.2 * big, 1.8 * big, "#e9dfc4"); }
@@ -751,7 +785,11 @@ async function poll() {
   if (state.tick !== clock.tick) { clock.at = now; clock.tick = state.tick; }
   const key = places.map((pl) => pl.pid + pl.kind + pl.x.toFixed(0) + pl.y.toFixed(0)).join();
   if (key !== field?.key) {
-    const roads = (state.routes || []).filter(([a, b]) => a in index && b in index).map(([a, b]) => [index[a], index[b]]);
+    // Trips along each road in the last month, in four steps of wear, as the old map has them.
+    lives ??= await fetch(`${globalThis.API_BASE || ""}/api/lives`).then((r) => r.json()).catch(() => null) || {};
+    const trips = lives.roads, most = Math.max(1, ...Object.values(trips || {}));
+    const wear = (a, b) => { if (!trips) return 2; const n = trips[a < b ? `${a}|${b}` : `${b}|${a}`] || 0; return n >= most / 6 ? 3 : n >= most / 25 ? 2 : n ? 1 : 0; };
+    const roads = (state.routes || []).filter(([a, b]) => a in index && b in index).map(([a, b]) => [index[a], index[b], wear(a, b)]);
     const t0 = performance.now();
     field = buildField(places, roads, state.name || "valley");
     field.key = key;
