@@ -93,7 +93,14 @@
     "id": "no_schemes",
     "note": "A cut: leaves out the 'Your scheme with ...' lines under HERE (each ~250 chars with its next step; Will held three, ~750 chars, session 1353): the night still plans with them and the day's plan carries their next step. Does the day need them twice?",
     "cut": ["Your scheme with "],
-    "born": 1353
+    "born": 1353,
+    "ended": "won: with others 41.1% vs plain 36.0%, deeds 58.4% vs 57.0%, idle 10.1% vs 10.5%, failed 8.8% vs 8.7%, 6% shorter, 3,097 decisions (session 1368); written into the plain prompt at 1368 (schemes kept at night and in talk)"
+  },
+  {
+    "id": "no_wanted",
+    "note": "A cut that builds on no_schemes (won: with others +5.1 at 6% shorter without lines the night already plans with): the 'WANTED AT ...' lines under DEALS (~200 chars each; Will saw two, both 14h away, session 1368, with 18 travel bounces and 1 delivery): the night still sees orders and the deliver option stays. Do they pull folk onto the road from those beside them?",
+    "cut": ["WANTED AT "],
+    "born": 1368
   },
   {
     "id": "orders_keep",
