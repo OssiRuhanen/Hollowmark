@@ -127,7 +127,17 @@
     "id": "no_sites",
     "note": "A cut: leaves out the 'Under construction: ...' lines under HERE (Alban saw four at the Stair, ~900 chars, session 1369), each said again in the work-on, take-for and purse options below; 1 building finished that session, two inns planned night after night. Does the day need them twice?",
     "cut": ["Under construction: "],
-    "born": 1369
+    "born": 1369,
+    "ended": "even: failed 11.3% vs plain 11.1%, idle 11.2% vs 10.9%, deeds 50.6% vs 52.4%, with others 35.3% vs 35.4%, 3% shorter (not 5%), 3,044 decisions (session 1384)"
+  },
+  {
+    "id": "bare_minions",
+    "note": "A cut: the minions option is the day's longest (334 chars a prompt, session 1384), and most of it says how mend, patrol and raid work, which the night's rules already say; labels cut to targets and args failed less and traded more in an Oct 25 lab. Do those who keep minions order them as well, or better, without the glosses?",
+    "replace": [
+      [" (your people's worn buildings at home, from the stockpile)", ""],
+      [" (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk)", ""]
+    ],
+    "born": 1384
   },
   {
     "id": "rival",

@@ -420,5 +420,15 @@
   "fill_sea_fire": "fill_firepot",
   "throwing_knives": "javelins",
   "hone_throwing_knives": "cut_javelins",
-  "grind_daggers_to_knives": "cut_javelins"
+  "grind_daggers_to_knives": "cut_javelins",
+  "thieves_vinegar": "soap",
+  "steep_thieves_vinegar": "boil_soap",
+  "vinegar": "ale",
+  "sour_vinegar": "mull_wassail",
+  "rot_dagger": "black_stiletto",
+  "steep_rot_dagger": "blacken_stiletto",
+  "curse_box": "rot_box",
+  "curse_rot_box": "rig_rot_box",
+  "sailors_dream": "mead",
+  "steep_sailors_dream": "brew_mead"
 }

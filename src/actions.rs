@@ -18660,8 +18660,8 @@ mod tests {
     // item is made from is mended in turn.
     fn mending_spends_no_whole_gear() {
         let (_, c) = world();
-        let (_, need) = c.mend("rot_dagger", &Bag::new()).unwrap();
-        assert!(!need.contains_key("dagger") && need.contains_key("grave_rot"));
+        let (_, need) = c.mend("black_stiletto", &Bag::new()).unwrap();
+        assert!(!need.contains_key("stiletto") && need.contains_key("nightshade"));
     }
 
     #[test]
@@ -19432,13 +19432,13 @@ mod tests {
         let here = w.characters["edda"].place.clone();
         let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
         w.characters.get_mut(&other).unwrap().place = here.clone();
-        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("curse_box".into(), 1)]);
-        begin(&mut w, &c, "edda", Action::Drop { items: Bag::from([("curse_box".into(), 1)]) }, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("rot_box".into(), 1)]);
+        begin(&mut w, &c, "edda", Action::Drop { items: Bag::from([("rot_box".into(), 1)]) }, "", &mut log).unwrap();
         w.places.get_mut(&here).unwrap().ground.insert("bread".into(), 2);
         let snared = (0..40).any(|_| {
             let o = w.characters.get_mut(&other).unwrap();
             (o.activity, o.health, o.inventory) = (None, 100.0, Bag::new());
-            w.places.get_mut(&here).unwrap().ground = Bag::from([("curse_box".into(), 1), ("bread".into(), 2)]);
+            w.places.get_mut(&here).unwrap().ground = Bag::from([("rot_box".into(), 1), ("bread".into(), 2)]);
             begin(&mut w, &c, &other, Action::Pickup { items: Bag::new() }, "", &mut log).unwrap();
             w.characters[&other].health < 100.0
         });

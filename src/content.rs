@@ -2037,7 +2037,8 @@ impl Content {
         } else if i.trap > 0.0 {
             // The hive-box's note in items.json was never read: nobody was told what it was for.
             let fever = if i.curses { " and a fever" } else { "" };
-            format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in, or left on the ground on whoever lifts it, and does not spot it: {:.0} harm{fever}, nothing taken, and is spent; one who spots it takes it)", i.trap)
+            let hoard = match i.decoy { Some(p) if p > 0 => format!("; a hoarder raiding the store grabs it first and drops {p}% of his hoard"), _ => String::new() };
+            format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in, or left on the ground on whoever lifts it, and does not spot it: {:.0} harm{fever}, nothing taken, and is spent; one who spots it takes it{hoard})", i.trap)
         } else if i.tallies {
             " (deposit in your people's stockpile: it counts what each of you takes out less what each puts in, in coins' worth, and all your people see the count at night; taken out, its count is wiped)".into()
         } else if i.ledgers {
