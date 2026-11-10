@@ -196,11 +196,12 @@ function buildField(places, roads, seedText) {
   ctx.drawImage(small, 0, 0, DOM.w, DOM.h);
   ctx.translate(-DOM.x0, -DOM.y0);
   ctx.lineCap = "round";
-  const busy = new Uint8Array(N);
+  const busy = new Uint8Array(N), bends = {};
   for (const [a, b] of roads) {
     const A = places[a], B = places[b], len = Math.hypot(B.x - A.x, B.y - A.y);
     const bend = (hash(a * 31 + b, b * 17 + a) - 0.5) * 0.3 * len;
     const mx = (A.x + B.x) / 2 - ((B.y - A.y) / len) * bend, my = (A.y + B.y) / 2 + ((B.x - A.x) / len) * bend;
+    bends[a + "|" + b] = [mx, my];
     ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.quadraticCurveTo(mx, my, B.x, B.y);
     ctx.strokeStyle = "rgba(70,50,30,.3)"; ctx.lineWidth = 2; ctx.stroke();
     ctx.strokeStyle = "rgba(226,206,160,.7)"; ctx.lineWidth = 0.9; ctx.stroke();
@@ -225,7 +226,12 @@ function buildField(places, roads, seedText) {
     return height[i] * (1 - u) * (1 - v) + height[i + 1] * u * (1 - v) + height[i + GW] * (1 - u) * v + height[i + GW + 1] * u * v;
   };
   const cell = (x, y) => Math.min(GH - 1, Math.max(0, Math.floor((y - DOM.y0) / C))) * GW + Math.min(GW - 1, Math.max(0, Math.floor((x - DOM.x0) / C)));
-  return { places, id, wet, height, trees, busy, rawNear, toLand, toEdge, paint, nrm, heightAt, cell, hash };
+  // A point of the way between two places, along their road where there is one.
+  const along = (a, b, t) => {
+    const A = places[a], B = places[b], m = bends[a + "|" + b] || bends[b + "|" + a] || [(A.x + B.x) / 2, (A.y + B.y) / 2], u = 1 - t;
+    return [u * u * A.x + 2 * u * t * m[0] + t * t * B.x, u * u * A.y + 2 * u * t * m[1] + t * t * B.y];
+  };
+  return { places, id, wet, height, trees, busy, rawNear, toLand, toEdge, paint, nrm, heightAt, cell, hash, along };
 }
 
 // The distance to the nearest marked cell, in map units, softened so a line drawn from it does not step with the cells.
@@ -251,7 +257,7 @@ const VERT = `varying vec2 vUv; varying vec3 vPos;
   void main() { vUv = uv; vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
 const LAND_FRAG = `precision highp float;
   uniform sampler2D albedo, normalTex, idTex, distTex, pal;
-  uniform vec2 grid; uniform float mode, time; uniform vec3 sun;
+  uniform vec2 grid; uniform float mode, time, season; uniform vec3 sun;
   varying vec2 vUv;
   ${COMMON}
   vec4 palAt(vec2 uv, float row) { return texture2D(pal, vec2((texture2D(idTex, uv).r * 255. + .5) / 256., (row + .5) / 4.)); }
@@ -262,7 +268,11 @@ const LAND_FRAG = `precision highp float;
   }
   void main() {
     vec3 n = normalize(texture2D(normalTex, vUv).xyz * 2. - 1.);
-    vec3 col = texture2D(albedo, vUv).rgb * (.5 + .68 * max(dot(n, sun), 0.));
+    vec3 alb = texture2D(albedo, vUv).rgb;
+    // Autumn russets the land, winter snows it over where it is not steep.
+    if (season > 1.5 && season < 2.5) alb *= vec3(1.07, .96, .82);
+    if (season > 2.5) alb = mix(alb, vec3(.88, .9, .94), .62 * smoothstep(.75, .95, n.y) * smoothstep(-.2, .6, vPos.y));
+    vec3 col = alb * (.5 + .68 * max(dot(n, sun), 0.));
     vec4 own = palBlend(0.), flags = palBlend(1.), occ = palBlend(2.), d = texture2D(distTex, vUv);
     float land = smoothstep(-.4, .3, vPos.y), lum = dot(col, vec3(.3, .59, .11));
     float dProv = d.r * 255. / 12., dOwn = d.g * 255. / 12.;
@@ -334,7 +344,7 @@ function buildScene() {
   palTex = dataTexture(pal, 256, 4, THREE.NearestFilter);
   const uniforms = {
     albedo: { value: albedo }, normalTex: { value: dataTexture(f.nrm, GW, GH, THREE.LinearFilter) }, idTex: { value: dataTexture(idData, GW, GH, THREE.NearestFilter) },
-    distTex: { value: distTex }, pal: { value: palTex }, grid: { value: new THREE.Vector2(GW, GH) }, mode: { value: mode }, time: { value: 0 }, sun: { value: sun }, haze: { value: haze },
+    distTex: { value: distTex }, pal: { value: palTex }, grid: { value: new THREE.Vector2(GW, GH) }, mode: { value: mode }, time: { value: 0 }, season: { value: 0 }, sun: { value: sun }, haze: { value: haze },
   };
   terrain = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: LAND_FRAG }));
   terrain.frustumCulled = false;
@@ -364,6 +374,80 @@ function buildScene() {
   if (f.woods) scene.remove(f.woods);
   scene.add((f.woods = woods));
 }
+
+// ---- Folk, creatures and wagons: pawns that stand before their place or walk the road between two.
+
+const UPRIGHT = new Set(["skeleton", "bone_knight", "wight", "unburied", "drowned", "ashen", "wraith", "orc", "troll", "weir_troll", "bandit", "highwayman", "sellsword", "oathsworn", "moneyer", "collier", "brazen_warden", "colossus", "wrecker", "reaver", "unbound", "silted_dead", "ghoul", "bog_sleeper"]);
+const hashOf = (s) => { let h = 7; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000; };
+const clock = { at: 0, tick: 0, rate: 0 }, spots = {};
+let tokens = [], pawns = null, chosen = null;
+
+function tokenTargets(now) {
+  const t = state.tick + Math.min(2, clock.rate * (now - clock.at)), index = field.index, out = [], stand = {};
+  const walk = (s, from, to, f) => { const [x, y] = field.along(index[from], index[to], Math.min(1, Math.max(0, f))); s.at = [x + (hashOf(s.id) - 0.5) * 5, y + (hashOf(s.id + "y") - 0.5) * 5]; s.to = to; out.push(s); };
+  // A creature or wagon on its way walks from where it was to where it heads (half an hour a map unit).
+  const roam = (s, m) => {
+    if (!(m.place in index)) return;
+    const a = state.places[m.place], b = state.places[m.heading];
+    if (b && m.heading in index && m.busy_until > state.tick) walk(s, m.place, m.heading, 1 - (m.busy_until - t) / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y) * 0.5));
+    else (stand[m.place] ||= []).push(s);
+  };
+  for (const c of Object.values(state.characters)) {
+    if (!c.alive || !(c.place in index)) continue;
+    const a = c.activity, s = { id: c.id, c, rank: c.player ? 0 : 1 };
+    if (a?.action?.verb === "move" && a.action.to in index) walk(s, c.place, a.action.to, (t - a.started) / Math.max(1, a.ends - a.started));
+    else (stand[c.place] ||= []).push(s);
+  }
+  for (const [fid, f] of Object.entries(state.factions)) for (const w of f.wagons || []) roam({ id: "w" + fid + w.id, w, fid, rank: 2 }, w);
+  for (const m of state.creatures) roam({ id: "m" + m.id, m, rank: m.faction ? 3 : 4 }, m);
+  for (const [pid, list] of Object.entries(stand)) {
+    const pl = field.places[index[pid]];
+    list.sort((a, b) => a.rank - b.rank || (a.id < b.id ? -1 : 1)).forEach((s, i) => {
+      const per = 9, row = Math.floor(i / per), n = Math.min(per, list.length - row * per);
+      const ang = Math.PI / 2 + ((i % per) - (n - 1) / 2) * 0.36 + (row % 2) * 0.18, r = 19 + row * 6;
+      s.at = [pl.x + Math.cos(ang) * r, pl.y + Math.sin(ang) * r * 0.85];
+      out.push(s);
+    });
+  }
+  return out;
+}
+
+function drawTokens(now, dt) {
+  if (!pawns) {
+    const mesh = (geo) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), 900); m.frustumCulled = false; scene.add(m); return m; };
+    pawns = { cone: mesh(new THREE.ConeGeometry(1.15, 3.4, 8).translate(0, 1.7, 0)), ball: mesh(new THREE.SphereGeometry(0.85, 10, 8).translate(0, 3.7, 0)), box: mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)) };
+  }
+  tokens = tokenTargets(now);
+  const k = 1 - Math.exp(-dt / 350), size = Math.min(3.4, Math.max(1.5, cam.dist / 240));
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), n = { cone: 0, ball: 0, box: 0 };
+  const put = (kind, x, y, z, sx, sy, sz, col) => { if (n[kind] >= 900) return; pawns[kind].setMatrixAt(n[kind], m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz))); pawns[kind].setColorAt(n[kind]++, c.set(col)); };
+  for (const s of tokens) {
+    const at = (spots[s.id] ||= { x: s.at[0], y: s.at[1] });
+    at.x += (s.at[0] - at.x) * k; at.y += (s.at[1] - at.y) * k; at.seen = now;
+    s.x = at.x; s.y = at.y; s.h = Math.max(0, field.heightAt(at.x, at.y));
+    const big = (s.id === chosen ? 1.35 : 1) * size, people = s.c?.faction || s.m?.faction || s.fid, col = people ? factionColor[people] || "#888" : "#6a5a48";
+    if (s.c) { put("cone", s.x, s.h, s.y, big, big, big, col); put("ball", s.x, s.h, s.y, big, big, big, s.id === chosen ? "#ffffff" : s.c.player ? "#f2c84b" : "#dcb893"); }
+    else if (s.w) { put("box", s.x, s.h, s.y, 3.4 * big, 1.3 * big, 2 * big, col); put("box", s.x, s.h + 1.3 * big, s.y, 3 * big, 1.2 * big, 1.8 * big, "#e9dfc4"); }
+    else if (s.m.faction || UPRIGHT.has(s.m.kind)) { put("cone", s.x, s.h, s.y, 0.7 * big, 0.7 * big, 0.7 * big, col); put("ball", s.x, s.h, s.y, 0.7 * big, 0.7 * big, 0.7 * big, s.m.faction ? "#9a968c" : "#b9c4a8"); }
+    else put("box", s.x, s.h, s.y, 2.2 * big, 1.1 * big, 1.1 * big, "#5c4630");
+  }
+  for (const key in n) { pawns[key].count = n[key]; pawns[key].instanceMatrix.needsUpdate = true; if (pawns[key].instanceColor) pawns[key].instanceColor.needsUpdate = true; }
+  for (const id in spots) if (spots[id].seen !== now) delete spots[id];
+}
+
+// The pawn under a point of the screen.
+function tokenAt(sx, sy) {
+  const v = new THREE.Vector3(), size = Math.min(3.4, Math.max(1.5, cam.dist / 240));
+  let best = null, near = 16;
+  for (const s of tokens) {
+    v.set(s.x, s.h + 2 * size, s.y).project(camera);
+    const d = Math.hypot((v.x * 0.5 + 0.5) * innerWidth - sx, (-v.y * 0.5 + 0.5) * innerHeight - sy);
+    if (v.z < 1 && d < near) { near = d; best = s; }
+  }
+  return best;
+}
+const words = (s) => String(s).replace(/_/g, " ");
+const tokenName = (s) => (s.c ? s.c.name : s.w ? `Wagon of ${state.factions[s.fid]?.name}` : words(s.m.kind) + (s.m.faction ? ` of ${state.factions[s.m.faction]?.name}` : ""));
 
 // Houses stand for a place's buildings; a people's home has its keep.
 function buildSettlements() {
@@ -463,10 +547,20 @@ $("#peoples").onclick = (e) => {
 };
 
 function drawCard() {
-  const card = $("#card"), pl = field.places[picked];
-  card.hidden = !pl;
+  const card = $("#card"), pl = field.places[picked], s = chosen && tokens.find((t) => t.id === chosen);
+  card.hidden = !pl && !s;
+  const name = (fid) => `<b style="color:${factionColor[fid]};text-shadow:0 0 1px #2a1c0f">${esc(state.factions[fid]?.sigil || "")} ${esc(state.factions[fid]?.name || fid)}</b>`;
+  if (s) {
+    const at = (pid) => esc(state.places[pid]?.name || "somewhere"), bag = (b) => Object.entries(b || {}).map(([k, n]) => `${n} ${esc(words(k))}`).join(", ");
+    const people = s.c?.faction || s.m?.faction || s.fid, where = s.to ? `on the road to ${at(s.to)}` : `at ${at((s.c || s.m || s.w).place)}`;
+    card.innerHTML = `<h3>${esc(tokenName(s))}</h3><div class="muted">${people ? name(people) + " · " : ""}${where}</div>` + (s.c
+      ? `<p>${esc(s.c.asleep ? "asleep" : s.c.activity?.label || "idle")}</p>${s.c.professions?.length ? `<p><span class="muted">Trade</span> ${esc(s.c.professions.map(words).join(", "))}</p>` : ""}${s.c.player ? '<p class="muted">A player\'s character</p>' : ""}`
+      : s.w ? `${bag(s.w.cargo) ? `<p><span class="muted">Bound home</span> ${bag(s.w.cargo)}</p>` : ""}${bag(s.w.wares) ? `<p><span class="muted">Wares to sell</span> ${bag(s.w.wares)}</p>` : ""}<p><span class="muted">Purse</span> ${s.w.purse} coins</p>`
+      : `<p><span class="muted">Orders</span> ${esc(words(s.m.order?.order || "none"))}</p>${bag(s.m.carrying) ? `<p><span class="muted">Carries</span> ${bag(s.m.carrying)}</p>` : ""}`);
+    return;
+  }
   if (!pl) return;
-  const p = pl.p, name = (fid) => `<b style="color:${factionColor[fid]};text-shadow:0 0 1px #2a1c0f">${esc(state.factions[fid]?.sigil || "")} ${esc(state.factions[fid]?.name || fid)}</b>`;
+  const p = pl.p;
   const kinds = {};
   for (const b of p.buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1;
   const here = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid);
@@ -537,7 +631,7 @@ function controls(canvas) {
     clamp();
   });
   const up = (e) => {
-    if (pointers.delete(e.pointerId) && moved < 6 && e.type === "pointerup") { const g = groundAt(e.clientX, e.clientY), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(k === 255 || k === picked ? null : k); }
+    if (pointers.delete(e.pointerId) && moved < 6 && e.type === "pointerup") { const s = tokenAt(e.clientX, e.clientY), g = groundAt(e.clientX, e.clientY), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(k === 255 || k === picked ? null : k, s); }
     pinch = 0;
   };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
@@ -545,14 +639,15 @@ function controls(canvas) {
 }
 
 function hover(sx, sy) {
-  const g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255, tip = $("#tip");
-  tip.hidden = k === 255;
-  if (k !== 255) { tip.textContent = field.places[k].p.name; tip.style.left = sx + 14 + "px"; tip.style.top = sy + 12 + "px"; }
+  const s = tokenAt(sx, sy), g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255, tip = $("#tip");
+  tip.hidden = !s && k === 255;
+  if (!tip.hidden) { tip.textContent = s ? tokenName(s) + (s.c?.activity?.label ? " · " + s.c.activity.label : "") : field.places[k].p.name; tip.style.left = sx + 14 + "px"; tip.style.top = sy + 12 + "px"; }
+  $("#map").style.cursor = s ? "pointer" : "";
   if (k === hovered) return;
   hovered = k; paintPeoples();
 }
 
-function pick(k) { picked = k; paintPeoples(); drawCard(); }
+function pick(k, token) { picked = token ? null : k; chosen = token?.id || null; paintPeoples(); drawCard(); }
 
 // ---- The world, read every few seconds.
 
@@ -566,6 +661,10 @@ async function poll() {
   const known = Object.entries(state.places).filter(([, p]) => !p.hidden), proj = projector(known.map(([, p]) => p));
   const places = known.map(([pid, p]) => { const [x, y] = proj(p.x, p.y); return { pid, p, x, y, kind: p.kind }; });
   const index = Object.fromEntries(places.map((pl, k) => [pl.pid, k]));
+  // Ticks per millisecond, so walkers keep going between polls.
+  const now = performance.now();
+  if (clock.at && state.tick > clock.tick) clock.rate = (state.tick - clock.tick) / (now - clock.at);
+  if (state.tick !== clock.tick) { clock.at = now; clock.tick = state.tick; }
   const key = places.map((pl) => pl.pid + pl.kind + pl.x.toFixed(0) + pl.y.toFixed(0)).join();
   if (key !== field?.key) {
     const roads = (state.routes || []).filter(([a, b]) => a in index && b in index).map(([a, b]) => [index[a], index[b]]);
@@ -576,6 +675,8 @@ async function poll() {
     console.log(`land built in ${Math.round(performance.now() - t0)} ms`);
     picked = null; hovered = -1;
   } else field.places = places;
+  field.index = index;
+  terrain.material.uniforms.season.value = +(query.get("season") ?? Math.floor(((Math.floor(state.tick / 24) % 365) * 4) / 365));
   const at = {};
   for (const c of Object.values(state.characters)) if (c.alive) at[c.place] = (at[c.place] || 0) + 1;
   const houses = places.map((pl) => pl.p.buildings.length + (pl.p.owner || "") + (at[pl.pid] || 0)).join();
@@ -590,6 +691,7 @@ function frame(now) {
   placeCamera(dt);
   terrain.material.uniforms.time.value = now / 1000;
   terrain.material.uniforms.mode.value += (mode - terrain.material.uniforms.mode.value) * Math.min(1, dt / 150);
+  drawTokens(now, dt);
   renderer.render(scene, camera);
   placeLabels();
 }
