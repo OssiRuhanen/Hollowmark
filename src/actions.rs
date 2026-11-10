@@ -179,7 +179,7 @@ pub fn want_in(world: &World, content: &Content, c: &Character, within: f32) -> 
 }
 
 pub fn travelling(c: &Character) -> bool {
-    matches!(c.activity.as_ref().map(|a| &a.action), Some(Action::Move { .. }))
+    matches!(c.activity.as_ref().map(|a| &a.action), Some(Action::Move { .. })) || matches!(c.activity.as_ref().map(|a| &a.action), Some(Action::Raid { on, .. }) if !on.is_empty())
 }
 
 /// Who holds `c` in fetters, while they hold; one wasting with hunger or thirst works free, and
@@ -4157,7 +4157,10 @@ pub fn peace_foe(world: &World, c: &Character) -> Option<(String, String)> {
 pub fn going_price(world: &World, content: &Content, item: &str) -> u32 {
     let mut asked: Vec<u32> = world.stalls.values().filter_map(|s| s.prices.get(item).copied()).filter(|p| *p > 0).collect();
     asked.sort();
-    asked.get(asked.len() / 2).copied().unwrap_or_else(|| content.items.get(item).map_or(0, |d| d.value))
+    let mid = asked.get(asked.len() / 2).copied().unwrap_or_else(|| content.items.get(item).map_or(0, |d| d.value));
+    // Session 1371: Raivo cried far-port spice at its 35c "going price" six times and sold none,
+    // while the caravan's wagons, holding 1234 of it, sold it at 27c: none pays above the caravan.
+    if world.caravan.stock.get(item).is_some_and(|n| *n > 0) && content.items.contains_key(item) { mid.min(caravan_asks(content, item)) } else { mid }
 }
 
 /// What one's goals' crafts, buildings and holdings still lack beyond what one can reach.
@@ -6617,9 +6620,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "coating a blade".into(), 1, why, Bag::new());
         }
         Action::Raid { want, on } => {
-            let road = if on.is_empty() || on == here { 0 } else { steal_in(world, content, cid, &on)? };
-            raid(world, content, cid, &want, log)?;
-            start(world, cid, action, "raiding".into(), 1 + road, why, Bag::new());
+            if on.is_empty() || on == here {
+                raid(world, content, cid, &want, log)?;
+                start(world, cid, Action::Raid { want, on: String::new() }, "raiding".into(), 1, why, Bag::new());
+            } else {
+                steal_in(world, content, cid, &on, &want, why, log)?;
+            }
         }
         Action::Steal { from, items } => {
             // A home is named by its #id, so its owner's people are looked up too.
@@ -9799,36 +9805,42 @@ pub fn firepot(c: &Character, content: &Content) -> Option<String> {
     c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.burns)).map(|(k, _)| k.clone())
 }
 
-/// The enemy homes `c` could steal in on from where they stand: dark now, one road away.
+/// How far off a company may set out to steal in on an enemy home and come by dark.
+pub const STEAL_IN_ROAD: u64 = 18;
+
+/// The enemy homes `c` could steal in on from where they stand: setting out now, they come by dark.
 /// The Brotherhood readied a "sleeping-store job" on Bloodbriar for days, eight smoke pots stored,
 /// and never went: walking in, its guards fall on one first and who would be awake when they came
-/// no night could tell (w1, session 1367). From a road away by dark a company strikes as it comes.
+/// no night could tell (w1, session 1367). Then the march had to start one road off by dark, and
+/// the Stair is 14h from Bloodbriar: none of them ever stood there, and no raid came (session 1370).
 pub fn steal_in_targets(world: &World, c: &Character) -> Vec<(String, u64)> {
-    if !crate::sim::is_night(world.tick) {
-        return vec![];
-    }
     world.factions.iter()
-        .filter(|(fid, f)| f.home != c.place && world.is_hostile(fid, &c.faction) && crate::wyrm::of_people(world, fid).is_none() && world.roads_from(&f.home).contains(&c.place))
-        .filter_map(|(_, f)| world.route(&c.place, &f.home, &c.id).map(|r| (f.home.clone(), r.0)))
+        .filter(|(fid, f)| f.home != c.place && world.is_hostile(fid, &c.faction) && crate::wyrm::of_people(world, fid).is_none())
+        .filter_map(|(_, f)| world.route(&c.place, &f.home, &c.id).map(|r| (f.home.clone(), r.0.max(1))))
+        .filter(|(_, h)| *h <= STEAL_IN_ROAD && crate::sim::is_night(world.tick + h))
         .collect()
 }
 
-/// Steal in on the enemy home `on` with one's people here: all go to its gate at once, past its
-/// guards' toll, and the raid is struck as they come. Returns the road's hours.
-fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str) -> Result<u64, String> {
+/// Set out to steal in on the enemy home `on` with one's people here: all march together, past its
+/// guards' toll, and the raid is struck as they come (`complete`).
+fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Bag, why: &str, log: &mut Log) -> Result<(), String> {
     let c = &world.characters[cid];
     let Some((_, road)) = steal_in_targets(world, c).into_iter().find(|t| t.0 == on) else {
-        return Err(format!("you can steal in on an enemy home only by dark (22:00-6:00) from a place one road from it; {} is not one from here now", world.place_name(on)));
+        return Err(format!("you can steal in on an enemy home only if you come by dark (22:00-6:00), setting out at most {STEAL_IN_ROAD}h away; {} is not one from here now", world.place_name(on)));
     };
     if world.tick < steal_again(content, c) {
         return Err("you stole or raided too lately; your nerve has not come back".into());
     }
     let mut company = crew(world, c, &c.place);
     company.push(cid.to_string());
+    let label = format!("stealing in on {} by dark", world.place_name(on));
+    let with = format!("with {}", c.name);
     for r in company {
-        world.characters.get_mut(&r).unwrap().place = on.to_string();
+        interrupt(world, content, &r, log);
+        let why = if r == cid { why } else { &with };
+        start(world, &r, Action::Raid { want: want.clone(), on: on.to_string() }, label.clone(), road, why, Bag::new());
     }
-    Ok(road)
+    Ok(())
 }
 
 fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut Log) -> Result<(), String> {
@@ -10041,7 +10053,7 @@ pub fn haggle(content: &Content, c: &Character) -> u32 {
 /// What of `keys` the caravan holds too many of to pay for: "; it is glutted with sword (holds 84), ...".
 /// Will and Nick offered it spare swords 9 times in session 1086, told the "going price" was 38c
 /// while it sold 84 of them and paid nothing more for one.
-fn caravan_glut<'a>(world: &World, content: &Content, keys: impl Iterator<Item = &'a String>) -> String {
+pub fn caravan_glut<'a>(world: &World, content: &Content, keys: impl Iterator<Item = &'a String>) -> String {
     let full: Vec<String> = keys
         .filter(|k| !unique(content, k) && content.items.get(*k).is_some_and(|d| d.value >= 5) && caravan_pays(world, content, k) == 0)
         .take(3)
@@ -11616,6 +11628,19 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
     let name = world.characters[cid].name.clone();
     let here = world.characters[cid].place.clone();
     match &act.action {
+        // A company stealing in comes by dark: the first of it in brings all in, and the raid is
+        // struck. Cut short on the road, the march breaks where it stood.
+        Action::Raid { want, on } if !on.is_empty() && tick >= act.ends => {
+            let company: Vec<String> = world.characters.values().filter(|o| o.id != cid && o.alive && o.activity.as_ref().is_some_and(|a| a.ends == act.ends && a.action == act.action)).map(|o| o.id.clone()).collect();
+            for r in company.iter().map(String::as_str).chain([cid]) {
+                let o = world.characters.get_mut(r).unwrap();
+                (o.place, o.activity) = (on.clone(), None);
+            }
+            log.push(tick, "arrive", Some(on), &[cid], format!("{name} steals in on {} by dark{}.", world.place_name(on), if company.is_empty() { String::new() } else { format!(" with {} of their people", company.len()) }));
+            if let Err(e) = raid(world, content, cid, want, log) {
+                log.push(tick, "notice", Some(on), &[cid], format!("{name} comes to {} by dark, but {e}.", world.place_name(on)));
+            }
+        }
         Action::Move { to, .. } => {
             world.characters.get_mut(cid).unwrap().place = to.clone();
             let toll = pay_toll(world, content, cid, to);
@@ -12618,7 +12643,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         let port = content.caravan.boats_at(&c.place, world.tick);
         let stock = world.caravan.stock_at(port);
-        if !stock.is_empty() && content.room(&c.inventory) > 0 {
+        // Only while something is within the purse: Archeon at 0 coins and Corvin at 2 chose it
+        // with every ware named beyond their purse (about 30 failed buys in sessions 1355-1374).
+        if stock.keys().any(|k| caravan_asks(content, k) <= c.coins) && content.room(&c.inventory) > 0 {
             // Hester's wares sat on her stall, so nothing offered to sell them: she took this for
             // selling and bought 885 coins of the caravan's wares, selling them back for 469 (session 520).
             let stall = match world.stalls.get(&c.id) {
@@ -12676,7 +12703,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if !dear.is_empty() {
         wares.push(format!("beyond your purse: {}", dear.iter().map(|(k, (p, o, _))| format!("{} {p}c from {o}", content.item_name(k))).collect::<Vec<_>>().join(", ")));
     }
-    if !wares.is_empty() && c.coins > 0 && content.room(&c.inventory) > 0 {
+    if !can.is_empty() && content.room(&c.inventory) > 0 {
         out.push(Choice {
             label: format!("buy here (you have {} coins): {}", c.coins, wares.join(", ")),
             template: json!({"verb":"buy","from":"","items":{}}),
@@ -13193,13 +13220,16 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         return;
     }
     for (home, road) in steal_in_targets(world, c) {
-        let Some((fid, me, def, _, _)) = raid_sides(world, content, c, &home) else { continue };
+        let Some((fid, me, def, _, awake)) = raid_sides(world, content, c, &home) else { continue };
         let atk = me + crate::creatures::band_strength(world, content, &crew(world, c, &c.place));
-        if !raid_winnable(atk, def) {
+        let asleep = def - crate::creatures::band_strength(world, content, &awake);
+        if !raid_winnable(atk, asleep) {
             continue;
         }
+        // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
+        // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         out.push(Choice {
-            label: format!("steal in on {} by dark with your people here ({road}h, past its guards' toll) and raid its store as you come: your side {atk} vs its defense now, its sleepers left out, {def}: you win {} times in 100; a loss costs each raider {RAID_LOSS} health", world.factions[&fid].name, raid_chance(atk, def)),
+            label: format!("set out now with your people here to steal in on {} by dark ({road}h, past its guards' toll; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, a twentieth of their {} coins into each raider's own purse; a loss costs each raider {RAID_LOSS} health", world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), world.factions[&fid].treasury),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -15134,7 +15164,7 @@ mod tests {
         let e = w.characters.get_mut("edda").unwrap();
         (e.place, e.activity, e.asleep) = ("ashford".into(), None, false);
         e.skills.insert("hunting".into(), 1000.0);
-        e.inventory = Bag::from([("grave_rot".into(), 4), ("hide".into(), 3)]);
+        e.inventory = Bag::from([("raw_meat".into(), 3), ("hide".into(), 2)]);
         w.creatures.clear();
         w.creatures.push(Creature::new(9000, "wolf", None, "fields"));
         w.creatures.push(Creature::new(9001, "deer", None, "fields"));
@@ -17092,21 +17122,26 @@ mod tests {
         assert!(!w.characters["grist"].inventory.contains_key("firepot"));
     }
 
-    // Session 1367: the Brotherhood readied a sleeping-store raid on Bloodbriar for days and never
-    // went; by dark a company steals in from a road away and strikes as it comes, never by day.
+    // Sessions 1367-1370: the Brotherhood readied a sleeping-store raid on Bloodbriar, 14h from the
+    // Stair, and never went, nor stood one road off by dark; a company sets out to come by dark,
+    // never by day, and strikes as it comes.
     #[test]
-    fn a_company_steals_in_by_dark_from_a_road_away() {
+    fn a_company_sets_out_to_steal_in_by_dark() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let road = w.roads_from("ashford")[0].clone();
         let g = w.characters.get_mut("grist").unwrap();
         (g.place, g.activity, g.stole) = (road.clone(), None, 0);
-        w.tick = w.tick / 24 * 24 + 12;
+        let h = w.route(&road, "ashford", "grist").unwrap().0.max(1);
+        w.tick = w.tick / 24 * 24 + 24 + 12 - h;
         let raid = Action::Raid { want: Bag::new(), on: "ashford".into() };
         assert!(begin(&mut w, &c, "grist", raid.clone(), "", &mut log).is_err());
         w.tick += 11;
         assert_eq!(steal_in_targets(&w, &w.characters["grist"]).first().map(|t| t.0.as_str()), Some("ashford"));
         begin(&mut w, &c, "grist", raid, "", &mut log).unwrap();
+        assert_eq!(w.characters["grist"].place, road);
+        w.tick += h;
+        complete(&mut w, &c, "grist", &mut log);
         assert_eq!(w.characters["grist"].place, "ashford");
     }
 

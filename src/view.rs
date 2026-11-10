@@ -2039,7 +2039,10 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
         if world.caravan.purse < actions::CARAVAN_SPENT {
             return format!("A caravan is here until {}, its purse spent ({}c): it buys nothing more; sell to people here or on a stall.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
         }
-        return format!("A caravan is here until {} with {} coins to buy: trade with it below.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
+        // Session 1371: nights planned 13 caravan sales of far-port spice and arrack it held 1234
+        // and 87 of and paid nothing for; only the day's sell option said so.
+        let glut = if day { String::new() } else { actions::caravan_glut(world, content, c.inventory.keys()) };
+        return format!("A caravan is here until {} with {} coins to buy: trade with it below{glut}.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
     }
     let mut pays: Vec<(u32, String)> = c.inventory.keys()
         .map(|k| (actions::caravan_pays(world, content, k), content.item_name(k)))
@@ -2085,7 +2088,8 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
         let wares = if day { "goods from overseas".to_string() } else { actions::caravan_wares(content, stock) };
         format!(" Its boats at {} meanwhile sell {wares}{tars}.", world.place_name(&d.port))
     };
-    format!("{when}: {sells}{pays}.{boats}\n")
+    let glut = if day { String::new() } else { actions::caravan_glut(world, content, c.inventory.keys()) };
+    format!("{when}: {sells}{pays}{glut}.{boats}\n")
 }
 
 /// Their people's creed: the Brotherhood of Thieves robbed each other and their
@@ -3447,7 +3451,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // A raid passes the asleep by, and the night counted them in (w1, session 1358).
         let asleep = if g.folk <= 0 || odds(g.defense) == 100 { String::new() } else {
             let d = g.defense - g.folk;
-            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot). By dark your company may steal in from a road away and strike as it comes, past its guards' toll, told its odds there.", odds(d), odds(d - 3 * g.walls))
+            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot). Your company may set out from home or anywhere up to {}h off, at the hour that brings it there by dark, and strike as it comes, past its guards' toll; your minions stay on guard at home.", crate::actions::STEAL_IN_ROAD,odds(d), odds(d - 3 * g.walls))
         };
         // Minions sent to raid strike by night, past its sleepers, and no member walks the road (w1, session 1364).
         let ours: i32 = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str())).map(|m| world.minion_strength(m)).sum();
@@ -3468,7 +3472,9 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.{siege}{prize}", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
             continue;
         }
-        let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}{by}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. What they have added since, you cannot see.{siege}{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
+        // Jack held the march "on stale numbers" with Cain's count a day old (w1, session 1373).
+        let since = if world.tick.saturating_sub(t) < 72 { "Fresh: little can have changed since" } else { "What they have added since, you cannot see" };
+        let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}{by}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. {since}.{siege}{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
     }
     // Trades no one of one's own keeps are what to buy, hire or win from others.
     let ours: BTreeSet<&String> = members.iter().flat_map(|o| &o.professions).collect();

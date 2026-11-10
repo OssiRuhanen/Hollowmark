@@ -403,5 +403,14 @@
   "sweet_water": "night_musk",
   "steep_sweet_water": "blend_night_musk",
   "steep_belladonna_draught": "steep_draught",
-  "steep_nightshade": "steep_belladonna"
+  "steep_nightshade": "steep_belladonna",
+  "flail": "sickle",
+  "bind_flail": "hang_war_scythe",
+  "marl_winter_fields": "quicken_furrows",
+  "turn_nitre_heap": "leach_saltpetre",
+  "beast_lure": "raw_meat",
+  "mix_beast_lure": "spread_carrion_reek",
+  "set_beast_lure": "spread_carrion_reek",
+  "stalking_cloak": "snare",
+  "sew_stalking_cloak": "knot_snares"
 }
