@@ -1605,7 +1605,13 @@ pub struct Steady {
 pub enum Order {
     Idle,
     Guard,
-    Gather { place: String, item: String },
+    /// `mend`: sent by mending for what it lacked, they go back to mending once the store has it.
+    Gather {
+        place: String,
+        item: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        mend: bool,
+    },
     Raid { place: String },
     /// Stand at a place away from home and fall on enemies who come there.
     Hold { place: String },

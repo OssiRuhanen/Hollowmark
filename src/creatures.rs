@@ -1041,11 +1041,14 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     }
                 }
             }
-            Order::Gather { place, item } => {
-                // Minions stop when the stockpile already holds plenty; the leader re-tasks them.
+            Order::Gather { place, item, mend } => {
+                // Minions stop when the stockpile already holds plenty; the leader re-tasks them. Sent by
+                // mending, they go back to it: the Pact's five fetched bones for the wall of skulls, then
+                // idled, and Handyman ordered mending five times in a day, never done (w1, session 1362).
                 if m.faction.as_deref().is_some_and(|f| stock_plenty(world, content, f, &item)) {
-                    m.order = Order::Idle;
-                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the stockpile holds plenty.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
+                    m.order = if mend { Order::Mend } else { Order::Idle };
+                    let then = if mend { "; it goes back to mending" } else { "" };
+                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the stockpile holds plenty{then}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if m.place != place {
                     travel(world, &mut m, &place);
                 // A dry source sends them on to the nearest place that holds some: Nagash's four skeletons
@@ -1058,7 +1061,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 } {
                     let (from, to) = (world.places[&place].name.clone(), world.places[&next].name.clone());
                     log.push(tick, "minion_move", Some(&m.place), &[], format!("A {} of {} finds the {item} at {from} spent and goes on to gather it at {to}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
-                    m.order = Order::Gather { place: next.clone(), item };
+                    m.order = Order::Gather { place: next.clone(), item, mend };
                     travel(world, &mut m, &next);
                 // The richest source: the Verge's bare roadside stone held 1 while its two pits held 100,
                 // and the sellswords dug the bare one (w1, session 162).
@@ -1105,12 +1108,12 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         // Short, they go and gather what is lacking: Nagash ordered his knights to mend 30 times
                         // in a day while they idled for want of 2 stone, 5h from stone (w1, session 780).
                         let far = if short.is_empty() { BTreeMap::new() } else { world.distances(&m.place, guide(&m)) };
-                        let fetch = short.keys().find_map(|item| {
+                        let fetch = short.keys().filter(|item| !stock_plenty(world, content, &f, item)).find_map(|item| {
                             let can = |r: &Resource| &r.def.item == item && r.def.stock >= 10.0 && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill));
                             far.iter().filter(|(p, _)| world.places[*p].resources.iter().any(can)).min_by_key(|(_, h)| **h).map(|(p, _)| (p.clone(), item.clone()))
                         });
                         let then = fetch.as_ref().map_or(String::new(), |(p, item)| format!("; they go to gather {} at {}", content.item_name(item), world.places[p].name));
-                        m.order = fetch.map_or(Order::Idle, |(place, item)| Order::Gather { place, item });
+                        m.order = fetch.map_or(Order::Idle, |(place, item)| Order::Gather { place, item, mend: true });
                         if !stopped.contains(&f) {
                             log.push(tick, "minion_idle", Some(h), &[], format!("{}'s minions stop mending: {why}{then}.", world.factions[&f].name));
                             stopped.push(f.clone());

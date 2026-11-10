@@ -7766,7 +7766,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 let can: Vec<String> = world.creatures.iter().filter(|m| commands(world, &c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).map(|k| format!("a {} {}", k.name, k.gathers.as_ref().map_or("gathers anything".into(), |g| if g.is_empty() { "gathers nothing".into() } else { format!("gathers only by {}", g.join(", ")) }))).collect::<BTreeSet<_>>().into_iter().collect();
                 return Err(format!("none of your minions has the wits to gather {item} ({skill}): {}", can.join("; ")));
             }
-            Order::Gather { place: place.clone(), item: item.clone() }
+            Order::Gather { place: place.clone(), item: item.clone(), mend: false }
         }
         // The option says "guard (home, ...)", and Nella sent the place "home" (session 160).
         "guard" if place.is_empty() || place == "home" || world.factions.get(&c.faction).is_some_and(|f| f.home == place) => Order::Guard,
@@ -7800,15 +7800,18 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     // stone" assigns two different skeletons (bug seen in session 1). Then the largest
     // group gives: "8 to hold Grey Quarry" emptied Old Barrow, not the 18 on the East Road
     // Verge, and Severine swapped the two holds 7 times (session 459).
+    // Minions fetching for the mending are mending: Handyman's mend order called them home from the
+    // Barrow's bones each hour, five times in a day (w1, session 1362).
+    let on = |o: &Order| *o == new || (new == Order::Mend && matches!(o, Order::Gather { mend: true, .. }));
     let group = |o: &Order| world.creatures.iter().filter(|x| commands(world, &c, x) && &x.order == o).count();
     let mut ids: Vec<(bool, std::cmp::Reverse<usize>, u64)> = world
         .creatures
         .iter()
         // Minions already on this order are not taken again: "1 to hold Old Barrow"
         // took the quarry's guard, and Severine moved one skeleton back and forth 22 times (lab).
-        .filter(|m| commands(world, &c, m) && m.order != new && (kind.is_empty() || m.kind == kind))
+        .filter(|m| commands(world, &c, m) && !on(&m.order) && (kind.is_empty() || m.kind == kind))
         .filter(|m| match &new {
-            Order::Gather { place, item } => world.creature_kinds.get(&m.kind).is_none_or(|k| world.places[place].resources.iter().any(|r| &r.def.item == item && k.can_gather(&r.def.skill))),
+            Order::Gather { place, item, .. } => world.creature_kinds.get(&m.kind).is_none_or(|k| world.places[place].resources.iter().any(|r| &r.def.item == item && k.can_gather(&r.def.skill))),
             _ => true,
         })
         .map(|m| (m.order != Order::Idle, std::cmp::Reverse(group(&m.order)), m.id))
@@ -7818,7 +7821,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     }
     // A count is how many in all should have the order: Severine's "7 to hold Old Barrow", with 7
     // there already, pulled the 7 off Ashford Fields, and she swapped the two holds 9 times (session 435).
-    let have = world.creatures.iter().filter(|m| commands(world, &c, m) && m.order == new && (kind.is_empty() || m.kind == kind)).count();
+    let have = world.creatures.iter().filter(|m| commands(world, &c, m) && on(&m.order) && (kind.is_empty() || m.kind == kind)).count();
     // Mordekai and Severine restated standing orders 30 times in sessions 470-473, and Nagash 55 times in
     // sessions 801-810, each refused, which dropped the deed planned next: a restated order stands, and says how to add.
     if have > 0 && if count == 0 { ids.is_empty() } else { have >= count as usize } {
@@ -9048,9 +9051,10 @@ pub fn order_text(world: &World, content: &Content, o: &Order) -> String {
     match o {
         Order::Idle => "idle".into(),
         Order::Guard => "guard home".into(),
-        Order::Gather { place, item } => {
+        Order::Gather { place, item, mend } => {
             let spent = world.places.get(place).is_some_and(|p| p.resources.iter().filter(|r| &r.def.item == item).all(|r| r.def.stock < 1.0));
-            format!("gather {} at {}{}", content.item_name(item), world.place_name(place), if spent { " (spent: they wait on its regrowth)" } else { "" })
+            let why = if *mend { " for the mending" } else { "" };
+            format!("gather {} at {}{why}{}", content.item_name(item), world.place_name(place), if spent { " (spent: they wait on its regrowth)" } else { "" })
         }
         Order::Raid { place } => format!("raid {}", world.place_name(place)),
         Order::Hold { place } => format!("hold {}", world.place_name(place)),
@@ -14279,11 +14283,21 @@ mod tests {
         // Bug: Nagash's knights idled for want of 2 stone, 30 mend orders in a day (session 780).
         // Rule: minions short of mending stuff go and gather it.
         w.places.get_mut(&home).unwrap().buildings.iter_mut().find(|b| b.id == 998).unwrap().condition = 0.0;
-        w.factions.get_mut(&f).unwrap().stockpile = Bag::from([("plank".to_string(), 500)]);
+        w.factions.get_mut(&f).unwrap().stockpile = Bag::from([("plank".to_string(), 50)]);
         w.creatures.iter_mut().find(|m| m.id == 9001).unwrap().order = Order::Mend;
         w.tick += 1;
         crate::creatures::step(&mut w, &c, &mut log);
         assert!(matches!(&w.creatures.iter().find(|m| m.id == 9001).unwrap().order, Order::Gather { item, .. } if item == "stone"));
+        // Bug: the Pact's minions fetched bones for the mending, then idled, and Handyman's mend orders
+        // called them home each hour (session 1362). Rule: a mend order stands for them, and once
+        // the store has it they mend.
+        let before = w.creatures.iter().find(|m| m.id == 9001).unwrap().order.clone();
+        let _ = command(&mut w, &c, "edda", "mend".into(), String::new(), String::new(), 0, String::new(), &mut log);
+        assert_eq!(w.creatures.iter().find(|m| m.id == 9001).unwrap().order, before);
+        w.factions.get_mut(&f).unwrap().stockpile.insert("stone".into(), 500);
+        w.tick += 1;
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert_eq!(w.creatures.iter().find(|m| m.id == 9001).unwrap().order, Order::Mend);
     }
 
     // Bug: Nagash's skeletons dug Grey Quarry's spent stone for days (session 682). Rule: minions
@@ -14294,7 +14308,7 @@ mod tests {
         let mut log = Log::default();
         let f = w.characters["edda"].faction.clone();
         w.places.get_mut("quarry").unwrap().resources.iter_mut().filter(|r| r.def.item == "stone").for_each(|r| r.def.stock = 0.0);
-        w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into() }, ..Creature::new(9002, "skeleton", Some(&f), "quarry") });
+        w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into(), mend: false }, ..Creature::new(9002, "skeleton", Some(&f), "quarry") });
         crate::creatures::step(&mut w, &c, &mut log);
         let m = w.creatures.iter().find(|m| m.id == 9002).unwrap();
         assert!(matches!(&m.order, Order::Gather { place, .. } if place != "quarry" && w.places[place].resources.iter().any(|r| r.def.item == "stone" && r.def.stock >= 10.0)));
