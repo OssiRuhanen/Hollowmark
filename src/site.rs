@@ -363,6 +363,11 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         v["places"][pid]["plots_used"] = json!(total - free);
         v["places"][pid]["plots_total"] = json!(total);
     }
+    // What each market pays and asks for what it holds (regions), for the map's trade view.
+    for (pid, m) in &world.markets {
+        let prices: BTreeMap<&String, (u32, u32)> = m.stock.keys().map(|i| (i, (crate::economy::pays(&world, content, pid, i), crate::economy::asks(&world, content, pid, i)))).collect();
+        v["markets"][pid]["prices"] = json!(prices);
+    }
     // What its course and paths ask beside what its members did, the last five sessions, for the
     // people's own voice only (fog keeps it from others): the Pact's agent whispered "no band until
     // a verified target" for 20 sessions of war and never saw that 0 bands came of its course (Nov 6 2026).

@@ -20,6 +20,11 @@
   #card h3 { margin: 0 0 2px; font-size: 17px; }
   #card .muted { color: #6b5a44; }
   #card p { margin: 6px 0; }
+  #card table.market { border-collapse: collapse; width: 100%; font-size: 12px; }
+  #card table.market td, #card table.market th { padding: 1px 4px; text-align: right; }
+  #card table.market td:first-child { text-align: left; }
+  #card table.market th { color: #6b5a44; font-weight: normal; }
+  #card table.market th[colspan] { text-align: left; padding-top: 5px; font-style: italic; }
   #tip { position: fixed; pointer-events: none; padding: 2px 7px; font-size: 12px; background: rgba(28, 18, 8, .85); color: #f4e8cc; border-radius: 3px; }
   @media (max-width: 700px) { #peoples { font-size: 11px; } #card { top: auto; bottom: 10px; max-height: 45vh; } }
 </style>
@@ -27,7 +32,7 @@
 <body>
 <canvas id="map"></canvas>
 <div id="labels"></div>
-<div id="modes" class="panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0">Land</button></div>
+<div id="modes" class="panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0">Land</button><button data-mode="2">Trade</button></div>
 <div id="peoples" class="panel"></div>
 <div id="card" class="panel" hidden></div>
 <div id="tip" hidden></div>

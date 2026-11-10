@@ -449,6 +449,35 @@ function tokenAt(sx, sy) {
 const words = (s) => String(s).replace(/_/g, " ");
 const tokenName = (s) => (s.c ? s.c.name : s.w ? `Wagon of ${state.factions[s.fid]?.name}` : words(s.m.kind) + (s.m.faction ? ` of ${state.factions[s.m.faction]?.name}` : ""));
 
+// Wagons' ways in the trade view: a band in its people's colour from where each is to where it heads, and on round the stops its voice set.
+const ways = new THREE.Group();
+function drawWays() {
+  for (const o of ways.children) o.geometry.dispose();
+  ways.clear();
+  if (mode !== 2) return;
+  const index = field.index;
+  for (const [fid, f] of Object.entries(state.factions)) for (const w of f.wagons || []) {
+    const stops = [w.place, w.heading, ...(w.route || [])].filter((pid, k, all) => pid in index && pid !== all[k - 1]), pts = [];
+    for (let k = 0; k + 1 < stops.length; k++) {
+      // A point every few units, so the band keeps to the ground over hills.
+      const A = field.places[index[stops[k]]], B = field.places[index[stops[k + 1]]], n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 5);
+      for (let j = 0; j <= n; j++) pts.push(field.along(index[stops[k]], index[stops[k + 1]], j / n));
+    }
+    if (pts.length < 2) continue;
+    const pos = [], idx = [];
+    pts.forEach(([x, y], k) => {
+      const [ax, ay] = pts[Math.max(0, k - 1)], [bx, by] = pts[Math.min(pts.length - 1, k + 1)], len = Math.hypot(bx - ax, by - ay) || 1, nx = (-(by - ay) / len) * 1.3, ny = ((bx - ax) / len) * 1.3;
+      const h = Math.max(0, field.heightAt(x, y)) + 1.2;
+      pos.push(x + nx, h, y + ny, x - nx, h, y - ny);
+      if (k) idx.push(2 * k - 2, 2 * k - 1, 2 * k, 2 * k, 2 * k - 1, 2 * k + 1);
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    ways.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: factionColor[fid], side: THREE.DoubleSide, transparent: true, opacity: 0.9, fog: false })));
+  }
+}
+
 // Houses stand for a place's buildings; a people's home has its keep.
 function buildSettlements() {
   things.clear();
@@ -506,6 +535,9 @@ function paintPeoples() {
   distTex.needsUpdate = true;
 }
 
+// What a place's works yield: the goods of its resources that a building works.
+const worksOf = (p) => [...new Set((p.resources || []).filter((r) => r.building != null).map((r) => words(r.item)))];
+
 function buildLabels() {
   const box = $("#labels");
   box.innerHTML = "";
@@ -514,9 +546,14 @@ function buildLabels() {
     const el = document.createElement("div");
     el.className = "lbl" + (home ? " home" : "");
     const folk = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid).length;
-    el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${folk ? " · " + folk : ""}`;
+    const market = state.markets?.[pl.pid], works = worksOf(pl.p);
+    // The trade view names markets with their purses and works with what they yield; the rest stand back.
+    if (mode === 2) {
+      el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${market ? ` · ⚖ ${market.purse}c` : ""}${works.length ? " · " + works.slice(0, 3).join(", ") + (works.length > 3 ? " …" : "") : ""}`;
+      if (!market && !works.length) el.style.opacity = 0.45;
+    } else el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${folk ? " · " + folk : ""}`;
     box.append(el);
-    return { el, k, rank: home ? 1e6 : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
+    return { el, k, rank: home ? 1e6 : mode === 2 ? works.length * 100 : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
   }).sort((a, b) => b.rank - a.rank);
 }
 
@@ -546,6 +583,18 @@ $("#peoples").onclick = (e) => {
   if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
 };
 
+// A home's market: its purse, what it pays most for and what it holds most of.
+function marketHtml(pid) {
+  const m = state.markets?.[pid];
+  if (!m) return "";
+  const rows = Object.entries(m.stock).map(([item, n]) => ({ item, n, pays: m.prices?.[item]?.[0] || 0, asks: m.prices?.[item]?.[1] || 0 }));
+  const list = (rs) => rs.map((r) => `<tr><td>${esc(words(r.item))}</td><td>${r.n}</td><td>${r.pays || "–"}</td><td>${r.asks || "–"}</td></tr>`).join("");
+  return `<p><span class="muted">Market</span> ⚖ ${m.purse} coins, ${rows.length} goods</p>
+    <table class="market"><tr><th></th><th>holds</th><th>pays</th><th>asks</th></tr>
+    <tr><th colspan="4">Pays most for</th></tr>${list([...rows].sort((a, b) => b.pays - a.pays).slice(0, 6))}
+    <tr><th colspan="4">Holds most of</th></tr>${list([...rows].sort((a, b) => b.n - a.n).slice(0, 6))}</table>`;
+}
+
 function drawCard() {
   const card = $("#card"), pl = field.places[picked], s = chosen && tokens.find((t) => t.id === chosen);
   card.hidden = !pl && !s;
@@ -569,6 +618,7 @@ function drawCard() {
     <p>${esc((p.description || "").split(/(?<=[.;]) /)[0])}</p>
     ${p.resources?.length ? `<p><span class="muted">Yields</span> ${p.resources.map((r) => esc(r.item.replace(/_/g, " "))).join(", ")}</p>` : ""}
     ${p.buildings.length ? `<p><span class="muted">Buildings (${p.buildings.length})</span> ${Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => esc(k.replace(/_/g, " ")) + (n > 1 ? " ×" + n : "")).join(", ")}</p>` : ""}
+    ${marketHtml(pl.pid)}${worksOf(p).length ? `<p><span class="muted">Works yield</span> ${esc(worksOf(p).join(", "))}</p>` : ""}
     ${here.length ? `<p><span class="muted">Here (${here.length})</span> ${here.slice(0, 14).map((c) => `<span style="color:${factionColor[c.faction] || "#444"};text-shadow:0 0 1px #2a1c0f">${esc(c.name)}</span>`).join(", ")}${here.length > 14 ? " …" : ""}</p>` : ""}`;
 }
 
@@ -681,7 +731,7 @@ async function poll() {
   for (const c of Object.values(state.characters)) if (c.alive) at[c.place] = (at[c.place] || 0) + 1;
   const houses = places.map((pl) => pl.p.buildings.length + (pl.p.owner || "") + (at[pl.pid] || 0)).join();
   if (houses !== field.houses) { field.houses = houses; buildSettlements(); buildLabels(); }
-  paintPeoples(); drawPeoples(); drawCard();
+  paintPeoples(); drawPeoples(); drawCard(); drawWays();
 }
 
 function frame(now) {
@@ -690,7 +740,7 @@ function frame(now) {
   const dt = Math.min(100, now - (frame.last || now)); frame.last = now;
   placeCamera(dt);
   terrain.material.uniforms.time.value = now / 1000;
-  terrain.material.uniforms.mode.value += (mode - terrain.material.uniforms.mode.value) * Math.min(1, dt / 150);
+  terrain.material.uniforms.mode.value += ([0, 1, 0.3][mode] - terrain.material.uniforms.mode.value) * Math.min(1, dt / 150);
   drawTokens(now, dt);
   renderer.render(scene, camera);
   placeLabels();
@@ -702,7 +752,7 @@ function start() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(...HAZE);
   scene.fog = new THREE.Fog(scene.background, 900, 3600);
-  scene.add(things, new THREE.HemisphereLight(0xfff4e0, 0x54503c, 1.5));
+  scene.add(things, ways, new THREE.HemisphereLight(0xfff4e0, 0x54503c, 1.5));
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
   sun.position.set(-0.5, 0.72, -0.48);
   scene.add(sun);
@@ -712,7 +762,8 @@ function start() {
   const at = query.get("cam")?.split(",").map(Number);
   if (at) { [goal.x, goal.z, goal.dist, goal.yaw = 0] = at; Object.assign(cam, goal); }
   controls(canvas);
-  for (const b of document.querySelectorAll("#modes button")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === b)); };
+  for (const b of document.querySelectorAll("#modes button")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === b)); if (field) { buildLabels(); drawWays(); } };
+  if (query.get("mode")) document.querySelector(`#modes button[data-mode="${query.get("mode")}"]`)?.click();
   poll().then(() => requestAnimationFrame(frame));
   setInterval(poll, 5000);
 }
