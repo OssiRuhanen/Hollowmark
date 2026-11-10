@@ -16,7 +16,10 @@ const stage = {
   talks: {}, heard: {}, pan: { x: 0, y: 0 },
   // The dead's graves for two days, and buildings finished in that time (by id).
   graves: [], newIds: new Set(),
+  // What of the valley is shown: each can be put out in the map's Show list (kept in the browser).
+  show: { folk: true, names: true, beasts: true, wagons: true, places: true, deeds: true, talk: true, ways: true, borders: true, woods: true, houses: true, weather: true },
 };
+try { Object.assign(stage.show, JSON.parse(localStorage.getItem("hollowmark-show") || "{}")); } catch {}
 const VERB_ICONS = {
   gather: "🧺", craft: "🔨", build: "🪚", work: "🪚", supply: "🪵", repair: "🔧", rest: "💤", talk: "💬", perform: "🎭", stall: "🪙",
   sell: "🪙", buy: "🪙", offer: "📜", give: "🎁", order: "🧾", steal: "🫳", backstab: "🗡️", attack: "⚔️", raid: "⚔️", tend: "🌿",
@@ -297,14 +300,21 @@ function landHi(proj) {
 
 // The valley: land, settlements, people and beasts. Returns what is drawn over the light (names, bubbles).
 function drawValley(ctx, W, H, now, dt, season) {
-  const fit = Math.min(W / 1000, H / 640), cam = stage.cam;
-  const toScreen = (wx, wy) => [(wx - cam.x) * cam.s * fit + W / 2, (wy - cam.y) * cam.s * fit + H / 2];
-  stage.toWorld = (sx, sy) => [(sx - W / 2) / (cam.s * fit) + cam.x, (sy - H / 2) / (cam.s * fit) + cam.y];
+  const fit = Math.min(W / 1000, H / 640), cam = stage.cam, show = stage.show;
+  // With the relief map on (map3d.js), the land is its: it is drawn now, from where this camera stands, and
+  // all that follows (folk, names, pins, words) is laid over it through its eye.
+  const relief = window.map3d?.on && map3d.frame(now, cam);
+  const toScreen = relief ? map3d.project : (wx, wy) => [(wx - cam.x) * cam.s * fit + W / 2, (wy - cam.y) * cam.s * fit + H / 2];
+  stage.toWorld = relief ? map3d.unproject : (sx, sy) => [(sx - W / 2) / (cam.s * fit) + cam.x, (sy - H / 2) / (cam.s * fit) + cam.y];
+  // Pixels to a map unit, across and down the screen (the relief map looks at the land aslant).
+  stage.pxPer = relief ? map3d.scale() : [cam.s * fit, cam.s * fit];
   const proj = projector();
+  const [lx, ly] = toScreen(0, 0), lw = 1000 * cam.s * fit, lh = 640 * cam.s * fit;
+  stage.valleyView = { ox: lx, oy: ly, k: stage.pxPer[0] };
+  if (relief) ctx.clearRect(0, 0, W, H);
+  else {
   ctx.fillStyle = "#a8946c";
   ctx.fillRect(0, 0, W, H);
-  const [lx, ly] = toScreen(0, 0), lw = 1000 * cam.s * fit, lh = 640 * cam.s * fit;
-  stage.valleyView = { ox: lx, oy: ly, k: cam.s * fit };
   const land = landHi(proj);
   // Past the map's edge the land runs on, dim and out of focus, so a wide screen shows no bare bands.
   if (stage.blurKey !== stage.landKey) {
@@ -319,10 +329,13 @@ function drawValley(ctx, W, H, now, dt, season) {
   // Snow lies over winter, a russet over autumn.
   if (season === 3) { ctx.fillStyle = "rgba(242,246,252,.3)"; ctx.fillRect(lx, ly, lw, lh); }
   if (season === 2) { ctx.fillStyle = "rgba(190,110,40,.07)"; ctx.fillRect(lx, ly, lw, lh); }
+  }
 
   const places = known().map(([pid, p]) => { const [wx, wy] = proj(p.x, p.y); const [x, y] = toScreen(wx, wy); return { pid, p, x, y }; });
   stage.places = places;
   for (const { p, x, y } of places) {
+    // On the relief map the houses are its own; a place with any is lit by night.
+    if (relief) { if (p.buildings.length) stage.lights.push({ x, y, r: 16 * Math.max(1, cam.s * 0.7), col: [255, 196, 110], k: 0.8 }); continue; }
     const set = settlement(ctx, x, y, p, cam.s, now);
     if (!set) {
       // A place with no houses: its sign on a parchment disc, as a map's marker.
@@ -342,7 +355,7 @@ function drawValley(ctx, W, H, now, dt, season) {
   // Where travellers are bound: a faint dashed line in their people's colour to the end of the road.
   ctx.setLineDash([4, 5]); ctx.lineWidth = 1.5;
   for (const s of Object.values(stage.actors)) {
-    const to = s.c?.activity?.action?.verb === "move" && state.places[s.c.activity.action.to];
+    const to = show.ways && s.c?.activity?.action?.verb === "move" && state.places[s.c.activity.action.to];
     if (!to) continue;
     const [fx, fy] = toScreen(s.x, s.y), [tx, ty] = toScreen(...proj(to.x, to.y));
     ctx.strokeStyle = rgb(hexRgb(factionColor[s.c.faction]) || [60, 42, 25], 1, 0.55);
@@ -358,7 +371,7 @@ function drawValley(ctx, W, H, now, dt, season) {
     if (s.shake && now - s.shake < 3200) { x += Math.sin(now / 45 + s.step) * 4; y -= Math.abs(Math.cos(now / 60 + s.step)) * 3; }
     s.sx = x; s.sy = y;
     if (!s.m) { people.push(s); continue; }
-    if (cam.s < 1.5) { s.sx = -99; continue; }
+    if (cam.s < 1.5 || !show.beasts) { s.sx = -999; continue; }
     if (cam.s > 2.2) { ctx.font = "14px serif"; ctx.fillStyle = "#000"; ctx.fillText(BEAST_ICONS[s.m.kind] || "🐾", x, y); }
     else { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fillStyle = s.m.faction ? (factionColor[s.m.faction] || "#ddd") : "#5a4632"; ctx.fill(); }
   }
@@ -366,7 +379,7 @@ function drawValley(ctx, W, H, now, dt, season) {
   const bands = {};
   for (const s of Object.values(stage.actors)) if (s.m?.faction && s.m.heading && s.walking) (bands[s.m.faction + "|" + s.m.heading] ||= []).push(s);
   for (const [key, band] of Object.entries(bands)) {
-    if (band.length < 2) continue;
+    if (band.length < 2 || !show.ways) continue;
     const [x, y] = toScreen(band.reduce((t, s) => t + s.x, 0) / band.length, band.reduce((t, s) => t + s.y, 0) / band.length);
     const col = factionColor[key.split("|")[0]] || "#ccc";
     // An arrow to where the band is bound, bold when it is another people's home (a raid).
@@ -384,11 +397,12 @@ function drawValley(ctx, W, H, now, dt, season) {
     ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(x + 16, y - 22 + Math.sin(now / 200) * 2); ctx.lineTo(x, y - 17); ctx.fill();
     ctx.font = "bold 11px Georgia, serif"; outlined(ctx, `×${band.length}`, x + 12, y - 8);
   }
-  if (cam.s > 1.3) for (const g of stage.graves) {
+  if (cam.s > 1.3 && show.deeds) for (const g of stage.graves) {
     if (state.tick - g.tick >= 48 || !state.places[g.at]) continue;
     const [gx, gy] = toScreen(...proj(state.places[g.at].x, state.places[g.at].y));
     ctx.font = "13px serif"; ctx.fillText("✝", gx + 26 + hashOf(g.who) * 10, gy - 14);
   }
+  if (!show.folk) { for (const s of people) s.sx = s.sy = -999; people.length = 0; }
   // Players last, so their faces are on top where many crowd.
   people.sort((a, b) => a.c.player - b.c.player || a.sy - b.sy);
   // Seen from afar, a crowd at a place is one pill with a few faces and how many; a click steps in.
@@ -413,7 +427,8 @@ function drawValley(ctx, W, H, now, dt, season) {
     // Every place is named: peoples' homes first (with their sign and a bar of their colour), then
     // places with houses, then the rest in small italics where they find room.
     const rank = ({ pid, p }) => (homeOf(pid) ? 0 : p.buildings.length ? 1 : 2);
-    for (const pl of [...places].sort((a, b) => rank(a) - rank(b))) {
+    // The relief map names its places itself (its names say what its views show).
+    for (const pl of relief || !show.places ? [] : [...places].sort((a, b) => rank(a) - rank(b))) {
       const { pid, p, x, y } = pl, r = rank(pl), fid = homeOf(pid);
       const name = fid && state.factions[fid]?.sigil ? `${state.factions[fid].sigil} ${p.name}` : p.name;
       ctx.font = r === 0 ? "bold 14px Georgia, serif" : r === 1 ? "bold 12px Georgia, serif" : "italic 11px Georgia, serif";
@@ -425,13 +440,13 @@ function drawValley(ctx, W, H, now, dt, season) {
       boxes.push(box);
       stage.placeNames.push([pid, ...box]);
     }
-    for (const s of [...people].reverse()) nameTag(ctx, s, near || s.c.species === "dragon" ? s.feet + 9 : s.sy + 21, boxes);
+    if (show.names) for (const s of [...people].reverse()) nameTag(ctx, s, near || s.c.species === "dragon" ? s.feet + 9 : s.sy + 21, boxes);
     // The latest deeds: a pin by each place with up to three signs and how many; hovered, what happened.
     // Beside a crowd's pill when there is one, else above and right of the place.
     stage.markBoxes = [];
     const marks = lately();
     for (const { pid, x, y } of places) {
-      const list = marks[pid];
+      const list = show.deeds && marks[pid];
       if (!list) continue;
       const icons = [...new Set(list.map((m) => m.icon))].slice(0, 3), more = list.length > icons.length ? `${list.length}` : "";
       ctx.font = "bold 11px Georgia, serif";
@@ -460,7 +475,7 @@ function drawValley(ctx, W, H, now, dt, season) {
     if (cw?.at && spot(cw.at)) { const [x, y] = spot(cw.at); cx = [x - 26, y + 20]; }
     else if (cw?.from && spot(cw.from) && spot(cw.to)) { const [ax, ay] = spot(cw.from), [bx, by] = spot(cw.to); cx = [ax + (bx - ax) * cw.f, ay + (by - ay) * cw.f]; }
     if (cw?.at && cw.boats && cw.boats !== cw.at && spot(cw.boats)) { const [x, y] = spot(cw.boats); ctx.font = "16px serif"; ctx.fillText("⛵", x + 26, y + 20); }
-    if (cx && !(cw.at && state.caravan?.fled)) {
+    if (cx && show.wagons && !(cw.at && state.caravan?.fled)) {
       const [x, y] = cx;
       ctx.fillStyle = "rgba(244,232,204,.95)"; ctx.strokeStyle = "#7a5530"; ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.fill(); ctx.stroke();
@@ -482,7 +497,7 @@ function drawValley(ctx, W, H, now, dt, season) {
       if (f.place) { const p = state.places[f.place]; return p && toScreen(...proj(p.x, p.y)); }
       const s = stage.actors[f.who];
       return s && [s.sx, s.sy];
-    }, () => true, 4);
+    }, () => show.talk, 4);
   };
 }
 
@@ -1288,18 +1303,16 @@ function stageFrame(now) {
   const light = lightOf(hour, weather);
   stage.lights = []; stage.smoke = []; stage.tags = []; stage.panelBtns = [];
   const alpha = Math.min(1, stage.fade * 1.4);
-  // With the relief map on, the valley is its: this canvas lies clear over it (the hour's light and the weather
-  // still fall on it) and lets the pointer through until a place is stepped into.
-  const relief = window.map3d?.on;
-  cv.style.pointerEvents = relief && !stage.scene ? "none" : "";
-  if (relief) ctx.clearRect(0, 0, W, H);
-  const valley = stage.fade < 0.99 && !relief && drawValley(ctx, W, H, now, dt, weather.season);
+  // The relief map's own lists stand back while a place is stepped into.
+  window.map3d?.shown(!stage.scene);
+  const valley = stage.fade < 0.99 && drawValley(ctx, W, H, now, dt, weather.season);
   let place = null;
   if (stage.shown) { ctx.globalAlpha = alpha; place = drawScene(ctx, W, H, now, dt, weather.season); ctx.globalAlpha = 1; }
-  const under = stage.scene && stage.view ? stage.view : stage.valleyView;
-  if (under && !(relief && !stage.scene)) cloudShadows(ctx, now, weather, under);
-  skyStep(ctx, W, H, dt, now, weather, light, stage.scene ? stage.smoke : []);
-  drawLight(ctx, W, H, dpr, light, stage.lights);
+  if (stage.show.weather) {
+    cloudShadows(ctx, now, weather, stage.scene && stage.view ? stage.view : stage.valleyView);
+    skyStep(ctx, W, H, dt, now, weather, light, stage.scene ? stage.smoke : []);
+    drawLight(ctx, W, H, dpr, light, stage.lights);
+  }
   if (valley) valley();
   if (place) { ctx.globalAlpha = alpha; place(); ctx.globalAlpha = 1; }
 
@@ -1551,7 +1564,7 @@ function leavePlace() {
   const markAt = (x, y) => !stage.scene && stage.markBoxes?.find(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh)?.[4];
   const placeAt = (x, y) => !stage.scene && stage.places?.find((p) => Math.hypot(p.x - x, p.y - y) < 28);
   // A place's name opens it even when people crowd its middle.
-  const nameAt = (x, y) => !stage.scene && stage.placeNames?.find(([, bx, by, bw, bh]) => x > bx && x < bx + bw && y > by && y < by + bh)?.[0];
+  const nameAt = (x, y) => !stage.scene && (window.map3d?.on ? map3d.nameAt(x, y) : stage.placeNames?.find(([, bx, by, bw, bh]) => x > bx && x < bx + bw && y > by && y < by + bh)?.[0]);
   // A building and its plaque; those working or sleeping there stand below it.
   const lotAt = (x, y) => stage.scene && stage.lotsOnScreen?.find(([, lx, ly, f]) => Math.abs(lx - x) < 46 * f && y > ly - 64 * f && y < ly + 25 * f)?.[0];
   // Two fingers pinch the valley nearer or farther.
@@ -1585,8 +1598,8 @@ function leavePlace() {
       const [dx, dy] = [x - stage.drag.p[0], y - stage.drag.p[1]];
       if (Math.hypot(dx, dy) > 4) stage.drag.moved = true;
       if (stage.drag.moved) {
-        const f = Math.min(cv.clientWidth / 1000, cv.clientHeight / 640) * stage.cam.s;
-        stage.aim.x = stage.cam.x = stage.drag.aim.x - dx / f; stage.aim.y = stage.cam.y = stage.drag.aim.y - dy / f;
+        const [fx, fy] = stage.pxPer;
+        stage.aim.x = stage.cam.x = stage.drag.aim.x - dx / fx; stage.aim.y = stage.cam.y = stage.drag.aim.y - dy / fy;
       }
     }
     const named = nameAt(x, y);
@@ -1595,6 +1608,8 @@ function leavePlace() {
     stage.hoverCaravan = cb && x >= cb[0] && x <= cb[0] + cb[2] && y >= cb[1] && y <= cb[1] + cb[3];
     stage.hover = named || stage.hoverMark || lotAt(x, y) ? null : who(x, y);
     stage.hoverPlace = named || placeAt(x, y)?.pid;
+    // The relief map lights the land under the pointer, and names a wagon.
+    if (window.map3d?.on && !stage.scene) map3d.hover(...(stage.hover || stage.hoverPlace || stage.hoverMark || stage.hoverCaravan ? [-1e4, -1e4] : [x, y]));
     const b = stage.backBox;
     const t = stage.titleBox, onTitle = stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3];
     cv.style.cursor = stage.hover || stage.hoverPlace || stage.hoverMark || stage.hoverCaravan || signAt(x, y) || foldAt(x, y) || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
@@ -1629,6 +1644,8 @@ function leavePlace() {
     if (crowd) return enterPlace(crowd[4]);
     const pl = placeAt(x, y);
     if (pl) enterPlace(pl.pid);
+    // On the relief map a click on open land chooses it (its card, with its market), or a wagon.
+    else if (window.map3d?.on && !stage.scene) map3d.pick(x, y);
   });
   cv.addEventListener("dblclick", () => { if (stage.scene) leavePlace(); else Object.assign(stage.aim, homeView(cv.clientWidth, cv.clientHeight)); });
   document.addEventListener("keydown", (e) => {

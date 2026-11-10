@@ -58,6 +58,9 @@ let fogged = false;
 // on map3d.html it stands alone and reads the world itself.
 const host = $("#stage"), wrap = host ? host.parentElement : document.body, view = { w: 1, h: 1, left: 0, top: 0 };
 let on = true;
+// What is shown: the stage's list on the Map tab (its folk, names, pins and words obey it too), all of it here alone.
+const SHOWS = { folk: "People", names: "Their names", beasts: "Creatures", wagons: "Wagons and the caravan", places: "Place names", deeds: "Lately: pins and graves", talk: "Words and deeds as they happen", ways: "Where travellers are bound", borders: "Borders", woods: "Woods", houses: "Houses", weather: "Weather and the night" };
+const show = host ? stage.show : Object.fromEntries(Object.keys(SHOWS).map((k) => [k, true]));
 try { on = !host || localStorage.getItem("hollowmark-map3d") !== "off"; } catch {}
 
 // ---- The land: heights, provinces and colours, computed once per set of places.
@@ -286,7 +289,7 @@ const VERT = `varying vec2 vUv; varying vec3 vPos;
   void main() { vUv = uv; vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
 const LAND_FRAG = `precision highp float;
   uniform sampler2D albedo, normalTex, idTex, distTex, pal;
-  uniform vec2 grid; uniform float mode, time, season; uniform vec3 sun;
+  uniform vec2 grid; uniform float mode, time, season, lines; uniform vec3 sun;
   varying vec2 vUv;
   ${COMMON}
   vec4 palAt(vec2 uv, float row) { return texture2D(pal, vec2((texture2D(idTex, uv).r * 255. + .5) / 256., (row + .5) / 4.)); }
@@ -304,7 +307,7 @@ const LAND_FRAG = `precision highp float;
     vec3 col = alb * (.5 + .68 * max(dot(n, sun), 0.));
     vec4 own = palBlend(0.), flags = palBlend(1.), occ = palBlend(2.), d = texture2D(distTex, vUv);
     float land = smoothstep(-.4, .3, vPos.y), lum = dot(col, vec3(.3, .59, .11));
-    float dProv = d.r * 255. / 12., dOwn = d.g * 255. / 12.;
+    float dProv = d.r * 255. / 12. + (1. - lines) * 99., dOwn = d.g * 255. / 12. + (1. - lines) * 99.;
     // A people's land is washed in its colour, deeper along its border.
     col = mix(col, own.rgb * (.4 + .95 * lum), own.a * mix(.14, .58, mode) * land);
     col = mix(col, occ.rgb * (.4 + .95 * lum), occ.a * step(.5, fract((vPos.x + vPos.z) / 9.)) * .7 * land);
@@ -376,7 +379,7 @@ function buildScene() {
   palTex = dataTexture(pal, 256, 4, THREE.NearestFilter);
   const uniforms = {
     albedo: { value: albedo }, normalTex: { value: dataTexture(f.nrm, GW, GH, THREE.LinearFilter) }, idTex: { value: dataTexture(idData, GW, GH, THREE.NearestFilter) },
-    distTex: { value: distTex }, pal: { value: palTex }, grid: { value: new THREE.Vector2(GW, GH) }, mode: { value: mode }, time: { value: 0 }, season: { value: 0 }, sun: { value: sun }, haze: { value: haze },
+    distTex: { value: distTex }, pal: { value: palTex }, grid: { value: new THREE.Vector2(GW, GH) }, mode: { value: mode }, time: { value: 0 }, season: { value: 0 }, lines: { value: 1 }, sun: { value: sun }, haze: { value: haze },
   };
   terrain = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: LAND_FRAG }));
   terrain.frustumCulled = false;
@@ -447,14 +450,15 @@ function tokenTargets(now) {
     if (b && m.heading in index && m.busy_until > state.tick) walk(s, m.place, m.heading, 1 - (m.busy_until - t) / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y) * 0.5));
     else (stand[m.place] ||= []).push(s);
   };
-  for (const c of Object.values(state.characters)) {
+  // On the stage folk and creatures are its own (faces, names, cards); the wagons are the map's.
+  for (const c of host ? [] : Object.values(state.characters)) {
     if (!c.alive || !(c.place in index)) continue;
     const a = c.activity, s = { id: c.id, c, rank: c.player ? 0 : 1 };
     if (a?.action?.verb === "move" && a.action.to in index) walk(s, c.place, a.action.to, (t - a.started) / Math.max(1, a.ends - a.started));
     else (stand[c.place] ||= []).push(s);
   }
-  for (const [fid, f] of Object.entries(state.factions)) for (const w of f.wagons || []) roam({ id: "w" + fid + w.id, w, fid, rank: 2 }, w);
-  for (const m of state.creatures) roam({ id: "m" + m.id, m, rank: m.faction ? 3 : 4 }, m);
+  for (const [fid, f] of Object.entries(state.factions)) for (const w of show.wagons ? f.wagons || [] : []) roam({ id: "w" + fid + w.id, w, fid, rank: 2 }, w);
+  for (const m of host ? [] : state.creatures) roam({ id: "m" + m.id, m, rank: m.faction ? 3 : 4 }, m);
   for (const [pid, list] of Object.entries(stand)) {
     const pl = field.places[index[pid]];
     list.sort((a, b) => a.rank - b.rank || (a.id < b.id ? -1 : 1)).forEach((s, i) => {
@@ -636,9 +640,10 @@ function placeLabels() {
     v.copy(l.at).project(camera);
     l.w ||= l.el.offsetWidth;
     const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H, w = l.w, box = [x - w / 2 - 4, y - 10, x + w / 2 + 4, y + 10];
-    const show = v.z < 1 && x > -50 && x < W + 50 && y > -20 && y < H + 20 && !taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
-    l.el.style.display = show ? "" : "none";
-    if (!show) continue;
+    const seen = show.places && v.z < 1 && x > -50 && x < W + 50 && y > -20 && y < H + 20 && !taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
+    l.el.style.display = seen ? "" : "none";
+    l.box = seen && box;
+    if (!seen) continue;
     taken.push(box);
     l.el.style.transform = `translate(${Math.round(x - w / 2)}px,${Math.round(y - 8)}px)`;
   }
@@ -669,7 +674,7 @@ function drawCard() {
   if (s) {
     const at = (pid) => esc(state.places[pid]?.name || "somewhere"), bag = (b) => Object.entries(b || {}).map(([k, n]) => `${n} ${esc(words(k))}`).join(", ");
     const people = s.c?.faction || s.m?.faction || s.fid, where = s.to ? `on the road to ${at(s.to)}` : `at ${at((s.c || s.m || s.w).place)}`;
-    card.innerHTML = `<h3>${esc(tokenName(s))}</h3><div class="muted">${people ? name(people) + " · " : ""}${where}</div>` + (s.c
+    card.innerHTML = `<button data-close="1" title="Close">×</button><h3>${esc(tokenName(s))}</h3><div class="muted">${people ? name(people) + " · " : ""}${where}</div>` + (s.c
       ? `<p>${esc(s.c.asleep ? "asleep" : s.c.activity?.label || "idle")}</p>${s.c.professions?.length ? `<p><span class="muted">Trade</span> ${esc(s.c.professions.map(words).join(", "))}</p>` : ""}${s.c.player ? '<p class="muted">A player\'s character</p>' : ""}`
       : s.w ? `${bag(s.w.cargo) ? `<p><span class="muted">Bound home</span> ${bag(s.w.cargo)}</p>` : ""}${bag(s.w.wares) ? `<p><span class="muted">Wares to sell</span> ${bag(s.w.wares)}</p>` : ""}<p><span class="muted">Purse</span> ${s.w.purse} coins</p>`
       : `<p><span class="muted">Orders</span> ${esc(words(s.m.order?.order || "none"))}</p>${bag(s.m.carrying) ? `<p><span class="muted">Carries</span> ${bag(s.m.carrying)}</p>` : ""}`);
@@ -680,7 +685,7 @@ function drawCard() {
   const kinds = {};
   for (const b of p.buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1;
   const here = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid);
-  card.innerHTML = `<h3>${placeIcon(p.kind)} ${esc(p.name)}</h3>
+  card.innerHTML = `<button data-close="1" title="Close">×</button><h3>${placeIcon(p.kind)} ${esc(p.name)}</h3>
     <div class="muted">${esc(p.kind)} · ${p.owner ? "land of " + name(p.owner) : "no one's land"}${p.occupier ? " · held by " + name(p.occupier) : ""}</div>
     <p>${esc((p.description || "").split(/(?<=[.;]) /)[0])}</p>
     ${p.resources?.length ? `<p><span class="muted">Yields</span> ${p.resources.map((r) => esc(r.item.replace(/_/g, " "))).join(", ")}</p>` : ""}
@@ -694,6 +699,7 @@ function drawCard() {
 
 const cam = { x: 500, z: 330, dist: 760, yaw: 0 }, goal = { ...cam };
 const FOV = 34;
+const tilt = () => ((36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI) / 180;
 function placeCamera(dt) {
   const k = 1 - Math.exp(-dt / 90);
   for (const key in cam) cam[key] += (goal[key] - cam[key]) * k;
@@ -766,9 +772,6 @@ function hover(sx, sy) {
 }
 
 function pick(k, token) {
-  // On the stage, folk and creatures open its own cards.
-  if (host && token?.c) return cardOpen({ person: token.id });
-  if (host && token?.m) return cardOpen({ creature: token.m.id });
   picked = token ? null : k; chosen = token?.id || null; paintPeoples(); drawCard();
 }
 
@@ -819,29 +822,43 @@ function sync(world, trod, colors) {
   paintPeoples(); drawPeoples(); drawCard(); drawWays();
 }
 
-function frame(now) {
-  requestAnimationFrame(frame);
-  // On the stage the valley shows while no place is stepped into (and behind one as it fades in).
-  const tab = !host || $("#tab-map").classList.contains("active"), out = !host || !stage.scene, shown = on && !!field && tab && (out || stage.fade < 0.99);
-  $("#map3d").style.display = shown ? "" : "none";
-  $("#m3-labels").style.display = $("#m3-list").style.display = shown && out ? "" : "none";
-  $("#m3-side").style.display = out ? "" : "none";
-  if (host) $("#legend-open").style.display = on ? "none" : "";
-  if (!shown) return;
+// One picture of the valley from where the camera stands.
+function render(now) {
   const r = $("#map3d").getBoundingClientRect();
   if (r.width !== view.w || r.height !== view.h) size(r);
   view.left = r.left; view.top = r.top;
-  const dt = Math.min(100, now - (frame.last || now)); frame.last = now;
-  // Whoever the stage follows is kept in the middle while they are on the road.
-  const led = host && stage.follow && tokens.find((t) => t.id === stage.follow);
-  if (led) Object.assign(goal, { x: led.x, z: led.y, dist: Math.min(goal.dist, 420) });
+  const dt = Math.min(100, now - (render.last || now)); render.last = now;
   placeCamera(dt);
-  terrain.material.uniforms.time.value = now / 1000;
-  terrain.material.uniforms.mode.value += ([0, 1, 0.3, 0.85][mode] - terrain.material.uniforms.mode.value) * Math.min(1, dt / 150);
+  const u = terrain.material.uniforms;
+  u.time.value = now / 1000;
+  u.mode.value += ([0, 1, 0.3, 0.85][mode] - u.mode.value) * Math.min(1, dt / 150);
+  u.lines.value = show.borders ? 1 : 0;
+  field.woods.visible = show.woods; things.visible = show.houses;
   drawTokens(now, dt);
   renderer.render(scene, camera);
   placeLabels();
 }
+
+// What the stage asks of the map (window.map3d): the land drawn from where the stage's camera stands (its
+// zoom is how near), where a point of the map falls on the screen and back, and what lies under the pointer.
+const forStage = {
+  get on() { return on && !!field; },
+  sync,
+  frame(now, c) {
+    // Its nearest zoom (6) would bring the land closer than it is drawn fine.
+    Object.assign(cam, { x: c.x, z: c.y, dist: 760 / Math.pow(c.s, 0.75), yaw: 0 }); Object.assign(goal, cam);
+    render(now);
+    return true;
+  },
+  project(wx, wy) { const v = new THREE.Vector3(wx, field.standAt(wx, wy), wy).project(camera); return [(v.x * 0.5 + 0.5) * view.w, (-v.y * 0.5 + 0.5) * view.h]; },
+  unproject(sx, sy) { const g = groundAt(sx, sy); return g ? [g.x, g.z] : [cam.x, cam.z]; },
+  scale() { const fx = view.h / (2 * cam.dist * Math.tan((FOV * Math.PI) / 360)); return [fx, fx * Math.sin(tilt())]; },
+  nameAt: (x, y) => { const l = labels.find((l) => l.box && x > l.box[0] && x < l.box[2] && y > l.box[1] && y < l.box[3]); return l && field.places[l.k].pid; },
+  hover, 
+  pick(sx, sy) { const s = tokenAt(sx, sy), g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(k === 255 || k === picked ? null : k, s); },
+  // Its lists stand back while a place is stepped into; the old flat valley has no use for the canvas.
+  shown(out) { $("#map3d").style.display = on ? "" : "none"; $("#m3-labels").style.display = $("#m3-list").style.display = on && out ? "" : "none"; $("#m3-side").style.display = out ? "" : "none"; },
+};
 
 function size(r) {
   view.w = Math.max(1, r.width); view.h = Math.max(1, r.height);
@@ -853,17 +870,19 @@ function size(r) {
 function start() {
   // The map's own things: its canvas under the stage's, names over it, and a column of the views, the peoples and the card.
   const make = (tag, id, html = "") => { const el = document.createElement(tag); el.id = id; el.innerHTML = html; return el; };
-  const canvas = make("canvas", "map3d"), side = make("div", "m3-side", `<div id="m3-modes" class="m3-panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button>${host ? '<button id="m3-flat" title="The old flat map, or this one">2D</button>' : ""}</div><div id="m3-list"><div id="m3-peoples" class="m3-panel"></div><div id="m3-card" class="m3-panel" hidden></div></div>`);
+  const canvas = make("canvas", "map3d"), side = make("div", "m3-side", `<div id="m3-modes" class="m3-panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button><button id="m3-show-open" title="What the map shows">Show ▾</button>${host ? '<button id="m3-flat" title="The old flat map, or this one">2D</button>' : ""}</div><div id="m3-show" class="m3-panel" hidden>${Object.entries(SHOWS).map(([k, text]) => `<label><input type="checkbox" data-show="${k}"> ${text}</label>`).join("")}</div><div id="m3-list"><div id="m3-peoples" class="m3-panel"></div><div id="m3-card" class="m3-panel" hidden></div></div>`);
   wrap.prepend(canvas);
-  (host || canvas).after(make("div", "m3-labels"), side, make("div", "m3-tip"));
-  if (host) host.style.position = "relative";
+  // Names lie under the stage's canvas, so its folk, plaques and words are over them.
+  canvas.after(make("div", "m3-labels"));
+  (host || $("#m3-labels")).after(side, make("div", "m3-tip"));
+  if (host) { host.style.position = "relative"; canvas.style.pointerEvents = "none"; side.classList.add("on-stage"); }
   $("#m3-tip").hidden = true;
   $("#m3-peoples").onclick = (e) => {
     // A people's name in the list flies to its home.
     const pl = field.places.find((p) => p.pid === e.target.closest("[data-home]")?.dataset.home);
     if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
   };
-  $("#m3-card").onclick = (e) => { if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); };
+  $("#m3-card").onclick = (e) => { if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); if (e.target.dataset.enter || e.target.dataset.close) pick(null); };
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   scene = new THREE.Scene();
   scene.background = new THREE.Color(...HAZE);
@@ -875,16 +894,21 @@ function start() {
   camera = new THREE.PerspectiveCamera(FOV, 1, 5, 6000);
   const at = query.get("cam")?.split(",").map(Number);
   if (at) { [goal.x, goal.z, goal.dist, goal.yaw = 0] = at; Object.assign(cam, goal); }
-  controls(canvas);
-  canvas.addEventListener("dblclick", (e) => { const g = host && groundAt(e.clientX - view.left, e.clientY - view.top), k = g ? field.id[field.cell(g.x, g.z)] : 255; if (k !== 255) enterPlace(field.places[k].pid); });
+  if (!host) controls(canvas);
+  $("#m3-show-open").onclick = () => ($("#m3-show").hidden = !$("#m3-show").hidden);
+  for (const box of document.querySelectorAll("#m3-show input")) {
+    box.checked = show[box.dataset.show] !== false;
+    box.onchange = () => { box.blur(); show[box.dataset.show] = box.checked; try { localStorage.setItem("hollowmark-show", JSON.stringify(show)); } catch {} };
+  }
   for (const b of document.querySelectorAll("#m3-modes button[data-mode]")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#m3-modes button[data-mode]").forEach((o) => o.classList.toggle("on", o === b)); if (field) { buildLabels(); drawWays(); drawPeoples(); } };
   if (query.get("mode")) document.querySelector(`#m3-modes button[data-mode="${query.get("mode")}"]`)?.click();
   const flat = $("#m3-flat");
   const turn = () => { flat.textContent = on ? "2D" : "3D map"; for (const b of document.querySelectorAll("#m3-modes button[data-mode]")) b.hidden = !on; };
   if (flat) { flat.onclick = () => { on = !on; try { localStorage.setItem("hollowmark-map3d", on ? "on" : "off"); } catch {} turn(); }; turn(); }
-  requestAnimationFrame(frame);
-  // The stage hands the world over as it reads it; alone, the map reads it itself.
-  if (host) window.map3d = { get on() { return on && !!field; }, sync };
-  else { poll(); setInterval(poll, 5000); }
+  // The stage hands the world over as it reads it and asks for each picture; alone, the map reads and draws by itself.
+  if (host) return (window.map3d = forStage);
+  const loop = (now) => { requestAnimationFrame(loop); if (field) render(now); };
+  requestAnimationFrame(loop);
+  poll(); setInterval(poll, 5000);
 }
 start();
