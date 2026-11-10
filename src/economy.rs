@@ -196,18 +196,20 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     }
     if sold.is_empty() && bought.is_empty() {
         // The cause by name: "its purse or its glut" was read 79 times in 20 days and tried again.
-        let m = &world.markets[&here];
-        let why = match (sell.keys().next(), buy.keys().next()) {
+        // And only where it is true does it say the market trades nothing of it: told so of a mail it
+        // sold for 14 while he had 1 coin, Pete asked again as "iron_mail" and "rime_mail", 7 times in
+        // a day (session 1380).
+        let (m, at) = (&world.markets[&here], world.place_name(&here));
+        return Err(match (sell.keys().next(), buy.keys().next()) {
             (Some(k), _) => {
                 let p = price_at(content, m.stock.get(k).copied().unwrap_or(0), k);
                 let name = content.item_name(k);
-                if p == 0 && m.stock.get(k).copied().unwrap_or(0) == 0 { format!("it does not deal in {name} (worth too little, or one of a kind): sell it to folk") } else if p == 0 { format!("it holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market", m.stock.get(k).copied().unwrap_or(0)) } else { format!("its purse holds {} coins and one {name} is {p}: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn)", m.purse) }
+                if p == 0 && m.stock.get(k).copied().unwrap_or(0) == 0 { format!("the market at {at} does not deal in {name} (worth too little, or one of a kind): sell it to folk") } else if p == 0 { format!("the market at {at} holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market", m.stock.get(k).copied().unwrap_or(0)) } else { format!("the market at {at} buys {name} at {p}, but its purse holds only {} coins: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn)", m.purse) }
             }
-            (_, Some(k)) if m.stock.get(k).copied().unwrap_or(0) == 0 => format!("it holds no {}", content.item_name(k)),
-            (_, Some(k)) => format!("one {} is {} coins there and you have {}", content.item_name(k), asks(world, content, &here, k), c.coins),
-            _ => String::new(),
-        };
-        return Err(format!("the market at {} trades nothing of that: {why}", world.place_name(&here)));
+            (_, Some(k)) if m.stock.get(k).copied().unwrap_or(0) == 0 => format!("the market at {at} holds no {} now", content.item_name(k)),
+            (_, Some(k)) => format!("you have {} coins, and the market at {at} sells one {} for {}: earn or fetch the coins first", c.coins, content.item_name(k), asks(world, content, &here, k)),
+            _ => format!("the market at {at} trades nothing of that"),
+        });
     }
     let tax = actions::market_levy(world, &here, cid, got);
     let me = world.characters.get_mut(cid).unwrap();
