@@ -240,7 +240,9 @@ document.addEventListener("click", (e) => {
 function alertsSync(fid, f) {
   const wrap = document.querySelector(".stage-wrap");
   if (!$("#alerts")) {
-    wrap.insertAdjacentHTML("beforeend", `<div id="alerts"></div>`);
+    // Under one's people's name in the stack at the left, where no card or window opens over them
+    // (the user, Nov 10 2026: at the top right a character's card was often on them).
+    ($("#realm-bar") || wrap).insertAdjacentHTML($("#realm-bar") ? "afterend" : "beforeend", `<div id="alerts"></div>`);
     $("#alerts").addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b || b.dataset.fold) return;

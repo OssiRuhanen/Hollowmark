@@ -90,13 +90,14 @@ header #tabs { display: none; }
 #m3-peoples .goods > span.on { background: #c9a24a; color: #1c1711; border-color: #e0bf6a; }
 #m3-peoples .goods > span.on .muted { color: #4a3a20; }
 #m3-labels .lbl.found { font-size: 13px; font-weight: bold; padding: 0 6px 1px; margin-left: -6px; background: rgba(28,22,14,.72); border-radius: 5px; }
-#alerts { position: absolute; z-index: 3; top: 34px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: min(46%, 420px); pointer-events: none; }
+#alerts { align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 100%; pointer-events: none; }
+#alerts:empty, #m3-side.realm-open #alerts { display: none; }
 #alerts button { pointer-events: auto; font: inherit; font-size: 12px; text-align: left; padding: 3px 9px 3px 7px; border: 1px solid #6a5a40; border-left: 3px solid #c9a24a; border-radius: 5px; background: rgba(28, 23, 17, .9); color: #f0e2be; cursor: pointer; max-width: 100%; line-height: 1.3; }
 #alerts button.bad { border-left-color: #d0553a; }
 #alerts button:hover { background: #3a2f22; }
 #m3-card .good, #realm .good { color: #8fc46a; } #m3-card .bad { color: #e07a5f; }
-/* On a phone the alerts stand over the finder at the foot, clear of the rail and the modes at the top, and the first hint in the middle. */
-@media (max-width: 700px) { #alerts { top: auto; bottom: 152px; right: 8px; max-width: 80%; } #alerts button { font-size: 11px; } .stage-hint { top: 38%; width: calc(100% - 40px); } }
+/* On a phone the first hint stands in the middle, clear of the rows at the top. */
+@media (max-width: 700px) { #alerts button { font-size: 11px; } .stage-hint { top: 38%; width: calc(100% - 40px); } }
 #realm .book { margin: 6px 0 8px; padding: 6px 8px; border: 1px solid #4a3d2c; border-radius: 6px; background: rgba(0, 0, 0, .18); line-height: 1.5; }
 #realm .bad { color: #e07a5f; }
 
