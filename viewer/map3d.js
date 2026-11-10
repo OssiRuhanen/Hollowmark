@@ -743,7 +743,7 @@ function buildLabels() {
     } else if (mode === 3) {
       // The war view names where troops stand and what war has done there.
       const troops = state.creatures.filter((m) => m.faction && m.place === pl.pid).length, p = pl.p, of = (fid) => state.factions[fid]?.name || fid;
-      const marks = [troops && `🛡 ${troops}`, p.occupier && `held by ${of(p.occupier)}`, p.taking && `⚔ ${of(p.taking[0])} taking it, day ${p.taking[1]}`, p.scorched > state.tick && "🔥 scorched", home?.besieged && "⛓ besieged"].filter(Boolean);
+      const marks = [troops && `🛡 ${troops}`, p.occupier && `held by ${of(p.occupier)}`, p.taking && `⚔ ${of(p.taking[0])} taking it, day ${p.taking[1]}`, p.scorched > state.tick && "🔥 scorched", home?.besieged && "⛓ besieged", state.claims?.[pl.pid] && `⚑ ${state.claims[pl.pid] === mine() ? "your" : of(state.claims[pl.pid]) + "'s"} claim`].filter(Boolean);
       el.textContent = `${home?.sigil || placeIcon(p.kind)} ${p.name}${marks.length ? " · " + marks.join(" · ") : ""}`;
       if (!marks.length) el.style.opacity = 0.45;
     } else if (mode === 0) {
@@ -815,6 +815,23 @@ function marketHtml(pid) {
     <tr><th colspan="4">Holds most of</th></tr>${list([...rows].sort((a, b) => b.n - a.n).slice(0, 6))}</table>`;
 }
 
+// What one's own people would weigh of a place that is another's: how they stand, what was seen to guard it,
+// whether a road joins it to their land, their claim to it, and the claim forged from here.
+function warHtml(pl, here) {
+  const me = host && mine(), p = pl.p, o = p.owner;
+  if (!me || !o || !state.factions[o]) return "";
+  const of = (fid) => esc(state.factions[fid]?.name || fid), taking = p.taking ? `<p class="bad">⚔ ${of(p.taking[0])} is taking it: day ${p.taking[1]} of 10</p>` : "";
+  if (o === me) return taking + (p.occupier && p.occupier !== me ? `<p class="bad">🏴 ${of(p.occupier)} holds it</p>` : "");
+  const f = state.factions[me], war = f.hostile?.includes(o), web = state.spies?.[`${me}>${o}`]?.[0] || 0, home = state.factions[o].home === pl.pid;
+  const guards = state.creatures.filter((m) => m.place === pl.pid && m.faction === o).length, folk = here.filter((c) => c.faction === o).length, posts = p.buildings.filter((b) => b.faction === o && /watch|tower|lookout/.test(b.kind)).length;
+  const near = (state.routes || []).some(([a, b]) => (a === pl.pid && state.places[b]?.owner === me) || (b === pl.pid && state.places[a]?.owner === me));
+  const claim = state.claims?.[pl.pid] === me ? `<p class="good">⚑ Your claim: yours at the end of a war you lead, held or not.</p>`
+    : home ? `<p class="muted">A people's home is not claimed: it falls only when none of its folk live.</p>`
+    : web >= 60 ? `<p><button data-claim="${esc(o)}=claim ${esc(pl.pid)}" title="spends 40 of your web of ${web}">⚑ Forge a claim</button> <span class="muted">a cause for war, and the land at its end</span></p>`
+    : `<p class="muted">⚑ A claim wants a web of 60 among them (yours ${web}).</p>`;
+  return `<p><span class="muted">${war ? '<b class="bad">At war</b>' : `Stands ${standWith(me, o) > 0 ? "+" : ""}${standWith(me, o)} with you`} · seen here</span> ${guards} guards, ${folk} folk${posts ? `, ${posts} watch post${posts > 1 ? "s" : ""}` : ""} <span class="muted">· ${near ? "a road from your land" : "no road from your land"}</span></p>${taking}${p.occupier === me ? '<p class="good">🏴 You hold it</p>' : ""}${claim}`;
+}
+
 function drawCard() {
   const card = $("#m3-card"), pl = field.places[picked], s = chosen && tokens.find((t) => t.id === chosen);
   card.hidden = !pl && !s;
@@ -835,6 +852,7 @@ function drawCard() {
   const here = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid);
   card.innerHTML = `<button data-close="1" title="Close">×</button><h3>${placeIcon(p.kind)} ${esc(p.name)}</h3>
     ${host ? `<button class="m3-enter" data-enter="${esc(pl.pid)}" title="Or click the place twice">Step in ›</button>` : ""}
+    ${warHtml(pl, here)}
     <div class="muted">${esc(p.kind)} · ${p.owner ? "land of " + name(p.owner) : "no one's land"}${p.occupier ? " · held by " + name(p.occupier) : ""}</div>
     <p>${esc((p.description || "").split(/(?<=[.;]) /)[0])}</p>
     ${p.resources?.length ? `<p><span class="muted">Yields</span> ${p.resources.map((r) => esc(r.item.replace(/_/g, " "))).join(", ")}</p>` : ""}
@@ -1091,7 +1109,7 @@ function start() {
     const pl = field.places.find((p) => p.pid === e.target.closest("[data-home]")?.dataset.home);
     if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
   };
-  $("#m3-card").onclick = (e) => { if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); if (e.target.dataset.enter || e.target.dataset.close) pick(null); };
+  $("#m3-card").onclick = (e) => { if (e.target.dataset.claim) { realmSend("spy", e.target.dataset.claim); e.target.disabled = true; e.target.textContent = "⚑ Sent: forged the next hour played"; return; } if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); if (e.target.dataset.enter || e.target.dataset.close) pick(null); };
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   scene = new THREE.Scene();
   scene.background = new THREE.Color(...HAZE);
