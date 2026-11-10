@@ -38,6 +38,10 @@ pub fn points(world: &mut World, by: &str, on: &str, n: i32) {
     let tick = world.tick;
     let w = world.wars.entry(k).or_insert_with(|| crate::state::War { since: tick, ..Default::default() });
     w.score += if first { n } else { -n };
+    w.blows.push((tick, if first { n } else { -n }));
+    if w.blows.len() > 20 {
+        w.blows.remove(0);
+    }
     w.weary[if first { 1 } else { 0 }] += (n / 2).max(1) as u32;
 }
 
@@ -61,7 +65,7 @@ pub fn line(world: &World, fid: &str, day: bool) -> Option<String> {
         return None;
     }
     let rules = if day { String::new() } else {
-        format!(" A foe slain counts {SLAIN}, a wagon taken {WAGON}, a building burnt {BURNT}, each place held {HELD}, each day their home is besieged 1. At {WIN} the leader ends the war on its terms (a place it claims or holds becomes its land, else a quarter of the loser's treasury); a war nobody leads ends when both are spent, and none lasts past {MAX_DAYS} days.")
+        format!(" A foe slain counts {SLAIN}, a wagon taken {WAGON}, a building burnt {BURNT}, each place held {HELD}, each day their home is besieged 1. At {WIN} the leader ends the war on its terms (the land it claims of the loser's becomes its own, held or not; with no claim, a quarter of the loser's treasury; land held without a claim goes back); a war nobody leads ends when both are spent, and none lasts past {MAX_DAYS} days.")
     };
     Some(format!("Your people's wars stand: {}.{rules}", foes.join("; ")))
 }
@@ -103,16 +107,23 @@ pub fn dawn(world: &mut World, log: &mut Log) {
         let text = if score.abs() >= LEAD {
             let (win, lose, aim) = if score > 0 { (&a, &b, &aims[0]) } else { (&b, &a, &aims[1]) };
             let (wn, ln) = if score > 0 { (&names.0, &names.1) } else { (&names.1, &names.0) };
-            // The leader's terms: a place it holds, unless it would rather have coin or holds none.
-            let claimed = world.claims.iter().find(|(pid, by)| *by == win && world.places.get(*pid).is_some_and(|p| p.owner.as_deref() == Some(lose.as_str()))).map(|(pid, _)| pid.clone());
-            let land = claimed.or_else(|| world.places.iter().find(|(_, p)| p.owner.as_deref() == Some(lose.as_str()) && p.occupier.as_deref() == Some(win.as_str())).map(|(pid, _)| pid.clone())).filter(|_| aim != "tribute");
-            let terms = match land {
-                Some(pid) => {
-                    let p = world.places.get_mut(&pid).unwrap();
-                    (p.owner, p.occupier) = (Some(win.clone()), None);
-                    format!("{} is {wn}'s land now", p.name)
+            // The leader's terms: the land it claims of the loser's, held or not, unless it would rather have coin;
+            // with no claim, coin. Land held without a claim goes back with the peace (a claim is what a war
+            // is for: the user, Nov 10 2026, found it weak while any place held was as good).
+            let land: Vec<String> = world.claims.iter().filter(|(pid, by)| *by == win && aim != "tribute" && world.places.get(*pid).is_some_and(|p| p.owner.as_deref() == Some(lose.as_str()))).map(|(pid, _)| pid.clone()).collect();
+            let terms = match land.is_empty() {
+                false => {
+                    let mut names = vec![];
+                    for pid in &land {
+                        let p = world.places.get_mut(pid).unwrap();
+                        (p.owner, p.occupier) = (Some(win.clone()), None);
+                        names.push(p.name.clone());
+                        // The loser keeps a claim to what it lost: a cause to come back for it.
+                        world.claims.insert(pid.clone(), lose.clone());
+                    }
+                    format!("{} {} {wn}'s land now, and {ln} keep a claim to it", names.join(", "), if names.len() == 1 { "is" } else { "are" })
                 }
-                None => {
+                true => {
                     let coins = world.factions[lose].treasury / 4;
                     world.factions.get_mut(lose).unwrap().treasury -= coins;
                     world.factions.get_mut(win).unwrap().treasury += coins;

@@ -1020,8 +1020,16 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                         tell_broken(world, &t, fid, faction, "declare war and break", log);
                     }
                     break_truce(world, fid, faction, log);
-                    world.war(fid, faction);
+                    // A war with no cause (no claim to their land, no blood owed) sets every other people against its maker.
                     let owed = blood_between(world, fid, faction);
+                    let claim = world.claims.iter().any(|(pid, by)| by == fid && world.places.get(pid).is_some_and(|p| p.owner.as_deref() == Some(faction.as_str())));
+                    world.war(fid, faction);
+                    if owed.is_empty() && !claim {
+                        for o in world.factions.keys().filter(|o| *o != fid && *o != faction).cloned().collect::<Vec<_>>() {
+                            world.relate(fid, &o, -10);
+                        }
+                        done += " It is a war without cause (no claim to their land, no blood owed): every other people thinks the worse of yours.";
+                    }
                     let cause = if owed.is_empty() { String::new() } else { format!(", for the blood of {}", owed.iter().take(3).map(|(_, v)| world.char_name(v)).collect::<Vec<_>>().join(", ")) };
                     if !cause.is_empty() {
                         done += &format!(" It is war{cause}.");
@@ -14468,8 +14476,9 @@ mod tests {
         assert!(w.places["quarry"].resources.iter().find(|r| r.building == Some(995)).unwrap().def.stock < 30.0);
     }
 
-    // Rule (grand strategy, Nov 10 2026): a war is counted and ends: at 100 the leader takes a place it
-    // holds (else a quarter of the loser's treasury), and a war nobody leads ends when both are spent.
+    // Rule (grand strategy, Nov 10 2026): a war is counted and ends: at 100 the leader takes the land it
+    // claims (else a quarter of the loser's treasury; the loser keeps a claim to what it lost), and a war
+    // nobody leads ends when both are spent.
     #[test]
     fn a_war_is_counted_and_ends_on_the_leaders_terms_or_spent() {
         let (mut w, _c) = world();
@@ -14481,6 +14490,7 @@ mod tests {
         // A place of theirs held counts; with the foes slain it passes 100.
         let p = w.places.get_mut("quarry").unwrap();
         (p.owner, p.occupier) = (Some(b.clone()), Some(a.clone()));
+        w.claims.insert("quarry".into(), a.clone());
         for _ in 0..9 {
             crate::war::points(&mut w, &a, &b, crate::war::SLAIN);
         }
@@ -14489,8 +14499,10 @@ mod tests {
         w.tick += 24;
         crate::war::dawn(&mut w, &mut log);
         assert!(!w.is_hostile(&a, &b), "the war ends");
-        assert_eq!((w.places["quarry"].owner.clone(), w.places["quarry"].occupier.clone()), (Some(a.clone()), None), "the place held is the winner's");
-        // No place held: a quarter of the loser's treasury.
+        assert_eq!((w.places["quarry"].owner.clone(), w.places["quarry"].occupier.clone()), (Some(a.clone()), None), "the place claimed is the winner's");
+        assert_eq!(w.claims.get("quarry"), Some(&b), "and the loser keeps a claim to it");
+        w.claims.clear();
+        // No claim: a quarter of the loser's treasury.
         w.factions.get_mut(&a).unwrap().truces.clear();
         w.factions.get_mut(&b).unwrap().truces.clear();
         w.war(&a, &b);

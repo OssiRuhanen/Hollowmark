@@ -696,6 +696,9 @@ pub struct War {
     pub weary: [u32; 2],
     #[serde(default)]
     pub aim: [String; 2],
+    /// The last 20 blows counted: the hour and the points, above 0 the first side's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blows: Vec<(u64, i32)>,
 }
 
 /// A people's wagon: driven by the engine round its people's works, home and markets (regions).

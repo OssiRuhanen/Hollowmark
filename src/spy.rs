@@ -115,5 +115,10 @@ pub fn line(world: &World, content: &Content, fid: &str) -> Option<String> {
             s += &format!("Your spies among {}: treasury {} coins; store {}{}. ", f.name, f.treasury, if store.is_empty() { "bare".into() } else { store.join(", ") }, if wagons.is_empty() { String::new() } else { format!("; wagons: {}", wagons.join(", ")) });
         }
     }
+    // What a war would be for: the claims it holds, and those held to its own land that it knows of (lost land).
+    let claims: Vec<String> = world.claims.iter().filter(|(_, by)| by.as_str() == fid).filter_map(|(pid, _)| { let p = world.places.get(pid)?; Some(format!("{} ({}'s land)", p.name, world.people_name(p.owner.as_deref()?))) }).collect();
+    if !claims.is_empty() {
+        s += &format!("Your people's claims: {}. A claim is a cause for war, and the land is yours at the end of a war you lead; land held without a claim goes back. ", claims.join(", "));
+    }
     (!s.is_empty()).then(|| s.trim_end().to_string())
 }
