@@ -531,7 +531,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
             format!(" from {}'s purse", world.char_name(c))
         } else {
             let f = world.factions.get_mut(fid).unwrap();
-            if k == COINS { f.treasury -= n } else { bag_take(&mut f.stockpile, &k, n); }
+            if k == COINS { f.treasury -= n; f.flow("troops", -(n as i64)); } else { bag_take(&mut f.stockpile, &k, n); }
             String::new()
         };
         bag_add(&mut world.creatures.iter_mut().find(|c| c.id == x.id).unwrap().carrying, &k, n);

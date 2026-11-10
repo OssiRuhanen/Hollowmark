@@ -8526,6 +8526,7 @@ fn levy(world: &mut World, place: &str, seller: &str, price: u32, caravan: bool)
         // Besieged, half the trade's share reaches the treasury.
         taken = price * rate.min(100) / if f.besieged { 200 } else { 100 };
         f.treasury += taken;
+        f.flow("tax", taken as i64);
         if taken > 0 {
             text = format!(", {taken} of them to the {} treasury", f.name);
         }
@@ -8533,6 +8534,7 @@ fn levy(world: &mut World, place: &str, seller: &str, price: u32, caravan: bool)
     if let Some(f) = world.factions.get_mut(&fid).filter(|f| f.home != place && f.tithe > 0) {
         let tithe = (price - taken) * f.tithe.min(100) / 100;
         f.treasury += tithe;
+        f.flow("tax", tithe as i64);
         taken += tithe;
         if tithe > 0 {
             text += &format!(", {tithe} tithed to the {} treasury", f.name);
@@ -11622,6 +11624,7 @@ fn pay_toll(world: &mut World, content: &Content, cid: &str, to: &str) -> String
     let paid = f.toll.min(c.coins);
     c.coins -= paid;
     f.treasury += paid;
+    f.flow("toll", paid as i64);
     if paid == f.toll { format!(" and pays the {} their toll of {paid} coins", f.name) } else { format!(" and pays the {} {paid} of their {}-coin toll, all they carry", f.name, f.toll) }
 }
 

@@ -84,6 +84,7 @@ pub fn dawn(world: &mut World, log: &mut Log) {
         let pays = paid && world.factions.get(&on).is_some() && world.factions.get(&by).is_some_and(|f| f.treasury >= COST);
         if pays {
             world.factions.get_mut(&by).unwrap().treasury -= COST;
+            world.factions.get_mut(&by).unwrap().flow("spies", -(COST as i64));
         }
         let web = if pays { (web + GROW).min(100) } else { web.saturating_sub(1) };
         if web > 0 && rand::random::<f32>() < web as f32 / 2000.0 {

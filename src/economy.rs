@@ -210,6 +210,10 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
         m.stock.retain(|_, v| *v > 0);
     }
+    // The day's books are closed before the new day's keep is paid.
+    for f in world.factions.values_mut() {
+        f.close_day();
+    }
     keep(world, log);
     let tick = world.tick;
     // Each people with a market is given one wagon, once: in the first days only the two peoples that
@@ -266,6 +270,7 @@ fn keep(world: &mut World, log: &mut Log) {
         }
         let paid = world.factions[&fid].treasury - left;
         world.factions.get_mut(&fid).unwrap().treasury = left;
+        world.factions.get_mut(&fid).unwrap().flow("keep", -(paid as i64));
         world.markets.get_mut(&home).unwrap().purse += paid;
         // The day's wear (sim's dawn) is made good beforehand.
         for b in world.places.values_mut().flat_map(|p| &mut p.buildings).filter(|b| kept.contains(&b.id)) {
@@ -409,6 +414,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
             bag_add(&mut f.stockpile, k, *n);
         }
         w.wares.clear();
+        f.flow("wagons", w.purse as i64);
         f.treasury += std::mem::take(&mut w.purse);
         if !brought.is_empty() {
             let name = f.name.clone();
@@ -430,6 +436,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
             if !buy.is_empty() {
                 let n = f.treasury.min(WAGON_PURSE);
                 f.treasury -= n;
+                f.flow("wagons", -(n as i64));
                 w.purse += n;
             }
         }

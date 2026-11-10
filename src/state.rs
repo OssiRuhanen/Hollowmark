@@ -499,6 +499,9 @@ pub struct Faction {
     /// Its first wagon has been given it (each people with a market begins with one).
     #[serde(default)]
     pub wagon_given: bool,
+    /// The day's book: what came into and went out of its treasury and store (for the map's Economy).
+    #[serde(default)]
+    pub ledger: Ledger,
     /// Treaties it broke: every people sees its word by them (diplomacy went unused after peace
     /// was made in Oct 2026, nothing it agreed to running on or able to be broken).
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -676,6 +679,49 @@ pub struct Toward {
 pub const TRADE_WISHES: [(&str, &str); 3] = [("shun", "trade nothing with them"), ("wary", "trade with them only at a good price, and nothing that arms them"), ("seek", "seek their trade and markets")];
 
 /// What a treaty binds two peoples to beside peace or an alliance, as its offerer put it.
+/// A people's book of a day. `coins` and `goods` are the treasury and store at the last dawn, `today`
+/// the coin named by cause since then (tax, toll, keep, wagons, troops, spies); `day` and `stock` are
+/// the day before: its coin by cause, what was not named as "other", and the store's change by good.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Ledger {
+    #[serde(default)]
+    pub coins: u32,
+    #[serde(default)]
+    pub goods: Bag,
+    #[serde(default)]
+    pub today: BTreeMap<String, i64>,
+    #[serde(default)]
+    pub day: BTreeMap<String, i64>,
+    #[serde(default)]
+    pub stock: BTreeMap<String, i64>,
+}
+
+impl Faction {
+    /// Coin into (or out of) the treasury, named by its cause in the day's book.
+    pub fn flow(&mut self, what: &str, n: i64) {
+        if n != 0 {
+            *self.ledger.today.entry(what.to_string()).or_default() += n;
+        }
+    }
+    /// At dawn the day's book is closed and a new one begun.
+    pub fn close_day(&mut self) {
+        let l = &mut self.ledger;
+        // The first dawn has no day before it to tell of.
+        if l.coins == 0 && l.goods.is_empty() && l.today.is_empty() {
+            (l.coins, l.goods) = (self.treasury, self.stockpile.clone());
+            return;
+        }
+        let mut day = std::mem::take(&mut l.today);
+        let other = self.treasury as i64 - l.coins as i64 - day.values().sum::<i64>();
+        if other != 0 {
+            day.insert("other".into(), other);
+        }
+        let kinds: std::collections::BTreeSet<&String> = self.stockpile.keys().chain(l.goods.keys()).collect();
+        l.stock = kinds.into_iter().map(|k| (k.clone(), self.stockpile.get(k).copied().unwrap_or(0) as i64 - l.goods.get(k).copied().unwrap_or(0) as i64)).filter(|(_, n)| *n != 0).collect();
+        (l.day, l.coins, l.goods) = (day, self.treasury, self.stockpile.clone());
+    }
+}
+
 /// A people's home market: goods and coins of its own, its prices from what it holds (regions).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Market {
@@ -1938,6 +1984,7 @@ impl World {
                     wagons: vec![],
                     trade: BTreeMap::new(),
                     wagon_given: false,
+                    ledger: Default::default(),
                         broken: 0,
                         truces: BTreeMap::new(),
                         besieged: false,
@@ -3271,6 +3318,7 @@ impl World {
                     wagons: vec![],
                     trade: BTreeMap::new(),
                     wagon_given: false,
+                    ledger: Default::default(),
                     broken: 0,
                     truces: BTreeMap::new(),
                     besieged: false,
