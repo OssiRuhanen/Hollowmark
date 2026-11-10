@@ -1271,6 +1271,9 @@ pub struct Guard {
     pub minions: u32,
     pub walls: i32,
     pub defense: i32,
+    /// Of `defense`, what its folk at home stood, awake or asleep: who sleeps does not stand.
+    #[serde(default)]
+    pub folk: i32,
 }
 
 /// A secret marriage, as intel names it.

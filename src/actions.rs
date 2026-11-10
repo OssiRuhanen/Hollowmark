@@ -9699,10 +9699,28 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
 /// What minions raiding the settlement of `fid` at `place` must beat, before the dice.
 pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
     let kin = |m: &Creature| world.minion_strength(m);
-    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum::<i32>()
+    home_folk(world, content, fid, place)
         + world.creatures.iter().filter(|m| m.place == place && m.heading.is_none() && m.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
         + world.defense_at(place, content) * 3
         + world.banner(fid, place, content)
+}
+
+/// What a people's folk at `place` stand in its defense, awake or asleep.
+fn home_folk(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
+    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum()
+}
+
+/// A people's home as counted now. A raid passes the asleep by (creatures::band), but every count
+/// told them in: the Pact's store stood 2146 in the Brotherhood's night and 1520 at its gate with
+/// four asleep, and no raid was made in 20 sessions (w1, session 1358).
+pub fn guard_of(world: &World, content: &Content, fid: &str) -> crate::state::Guard {
+    let home = &world.factions[fid].home;
+    crate::state::Guard {
+        minions: world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).count() as u32,
+        walls: world.defense_at(home, content),
+        defense: settlement_defense(world, content, fid, home),
+        folk: home_folk(world, content, fid, home),
+    }
 }
 
 /// The strength of the minions `c` commands, all of them.
@@ -13503,7 +13521,7 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     let shut = sealed(world, content, &fid, &Bag::new(), &c);
     let sworn: Vec<&str> = f.secret.iter().filter(|_| !shut).map(|x| people_name(world, x)).collect();
     let offers: Vec<String> = f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })).map(|p| motion_text(world, content, &p.motion)).collect();
-    let guard = crate::state::Guard { minions: guards as u32, walls: world.defense_at(&f.home, content), defense: settlement_defense(world, content, &fid, &f.home) };
+    let guard = guard_of(world, content, &fid);
     let text = format!("{}, spied on {}: {}{}{guards} guards and minions, {home} at home; their store's defense about {} (walls {}, counted three times in a raid); coins in homes: {}; aims: {}; their plans: {}.",
         f.name, clock(world.tick),
         if sworn.is_empty() { String::new() } else { format!("secretly sworn allies of {}; ", sworn.join(", ")) },
@@ -15862,7 +15880,7 @@ mod tests {
         // The bird carries a fresh count of an enemy home one made oneself; an old one stays behind.
         let foe = w.factions.keys().find(|k| *k != "ashford").unwrap().clone();
         w.factions.get_mut("ashford").unwrap().hostile.push(foe.clone());
-        let guard = Some(crate::state::Guard { minions: 2, walls: 10, defense: 300 });
+        let guard = Some(crate::state::Guard { minions: 2, walls: 10, defense: 300, folk: 0 });
         let edda = w.characters.get_mut("edda").unwrap();
         edda.activity = None;
         edda.intel.push(Intel { tick: w.tick, about: foe.clone(), text: "their store would stand 300".into(), pacts: vec![], from: None, guard });
@@ -16537,6 +16555,25 @@ mod tests {
         let _ = begin(&mut w, &c, "grist", Action::Raid { want: Bag::new() }, "", &mut log);
         assert!(!w.characters["grist"].inventory.contains_key("ladder"));
         assert!(!w.characters["grist"].inventory.contains_key("firepot"));
+    }
+
+    // Session 1358: a raid passes the asleep by, but every count told them in, so the Brotherhood's
+    // night weighed the Pact's store at 2146 while it stood 1520 at its gate; a count keeps their share.
+    #[test]
+    fn a_count_tells_what_the_store_stands_with_all_asleep() {
+        let (mut w, c) = world();
+        w.creatures.clear();
+        w.characters.get_mut("grist").unwrap().place = "ashford".into();
+        let fid = w.factions.iter().find(|(_, f)| f.home == "ashford").map(|(k, _)| k.clone()).unwrap();
+        for m in w.characters.values_mut().filter(|m| m.faction == fid) {
+            (m.place, m.alive, m.activity) = ("ashford".into(), true, None);
+        }
+        let g = guard_of(&w, &c, &fid);
+        assert!(g.folk > 0 && g.defense == raid_sides(&w, &c, &w.characters["grist"], "ashford").unwrap().2);
+        for m in w.characters.values_mut().filter(|m| m.faction == fid) {
+            m.asleep = true;
+        }
+        assert_eq!(raid_sides(&w, &c, &w.characters["grist"], "ashford").unwrap().2, g.defense - g.folk);
     }
 
     // Rule: a won raid tells only the raiders one secret of the raided people.

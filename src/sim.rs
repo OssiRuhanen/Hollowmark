@@ -949,9 +949,9 @@ impl<'a> Sim<'a> {
         for (cid, fid) in scouts {
             let w = &self.world;
             let f = &w.factions[&fid];
-            let guard = crate::state::Guard { minions: w.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str())).count() as u32, walls: w.defense_at(&f.home, self.content), defense: actions::settlement_defense(w, self.content, &fid, &f.home) };
+            let guard = actions::guard_of(w, self.content, &fid);
             let at_home = w.characters.values().filter(|x| x.alive && x.faction == fid && x.place == f.home && !actions::travelling(x)).count();
-            let text = format!("{}, scouted from {} on {}: its store at {} would stand about {} against a raid (walls {}, counted three times), {at_home} of them at home.", f.name, w.place_name(&w.characters[&cid].place), clock(tick), w.place_name(&f.home), guard.defense, guard.walls);
+            let text = format!("{}, scouted from {} on {}: its store at {} would stand about {} against a raid (walls {}, counted three times), {at_home} of them at home, {} with all of them asleep.", f.name, w.place_name(&w.characters[&cid].place), clock(tick), w.place_name(&f.home), guard.defense, guard.walls, guard.defense - guard.folk);
             let c = self.world.characters.get_mut(&cid).unwrap();
             c.intel.retain(|i| !(i.about == fid && i.from.is_none() && i.text.contains(" scouted from ")));
             c.mind.today.push_back(format!("You count it yourself: {text}"));

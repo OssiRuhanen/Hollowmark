@@ -1633,7 +1633,9 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
 /// skulls, counted thrice, and no raid was offered nor its reason said; no raid in 20 sessions
 /// (session 873), with 3 scaling ladders in their own store.
 fn walls_line(world: &World, content: &Content, c: &Character) -> String {
-    let Some((fid, atk, def, _, _)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| !actions::raid_winnable(*a, *d)) else { return String::new() };
+    let Some((fid, atk, def, _, awake)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| !actions::raid_winnable(*a, *d)) else { return String::new() };
+    // Who sleeps does not stand, and no thief at a gate was told so (w1, session 1358).
+    let folk: i32 = awake.iter().map(|d| actions::strength(&world.characters[d], content)).sum();
     let wall = world.defense_at(&c.place, content);
     let times = 3 - if actions::ladder(c, content).is_some() { 2 } else { 0 } - if actions::firepot(c, content).is_some() { 1 } else { 0 };
     let guards: i32 = world.creatures.iter().filter(|m| m.place == c.place && m.faction.as_deref() == Some(fid.as_str())).map(|m| world.minion_strength(m)).sum();
@@ -1641,6 +1643,7 @@ fn walls_line(world: &World, content: &Content, c: &Character) -> String {
         Some(d) if guards > 1 && actions::tower(c, content).is_none() => format!(" A {} rolled up counts their guards ({guards}) half; used up.", d.name),
         _ => String::new(),
     };
+    let tower = if folk > 0 { format!("{tower} Of it, {folk} is {} awake; who sleeps does not stand.", awake.len()) } else { tower };
     if wall == 0 || times == 0 {
         return if tower.is_empty() { String::new() } else { format!("A raid on {}'s store fails as things stand: you and your people here {atk} vs their defense {def}.{tower}\n", world.factions[&fid].name) };
     }
@@ -3284,7 +3287,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         by.sort();
         let scout = if by.is_empty() { String::new() } else { format!(" Stand awake a road from it ({}) and you count its defense yourself: a fresh report, your people's once you are home, or at once if a messenger bird you carry flies it to one of them there.", by.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
         let post = if near.is_empty() { scout } else { format!("{scout} A watch post of yours there ({}) would show it every night.", near.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
-        let seen = watched.contains(&o.home).then(|| crate::state::Guard { minions: world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str())).count() as u32, walls: world.defense_at(&o.home, content), defense: actions::settlement_defense(world, content, fid, &o.home) });
+        let seen = watched.contains(&o.home).then(|| actions::guard_of(world, content, fid));
         let by = spied(fid).filter(|x| x.2.id != c.id).map_or(String::new(), |x| format!(" ({} brought it home)", x.2.name));
         // 20 sessions of war passed with no raid while the Pact weighed only the Stair's defense, never
         // the Brotherhood's 353,000 coins behind it (w1, session 1226): the night names the prize.
@@ -3317,6 +3320,12 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let open: Vec<String> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p) && !cut.contains(p)).map(|p| world.place_name(&p)).collect();
             if need == 0 { String::new() } else { format!(" Too strong to storm, it can be besieged: hold {need} of its {roads} roads ({}) with minions told to guard a place there (a guards motion hires sellswords from your treasury), and no caravan trades there, its tax brings half and its minions' keep is doubled.", open.join(", ")) }
         };
+        // A raid passes the asleep by, and the night counted them in (w1, session 1358).
+        let asleep = if g.folk <= 0 || odds(g.defense) == 100 { String::new() } else {
+            let d = g.defense - g.folk;
+            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot).", odds(d), odds(d - 3 * g.walls))
+        };
+        let siege = format!("{asleep}{siege}");
         let odds = match (odds(g.defense), odds(best)) {
             (_, 0) => "beyond your people as you know them".to_string(),
             (100, _) => format!("{who} win it on any roll of the dice, with no ladder or firepot{}", if odds(g.defense * 5 / 4) == 100 { ", and would were it a quarter stronger since" } else { "" }),
