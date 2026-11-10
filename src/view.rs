@@ -3330,7 +3330,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // A raid passes the asleep by, and the night counted them in (w1, session 1358).
         let asleep = if g.folk <= 0 || odds(g.defense) == 100 { String::new() } else {
             let d = g.defense - g.folk;
-            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot).", odds(d), odds(d - 3 * g.walls))
+            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot). By dark your company may steal in from a road away and strike as it comes, past its guards' toll, told its odds there.", odds(d), odds(d - 3 * g.walls))
         };
         // Minions sent to raid strike by night, past its sleepers, and no member walks the road (w1, session 1364).
         let ours: i32 = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str())).map(|m| world.minion_strength(m)).sum();

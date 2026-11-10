@@ -86,7 +86,8 @@ pub enum Action {
     Backstab { target: String, #[serde(default)] mercy: String },
     /// Smear a poison on one's weapon: the next blows that land carry it.
     Coat { #[serde(default)] item: String },
-    Raid { #[serde(default)] want: Bag },
+    /// Raid the enemy store here, or, by dark from a road away, the one `on` names.
+    Raid { #[serde(default)] want: Bag, #[serde(default, skip_serializing_if = "String::is_empty")] on: String },
     /// Take a handful from someone or a stockpile here, hoping nobody sees.
     Steal { from: String, items: Bag },
     /// Slip a dose of poison (or a sleeping draught) into the food of someone here.
@@ -4650,7 +4651,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Cast { spell, target, text, about } => Action::Cast { spell: norm(&spell), target: find_char(world, &target), text, about: if about.is_empty() { about } else { find_char(world, &about) } },
         Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
         Action::Coat { item } => Action::Coat { item: find_item(content, &item) },
-        Action::Raid { want } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect() },
+        Action::Raid { want, on } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect(), on: if on.is_empty() { on } else { find_place(world, &on) } },
         Action::Steal { from, items } => {
             let f = find_faction(world, &from);
             let from = if world.factions.contains_key(&f) { f } else if keeper(content, &norm(&from)) { norm(&from) } else { find_char(world, &from) };
@@ -6584,9 +6585,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "poison", None, &[cid], format!("{me} smears {} on their blade: the next {hits} blows that land carry it.", content.item_name(&dose)));
             start(world, cid, action, "coating a blade".into(), 1, why, Bag::new());
         }
-        Action::Raid { want } => {
+        Action::Raid { want, on } => {
+            let road = if on.is_empty() || on == here { 0 } else { steal_in(world, content, cid, &on)? };
             raid(world, content, cid, &want, log)?;
-            start(world, cid, action, "raiding".into(), 1, why, Bag::new());
+            start(world, cid, action, "raiding".into(), 1 + road, why, Bag::new());
         }
         Action::Steal { from, items } => {
             // A home is named by its #id, so its owner's people are looked up too.
@@ -9763,6 +9765,38 @@ pub fn tower(c: &Character, content: &Content) -> Option<String> {
 /// A wax firepot (or the like) the raider carries.
 pub fn firepot(c: &Character, content: &Content) -> Option<String> {
     c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.burns)).map(|(k, _)| k.clone())
+}
+
+/// The enemy homes `c` could steal in on from where they stand: dark now, one road away.
+/// The Brotherhood readied a "sleeping-store job" on Bloodbriar for days, eight smoke pots stored,
+/// and never went: walking in, its guards fall on one first and who would be awake when they came
+/// no night could tell (w1, session 1367). From a road away by dark a company strikes as it comes.
+pub fn steal_in_targets(world: &World, c: &Character) -> Vec<(String, u64)> {
+    if !crate::sim::is_night(world.tick) {
+        return vec![];
+    }
+    world.factions.iter()
+        .filter(|(fid, f)| f.home != c.place && world.is_hostile(fid, &c.faction) && crate::wyrm::of_people(world, fid).is_none() && world.roads_from(&f.home).contains(&c.place))
+        .filter_map(|(_, f)| world.route(&c.place, &f.home, &c.id).map(|r| (f.home.clone(), r.0)))
+        .collect()
+}
+
+/// Steal in on the enemy home `on` with one's people here: all go to its gate at once, past its
+/// guards' toll, and the raid is struck as they come. Returns the road's hours.
+fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str) -> Result<u64, String> {
+    let c = &world.characters[cid];
+    let Some((_, road)) = steal_in_targets(world, c).into_iter().find(|t| t.0 == on) else {
+        return Err(format!("you can steal in on an enemy home only by dark (22:00-6:00) from a place one road from it; {} is not one from here now", world.place_name(on)));
+    };
+    if world.tick < steal_again(content, c) {
+        return Err("you stole or raided too lately; your nerve has not come back".into());
+    }
+    let mut company = crew(world, c, &c.place);
+    company.push(cid.to_string());
+    for r in company {
+        world.characters.get_mut(&r).unwrap().place = on.to_string();
+    }
+    Ok(road)
 }
 
 fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut Log) -> Result<(), String> {
@@ -13102,6 +13136,21 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods a raider{treasures}, a twentieth of their treasury into each raider's own purse, and one of their people's secrets; a loss costs each raider {RAID_LOSS} health; then no theft for a while", raid_chance(atk, def)),
             template: json!({"verb":"raid","want":{}}),
+            args: "want {\"<item>\": n} (optional)",
+        });
+    }
+    if world.tick < steal_again(content, c) {
+        return;
+    }
+    for (home, road) in steal_in_targets(world, c) {
+        let Some((fid, me, def, _, _)) = raid_sides(world, content, c, &home) else { continue };
+        let atk = me + crate::creatures::band_strength(world, content, &crew(world, c, &c.place));
+        if !raid_winnable(atk, def) {
+            continue;
+        }
+        out.push(Choice {
+            label: format!("steal in on {} by dark with your people here ({road}h, past its guards' toll) and raid its store as you come: your side {atk} vs its defense now, its sleepers left out, {def}: you win {} times in 100; a loss costs each raider {RAID_LOSS} health", world.factions[&fid].name, raid_chance(atk, def)),
+            template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
     }
@@ -16593,9 +16642,27 @@ mod tests {
         assert_eq!(def(&w), without - 2 * w.defense_at("ashford", &c));
         w.characters.get_mut("grist").unwrap().inventory.insert("firepot".into(), 1);
         assert_eq!(def(&w), without - 3 * w.defense_at("ashford", &c));
-        let _ = begin(&mut w, &c, "grist", Action::Raid { want: Bag::new() }, "", &mut log);
+        let _ = begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on: String::new() }, "", &mut log);
         assert!(!w.characters["grist"].inventory.contains_key("ladder"));
         assert!(!w.characters["grist"].inventory.contains_key("firepot"));
+    }
+
+    // Session 1367: the Brotherhood readied a sleeping-store raid on Bloodbriar for days and never
+    // went; by dark a company steals in from a road away and strikes as it comes, never by day.
+    #[test]
+    fn a_company_steals_in_by_dark_from_a_road_away() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let road = w.roads_from("ashford")[0].clone();
+        let g = w.characters.get_mut("grist").unwrap();
+        (g.place, g.activity, g.stole) = (road.clone(), None, 0);
+        w.tick = w.tick / 24 * 24 + 12;
+        let raid = Action::Raid { want: Bag::new(), on: "ashford".into() };
+        assert!(begin(&mut w, &c, "grist", raid.clone(), "", &mut log).is_err());
+        w.tick += 11;
+        assert_eq!(steal_in_targets(&w, &w.characters["grist"]).first().map(|t| t.0.as_str()), Some("ashford"));
+        begin(&mut w, &c, "grist", raid, "", &mut log).unwrap();
+        assert_eq!(w.characters["grist"].place, "ashford");
     }
 
     // Session 1358: a raid passes the asleep by, but every count told them in, so the Brotherhood's

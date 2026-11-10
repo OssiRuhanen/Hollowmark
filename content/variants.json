@@ -86,13 +86,20 @@
     "id": "no_caravan_line",
     "note": "A cut: leaves out the caravan's line under the clock (its first wares, 'and 400 other wares', what it buys of yours, its boats at the Stair; ~400 chars to everyone while it is anywhere near): the buy-from-caravan option and its prices stay. 84 caravan buys to 31 between people in session 1352: does the line draw folk to the caravan over each other?",
     "cut": ["Caravan at "],
-    "born": 1352
+    "born": 1352,
+    "ended": "even (mixed): with others 40.5% vs plain 36.0%, idle 9.3% vs 10.7%, deeds 56.9% vs 56.6%, but failed 9.4% vs 8.5%, 1% shorter (not 5%), 3,147 decisions (session 1367); the third arm (beside_you, deed_beside) to pull folk toward each other at about a point more failed"
   },
   {
     "id": "no_schemes",
     "note": "A cut: leaves out the 'Your scheme with ...' lines under HERE (each ~250 chars with its next step; Will held three, ~750 chars, session 1353): the night still plans with them and the day's plan carries their next step. Does the day need them twice?",
     "cut": ["Your scheme with "],
     "born": 1353
+  },
+  {
+    "id": "orders_keep",
+    "note": "A wording: the minions' option says '(now: 2 sellsword guard home; orders stand)', and Ted restated a standing guard order 36 times in session 1367 (2.4% of all decisions, 'keep that shift in place'), as Mordekai, Severine and Nagash did before: does saying the orders keep without one's word stop the restating?",
+    "replace": [["; orders stand)", "; they keep these orders without your word, so give one only to change them)"]],
+    "born": 1367
   },
   {
     "id": "rival",
