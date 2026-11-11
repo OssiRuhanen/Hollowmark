@@ -290,7 +290,6 @@
   "picklock_roll": {"name": "picklock's roll", "kind": "material", "value": 60, "picks": 9},
   "hand_of_glory": {"name": "hand of glory", "kind": "material", "value": 90, "picks": 11},
   "night_sceptre": {"weight": 2, "name": "gilded night-sceptre", "kind": "material", "value": 320, "treasure": true},
-  "nightjar_cowl": {"name": "nightjar's cowl", "kind": "tool", "value": 140, "work": 3.6, "skills": ["stealth"], "wear": 0.03},
   "moth_hood": {"name": "moth-silk hood", "kind": "tool", "value": 210, "work": 4.2, "skills": ["stealth"], "wear": 0.02},
   "soot_dust": {"name": "soot dusting powder", "kind": "tool", "value": 4, "work": 1.5, "skills": ["investigation"], "wear": 0.35},
   "tell_bells": {"name": "string of tell-bells", "kind": "material", "value": 8, "alarm": 0.4},

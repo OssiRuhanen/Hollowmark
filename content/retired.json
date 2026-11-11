@@ -464,5 +464,8 @@
   "copy_starwatch_chronicle": "copy_ruin_transcript",
   "wash_charter_palimpsest": "seethe_flax_paper",
   "open_table": "give_alms_supper",
-  "light_paschal_fire": "toll_knell"
+  "light_paschal_fire": "toll_knell",
+  "render_lampblack": "smoke_tallow_lampblack",
+  "nightjar_cowl": "moth_hood",
+  "sew_nightjar_cowl": "sew_moth_hood"
 }
