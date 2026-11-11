@@ -866,8 +866,14 @@ pub struct Faith {
 
 /// The believer with the most devotion leads a faith.
 /// A faith's name as compared: case, "the", "'s", underscores and curly quotes aside.
+/// A faith's name as its words, sorted, without "the", "of" or "'s": "The Quiet of the Silent One"
+/// and "The Silent One's Quiet" kept 10 and 12 believers in two flocks (w1, chat note 231.1).
 pub fn faith_key(s: &str) -> String {
-    s.to_lowercase().replace(['_', '-'], " ").replace('’', "'").replace("'s", "").trim().trim_start_matches("the ").trim().to_string()
+    let s = s.to_lowercase().replace(['_', '-'], " ").replace('’', "'").replace("'s", "");
+    let mut words: Vec<&str> = s.split_whitespace().filter(|w| !matches!(*w, "the" | "of" | "a" | "an")).collect();
+    words.sort();
+    words.dedup();
+    words.join(" ")
 }
 
 /// A believer carrying a voice relic (the Tongueless Bell) leads it before any devotion.

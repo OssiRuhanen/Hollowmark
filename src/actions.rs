@@ -233,7 +233,8 @@ fn church(world: &World, content: &Content, place: &str) -> Option<u64> {
 fn same_faith(world: &World, name: &str) -> Option<String> {
     let key = crate::state::faith_key;
     let k = key(name);
-    world.faiths.keys().find(|f| key(f) == k).or_else(|| world.faiths.keys().find(|f| { let x = key(f); x.len() >= 4 && k.len() >= 4 && (x.contains(&k) || k.contains(&x)) })).cloned()
+    let within = |a: &str, b: &str| a.split(' ').all(|w| b.split(' ').any(|v| v == w));
+    world.faiths.keys().find(|f| key(f) == k).or_else(|| world.faiths.keys().find(|f| { let x = key(f); x.len() >= 4 && k.len() >= 4 && (within(&k, &x) || within(&x, &k)) })).cloned()
 }
 
 /// How far a performance, ballad or sermon here carries: a great hall or cathedral's pull, or 1.
@@ -17046,7 +17047,8 @@ mod tests {
         let (mut w, _) = world();
         w.faiths.insert("The Silent One's Quiet".into(), Faith { teaching: "Cherish silence.".into(), prophet: "edda".into(), since: 0, work: String::new() });
         // And "the_silent_one's_quiet" and "The Silent One’s Quiet" split it again in three (w1, Oct 29).
-        for name in ["the quiet", "The Silent One", "Silent One's Quiet", "the_silent_one's_quiet", "The Silent One’s Quiet"] {
+        // And "The Quiet of the Silent One" kept 10 of 22 apart, its words turned about (w1, chat note 231.1).
+        for name in ["the quiet", "The Silent One", "Silent One's Quiet", "the_silent_one's_quiet", "The Silent One’s Quiet", "The Quiet of the Silent One"] {
             assert_eq!(same_faith(&w, name).as_deref(), Some("The Silent One's Quiet"), "{name}");
         }
         assert_eq!(same_faith(&w, "The Old Ways"), None);
