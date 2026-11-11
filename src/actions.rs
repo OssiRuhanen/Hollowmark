@@ -10046,10 +10046,12 @@ pub fn boats_at(world: &World, content: &Content, place: &str) -> bool {
     d.place_at(world.tick) != place && (d.port == place || harbours(world, content).iter().any(|h| h == place))
 }
 
-/// Whether the caravan buys at `place` while there: everywhere but the thieves' landing, unless `port_buys`.
+/// Whether the caravan buys at `place` while there: everywhere but the thieves' landing, unless `port_buys`
+/// or a harbour stands there (chat note 214.1: four brothers built one at the Stair "to make overseas
+/// captains pay", where it added nothing).
 pub fn caravan_buys_at(world: &World, content: &Content, place: &str) -> bool {
     let d = &content.caravan;
-    d.port_buys || place != d.port || d.place_at(world.tick) == place
+    d.port_buys || place != d.port || d.place_at(world.tick) == place || harbours(world, content).iter().any(|h| h == place)
 }
 
 /// Whether `place` is the home of a besieged people.
@@ -18423,7 +18425,8 @@ mod tests {
     }
 
     // Rule, session 1416 (the Marevanti League's seaport): the boats put in at a harbour and buy
-    // there, though they still buy nothing at the thieves' landing.
+    // there, though they buy nothing at the thieves' landing until a harbour stands there too
+    // (chat note 214.1, session 1421).
     #[test]
     fn boats_put_in_and_buy_at_a_harbour() {
         let (mut w, c) = world();
@@ -18434,7 +18437,10 @@ mod tests {
         assert!(!boats_at(&w, &c, &here));
         w.places.get_mut(&here).unwrap().buildings.push(Building { id: 9, kind: "harbour".into(), ..Default::default() });
         assert!(boats_at(&w, &c, &here) && caravan_here(&w, &c, &here) && caravan_buys_at(&w, &c, &here));
-        assert!(!caravan_buys_at(&w, &c, &c.caravan.port) || c.caravan.port_buys);
+        let port = c.caravan.port.clone();
+        assert!(!caravan_buys_at(&w, &c, &port) || c.caravan.port_buys);
+        w.places.get_mut(&port).unwrap().buildings.push(Building { id: 10, kind: "harbour".into(), ..Default::default() });
+        assert!(caravan_buys_at(&w, &c, &port));
     }
 
     // Bug, session 948: 96 ballads of "the sailors" or a people ("the_crimson_pact") failed as

@@ -935,7 +935,7 @@ impl<'a> Sim<'a> {
             }
             if !d.port.is_empty() && !port {
                 let wares = actions::caravan_wares(self.content, &d.port_sells);
-                let buys = if d.port_buys { "buying from the same purse" } else { "buying nothing at a thieves' landing" };
+                let buys = if actions::caravan_buys_at(&self.world, self.content, &d.port) { "buying from the same purse" } else { "buying nothing at a thieves' landing" };
                 self.log.push(tick, "caravan", Some(&d.port), &[], format!("Its boats put in at {} until {}, {buys}, with {wares} from overseas for sale.", self.world.place_name(&d.port), clock(arrived + d.stays_hours)));
                 for h in actions::harbours(&self.world, self.content).into_iter().filter(|h| *h != d.port && *h != place) {
                     self.log.push(tick, "caravan", Some(&h), &[], format!("Its boats put in at the harbour of {} until {}, buying from the same purse, with {wares} from overseas for sale.", self.world.place_name(&h), clock(arrived + d.stays_hours)));
