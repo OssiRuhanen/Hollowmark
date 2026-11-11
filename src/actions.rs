@@ -1353,13 +1353,24 @@ fn tool<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<(&'a str
         .filter(|(_, n)| **n > 0)
         .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
         // A tool helps the work it is made for: iron tools baked, brewed and played a tune once.
-        .filter(|(_, i)| i.work > 0.0 && i.skills.iter().any(|s| s == skill) && serves(i, c))
+        .filter(|(_, i)| i.work > 0.0 && i.skills.iter().any(|s| s == skill) && serves(i, c) && skill_level(c, skill) >= i.handles)
         .map(|(id, i)| (id.as_str(), i.work))
         .max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 pub fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
     tool(c, content, skill).map_or(1.0, |t| t.1)
+}
+
+/// Why `c` cannot gather a source worked only with a tool in hand (fish of the deep sea, from a ship).
+fn untooled(content: &Content, c: &Character, r: &Resource) -> Option<String> {
+    if !r.def.tool || tool(c, content, &r.def.skill).is_some() {
+        return None;
+    }
+    let mut kinds: Vec<(&String, &crate::content::ItemDef)> = content.items.iter().filter(|(_, d)| d.work > 0.0 && d.skills.contains(&r.def.skill)).collect();
+    kinds.sort_by_key(|(_, d)| d.handles);
+    let kinds: Vec<String> = kinds.iter().map(|(k, d)| format!("{} ({k}, {} {})", d.name, r.def.skill, d.handles)).collect();
+    Some(format!("the {} here ({}) is worked only with one of these in your pack, at your {} level or above: {}", content.item_name(&r.def.item), r.def.source, r.def.skill, kinds.join(", ")))
 }
 
 /// An explorer's kit, chart or needle counts as levels of exploring: work 1.3 is +3.
@@ -3483,7 +3494,7 @@ fn find(world: &mut World, content: &Content, here: &str, cid: &str, me: &str, l
     // Searched out, only a dowsing rod finds more, and only a vein.
     let caches: Vec<&crate::content::CacheDef> = e.caches.iter().filter(|c| c.min_skill <= lvl && !sure).collect();
     if let Some(v) = veins.choose(&mut rng).filter(|_| caches.is_empty() || rng.gen_bool(0.5)) {
-        let def = crate::content::ResourceDef { item: v.item.clone(), stock: v.stock, max: v.stock, regen_per_day: 0.0, hours_per_unit: v.hours_per_unit, skill: v.skill.clone(), source: v.source.clone(), held: false };
+        let def = crate::content::ResourceDef { item: v.item.clone(), stock: v.stock, max: v.stock, regen_per_day: 0.0, hours_per_unit: v.hours_per_unit, skill: v.skill.clone(), source: v.source.clone(), held: false, tool: false };
         world.places.get_mut(here).unwrap().resources.push(Resource { def, building: None, found: true, used: 0, sown: 0 });
         return format!("{me} finds {} {} in the country around {}: anyone may dig it out, and it does not grow back.", v.stock, content.item_name(&v.item), world.place_name(here));
     }
@@ -5172,6 +5183,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let place = &world.places[&here];
             // The source the option named; the richest other one if it is gone; not one its keeper keeps from you.
             let keeps = |r: &Resource| r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)).filter(|b| !b.open_to(&c) || b.fee_for(&c) > c.coins).map(|b| keeper_terms(world, b)).or_else(|| held_from(world, &c, &here, r));
+            let keeps = |r: &Resource| keeps(r).or_else(|| untooled(content, &c, r));
             let mine = |r: &Resource| r.def.item == item && r.def.stock >= 1.0 && keeps(r).is_none();
             let Some(i) = place.resources.iter().position(|r| mine(r) && r.building == at)
                 .or_else(|| place.resources.iter().enumerate().filter(|(_, r)| mine(r)).max_by(|a, b| a.1.def.stock.total_cmp(&b.1.def.stock)).map(|(i, _)| i))
@@ -11506,7 +11518,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         match res.iter_mut().find(|x| x.found && x.def.item == "stone") {
             Some(x) => (x.def.stock, x.def.max, x.def.source) = (rite.seam, rite.seam, source),
             None => {
-                let def = crate::content::ResourceDef { item: "stone".into(), stock: rite.seam, max: rite.seam, regen_per_day: 0.0, hours_per_unit: 0.4, skill: "mining".into(), source, held: false };
+                let def = crate::content::ResourceDef { item: "stone".into(), stock: rite.seam, max: rite.seam, regen_per_day: 0.0, hours_per_unit: 0.4, skill: "mining".into(), source, held: false, tool: false };
                 res.push(Resource { def, building: None, found: true, used: 0, sown: 0 });
             }
         }
@@ -12148,7 +12160,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
 fn finds<'a>(content: &'a Content, c: &Character, item: &str, skill: &str) -> impl Iterator<Item = (&'a String, f32)> {
     let lvl = skill_level(c, skill);
     content.items.iter().filter_map(move |(k, d)| {
-        d.found.as_ref().filter(|f| lvl >= f.min_skill && f.with.iter().any(|w| w == item) && (f.tool.is_empty() || c.inventory.get(&f.tool).is_some_and(|n| *n > 0))).map(|f| (k, f.chance))
+        d.found.as_ref().filter(|f| lvl >= f.min_skill && f.with.iter().any(|w| w == item) && (f.tool.is_empty() || c.inventory.get(&f.tool).is_some_and(|n| *n > 0)) && (f.skill.is_empty() || f.skill == skill)).map(|f| (k, f.chance))
     })
 }
 
@@ -12173,7 +12185,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
     for r in fullest {
         let keeper = r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id));
-        if listed.contains(&&r.def.item) || marked_down(c, &r.def.skill) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) || held_from(world, c, &c.place, r).is_some() {
+        if listed.contains(&&r.def.item) || marked_down(c, &r.def.skill) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) || held_from(world, c, &c.place, r).is_some() || untooled(content, c, r).is_some() {
             continue;
         }
         // Bennet, undead at the Athenaeum, drew its well's water 5 times in session 921 though the well feeds
@@ -15989,6 +16001,22 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.factions[&faction].stockpile["wood"], before + planned);
         assert!(!w.characters["edda"].inventory.contains_key("wood"));
+    }
+
+    // Rule (seafaring, Nov 11 2026): a harbour's deep water is fished only from a ship, and a ship
+    // serves only one who can sail it (a cog at seafaring 15).
+    #[test]
+    fn deep_water_wants_a_ship_one_can_sail() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        let def = c.buildings["harbour"].resource.clone().unwrap();
+        w.places.get_mut(&here).unwrap().resources = vec![Resource { def: crate::content::ResourceDef { stock: 50.0, ..def }, building: None, found: false, used: 0, sown: 0 }];
+        let fish = Action::Gather { item: "fish".into(), hours: 2, at: None };
+        w.characters.get_mut("edda").unwrap().inventory.insert("cog".into(), 1);
+        assert!(begin(&mut w, &c, "edda", fish.clone(), "", &mut log).is_err());
+        w.characters.get_mut("edda").unwrap().inventory.insert("skiff".into(), 1);
+        begin(&mut w, &c, "edda", fish, "", &mut log).unwrap();
     }
 
     // Rule (Adanneon's smoker, session 925): comb taken under a reed smoker draws only half from the nest.

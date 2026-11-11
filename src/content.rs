@@ -42,6 +42,9 @@ pub struct Find {
     /// Only to one carrying this tool (Velora's sea-silk pearl net, session 904).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tool: String,
+    /// Only to one gathering by this skill, and `min_skill` is of it (seafaring: not a fisher's nets).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub skill: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -69,6 +72,9 @@ pub struct ItemDef {
     /// Strength a weapon, armor or shield adds; the best of each kind counts.
     #[serde(default)]
     pub power: i32,
+    /// A tool that serves only one of this level at its skills (a ship: seafaring 15 sails a cog).
+    #[serde(default)]
+    pub handles: u32,
     /// Work speed a tool gives at its skills (all skills when none are named).
     #[serde(default)]
     pub work: f32,
@@ -790,6 +796,9 @@ pub struct ResourceDef {
     /// The land's own: only the people whose land the place is, and their allies, gather it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// Gathered only with a tool of its skill in hand that one can handle: a ship at sea.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tool: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
