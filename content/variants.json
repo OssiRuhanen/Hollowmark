@@ -121,7 +121,14 @@
     "id": "no_news",
     "note": "A cut: leaves out the day's 'News: ...' lines under HERE (Seraphine saw four on one theft at the Stair, ~480 chars, session 1381); the night hears all the news and plans with it, and those beside one stand listed below. Does the day act better without being told twice?",
     "cut": ["News: "],
-    "born": 1381
+    "born": 1381,
+    "ended": "even: failed 7.9% vs plain 9.5%, idle 11.9% vs 11.9%, deeds 46.5% vs 46.4%, with others 27.0% vs 26.0%, 1% shorter (not 5%), 3,052 decisions (session 1398)"
+  },
+  {
+    "id": "no_beliefs",
+    "note": "A cut: leaves out the 'You believe: ...' line under HERE (Alban's held three, ~330 chars, session 1398: a haggle over a dirge, which wards turn trolls, a lie about the chart); the night reads these beliefs and plans with them. Does the day act as well without them?",
+    "cut": ["You believe: "],
+    "born": 1398
   },
   {
     "id": "no_sites",

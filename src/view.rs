@@ -1860,7 +1860,8 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         let house = world.collects(&k.creditor, content);
         if k.debtor == c.id {
             let seized = if house { "; unpaid then, their counting house takes it from your purse, pack and chest" } else { "" };
-            let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay{seized}).", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
+            let swap = if world.contracts.iter().any(|o| o.status == Deal::Open && o.debtor == k.creditor && o.creditor == c.id && o.due == k.due) { "; a swap: both halves change hands by themselves once you two stand together, each carrying their part" } else { "" };
+            let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay{seized}{swap}).", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
         } else if k.creditor == c.id {
             let seized = if house { " (unpaid then, your counting house takes it from them)" } else { "" };
             let _ = writeln!(s, "{} owes you {} by {}{seized}.", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due));

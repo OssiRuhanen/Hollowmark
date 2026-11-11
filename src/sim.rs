@@ -989,6 +989,24 @@ impl<'a> Sim<'a> {
 
     fn contracts(&mut self) {
         let tick = self.world.tick;
+        // The two halves of a swap change hands once both stand together holding their parts: each
+        // waited on the other to give first, and 51 of 206 two-sided talk deals broke both ways in
+        // the same hour (ticks 125000-131410; Velora's 30 plank for Adanneon's 30 coins, session 1398).
+        let swaps: Vec<(Contract, Contract)> = self.world.contracts.iter().filter(|a| a.status == Deal::Open)
+            .filter_map(|a| self.world.contracts.iter().find(|b| b.id > a.id && b.status == Deal::Open && b.due == a.due && b.debtor == a.creditor && b.creditor == a.debtor).map(|b| (a.clone(), b.clone())))
+            .collect();
+        for (a, b) in swaps {
+            let (Some(x), Some(y)) = (self.world.characters.get(&a.debtor), self.world.characters.get(&b.debtor)) else { continue };
+            if !(x.alive && y.alive && x.place == y.place && !actions::travelling(x) && !actions::travelling(y) && actions::char_has(x, &a.owed) && actions::char_has(y, &b.owed)) {
+                continue;
+            }
+            for k in [&a, &b] {
+                actions::char_take(self.world.characters.get_mut(&k.debtor).unwrap(), &k.owed);
+                crate::wyrm::received(&mut self.world, &k.creditor, &k.owed);
+                actions::char_give(self.world.characters.get_mut(&k.creditor).unwrap(), &k.owed);
+                actions::settle_debts(&mut self.world, self.content, &k.debtor, &k.creditor, &k.owed, k.id, &mut self.log);
+            }
+        }
         let mut broken = vec![];
         for k in self.world.contracts.iter_mut().filter(|k| k.status == Deal::Open && k.due <= tick) {
             k.status = Deal::Broken;
