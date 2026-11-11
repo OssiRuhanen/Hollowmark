@@ -453,5 +453,9 @@
   "tallow": "dripping",
   "render_tallow": "render_carcass",
   "pemmican": "ration",
-  "pound_pemmican": "pack_rations"
+  "pound_pemmican": "pack_rations",
+  "gold_wire": "grave_gold",
+  "draw_gold_wire": "cut_the_bar",
+  "draw_plate": "jewellers_loupe",
+  "punch_draw_plate": "grind_jewellers_loupe"
 }
