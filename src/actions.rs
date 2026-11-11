@@ -4155,9 +4155,13 @@ pub fn peace_foe(world: &World, c: &Character) -> Option<(String, String)> {
 /// content. Worth alone put most goods at 0c in the answer to an offer: a comb of honey asked for
 /// 2 coins looked fair, and four offers in five were turned down (sessions 469-473).
 pub fn going_price(world: &World, content: &Content, item: &str) -> u32 {
-    let mut asked: Vec<u32> = world.stalls.values().filter_map(|s| s.prices.get(item).copied()).filter(|p| *p > 0).collect();
+    let worth = content.items.get(item).map_or(0, |d| d.value);
+    // Session 1395: flax (worth 1) went from 2c to 70c on stalls, as the day told each holder to
+    // ask the going price, the middle of what was asked; Archeon paid some 4,500 coins for it and
+    // eight sales at a market that buys no flax failed. A cry past five times worth is a hope.
+    let mut asked: Vec<u32> = world.stalls.values().filter_map(|s| s.prices.get(item).copied()).filter(|p| *p > 0 && *p <= (5 * worth).max(10)).collect();
     asked.sort();
-    let mid = asked.get(asked.len() / 2).copied().unwrap_or_else(|| content.items.get(item).map_or(0, |d| d.value));
+    let mid = asked.get(asked.len() / 2).copied().unwrap_or(worth);
     // Session 1371: Raivo cried far-port spice at its 35c "going price" six times and sold none,
     // while the caravan's wagons, holding 1234 of it, sold it at 27c: none pays above the caravan.
     if world.caravan.stock.get(item).is_some_and(|n| *n > 0) && content.items.contains_key(item) { mid.min(caravan_asks(content, item)) } else { mid }
@@ -17852,6 +17856,18 @@ mod tests {
         w.stalls.insert("brann".into(), Stall { place, name: "Brann's".into(), goods: Bag::from([("bread".into(), 5)]), prices: Bag::from([("bread".into(), 9)]), till: 0 });
         begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("bread".into(), 4)]) }, "", &mut log).unwrap();
         assert_eq!(w.stalls["brann"].prices["bread"], 4);
+    }
+
+    // Bug: flax, worth 1, cried at 70c on seven stalls became its "going price", and the day told
+    // every holder to ask as much (session 1395).
+    #[test]
+    fn a_cry_far_past_worth_is_no_going_price() {
+        let (mut w, c) = world();
+        let place = w.characters["brann"].place.clone();
+        for (i, p) in [70, 70, 2].into_iter().enumerate() {
+            w.stalls.insert(format!("s{i}"), Stall { place: place.clone(), name: "s".into(), goods: Bag::from([("flax".into(), 5)]), prices: Bag::from([("flax".into(), p)]), till: 0 });
+        }
+        assert_eq!(going_price(&w, &c, "flax"), 2);
     }
 
     // Bug: Alban cried the wyrm scale in his people's store from an empty pack 4 times (session 1344).
