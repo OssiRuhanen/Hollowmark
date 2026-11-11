@@ -1573,7 +1573,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // Old notices fade from the board after a day (they stay in the archive).
     let attests = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(1) {
-        let hand = if attests && n.hand() != n.by { format!(" (your ledger of hands knows the writing: {}'s, under a counterfeit seal)", world.char_name(n.hand())) } else { String::new() };
+        let hand = if attests && n.hand() != n.by { format!(" (your casebook knows the writing: {}'s, under a counterfeit seal)", world.char_name(n.hand())) } else { String::new() };
         let _ = writeln!(s, "Notice by {} ({}): \"{}\"{hand}", world.char_name(&n.by), clock(n.tick), clip(&n.text, 100));
     }
     s

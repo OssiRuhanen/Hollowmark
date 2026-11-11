@@ -501,5 +501,9 @@
   "rubble_core": "ashlar",
   "pour_rubble_core": "dress_ashlar",
   "burn_bone_lime": "burn_lime",
-  "temper_fireclay": "fire_bricks"
+  "temper_fireclay": "fire_bricks",
+  "account_book": "tally_slate",
+  "bind_account_book": "rule_tally_slate",
+  "hand_ledger": "casebook",
+  "rule_hand_ledger": "bind_casebook"
 }

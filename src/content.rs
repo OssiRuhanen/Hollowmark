@@ -2085,7 +2085,8 @@ impl Content {
             let hoard = match i.decoy { Some(p) if p > 0 => format!("; a hoarder raiding the store grabs it first and drops {p}% of his hoard"), _ => String::new() };
             format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in, or left on the ground on whoever lifts it, and does not spot it: {:.0} harm{fever}, nothing taken, and is spent; one who spots it takes it{hoard})", i.trap)
         } else if i.tallies {
-            " (deposit in your people's stockpile: it counts what each of you takes out less what each puts in, in coins' worth, and all your people see the count at night; taken out, its count is wiped)".into()
+            let names = if i.ledgers { "; carried or kept there, whoever takes coins from it unseen is named at once, and may be seized for it, unless a wary thief spots it and takes it too" } else { "" };
+            format!(" (deposit in your people's stockpile: it counts what each of you takes out less what each puts in, in coins' worth, and all your people see the count at night; taken out, its count is wiped{names})")
         } else if i.ledgers {
             " (carried or in your people's stockpile, whoever takes coins from it unseen is named to you at once, and may be seized for it; a wary thief may spot it and take it too)".into()
         } else if i.stains {

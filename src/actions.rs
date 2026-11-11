@@ -6603,7 +6603,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some((seal, vid)) = forged {
                 bag_take(inv, &seal, 1);
                 let vname = world.char_name(&vid);
-                let tell = if attests { format!(" Your ledger of hands knows the writing: it is {me}'s, under a counterfeit seal.") } else if spotted { " The hand and the seal are not quite theirs: someone forged it.".into() } else { String::new() };
+                let tell = if attests { format!(" Your casebook knows the writing: it is {me}'s, under a counterfeit seal.") } else if spotted { " The hand and the seal are not quite theirs: someone forged it.".into() } else { String::new() };
                 log.push(tick, "letter", None, &[&oid], format!("{vname}'s {bird} finds {oname}, a message tied to its leg{tied}: \"{text}\"{tell}"));
                 log.push(tick, "letter", None, &[cid], format!("{me}'s {bird} finds {oname} with a message{tied} under {vname}'s name and counterfeit seal: \"{text}\""));
                 if let Some(l) = letter.filter(|_| !spotted) {
@@ -20252,7 +20252,7 @@ mod tests {
     // Rule: an account book in a pack names who took coins from it unseen to the robbed, who may seize
     // them for it (Archeon's honest purse, session 994), unless the thief spots it.
     #[test]
-    fn an_account_book_names_a_coin_thief() {
+    fn a_tally_slate_names_a_coin_thief() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let vid = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
@@ -20262,7 +20262,7 @@ mod tests {
         let place = w.characters[&vid].place.clone();
         let named = (0..40).any(|_| {
             w.clues.clear();
-            w.characters.get_mut(&vid).unwrap().inventory = Bag::from([(COINS.to_string(), 100), ("account_book".to_string(), 1)]);
+            w.characters.get_mut(&vid).unwrap().inventory = Bag::from([(COINS.to_string(), 100), ("tally_slate".to_string(), 1)]);
             let e = w.characters.get_mut("edda").unwrap();
             (e.place, e.asleep, e.stole, e.activity) = (place.clone(), false, 0, None);
             begin(&mut w, &c, "edda", Action::Steal { from: vid.clone(), items: Bag::from([(COINS.to_string(), 5)]) }, "", &mut log).unwrap();
