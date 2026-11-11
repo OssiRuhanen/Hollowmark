@@ -89,6 +89,11 @@ fn moved(text: String, action: &Action, before: &Bag, after: &Bag) -> String {
     let less = |a: &Bag, b: &Bag| -> Bag { a.iter().filter(|(k, n)| **n > b.get(*k).copied().unwrap_or(0)).map(|(k, n)| (k.clone(), n - b.get(k).copied().unwrap_or(0))).collect() };
     let put = if matches!(action, Action::Deposit { .. }) { "items" } else { "put" };
     let args: serde_json::Map<String, Value> = [(put, less(before, after)), ("take", less(after, before))].into_iter().filter(|(_, b)| !b.is_empty()).map(|(k, b)| (k.to_string(), json!(b))).collect();
+    // Nothing moved (it was in the store already): keep what was named, or the next try is not
+    // known for the same and "finds it already stored" spends another hour (chat note 47.1).
+    if args.is_empty() {
+        return text;
+    }
     let head = text.rfind(" {").map_or(text.as_str(), |i| &text[..i]);
     format!("{head} {}", Value::Object(args))
 }
@@ -3174,6 +3179,11 @@ mod tests {
         let action = Action::Stash { put: put.clone(), take: Bag::new() };
         let text = moved("put goods or coins {\"put\":{\"star_iron\":17}}".into(), &action, &put, &Bag::from([("star_iron".to_string(), 12)]));
         assert_eq!(text, "put goods or coins {\"put\":{\"star_iron\":5}}");
+        // Bug: Corvin stored star iron already in the store; his day read "{}", so the second try
+        // was not known as a repeat and spent another hour (session 1401, chat note 47.1).
+        let deposit = Action::Deposit { items: Bag::from([("star_iron".to_string(), 1)]) };
+        let text = moved("deposit items {\"items\":{\"star iron\":1}}".into(), &deposit, &Bag::new(), &Bag::new());
+        assert_eq!(text, "deposit items {\"items\":{\"star iron\":1}}");
     }
 
     #[test]
