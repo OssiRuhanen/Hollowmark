@@ -4872,8 +4872,9 @@ pub fn unpack(world: &mut World, content: &Content, cid: &str, keep: &Bag, log: 
 }
 
 /// Food and drink from one's home or chest here to fill the pack to 3 of each for the road,
-/// the most plentiful first, beside what one carries.
-fn provisions(world: &World, content: &Content, c: &Character) -> Bag {
+/// the most plentiful first, beside what one carries; for a place still hiding something, food
+/// enough to search it on arrival too.
+fn provisions(world: &World, content: &Content, c: &Character, to: &str) -> Bag {
     if !world.has_needs(c) {
         return Bag::new();
     }
@@ -4888,6 +4889,25 @@ fn provisions(world: &World, content: &Content, c: &Character) -> Bag {
             let m = n.min(need);
             if m > 0 {
                 out.insert(k.clone(), c.inventory.get(k).copied().unwrap_or(0) + m);
+                need -= m;
+            }
+        }
+    }
+    // Seraphine Voss left home with 3 food, ate one on the 2h road and was not offered explore at
+    // the Hollow Lantern (it asks 3), so walked home for food and back 20 times (session 1422).
+    if hidden_at(world, content, c, to) {
+        let road = |k: &str| content.items.get(k).is_some_and(|d| d.kind == "food" || d.kind == "raw_food");
+        let held = |out: &Bag, k: &str| out.get(k).or(c.inventory.get(k)).copied().unwrap_or(0);
+        let mut keys: Vec<&String> = c.inventory.keys().chain(out.keys()).filter(|k| road(k)).collect();
+        keys.sort();
+        keys.dedup();
+        let mut need = (SUPPLIES + 2).saturating_sub(keys.iter().map(|k| held(&out, k)).sum());
+        let mut stored: Vec<(String, u32)> = own.iter().filter(|(k, _)| road(k)).map(|(k, n)| (k.clone(), n.saturating_sub(held(&out, k)))).filter(|(_, n)| *n > 0).collect();
+        stored.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        for (k, n) in stored {
+            let m = n.min(need);
+            if m > 0 {
+                out.insert(k.clone(), held(&out, &k) + m);
                 need -= m;
             }
         }
@@ -5097,7 +5117,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let me_c = &world.characters[cid];
             let more: Bag = keep.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(me_c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
             let mut want: Bag = content.cut(content.room(&me_c.inventory), &more).into_iter().map(|(k, n)| (k.clone(), n + me_c.inventory.get(&k).copied().unwrap_or(0))).collect();
-            for (k, n) in provisions(world, content, me_c) {
+            for (k, n) in provisions(world, content, me_c, &to) {
                 let e = want.entry(k).or_insert(0);
                 *e = (*e).max(n);
             }
@@ -5116,7 +5136,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             for o in &company {
                 let keep = depart_keep(world, &world.characters[o], &to, &Bag::new());
                 unpack(world, content, o, &keep, log);
-                let fill = provisions(world, content, &world.characters[o]);
+                let fill = provisions(world, content, &world.characters[o], &to);
                 bring_out(world, o, &fill);
                 road_food(world, content, o);
             }
@@ -16297,6 +16317,25 @@ mod tests {
         let to = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
         begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
         assert!(w.characters["grist"].inventory.get("bread").copied().unwrap_or(0) >= KEEP_FOOD);
+    }
+
+    // Bug: Seraphine Voss left home with 3 food for the Hollow Lantern, ate one on the road and was
+    // not offered explore there, 20 times (session 1422): one leaving for hidden country packs more.
+    #[test]
+    fn leaving_for_hidden_country_packs_food_to_search() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.characters["edda"].faction.clone();
+        let home = w.factions[&fid].home.clone();
+        let to = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
+        w.places.get_mut(&to).unwrap().finds = Some(3);
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.asleep, e.activity, e.species) = (home, false, None, "human".into());
+        e.inventory.clear();
+        e.chest.insert("fish".into(), 20);
+        begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
+        let food: u32 = road_supplies(&c, &w.characters["edda"]).iter().map(|(_, n)| n).sum();
+        assert!(food >= SUPPLIES + 2, "{food}");
     }
 
     // Rule: one in gaol does not walk out, whatever sets them going: a meeting set off a gaoled
