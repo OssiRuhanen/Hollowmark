@@ -1,5 +1,5 @@
 // The realm: one's own people's levers, on the map, as a grand strategy game has its country panels.
-// A bar under the map's views names the people and its treasury and opens a panel: Economy (what its
+// The menu at the map's edge opens a panel: Economy (what its
 // works make, rates, course), Trade (wagons, their routes picked on the map, what they buy and sell,
 // the markets' prices), Diplomacy (how it stands with each people, stance, trade, war and peace), War
 // (each war's tally and what one would have at its end, land held, who patrols), Spies (webs among
@@ -226,16 +226,15 @@ function flyTo(pid) {
 // The map's panels fold away to a small button each (the user, Nov 10 2026: every one of them should
 // minimise): a button with data-fold names its panel, the choice is kept in the browser, and a phone begins
 // with the peoples' list folded.
-const folded = (() => { try { return new Set(JSON.parse(localStorage.getItem("hollowmark-folded") || (innerWidth < 700 ? '["peoples"]' : "[]"))); } catch { return new Set(); } })();
+const folded = (() => { try { return new Set(JSON.parse(localStorage.getItem("hollowmark-folded") || (innerWidth < 700 ? '["peoples","alerts"]' : "[]"))); } catch { return new Set(); } })();
 const foldShow = () => { const w = document.querySelector(".stage-wrap"); for (const k of ["modes", "rail", "peoples", "alerts"]) w?.classList.toggle(`fold-${k}`, folded.has(k)); };
 foldShow();
-document.addEventListener("click", (e) => {
-  const k = e.target.closest?.("[data-fold]")?.dataset.fold;
-  if (!k) return;
+const foldFlip = (k) => {
   folded.has(k) ? folded.delete(k) : folded.add(k);
   try { localStorage.setItem("hollowmark-folded", JSON.stringify([...folded])); } catch {}
   foldShow();
-});
+};
+document.addEventListener("click", (e) => { const k = e.target.closest?.("[data-fold]")?.dataset.fold; if (k) foldFlip(k); });
 
 function alertsSync(fid, f) {
   const wrap = document.querySelector(".stage-wrap");
@@ -271,10 +270,31 @@ function railSync(f) {
       realmSync(true);
     });
     document.querySelector("#tabs").addEventListener("click", () => setTimeout(() => { if (document.querySelector(".tab.open")) realm.tab = ""; realmSync(true); }));
+    // A phone has one bar for all of it (the user, Nov 11 2026: the rows of buttons were a muddle): the menu
+    // and the map's views are two lists to pick from, and a pick presses the button it stands for.
+    wrap.insertAdjacentHTML("beforeend", `<div id="phone-bar" class="m3-panel"><select data-pick="menu" title="Your realm and the world's windows"></select><select data-pick="view" title="What the map shows"></select></div>`);
+    $("#phone-bar").addEventListener("change", (e) => {
+      const v = e.target.value, [kind, t] = v.split(":");
+      // The list then says what is open again, not the deed picked from it.
+      e.target.dataset.html = ""; e.target.blur();
+      if (kind === "realm" || kind === "win") $(`#rail button[data-${kind}="${t}"]:not(.on)`)?.click();
+      else if (kind === "mode") document.querySelector(`#m3-modes button[data-mode="${t}"]`).click();
+      else if (v === "list") foldFlip("peoples");
+      else if (v) $(v).click();
+      else { if (document.querySelector(".tab.open")) document.querySelector('#tabs button[data-tab="map"]').click(); realm.tab = ""; realm.pick = null; }
+      realmSync(true);
+    });
   }
   $("#rail .rail-realm").hidden = !f;
   const open = document.querySelector(".tab.open")?.id;
   for (const b of $("#rail").querySelectorAll("button")) b.classList.toggle("on", b.dataset.realm ? !!f && realm.tab === b.dataset.realm : open === `tab-${b.dataset.win}`);
+  const opt = (v, text, on) => `<option value="${v}"${on ? " selected" : ""}>${esc(text)}</option>`;
+  const now = $("#rail button.on"), modes = [...document.querySelectorAll("#m3-modes button[data-mode]:not([hidden])")];
+  const lists = {
+    menu: opt("", now ? "✕ Close" : "☰ Menu") + (f ? `<optgroup label="${esc(f.name)}">${REALM_TABS.map(([t, l]) => opt(`realm:${t}`, l, now?.dataset.realm === t)).join("")}</optgroup>` : "") + `<optgroup label="The world">${WORLD_TABS.map(([t, l]) => opt(`win:${t}`, l, now?.dataset.win === t)).join("")}</optgroup>`,
+    view: (modes.length ? `<optgroup label="The map shows">${modes.map((b) => opt(`mode:${b.dataset.mode}`, `🗺 ${b.textContent}`, b.classList.contains("on"))).join("")}</optgroup>` : opt("", "🗺 Map")) + `<optgroup label="More">${opt("#legend-open", "Legend: what the signs mean")}${opt("#m3-show-open", "What is drawn…")}${modes.length ? opt("list", folded.has("peoples") ? "List of peoples" : "Hide the list of peoples") : ""}${$("#m3-flat") ? opt("#m3-flat", modes.length ? "Flat 2D map" : "Relief 3D map") : ""}</optgroup>`,
+  };
+  for (const el of $("#phone-bar").children) if (el.dataset.html !== lists[el.dataset.pick] && el !== document.activeElement) el.innerHTML = el.dataset.html = lists[el.dataset.pick];
 }
 
 // Draws the menu, the bar and the open panel; a panel one is typing in is left alone until one is done.
@@ -282,7 +302,7 @@ function realmSync(force) {
   const side = $("#m3-side");
   if (!side || !state) return;
   if (!$("#realm-bar")) {
-    $("#m3-modes").insertAdjacentHTML("afterend", `<div id="realm-bar" class="m3-panel" hidden></div><div id="realm" class="m3-panel" hidden></div>`);
+    $("#m3-show").insertAdjacentHTML("afterend", `<div id="realm-bar" class="m3-panel" hidden></div><div id="realm" class="m3-panel" hidden></div>`);
     $("#realm-bar").addEventListener("change", (e) => { realm.want = e.target.value; realm.tab = ""; realmSync(true); });
     $("#realm").addEventListener("click", realmClick);
     $("#realm").addEventListener("change", realmChange);
@@ -297,13 +317,14 @@ function realmSync(force) {
   const fid = (realm.fid = mine.includes(realm.want) ? realm.want : mine[0] || ""), f = state.factions[fid], bar = $("#realm-bar"), panel = $("#realm");
   railSync(f);
   alertsSync(fid, f);
-  bar.hidden = !f;
+  bar.hidden = !f || mine.length < 2;
   panel.hidden = !f || !realm.tab;
   // An open panel takes the list of peoples' place.
   side.classList.toggle("realm-open", !!f && !!realm.tab);
   if (!f) return;
-  // One who speaks for several peoples (the keeper) picks whose realm it is.
-  const head = `<span class="who">${mine.length > 1 ? `<select>${mine.map((id) => `<option value="${esc(id)}"${id === fid ? " selected" : ""}>${esc(state.factions[id].name)}</option>`).join("")}</select>` : fname(fid)} <span class="muted">💰 ${f.treasury ?? "?"}</span></span>`;
+  // One who speaks for several peoples (the keeper) picks whose realm it is; one's only people needs no bar
+  // (the user, Nov 11 2026: its name and purse there were of no use; the treasury is on Economy).
+  const head = `<select>${mine.map((id) => `<option value="${esc(id)}"${id === fid ? " selected" : ""}>${esc(state.factions[id].name)}</option>`).join("")}</select>`;
   if (bar.dataset.html !== head && !bar.contains(document.activeElement)) { bar.innerHTML = head; bar.dataset.html = head; }
   if (!realm.tab) return;
   const body = { economy: realmEconomy, trade: realmTrade, diplomacy: realmDiplomacy, war: realmWar, spies: realmSpies, people: realmPeople, council: realmCouncil }[realm.tab](fid, f);

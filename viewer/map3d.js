@@ -1111,7 +1111,7 @@ const forStage = {
   land(sx, sy) { const g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(null); return k === 255 ? null : field.places[k].pid; },
   pick(sx, sy) { const s = tokenAt(sx, sy), g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(k === 255 || k === picked ? null : k, s); },
   // Its lists stand back while a place is stepped into; the old flat valley has no use for the canvas.
-  shown(out) { $("#map3d").style.display = on ? "" : "none"; $("#m3-labels").style.display = $("#m3-list").style.display = on && out ? "" : "none"; $("#m3-modes").style.display = out ? "" : "none"; if (!out) $("#m3-show").hidden = true; },
+  shown(out) { $("#map3d").style.display = on ? "" : "none"; $("#m3-labels").style.display = $("#m3-list").style.display = on && out ? "" : "none"; $("#m3-modes").style.display = out ? "" : "none"; $("#m3-side").classList.toggle("inside", !out); if (!out) $("#m3-show").hidden = true; },
 };
 
 function size(r) {

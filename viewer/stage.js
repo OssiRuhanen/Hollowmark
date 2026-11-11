@@ -1779,4 +1779,7 @@ $("#legend-open").addEventListener("click", () => {
     <b>Places</b><div class="grid">${Object.entries(kinds).map(([i, ks]) => `<span>${i}</span><span>${[...new Set(ks)].join(", ")}</span>`).join("")}<span>🏠</span><span>houses: a settlement; a people's home is named with its sign</span><span>🐪</span><span>the caravan, at a stop or on the road to the next; hover it</span><span>⛵</span><span>its boats at the cove while it is in the valley</span></div>`;
 });
 
+// A touch on the key puts it away (a phone opens it from a list, with no button beside it).
+$("#legend").addEventListener("click", () => ($("#legend").hidden = true));
+
 for (const ev of ["pointermove", "pointerdown", "wheel", "keydown", "touchmove"]) addEventListener(ev, () => (stage.touched = performance.now()), { passive: true, capture: true });
