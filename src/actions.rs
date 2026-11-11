@@ -9841,14 +9841,29 @@ fn crew(world: &World, me: &Character, here: &str) -> Vec<String> {
     crate::creatures::band(world, &me.faction, here).into_iter().filter(|b| *b != me.id).collect()
 }
 
+/// A raid with no war: masked, one may fall on any other people's store. Raids need a war, and
+/// in 20 sessions none was declared (votes 0-12), the Pact and the Brotherhood bound by truce to
+/// Day 5672 at -97, Bob carrying four mummer's masks "for covert work", Jaquki wanting an answer
+/// for Bob "but I will not break our truce" (w1, session 1424): no raid in 20 sessions.
+pub fn masked_raid(world: &World, me: &Character, fid: &str) -> bool {
+    fid != me.faction && world.guise(me).is_some()
+}
+
+/// Who of my people here raid with me on `fid`'s store: at peace, only the masked.
+fn raid_crew(world: &World, me: &Character, here: &str, fid: &str) -> Vec<String> {
+    let all = crew(world, me, here);
+    if world.is_hostile(fid, &me.faction) { all } else { all.into_iter().filter(|r| world.guise(&world.characters[r]).is_some()).collect() }
+}
+
 /// Both sides of a raid on the enemy settlement at `here`, before the dice (1-20 each):
 /// the enemy faction, my attack, its defense, my minions there, its defenders.
 pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) -> Option<(String, i32, i32, Vec<u64>, Vec<String>)> {
     // The wyrm's hoard is a thief's prize, not a war's: no raid reaches it.
-    let fid = world.factions.iter().find(|(fid, f)| f.home == here && world.is_hostile(fid, &me.faction) && crate::wyrm::of_people(world, fid).is_none()).map(|(k, _)| k.clone())?;
-    let mine = at_hand(world, &me.faction, here);
+    let fid = world.factions.iter().find(|(fid, f)| f.home == here && (world.is_hostile(fid, &me.faction) || masked_raid(world, me, fid)) && crate::wyrm::of_people(world, fid).is_none()).map(|(k, _)| k.clone())?;
+    // Masked, at peace, one's minions stay home: they would give the raiders away.
+    let mine = if world.is_hostile(&fid, &me.faction) { at_hand(world, &me.faction, here) } else { vec![] };
     // The Brotherhood asked to plan a heist (session 279): no thief alone could ever beat a store's defense.
-    let atk = strength(me, content) + crate::creatures::band_strength(world, content, &crew(world, me, here)) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
+    let atk = strength(me, content) + crate::creatures::band_strength(world, content, &raid_crew(world, me, here, &fid)) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
     let defenders = crate::creatures::band(world, &fid, here);
     let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(|m| world.minion_strength(m)).sum();
     // The Pact sought the Brotherhood's 354,000 coins behind nine sellswords (w1, session 1099): a siege tower halves them.
@@ -9972,11 +9987,17 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     if tick < steal_again(content, &me) {
         return Err("you stole or raided too lately; your nerve has not come back".into());
     }
-    let mut raiders = crew(world, &me, &here);
+    let mut raiders = raid_crew(world, &me, &here, &fid);
     raiders.push(cid.to_string());
     for r in &raiders {
         world.characters.get_mut(r).unwrap().stole = tick;
     }
+    // Masked at peace: the blame falls on the people the mask names, unless a defender awake sees
+    // through one of the masks; then on the raiders' own.
+    let masked = !world.is_hostile(&fid, &me.faction);
+    let seen = masked && defenders.iter().any(|d| raiders.iter().any(|r| world.masked(&world.characters[d], &world.characters[r]).is_none()));
+    let blamed = if !masked || seen { Some(me.faction.clone()) } else { world.guise(&me).map(|g| g.faction.clone()).filter(|f| !f.is_empty() && *f != fid) };
+    let me = Character { name: if masked && !seen { world.char_name(cid) } else { me.name.clone() }, ..me };
     let mut rng = rand::thread_rng();
     let atk = raid_roll(atk, rng.gen_range(1..=20));
     let def = raid_roll(def, rng.gen_range(1..=20));
@@ -10043,8 +10064,18 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
             hurt(world, content, r, RAID_LOSS as f32, &format!("the defenders of {fname}"), log);
         }
     }
-    for c in world.characters.values_mut().filter(|c| c.faction == fid && c.alive) {
-        c.mind.relations.entry(cid.to_string()).or_default().shift(-2);
+    if masked {
+        let by = blamed.as_deref().map_or("no people anyone knows".to_string(), |b| world.people_name(b));
+        let how = if seen { "a mask was seen through" } else { "masked" };
+        log.push_data(tick, "notice", Some(&here), &[], format!("{fname} lay the raid at the door of {by} ({how})."), json!({"news_for": fid}));
+        if let Some(b) = &blamed {
+            world.relate(b, &fid, -15);
+        }
+    }
+    if !masked || seen {
+        for c in world.characters.values_mut().filter(|c| c.faction == fid && c.alive) {
+            c.mind.relations.entry(cid.to_string()).or_default().shift(-2);
+        }
     }
     Ok(())
 }
@@ -13374,6 +13405,9 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if let Some(r) = ram(c, content).filter(|_| world.strongest_wall(&c.place, content).is_some()) {
             over += &format!(" (your {} batters their strongest wall a level down, win or lose, and splits)", content.item_name(&r));
         }
+        if !world.is_hostile(&fid, &c.faction) {
+            over += " (masked, no war needed: only your masked people here join; the blame falls on your mask's people unless one awake sees through)";
+        }
         out.push(Choice {
             label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods a raider{treasures}, a twentieth of their treasury into each raider's own purse, and one of their people's secrets; a loss costs each raider {RAID_LOSS} health; then no theft for a while", raid_chance(atk, def)),
             template: json!({"verb":"raid","want":{}}),
@@ -13574,7 +13608,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "",
         }),
         (None, Some(k)) => out.push(Choice {
-            label: format!("put on your {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it){}", content.item_name(k),
+            label: format!("put on your {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none{}", content.item_name(k),
                 if c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.livery)) { "; in your livery, guards and holds of that people and its friends let you be" } else { "" }),
             template: json!({"verb":"disguise","name":"","people":""}),
             args: "name (who you pass as: any name, even a real one), people (a faction id, or none for a stranger)",
@@ -17395,6 +17429,30 @@ mod tests {
         let _ = begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on: String::new() }, "", &mut log);
         assert!(!w.characters["grist"].inventory.contains_key("ladder"));
         assert!(!w.characters["grist"].inventory.contains_key("firepot"));
+    }
+
+    // Session 1424: no war for 20 sessions, so no raid; masked, one raids any people's store at
+    // peace, and the raided blame the people the mask names.
+    #[test]
+    fn a_masked_raid_needs_no_war_and_blames_the_mask() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for f in w.factions.values_mut() {
+            f.hostile.clear();
+        }
+        let mine = w.characters["grist"].faction.clone();
+        let other = w.factions.keys().find(|f| **f != mine && **f != "ashford").unwrap().clone();
+        let g = w.characters.get_mut("grist").unwrap();
+        (g.place, g.activity, g.stole) = ("ashford".into(), None, 0);
+        assert!(raid_sides(&w, &c, &w.characters["grist"], "ashford").is_none(), "no raid at peace unmasked");
+        w.characters.get_mut("grist").unwrap().guise = Some(Guise { name: "Red Hood".into(), alias: "stranger9".into(), faction: other.clone(), until: w.tick + 8 });
+        assert!(raid_sides(&w, &c, &w.characters["grist"], "ashford").is_some());
+        for o in w.characters.values_mut().filter(|o| o.faction == "ashford") {
+            o.place = "nowhere".into();
+        }
+        raid(&mut w, &c, "grist", &Bag::new(), &mut log).unwrap();
+        let blamed = format!("at the door of {} (masked)", w.people_name(&other));
+        assert!(log.events.iter().any(|e| e.text.contains(&blamed)));
     }
 
     // Sessions 1367-1370: the Brotherhood readied a sleeping-store raid on Bloodbriar, 14h from the
