@@ -1348,6 +1348,9 @@ pub struct Character {
     /// them (Ashford held 26,577 coins and its people 120, Oct 25).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub chest: Bag,
+    /// What the armoury lent one from one's people's store: still theirs, so no market buys it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub lent: Bag,
     /// Masked as someone else until a tick: others here see this name, people and alias.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guise: Option<Guise>,
@@ -1563,6 +1566,7 @@ impl Character {
             follows: String::new(),
             held: 0,
             chest: Bag::new(),
+            lent: Bag::new(),
             guise: None,
             faith: String::new(),
             seen: BTreeMap::new(),

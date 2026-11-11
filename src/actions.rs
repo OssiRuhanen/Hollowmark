@@ -8424,7 +8424,9 @@ pub fn home_purse<T>(world: &mut World, cid: &str, f: impl FnOnce(&mut World) ->
 /// At dawn a people with a forge at home arms its own there from its store: a weapon in the skill
 /// one knows best, and armor one's might carries, each only when better than what one bears (that
 /// goes back to the store). The Crimson Pact asked for it (session 627): stores held swords and
-/// mail while its farmers fell to wights bare-handed.
+/// mail while its farmers fell to wights bare-handed. What it gives is lent (`lent`), the people's
+/// still: of some 50 weapons the Pact's smiths forged into its store for a hunt in sessions
+/// 1332-1409, the armoury handed each to one who sold it at Bloodbriar's market for 33-75 coins.
 pub fn armoury(world: &mut World, content: &Content, log: &mut Log) {
     let fids: Vec<String> = world.factions.iter().filter(|(_, f)| world.station_level(&f.home, "forge", content) > 0).map(|(id, _)| id.clone()).collect();
     for fid in fids {
@@ -8432,6 +8434,13 @@ pub fn armoury(world: &mut World, content: &Content, log: &mut Log) {
         let ids: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home).map(|c| c.id.clone()).collect();
         let mut given = Vec::new();
         for cid in &ids {
+            // What was lent and is no longer carried (put back, broken, lost) is lent no more.
+            let c = world.characters.get_mut(cid).unwrap();
+            let inv = c.inventory.clone();
+            c.lent.retain(|k, n| {
+                *n = (*n).min(inv.get(k).copied().unwrap_or(0));
+                *n > 0
+            });
             let c = &world.characters[cid];
             let store = &world.factions[&fid].stockpile;
             let held = |kind: &'static str| store.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(move |(_, i)| i.kind == kind && i.power > 0);
@@ -8459,9 +8468,12 @@ pub fn armoury(world: &mut World, content: &Content, log: &mut Log) {
                 bag_take(&mut f.stockpile, &new, 1);
                 let c = world.characters.get_mut(cid).unwrap();
                 if let Some(old) = old.filter(|o| bag_take(&mut c.inventory, o, 1)) {
+                    bag_take(&mut c.lent, &old, 1);
                     bag_add(&mut world.factions.get_mut(&fid).unwrap().stockpile, &old, 1);
                 }
-                bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &new, 1);
+                let c = world.characters.get_mut(cid).unwrap();
+                bag_add(&mut c.inventory, &new, 1);
+                bag_add(&mut c.lent, &new, 1);
             }
         }
         if !given.is_empty() {
@@ -18757,6 +18769,28 @@ mod tests {
         o.inventory.insert("mail".into(), 1);
         let e = where_to_get(&w, &c, &w.characters["edda"], "mail", false);
         assert!(e.starts_with("; iron mail: craft forge_mail"), "{e}");
+    }
+
+    #[test]
+    // Bug: the armoury handed the Pact's store weapons, forged for a hunt, to members who sold each at
+    // Bloodbriar's market for 33-75 coins (some 50 in sessions 1332-1409): what it lends no market buys.
+    fn what_the_armoury_lends_no_market_buys() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: "forge".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        w.factions.get_mut("ashford").unwrap().stockpile = Bag::from([("sword".to_string(), 1)]);
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::new());
+        for o in w.characters.values_mut().filter(|o| o.id != "edda") {
+            o.place = "quarry".into();
+        }
+        armoury(&mut w, &c, &mut log);
+        assert_eq!(w.characters["edda"].inventory.get("sword"), Some(&1));
+        let sell = Bag::from([("sword".to_string(), 1)]);
+        let err = crate::economy::trade(&mut w, &c, "edda", &sell, &Bag::new(), &mut log).unwrap_err();
+        assert!(err.contains("lent you"), "{err}");
     }
 
     #[test]

@@ -122,6 +122,11 @@ pub fn open_to(world: &World, fid: &str, place: &str) -> bool {
     owner == fid || !(world.is_hostile(fid, &owner) || world.relation(fid, &owner) < crate::state::SHUT || world.factions[&owner].toward.get(fid).is_some_and(|t| t.trade == "shun") || world.factions[&owner].besieged)
 }
 
+/// How many of an item one carries the armoury lent one: the people's, not one's to sell.
+fn lent(c: &Character, item: &str) -> u32 {
+    c.lent.get(item).copied().unwrap_or(0).min(c.inventory.get(item).copied().unwrap_or(0))
+}
+
 /// The day option's words for the market here: what it pays for what one has, what it sells; and
 /// whether there is anything to sell it.
 pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(String, bool)> {
@@ -130,7 +135,7 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
         return None;
     }
     let own = actions::own_goods(world, c);
-    let mut pays_v: Vec<(u32, String)> = own.keys().filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
+    let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k)).map(|(k, _)| k).filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
     pays_v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
     let pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
     // What one's goals lack is named first, then what it holds most of: the list was its glut alone
@@ -166,6 +171,9 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     let own = actions::own_goods(world, &c);
     if let Some((k, _)) = sell.iter().find(|(k, n)| own.get(*k).copied().unwrap_or(0) < **n) {
         return Err(format!("you have no {} here to sell", content.item_name(k)));
+    }
+    if let Some((k, _)) = sell.iter().find(|(k, n)| own.get(*k).copied().unwrap_or(0) < **n + lent(&c, k)) {
+        return Err(format!("the {} is your people's, lent you by their armoury: no market buys it; put it back in their store if you have no use for it", content.item_name(k)));
     }
     actions::bring_out(world, cid, sell);
     let (mut sold, mut got) = (Bag::new(), 0u32);
