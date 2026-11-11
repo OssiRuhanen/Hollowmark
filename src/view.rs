@@ -608,6 +608,14 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         .filter(|s| &s.kind == b && s.faction.as_deref() == Some(&c.faction) && !ours(s))
         .map(|s| format!("#{} is {}'s own", s.id, world.char_name(s.owner.as_deref().unwrap_or_default())))
         .collect();
+    // Fuocanti, told "#71250 is Artefici's own: working on it raises theirs" beside
+    // "build a forge ... lay its foundations here now", laid a second forge at Isola
+    // Ardente, the first one 18/24 done (session 1419): one forge serves all a place's folk.
+    let fhome = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
+    if !def.stacks() && let Some((p, s)) = [&c.place, &fhome].into_iter().filter_map(|p| world.places.get(p)).flat_map(|p| p.sites.iter().map(move |s| (p, s))).find(|(_, s)| &s.kind == b && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction) && !ours(s)) {
+        let _ = writeln!(out, "  - {}: #{} rises at {}, {}'s own; done, it serves all your people, so helping finish it meets this goal (another adds nothing but its owner's name).", def.name, s.id, p.name, world.char_name(s.owner.as_deref().unwrap_or_default()));
+        return true;
+    }
     if !theirs.is_empty() {
         let _ = writeln!(out, "  - ({}: working on it raises theirs, not one of yours)", theirs.join(", "));
     }
@@ -668,7 +676,6 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     // Brann was told "your people have a stone wall at Hartsfell Downs; use it"
     // four nights while he gathered stone for Ashford's (session 87): one that can
     // go up at home is planned there.
-    let fhome = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
     let home_open = actions::build_blocker(world, content, c, &fhome, b).is_none();
     if !built.is_empty() && !def.stacks() && !home_open {
         let mut room: Vec<(u64, String)> = world.places.keys()
