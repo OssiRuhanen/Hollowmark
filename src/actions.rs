@@ -13373,7 +13373,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             for m in world.creatures.iter().filter(|m| m.place == p && m.faction.is_none()) {
                 let risky = |d: &crate::content::WildDef| crate::creatures::odds(mine, d.strength) == "risky";
                 if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && (d.hoards || d.drags > 0.0 || !risky(d))) {
-                    let band = if risky(d) { ", too strong for one, for a band" } else { "" };
+                    let band = if risky(d) { ", too strong for one: go with others, who share its coins alike" } else { "" };
                     let hoard = if d.drags > 0.0 { format!(" keeping {} dragged from the homes{band} (or a thief's to lift unseen)", content.bag_text(&m.carrying)) } else { m.carrying.get(COINS).filter(|_| d.hoards).map_or(String::new(), |n| format!(" hoarding {n} coins{band}{}", if d.keeps { ", or a thief's to lift," } else { "" })) };
                     let sick = if m.sickened_until > world.tick { format!(" (sick with bane until {})", clock(m.sickened_until)) } else { String::new() };
                     *b.entry((d.species == c.species, format!("{}{sick}{hoard}", d.name))).or_default() += 1;

@@ -640,8 +640,21 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 for (k, v) in crate::creatures::roll_drops(content, &m.kind, &mut rng) {
                     bag_add(&mut loot, &k, v);
                 }
+                let mut shared = String::new();
                 match &taker {
                     Some((t, _)) => {
+                        // Its coins go alike to all who stand at its fall: Nick took the Yellow Jack's
+                        // 152,856 alone though four fought it, Raivo the Magpie Queen's 16,560 though two
+                        // did, and in 20 sessions after no company went after a lord (w1, session 1415).
+                        let stood: Vec<String> = fight.fighters.iter().filter(|o| Some(o.side) == win && o.person && o.out == Out::Standing && o.id != *t && world.characters.contains_key(&o.id)).map(|o| o.id.clone()).collect();
+                        let each = loot.get(COINS).copied().unwrap_or(0) / (stood.len() as u32 + 1);
+                        if each > 0 && !stood.is_empty() {
+                            for o in &stood {
+                                world.characters.get_mut(o).unwrap().coins += each;
+                            }
+                            bag_take(&mut loot, COINS, each * stood.len() as u32);
+                            shared = format!("; its coins shared alike, {each} to each of the {} who stood", stood.len() + 1);
+                        }
                         // A hunter dresses more of the kill, and the hunt teaches hunting: Merrin took
                         // 1 meat from every hare, and no one's hunting passed 10 (session 385).
                         let c = world.characters.get_mut(t).unwrap();
@@ -661,7 +674,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                         }
                     }
                 }
-                fates.push(format!("the {} dies{}", f.name, if loot.is_empty() { String::new() } else { format!(" ({})", content.bag_text(&loot)) }));
+                fates.push(format!("the {} dies{}{shared}", f.name, if loot.is_empty() { String::new() } else { format!(" ({})", content.bag_text(&loot)) }));
             } else {
                 crate::creatures::fall(world, mid);
                 match crumbled.iter_mut().find(|k: &&mut (String, u32)| k.0 == f.name) {
@@ -1015,6 +1028,29 @@ mod tests {
         assert!(!world.characters["mordekai"].alive);
         assert_eq!(world.factions["ashford"].glory.values().sum::<u32>(), crate::state::LICH_GLORY);
         assert_eq!(world.renown("vel", &content), before + crate::state::LICH_GLORY);
+    }
+
+    // Rule: a slain lord's coins go alike to all who stand at its fall, not all to the first
+    // (Nick took the Yellow Jack's 152,856 alone though four fought it, w1 session 1415).
+    #[test]
+    fn a_slain_lords_coins_are_shared_by_who_stood() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let place = world.characters["edda"].place.clone();
+        let mut lord = Creature::new(777, "warlord", None, &place);
+        lord.carrying.insert(COINS.into(), 1000);
+        world.creatures.push(lord);
+        let (e, y) = (world.characters["edda"].coins, world.characters["ysolde"].coins);
+        let mut log = Log::default();
+        let edda = person(&world.characters["edda"], &content, 0, "steady", "kill");
+        let ysolde = person(&world.characters["ysolde"], &content, 0, "steady", "kill");
+        let mut m = creature(&world, &content, &world.creatures.last().unwrap().clone(), 1);
+        m.out = Out::Down;
+        settle(&mut world, &content, &Fight::new(vec![edda, ysolde, m]), &place, "", &mut log);
+        let (ge, gy) = (world.characters["edda"].coins - e, world.characters["ysolde"].coins - y);
+        assert!(gy >= 500 && ge >= gy, "edda {ge}, ysolde {gy}");
     }
 
     // Rule: a bounty hunter that beats its mark takes the head and the price out of the valley;
