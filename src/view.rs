@@ -3294,7 +3294,16 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
         }
     }
     let idle = world.creatures.iter().filter(|m| labourer(m) && matches!(m.order, Order::Idle)).count();
-    if busy.is_empty() && want.is_empty() && idle == 0 {
+    // A people with no labourers at all heard nothing of works, so no mine was ever built: the Pact,
+    // set on iron with 171k coins idle, held no ore while Redscar's lay full (session 1391). Name
+    // the hands they could hire and the works those would keep.
+    let hire: Vec<&String> = if busy.is_empty() && idle == 0 && !world.creatures.iter().any(|m| labourer(m)) {
+        let can = |r: &crate::content::RecipeDef| world.characters.values().any(|c| c.faction == fid && c.alive &&actions::skill_level(c, &r.skill) >= r.min_skill.max(1));
+        content.recipes.iter().filter(|(_, r)| r.creature.as_ref().and_then(|k| world.creature_kinds.get(k)).is_some_and(|k| k.gather_rate > 0.0 && k.gathers.as_ref().is_some_and(|g| g.len() > 1)) && can(r)).map(|(id, _)| id).collect()
+    } else {
+        vec![]
+    };
+    if busy.is_empty() && want.is_empty() && idle == 0 && hire.is_empty() {
         return None;
     }
     let n = |k: &String, v: u32| if v > 1 { format!("{k} x{v}") } else { k.clone() };
@@ -3308,12 +3317,21 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
     if !plenty.is_empty() {
         parts.push(format!("still, the store holding plenty: {}", plenty.iter().map(|(k, v)| n(k, *v)).collect::<Vec<_>>().join(", ")));
     }
-    let mut s = format!("Your people's works (the engine sets your labourers to them): {}.", parts.join("; "));
-    if idle > 0 {
-        let _ = write!(s, " {idle} labourers stand idle, with no work they can do that the store wants.");
+    let mut s = if parts.is_empty() { String::from("Your people have no works at hand.") } else { format!("Your people's works (the engine sets your labourers to them): {}.", parts.join("; ")) };
+    if !hire.is_empty() {
+        let _ = write!(s, " You keep no labourers: hire some (craft {}) and they work for your store.", hire.iter().map(|r| r.as_str()).collect::<Vec<_>>().join(" or "));
+    }
+    if idle > 0 || !hire.is_empty() {
+        if idle > 0 {
+            let _ = write!(s, " {idle} labourers stand idle, with no work they can do that the store wants.");
+        }
         // Name the works they could do and where, nearest first: in a lab of w1 no one built a mine
         // in two days while the night named it only as one id among 70 (regions, Nov 8 2026).
-        let skills: Vec<&String> = world.creatures.iter().filter(|m| labourer(m) && matches!(m.order, Order::Idle)).filter_map(|m| world.creature_kinds.get(&m.kind)?.gathers.as_ref()).flatten().collect();
+        let skills: Vec<&String> = if idle > 0 {
+            world.creatures.iter().filter(|m| labourer(m) && matches!(m.order, Order::Idle)).filter_map(|m| world.creature_kinds.get(&m.kind)?.gathers.as_ref()).flatten().collect()
+        } else {
+            hire.iter().filter_map(|r| world.creature_kinds.get(content.recipes[*r].creature.as_ref()?)?.gathers.as_ref()).flatten().collect()
+        };
         let far = world.distances(&f.home, fid);
         let mut could: Vec<(u64, String)> = vec![];
         for (kind, d) in &content.buildings {
