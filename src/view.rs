@@ -2893,7 +2893,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let _ = writeln!(s, "You are in {}'s band #{} against {}: when they rally it you go where they called it, and gathered you go where they go for a day and stand with them in a fight.", world.char_name(&b.leader), b.id, world.foe_name(&b.target));
         }
         None if night => {
-            let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && world.foe_people(&b.target).is_some_and(|f| world.is_hostile(f, &c.faction))).map(|b| format!("#{} {}'s against {} ({} strong)", b.id, world.char_name(&b.leader), world.foe_name(&b.target), b.members.len() + 1)).collect();
+            let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && actions::band_foe(world, &b.target, &c.faction)).map(|b| format!("#{} {}'s against {} ({} strong)", b.id, world.char_name(&b.leader), world.foe_name(&b.target), b.members.len() + 1)).collect();
             if !open.is_empty() {
                 let _ = writeln!(s, "Bands against your enemies you may join by day, wherever you are: {}.", open.join(", "));
             }

@@ -6306,7 +6306,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if foe == cid || world.is_hostile(&world.characters[&lead].faction, &c.faction) {
                     return Err(format!("{}'s band is not for you", world.char_name(&lead)));
                 }
-                if !world.foe_people(&foe).is_some_and(|f| world.is_hostile(f, &c.faction)) {
+                if !band_foe(world, &foe, &c.faction) {
                     return Err(format!("your people are not at war with {}", world.foe_name(&foe)));
                 }
                 // A band's days run from its last new member or gathering: Raivo's broke up the day after
@@ -6318,8 +6318,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Ok(());
             }
             // The wyrm's hoard is no band's: its lair is fought, not raided.
-            if !world.foe_people(&target).is_some_and(|f| world.is_hostile(f, &c.faction) && (target != f || crate::wyrm::of_people(world, f).is_none())) {
-                return Err(format!("'{target}' is no enemy of your people (an enemy's id, or an enemy people's id for its store)"));
+            if !band_foe(world, &target, &c.faction) {
+                return Err(format!("'{target}' is no enemy of your people (an enemy's id, an enemy people's id for its store, or an outsider with {OUTLAW} coins or more on their head)"));
             }
             if let Some(b) = world.bands.iter().find(|b| b.target == target) {
                 return Err(format!("{} leads a band against them already: join #{}", world.char_name(&b.leader), b.id));
@@ -9648,6 +9648,17 @@ pub fn bounty_on(world: &World, cid: &str) -> u32 {
     world.bounties.iter().filter(|b| b.target == cid).map(|b| b.coins).sum()
 }
 
+/// Coins on a head past which any not of their people may band against them, war or none: five
+/// heads of 600-1,634 coins went unhunted while councils voted war down 0-12, and no band was
+/// raised in 20 sessions (w1, session 1418).
+pub const OUTLAW: u32 = 500;
+
+/// May one of `fid` band against `target`: an enemy, an enemy people's store (not the wyrm's
+/// hoard: its lair is fought, not raided), or an outlaw.
+pub fn band_foe(world: &World, target: &str, fid: &str) -> bool {
+    world.foe_people(target).is_some_and(|f| (world.is_hostile(f, fid) && (target != f || crate::wyrm::of_people(world, f).is_none())) || (target != f && f != fid && bounty_on(world, target) >= OUTLAW))
+}
+
 /// The bounties on one slain in a fight go to their killer (one's own comes back to oneself).
 pub fn claim_bounty(world: &mut World, victim: &str, killer: &str, log: &mut Log) {
     let total = bounty_on(world, victim);
@@ -9656,11 +9667,18 @@ pub fn claim_bounty(world: &mut World, victim: &str, killer: &str, log: &mut Log
     }
     let setters: Vec<String> = world.bounties.iter().filter(|b| b.target == victim).map(|b| b.by.clone()).collect();
     world.bounties.retain(|b| b.target != victim);
-    world.characters.get_mut(killer).unwrap().coins += total;
-    let mut told: Vec<&str> = vec![killer, victim];
-    told.extend(setters.iter().map(|s| s.as_str()));
-    let text = format!("{} takes the bounty of {total} coins on the head of {}.", world.char_name(killer), world.char_name(victim));
     let place = world.characters[killer].place.clone();
+    // A band hunting them shares the price alike among those of it at the kill.
+    let mut hunters: Vec<String> = world.band_of(killer).filter(|b| b.target == victim).map_or(vec![], |b| std::iter::once(&b.leader).chain(&b.members).filter(|m| *m != killer && world.characters.get(*m).is_some_and(|x| x.alive && x.place == place)).cloned().collect());
+    hunters.insert(0, killer.to_string());
+    let each = total / hunters.len() as u32;
+    for (i, h) in hunters.iter().enumerate() {
+        world.characters.get_mut(h).unwrap().coins += if i == 0 { total - each * (hunters.len() as u32 - 1) } else { each };
+    }
+    let mut told: Vec<&str> = hunters.iter().map(String::as_str).chain([victim]).collect();
+    told.extend(setters.iter().map(|s| s.as_str()));
+    let shared = if hunters.len() > 1 { format!(", shared alike, {each} to each of the {} of the band who stood", hunters.len()) } else { String::new() };
+    let text = format!("{} takes the bounty of {total} coins on the head of {}{shared}.", world.char_name(killer), world.char_name(victim));
     log.push(world.tick, "bounty", Some(&place), &told, text);
 }
 
@@ -12989,7 +13007,7 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             // Bob's band of two stood at the Stair at 52 in 100 for all seven chart pieces and a twentieth
             // of 114,746 coins each, while Nick, Jack and Jaquki at home saw only "(2 strong)" and none
             // joined (session 1265; no raid in 20 sessions): the join names the odds with them and the prize.
-            let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && world.foe_people(&b.target).is_some_and(|f| world.is_hostile(f, &c.faction))).map(|b| {
+            let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && band_foe(world, &b.target, &c.faction)).map(|b| {
                 let side = strength(c, content) + crate::creatures::band_strength(world, content, &[&[b.leader.clone()][..], &b.members].concat());
                 let stake = match world.factions.get(&b.target) {
                     Some(f) => {
@@ -13016,7 +13034,7 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                         }
                         format!("with you {side} vs their store's defense about {def}: win {} in 100{more}, a twentieth of their {} coins to each raider{treasures}", raid_chance(side, def), f.treasury)
                     }
-                    None => format!("with you {side} vs their {}", strength(&world.characters[&b.target], content)),
+                    None => format!("with you {side} vs their {}{}", strength(&world.characters[&b.target], content), match bounty_on(world, &b.target) { 0 => String::new(), n => format!(", {n} coins on their head shared alike") }),
                 };
                 format!("#{} {}'s against {} ({} strong; {stake})", b.id, b.leader, b.target, b.members.len() + 1)
             }).collect();
@@ -13029,6 +13047,14 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             let foes: Vec<&str> = named.into_iter().map(|o| &o.id).chain(stores).filter(|t| !world.bands.iter().any(|b| &b.target == *t)).map(String::as_str).collect();
             if !foes.is_empty() {
                 out.push(Choice { label: format!("raise and lead a band against an enemy or their people's store: {}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
+            }
+            // Outlaws whose price one's people helped set, dearest first: a band shares it alike.
+            let mut heads: Vec<(u32, &str)> = world.characters.values().filter(|o| o.id != c.id && !world.bands.iter().any(|b| b.target == o.id) && band_foe(world, &o.id, &c.faction) && !world.is_hostile(&o.faction, &c.faction)
+                && world.bounties.iter().any(|b| b.target == o.id && (b.by == c.faction || world.characters.get(&b.by).is_some_and(|s| s.faction == c.faction)))).map(|o| (bounty_on(world, &o.id), o.id.as_str())).collect();
+            heads.sort_by_key(|h| std::cmp::Reverse(h.0));
+            if !heads.is_empty() {
+                let list: Vec<String> = heads.iter().take(2).map(|(n, id)| format!("{id} ({n} coins)")).collect();
+                out.push(Choice { label: format!("raise a band to hunt an outlaw, war or none (whoever of it stands at the kill shares the price alike): {}", list.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
             }
         }
     }
@@ -17585,6 +17611,32 @@ mod tests {
         assert!(m.alive && !m.spirit && m.place == home);
         assert_eq!(w.factions["vel"].stockpile["bones"], 40);
         assert!(w.characters.values().all(|o| o.faction != "vel" || o.leader == (o.id == "mordekai")));
+    }
+
+    // Rule: an outlaw (OUTLAW coins on their head) may be hunted by a band without a war, and the
+    // band at the kill shares the price alike (five heads went unhunted at peace, session 1418).
+    #[test]
+    fn a_band_hunts_an_outlaw_without_war_and_shares_the_price() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (lead, mate) = ("edda", "aldric");
+        let foe = "brann".to_string();
+        w.characters.get_mut(&foe).unwrap().faction = "vel".into();
+        for f in w.factions.values_mut() {
+            f.hostile.clear();
+        }
+        w.characters.get_mut(mate).unwrap().faction = w.characters[lead].faction.clone();
+        w.bounties.push(crate::state::Bounty { target: foe.clone(), by: lead.into(), coins: OUTLAW - 1 });
+        begin(&mut w, &c, lead, Action::Band { target: foe.clone(), join: 0, rally: false, leave: false }, "", &mut log).unwrap_err();
+        w.bounties.push(crate::state::Bounty { target: foe.clone(), by: lead.into(), coins: 101 });
+        begin(&mut w, &c, lead, Action::Band { target: foe.clone(), join: 0, rally: false, leave: false }, "", &mut log).unwrap();
+        let id = w.bands[0].id;
+        begin(&mut w, &c, mate, Action::Band { target: String::new(), join: id, rally: false, leave: false }, "", &mut log).unwrap();
+        let place = w.characters[lead].place.clone();
+        w.characters.get_mut(mate).unwrap().place = place;
+        let before = (w.characters[lead].coins, w.characters[mate].coins);
+        claim_bounty(&mut w, &foe, lead, &mut log);
+        assert_eq!((w.characters[lead].coins - before.0, w.characters[mate].coins - before.1), (300, 300));
     }
 
     // Rule: a bounty goes to whoever kills its target in a fight (claimed before the death, which
