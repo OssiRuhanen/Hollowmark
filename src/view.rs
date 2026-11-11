@@ -80,7 +80,7 @@ fn heist_help(world: &World, content: &Content, c: &Character, home: &str) -> i3
 fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String {
     let r = &content.recipes[rid];
     let mut who: Vec<(u32, String)> = world.characters.values()
-        .filter(|o| o.alive && o.id != c.id && skill_level(o, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == o.faction))
+        .filter(|o| o.alive && o.id != c.id && skill_level(o, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == o.faction) && (r.species.is_empty() || r.species.contains(&o.species)))
         .map(|o| (skill_level(o, &r.skill), format!("{} [{}] ({} {})", o.name, o.id, r.skill, skill_level(o, &r.skill))))
         .collect();
     who.sort_by(|a, b| b.0.cmp(&a.0));
@@ -281,7 +281,15 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     let wares = Some(wares).filter(|_| !c.lich && content.caravan.place_now(world.tick) == c.place && content.caravan.stay(world.tick).is_some());
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) && !r.inputs.keys().any(made_from) {
-            let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
+            // Ted, undead, was told to craft bless_holy_water for his Quiet and tried it 3 times:
+            // "only the human can" (session 1413). Name who may make it instead.
+            let barred = (!r.species.is_empty() && !r.species.contains(&c.species)).then(|| r.species.join(", "))
+                .or_else(|| (!r.factions.is_empty() && !r.factions.contains(&c.faction)).then(|| actions::peoples(world, &r.factions)));
+            if let Some(who) = barred {
+                out.push(format!("{rid} is for the {who} alone: {}", makers(world, content, c, rid)));
+                continue;
+            }
+            let st =r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
             let mut bought = 0;
             // Brann planned Ashford's keep four nights told "craft smelt_iron", while his own
             // people carried 62 iron ore and 20 charcoal unsmelted; 3 ingots were made (session 108).

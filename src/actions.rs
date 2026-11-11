@@ -2688,7 +2688,7 @@ pub fn patrol_goal(world: &World, c: &Character) -> Option<(String, u64)> {
 }
 
 /// Peoples' names for their ids ("the Brotherhood of Thieves").
-fn peoples(world: &World, ids: &[String]) -> String {
+pub fn peoples(world: &World, ids: &[String]) -> String {
     ids.iter().map(|f| world.factions.get(f).map_or(f.clone(), |x| x.name.clone())).collect::<Vec<_>>().join(", ")
 }
 
