@@ -208,12 +208,12 @@
   "felt_fleece_soles": "felt_soles",
   "link_tally_slate": "rule_tally_slate",
   "tan_leather": "bark_tan_hides",
-  "boil_hide_glue": "boil_glue",
+  "boil_hide_glue": "bark_tan_hides",
   "money_belt": "smugglers_girdle",
   "sew_money_belt": "quilt_smugglers_girdle",
   "sleeping_furs": "bedroll",
   "sew_sleeping_furs": "roll_bedroll",
-  "boil_isinglass": "boil_glue",
+  "boil_isinglass": "bark_tan_hides",
   "boil_fish_frames": "hang_stockfish",
   "tan_fish_skins": "lime_hides",
   "trim_train_oil_lamp": "pour_tallow_lamp",
@@ -436,5 +436,12 @@
   "beard_silver_axe": "edge_silver_blade",
   "hold_revel": "hold_masque",
   "write_songbook": "ink_unfading_songbook",
-  "treatise_performing": "unfading_songbook"
+  "treatise_performing": "unfading_songbook",
+  "glue": "bones",
+  "boil_glue": "bark_tan_hides",
+  "shell_gold": "grave_gold",
+  "grind_shell_gold": "bind_book_of_hours",
+  "illuminated_leaf": "parchment",
+  "illuminate_leaf": "bind_book_of_hours",
+  "char_bone_black": "boil_bone_black"
 }
