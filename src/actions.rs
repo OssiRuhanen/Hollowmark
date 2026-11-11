@@ -8356,6 +8356,10 @@ pub fn release(world: &mut World, cid: &str) {
         (b.owner, b.price) = (None, None);
         left.push((b.faction.clone(), std::mem::take(&mut b.stash)));
     }
+    // Their unfinished sites too: Velori's house and hearth still named him after he died (chat note 242.1).
+    for s in world.places.values_mut().flat_map(|p| p.sites.iter_mut()).filter(|s| s.owner.as_deref() == Some(cid)) {
+        s.owner = None;
+    }
     for (fid, bag) in left {
         if let Some(f) = fid.and_then(|f| world.factions.get_mut(&f)) {
             for (k, v) in bag {
@@ -19312,8 +19316,11 @@ mod tests {
         assert!(err.contains("storing is done") && w.characters["edda"].mind.plan.is_empty(), "{err}");
         w.places.get_mut(&home).unwrap().buildings.iter_mut().find(|b| b.id == 995).unwrap().stash.insert("bread".into(), 5);
         let before = w.factions["ashford"].stockpile.get("bread").copied().unwrap_or(0);
+        // Chat note 242.1: a dead owner's sites kept their name, so they would stand as the dead one's.
+        w.places.get_mut(&home).unwrap().sites.push(Site { id: 997, kind: "house".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 0.0, work_needed: 9.0, upgrade: None, owner: Some("edda".into()), needed: Bag::new(), materials: 0, hands: vec![], purse: 0 });
         release(&mut w, "edda");
         assert_eq!(w.factions["ashford"].stockpile["bread"], before + 5);
+        assert!(w.places[&home].sites.iter().all(|s| s.owner.is_none()));
         c.creeds.insert("ashford".into(), serde_json::from_value(json!({"text": "", "shared_goods": true})).unwrap());
         assert!(begin(&mut w, &c, "aldric", Action::Acquire { building: 996 }, "", &mut log).is_err());
     }

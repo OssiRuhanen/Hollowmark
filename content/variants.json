@@ -193,7 +193,18 @@
       [" You eat and drink from your pack by yourself once either reaches 50: no deed needed.", ""],
       [" (the best carried of each kind is worn; carry it to wear it)", ""]
     ],
-    "born": 1417
+    "born": 1417,
+    "ended": "even: failed 8.2% vs plain 7.9%, idle 14.0% vs 12.7%, deeds 45.7% vs 45.1%, with others 26.9% vs 27.1%, 1% shorter (not 5%), 3,151 decisions (session 1431)"
+  },
+  {
+    "id": "evens_together",
+    "note": "A cut that gathers five that each played even but were too small to win (1-2% shorter, never the 5% a win needs): no_news ('News: ' lines), no_beliefs ('You believe: '), no_self_lines ('Your skills total ', 'Through your spyglass'), no_holds (the minions' hold lines) and no_self_glosses (the eat-by-yourself and worn-gear glosses). None cost deeds alone; together they should be some 6-7% shorter. Does the day act as well with all of them gone at once?",
+    "cut": ["News: ", "You believe: ", "Your skills total ", "Through your spyglass", "Your guarding and holding minions fall on", "  Holds by strength:"],
+    "replace": [
+      [" You eat and drink from your pack by yourself once either reaches 50: no deed needed.", ""],
+      [" (the best carried of each kind is worn; carry it to wear it)", ""]
+    ],
+    "born": 1431
   },
   {
     "id": "no_deals",
