@@ -2428,6 +2428,13 @@ fn strike(world: &mut World, content: &Content, log: &mut Log, by: &str, to: &st
             // What each owes the other is held as a debt: shown to both each day, paid by giving it,
             // broken before all when its hour passes unpaid.
             let due = tick + within;
+            // The same deal said again in the talk is the one struck: Corvin and Seraphine owed each
+            // other a bolt and a stone twice and four debts broke (session 1407; 8 of 484 since 120000).
+            let struck = |d: &str, c: &str, o: &Bag| o.is_empty() || world.contracts.iter().any(|k| k.due == due && k.status == Deal::Open && k.debtor == d && k.creditor == c && k.owed == *o);
+            if struck(to, by, &give) && struck(by, to, &get) {
+                give.clear();
+                get.clear();
+            }
             for (debtor, creditor, owed) in [(to, by, &give), (by, to, &get)] {
                 if !owed.is_empty() {
                     let id = world.new_id();
@@ -4097,6 +4104,20 @@ mod tests {
         assert_eq!((w.characters["edda"].coins, w.characters["wren"].coins), (10, 190));
         assert_eq!(w.characters["edda"].inventory.get("wood"), Some(&6));
         assert_eq!(w.characters["wren"].inventory.get("iron_ingot"), Some(&2));
+    }
+
+    // Bug: Corvin said his bolt-for-a-stone deal again, Seraphine took it again, and both owed
+    // twice (session 1407): the same deal struck again in one hour is the one already struck.
+    #[test]
+    fn a_deal_said_again_is_struck_once() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let deal = vow(&json!({"deal": {"i_give": {"coins": 90}, "you_give": {"wood": 6}}})).unwrap();
+        strike(&mut w, &content, &mut log, "wren", "edda", &deal);
+        strike(&mut w, &content, &mut log, "wren", "edda", &deal);
+        assert_eq!(w.contracts.len(), 2);
     }
 
     // Bug: Archeon handed Will 24 coins with the deal he put forward, Will took it, and the debt
