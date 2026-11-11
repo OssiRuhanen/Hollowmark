@@ -9867,6 +9867,14 @@ pub fn steal_in_targets(world: &World, c: &Character) -> Vec<(String, u64)> {
         .collect()
 }
 
+/// A raid on the enemy home `home` struck by dark with one's people here: the enemy, my side, its
+/// defense with its folk asleep, and with those awake now standing.
+pub fn raid_by_dark(world: &World, content: &Content, c: &Character, home: &str) -> Option<(String, i32, i32, i32)> {
+    let (fid, me, def, _, awake) = raid_sides(world, content, c, home)?;
+    let atk = me + crate::creatures::band_strength(world, content, &crew(world, c, &c.place));
+    Some((fid, atk, def - crate::creatures::band_strength(world, content, &awake), def))
+}
+
 /// Set out to steal in on the enemy home `on` with one's people here: all march together, past its
 /// guards' toll, and the raid is struck as they come (`complete`).
 fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Bag, why: &str, log: &mut Log) -> Result<(), String> {
@@ -13269,9 +13277,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         return;
     }
     for (home, road) in steal_in_targets(world, c) {
-        let Some((fid, me, def, _, awake)) = raid_sides(world, content, c, &home) else { continue };
-        let atk = me + crate::creatures::band_strength(world, content, &crew(world, c, &c.place));
-        let asleep = def - crate::creatures::band_strength(world, content, &awake);
+        let Some((fid, atk, asleep, def)) = raid_by_dark(world, content, c, &home) else { continue };
         if !raid_winnable(atk, asleep) {
             continue;
         }

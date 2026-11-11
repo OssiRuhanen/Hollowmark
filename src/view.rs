@@ -385,8 +385,19 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 } else {
                     // The ladder, firepot and ram sums stood after every enemy store for every missing
                     // item, 400 characters a prompt (session 466); the raid option and the night say them.
-                    match actions::raid_sides(world, content, c, &o.home) {
-                        Some((_, atk, def, _, _)) if !actions::raid_winnable(atk, def) => format!("(too strong to raid: you {atk} vs {def})"),
+                    // Alban, whose goal was the Pact's chart, read "too strong to raid: you 23 vs 572", himself
+                    // alone against its folk awake, while his option said his people by dark would win 67 in
+                    // 100 and each pocket 6,900 coins; no raid in session 1397. Away, count as the raid would.
+                    let away = c.place != o.home;
+                    let sides = if away {
+                        actions::raid_by_dark(world, content, c, &o.home).map(|(_, atk, asleep, _)| (atk, asleep))
+                    } else {
+                        actions::raid_sides(world, content, c, &o.home).map(|(_, atk, def, _, _)| (atk, def))
+                    };
+                    match sides {
+                        Some((atk, def)) if !actions::raid_winnable(atk, def) && away => format!("(too strong to raid: your people here {atk} vs {def} asleep)"),
+                        Some((atk, def)) if !actions::raid_winnable(atk, def) => format!("(too strong to raid: you {atk} vs {def})"),
+                        Some((atk, def)) if away => format!("or raid by dark with your people here ({atk} vs {def} asleep)"),
                         _ => "or raid".into(),
                     }
                 };
