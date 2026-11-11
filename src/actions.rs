@@ -3643,11 +3643,20 @@ fn false_coins(content: &Content, c: &Character, cost: u32) -> (Bag, u32) {
     let mut kinds: Vec<(&String, u32, u32)> = c.inventory.iter()
         .filter_map(|(k, n)| content.items.get(k).filter(|d| d.false_coin).map(|d| (k, *n, d.face.max(1)))).collect();
     kinds.sort_by_key(|(_, _, f)| std::cmp::Reverse(*f));
-    for (k, n, f) in kinds {
+    for &(k, n, f) in &kinds {
         let m = n.min(left / f);
         if m > 0 {
             fake.insert(k.clone(), m);
             left -= m * f;
+        }
+    }
+    // The purse counts a bill's whole face, so where real coin cannot make up the rest, one more
+    // piece pays it with no change: Vaelith, 0 coins and a bill of 50, bought 3c of parchment and
+    // her purse wrapped to 4294967287 (session 1410).
+    if left > c.coins && cost != u32::MAX {
+        if let Some(&(k, _, _)) = kinds.iter().rev().find(|(k, n, f)| *f >= left && fake.get(*k).copied().unwrap_or(0) < *n) {
+            *fake.entry(k.clone()).or_default() += 1;
+            left = 0;
         }
     }
     (fake, cost - left)
@@ -17840,6 +17849,24 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 3)]), from: "brann".into() }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins, w.characters["brann"].inventory["false_coin"]), (3, 2, 10));
         assert!(!w.characters["edda"].inventory.contains_key("false_coin"));
+    }
+
+    // Bug: a bill of 50 counted in the purse but paid nothing of a 3c cost, so real coin paid and
+    // Vaelith's empty purse wrapped to 4294967287 (session 1410).
+    #[test]
+    fn a_bill_pays_a_small_cost_whole_when_the_purse_is_empty() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.asleep, brann.coins) = (place, None, false, 0);
+        brann.inventory.insert("flour".into(), 3);
+        begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("flour".into(), 4)]) }, "", &mut log).unwrap();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.activity, edda.coins) = (None, 0);
+        edda.inventory.insert("bill_of_exchange".into(), 1);
+        begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 1)]), from: "brann".into() }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.characters["brann"].inventory["bill_of_exchange"]), (0, 1));
     }
 
     // Bug: a hawk's 0 beside a price was dropped as padding, so the ware stayed cried and the try
