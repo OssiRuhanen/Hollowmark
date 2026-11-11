@@ -2063,9 +2063,9 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     let now = d.place_now(world.tick);
     // It stops at hidden homes too; who does not know the way is not told where.
     let at = if world.knows_way(&c.id, now) { world.place_name(now) } else { "a hidden place".into() };
-    if let Some(h) = stay.filter(|_| c.place == d.place_at(world.tick) || c.place == d.port) {
-        if d.boats_at(&c.place, world.tick) {
-            let buys = if d.port_buys { format!("buying from its purse ({}c) and selling", world.caravan.purse) } else { "wary of thieves: they buy nothing here, only sell".into() };
+    if let Some(h) = stay.filter(|_| c.place == d.place_at(world.tick) || actions::boats_at(world, content, &c.place)) {
+        if actions::boats_at(world, content, &c.place) {
+            let buys = if actions::caravan_buys_at(world, content, &c.place) { format!("buying from its purse ({}c) and selling", world.caravan.purse) } else { "wary of thieves: they buy nothing here, only sell".into() };
             let ashore = actions::sailors(world, content, &c.place);
             let ashore = if ashore == 0 { String::new() } else { format!(" {ashore} sailors are ashore with {} coins left of their shore pay, for a show or dice.", world.caravan.ashore) };
             return format!("The caravan's night-boats are in the cove until {}, {buys} goods from overseas: trade with them below.{ashore}\n", clock(world.tick + d.stays_hours - h));

@@ -115,7 +115,14 @@
     "id": "raid_odds",
     "note": "A line above the options: in session 1399 Alban stood at the Stair with his people's raid by dark on the Pact offered at 93 in 100 and a twentieth of 132,750 coins to each raider, and chose fish; one raid in the whole session, none in many before. Does saying plainly what good odds are worth turn them into raids?",
     "add": "When a raid by dark is offered and your side wins most times, it pays more than any day's work: go with your people.",
-    "born": 1399
+    "born": 1399,
+    "ended": "even: failed 7.9% vs plain 7.6%, idle 12.6% vs 12.3%, deeds 47.3% vs 47.8%, with others 27.7% vs 28.7%, +1% longer, 3,197 decisions (session 1416); no people was hostile to another for most of it, so the line seldom met a raid to go on"
+  },
+  {
+    "id": "sell_where_lacked",
+    "note": "Selling is a third of the lessons the living hold (deals 31%, selling and buying 23%, session 1416): 'do not gather goods merely to dump them cheaply', 'the night-boats sell but do not buy'. Folk gather and craft to their own stores (275 gathers, 144 crafts, 34 trades between people in session 1416). Does asking who lacks a good before making it turn work into trade?",
+    "system": "Before you gather or make, ask who lacks it: what a neighbour, another people or a harbour's boats will pay for sells; what your store already holds does not.",
+    "born": 1416
   },
   {
     "id": "orders_keep",

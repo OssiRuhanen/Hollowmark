@@ -5799,7 +5799,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Sell { items } => {
             caravan_open(world, content, &c, &here)?;
             let d = &content.caravan;
-            if !d.buys_at(&here, tick) {
+            if !caravan_buys_at(world, content, &here) {
                 return Err(format!("the boats buy nothing at {}: wary of a thieves' landing, they only sell; sell to folk who come here, from a stall or your pack, or carry it to the caravan at {} until {}",
                     world.place_name(&here), world.place_name(d.place_at(tick)), clock(tick + d.stays_hours - d.stay(tick).unwrap_or(0))));
             }
@@ -5870,7 +5870,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Buy { items, from } if from.is_empty() && here == content.caravan.port && !items.is_empty()
             && items.keys().any(|k| content.caravan.black.wares.contains(k))
-            && !(caravan_here(world, content, &here) && bag_has(world.caravan.stock_at(content.caravan.boats_at(&here, tick)), &items)) => {
+            && !(caravan_here(world, content, &here) && bag_has(world.caravan.stock_at(boats_at(world, content, &here)), &items)) => {
             // A stall or pack here names its owner in "from": Corvin cried grave gold at 95c, and
             // buys meant for the black market at 28-84c went to him, or failed on his price (session 936).
             // The black market: rare goods any hour at wild prices, and the deal may go bad.
@@ -5907,7 +5907,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         // Many buys of bread, spice or beeswax where the caravan stood went to it, which lacked
         // them, while a stall there had them: told "the caravan has only ... for sale" (w1, Oct 2026).
         Action::Buy { items, from } if from.is_empty() && (!caravan_here(world, content, &here) || c.lich
-            || !bag_has(world.caravan.stock_at(content.caravan.boats_at(&here, tick)), &items)
+            || !bag_has(world.caravan.stock_at(boats_at(world, content, &here)), &items)
                 && stalls_here(world, &c).iter().any(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k))))) => {
             let Some(from) = stalls_here(world, &c).into_iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))).map(|(o, _, _)| o) else {
                 // Seraphine and Velora asked the black market for linen, lampblack grease and gold wire,
@@ -6079,7 +6079,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // Ashford to buy (session 519), as Corvin Shadeblade his iron: it buys only where it stands.
                 let d = &content.caravan;
                 let pays: Vec<String> = prices.keys().map(|k| (content.item_name(k), caravan_pays(world, content, k))).filter(|(_, p)| *p > 0).map(|(n, p)| format!("{n} {p}c")).collect();
-                if d.stay(tick).is_some() && d.place_at(tick) != c.place && d.buys_at(&c.place, tick) && world.caravan.purse >= CARAVAN_SPENT && !pays.is_empty() {
+                if d.stay(tick).is_some() && d.place_at(tick) != c.place && caravan_buys_at(world, content, &c.place) && world.caravan.purse >= CARAVAN_SPENT && !pays.is_empty() {
                     reason += &format!("; the caravan does not hear a cry: it buys ({}) only at {}, until {}: go there and sell to it", pays.join(", "), world.place_name(d.place_at(tick)), clock(tick + d.stays_hours - d.stay(tick).unwrap()));
                 }
                 // Crying them again is waiting for buyers (Cerys, Merrit and Alban 9 times in session 577,
@@ -6109,7 +6109,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Buy { items, .. } => {
             caravan_open(world, content, &c, &here)?;
             bag_parse_check(content, &items)?;
-            let port = content.caravan.boats_at(&here, tick);
+            let port = boats_at(world, content, &here);
             let stock = world.caravan.stock_at(port).clone();
             if items.contains_key(COINS) || !bag_has(&stock, &items) {
                 // Ten asked it for bread, ale, charcoal or a sold-out ingot in session 600, told only
@@ -10014,7 +10014,24 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
 /// Whether the caravan is at this place now.
 pub fn caravan_here(world: &World, content: &Content, place: &str) -> bool {
     let d = &content.caravan;
-    d.stay(world.tick).is_some() && (d.boats_at(place, world.tick) || d.place_at(world.tick) == place) && !besieged_home(world, place)
+    d.stay(world.tick).is_some() && (boats_at(world, content, place) || d.place_at(world.tick) == place) && !besieged_home(world, place)
+}
+
+/// The places where a harbour stands.
+pub fn harbours(world: &World, content: &Content) -> Vec<String> {
+    world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| content.buildings.get(&b.kind).is_some_and(|d| d.harbour))).map(|(k, _)| k.clone()).collect()
+}
+
+/// Whether the caravan's boats alone are at `place`: the port or a harbour, while the wagons are elsewhere.
+pub fn boats_at(world: &World, content: &Content, place: &str) -> bool {
+    let d = &content.caravan;
+    d.place_at(world.tick) != place && (d.port == place || harbours(world, content).iter().any(|h| h == place))
+}
+
+/// Whether the caravan buys at `place` while there: everywhere but the thieves' landing, unless `port_buys`.
+pub fn caravan_buys_at(world: &World, content: &Content, place: &str) -> bool {
+    let d = &content.caravan;
+    d.port_buys || place != d.port || d.place_at(world.tick) == place
 }
 
 /// Whether `place` is the home of a besieged people.
@@ -12015,6 +12032,19 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         place.resources.push(Resource { def: r, building: Some(s.id), found: false, used: 0, sown: 0 });
                     }
                     log.push_data(tick, "built", Some(&here), &hands, format!("The {} #{} at {} is finished! ({name} completed the work.)", def.name, s.id, world.place_name(&here)), json!({"building": s.kind}));
+                    // Ships sail from a new harbour to the port and every other harbour.
+                    if def.harbour {
+                        let roads = world.roads_from(&here);
+                        let lanes: Vec<String> = std::iter::once(content.caravan.port.clone()).chain(harbours(world, content))
+                            .filter(|p| *p != here && world.places.contains_key(p) && !roads.contains(p)).collect::<BTreeSet<_>>().into_iter().collect();
+                        for p in &lanes {
+                            world.routes.push((here.clone(), p.clone()));
+                        }
+                        if !lanes.is_empty() {
+                            let to: Vec<String> = lanes.iter().map(|p| world.place_name(p)).collect();
+                            log.push(tick, "notice", Some(&here), &[], format!("Ships now sail from {} to {}.", world.place_name(&here), to.join(", ")));
+                        }
+                    }
                     // An upgrade under way on the replaced wall is given back, not lost on completion.
                     if def.replaces.is_some() {
                         world.orphaned_upgrades(&here, content);
@@ -12704,7 +12734,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if caravan_here(world, content, &c.place) && !c.lich {
         let pays = caravan_offers(world, content, c);
-        if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT && content.caravan.buys_at(&c.place, world.tick) {
+        if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT && caravan_buys_at(world, content, &c.place) {
             // The abacus sets what stalls here ask beside what the caravan pays, and its daily edge.
             let h = haggle(content, c);
             let reckon = if h == 0 { String::new() } else {
@@ -12727,7 +12757,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 args: "items {\"<item>\": n}",
             });
         }
-        let port = content.caravan.boats_at(&c.place, world.tick);
+        let port = boats_at(world, content, &c.place);
         let stock = world.caravan.stock_at(port);
         // Only while something is within the purse: Archeon at 0 coins and Corvin at 2 chose it
         // with every ware named beyond their purse (about 30 failed buys in sessions 1355-1374).
@@ -18338,6 +18368,21 @@ mod tests {
         assert_eq!(w.characters["edda"].coins + w.caravan.ashore, 10);
         w.caravan.ashore = 0;
         assert_eq!(sailors(&w, &c, &d.port), 0);
+    }
+
+    // Rule, session 1416 (the Marevanti League's seaport): the boats put in at a harbour and buy
+    // there, though they still buy nothing at the thieves' landing.
+    #[test]
+    fn boats_put_in_and_buy_at_a_harbour() {
+        let (mut w, c) = world();
+        while c.caravan.stay(w.tick).is_none() {
+            w.tick += 1;
+        }
+        let here = w.places.keys().find(|p| **p != c.caravan.port && *p != c.caravan.place_at(w.tick)).unwrap().clone();
+        assert!(!boats_at(&w, &c, &here));
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 9, kind: "harbour".into(), ..Default::default() });
+        assert!(boats_at(&w, &c, &here) && caravan_here(&w, &c, &here) && caravan_buys_at(&w, &c, &here));
+        assert!(!caravan_buys_at(&w, &c, &c.caravan.port) || c.caravan.port_buys);
     }
 
     // Bug, session 948: 96 ballads of "the sailors" or a people ("the_crimson_pact") failed as

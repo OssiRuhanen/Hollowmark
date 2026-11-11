@@ -902,6 +902,10 @@ pub struct BuildingDef {
     /// at the Old Wyrm when it swoops (wyrm::volleys).
     #[serde(default)]
     pub skyward: u32,
+    /// A harbour: the caravan's boats put in here too, selling and buying from its purse, and
+    /// sea lanes open to the port and every other harbour (the Marevanti League's proposal, session 1416).
+    #[serde(default)]
+    pub harbour: bool,
 }
 
 impl BuildingDef {
@@ -1499,16 +1503,6 @@ impl CaravanDef {
             return "";
         }
         &self.route[visit as usize % self.route.len()]
-    }
-
-    /// Whether its boats alone are at `place`: the port, while the wagons are elsewhere.
-    pub fn boats_at(&self, place: &str, tick: u64) -> bool {
-        self.port == place && self.place_at(tick) != place
-    }
-
-    /// Whether it buys at `place` while there.
-    pub fn buys_at(&self, place: &str, tick: u64) -> bool {
-        !self.boats_at(place, tick) || self.port_buys
     }
 
     /// Where it is now, or where it comes next.
