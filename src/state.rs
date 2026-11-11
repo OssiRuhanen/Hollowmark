@@ -656,7 +656,9 @@ pub const AIMS: usize = 3;
 /// How many days an aim stands before it is set down. Aims never went: the night puts one only into
 /// a free slot, and w1's were up to 980 days old in session 1349, the Pact's three barring the raids
 /// its course asks for ("stop the chart raid now", 58 days after it), raids 1 in 20 sessions.
-pub const AIM_DAYS: u64 = 10;
+/// Ten was too few for a new people: the Marevanti League's harbour, watch post, well and saw pit
+/// all lapsed unbuilt, the well's council vote alone taking 7 of its days (session 1430).
+pub const AIM_DAYS: u64 = 20;
 
 fn default_tax() -> u32 {
     10
