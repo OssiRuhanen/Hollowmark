@@ -123,7 +123,7 @@
   "arm_man_at_arms": {"inputs": {"sword": 1, "mail": 1, "shield": 1, "bread": 4}, "outputs": {}, "creature": "man_at_arms", "hours": 3, "skill": "blades", "station": "barracks", "station_level": 3, "min_skill": 15},
   "muster_rider": {"inputs": {"horse": 1, "sword": 1, "leather_armor": 1, "bread": 4}, "outputs": {}, "creature": "rider", "hours": 3, "skill": "husbandry", "station": "barracks", "station_level": 4, "min_skill": 10},
   "hire_sellsword":{"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "blades", "station": "inn"},
-  "hire_hand":     {"inputs": {"coins": 40, "bread": 2, "sickle": 1}, "outputs": {}, "creature": "hired_hand", "hours": 1, "skill": "farming", "station": "farm"},
+  "hire_hand":     {"inputs": {"coins": 40, "bread": 2, "sickle": 1}, "outputs": {}, "creature": "hired_hand", "hours": 1, "skill": "farming", "station": "hearth"},
   "hire_quarryman": {"inputs": {"coins": 60, "pickaxe": 1}, "outputs": {}, "creature": "quarryman", "hours": 1, "skill": "building", "min_skill": 20},
   "swear_free_lance": {"inputs": {"lance_bond": 1, "coins": 50}, "outputs": {}, "creature": "sworn_lance", "hours": 1, "skill": "blades", "station": "inn"},
   "butcher_hen":   {"inputs": {"hen": 1}, "outputs": {"raw_meat": 1}, "hours": 1, "skill": "husbandry"},
