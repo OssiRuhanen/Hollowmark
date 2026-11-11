@@ -20378,18 +20378,19 @@ mod tests {
         assert_eq!(brann.mind.relations["edda"].trust, 2);
     }
 
-    // Rule: a revel's guests pay the host at the door, as far as their purse goes.
+    // Rule: a masque's guests pay the host at the door, as far as their purse goes.
     #[test]
     fn revel_takes_the_door() {
         let (mut w, c) = world();
         let mut log = Log::default();
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some("ashford".into()), ..Default::default() });
         let brann = w.characters.get_mut("brann").unwrap();
         (brann.place, brann.coins) = ("ashford".into(), 5);
         let edda = w.characters.get_mut("edda").unwrap();
-        edda.skills.insert("performing".into(), 400.0);
-        edda.inventory = Bag::from([("ale".to_string(), 12), ("bread".to_string(), 6), ("candle".to_string(), 8), ("tabor".to_string(), 1)]);
+        edda.skills.insert("performing".into(), 2600.0);
+        edda.inventory = Bag::from([("doctored_arrack".to_string(), 6), ("mummers_mask".to_string(), 4), ("spice".to_string(), 2), ("honey".to_string(), 2), ("candle".to_string(), 10)]);
         let before = edda.coins;
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "hold_revel".into(), times: 1 }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "hold_masque".into(), times: 1 }, "", &mut log).unwrap();
         w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.characters["brann"].coins, 0);

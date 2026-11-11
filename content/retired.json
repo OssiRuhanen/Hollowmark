@@ -138,7 +138,7 @@
   "great_drum": "harp",
   "stretch_great_drum": "string_harp",
   "sing_cradle_song": "sing_lullaby",
-  "hold_wassail": "hold_revel",
+  "hold_wassail": "hold_masque",
   "keep_vigil": "sing_vespers",
   "psalter": "paternoster",
   "bind_psalter": "string_paternoster",
@@ -433,5 +433,8 @@
   "steep_sailors_dream": "brew_mead",
   "flux_bloom": "smelt_iron",
   "silver_axe": "silver_blade",
-  "beard_silver_axe": "edge_silver_blade"
+  "beard_silver_axe": "edge_silver_blade",
+  "hold_revel": "hold_masque",
+  "write_songbook": "ink_unfading_songbook",
+  "treatise_performing": "unfading_songbook"
 }
