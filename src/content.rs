@@ -2128,6 +2128,12 @@ impl Content {
 /// between sessions, and a typo would otherwise panic mid-play.
 pub fn load_world_def(dir: &Path, content: &Content) -> anyhow::Result<WorldDef> {
     let def: WorldDef = read(&dir.join("world.json"))?;
+    // A fold renames its good wherever the name stands in a saved world: the wheelbarrow's ("barrow" ->
+    // "cart", Nov 10 2026) made Old Barrow the place "cart" and every barrow's kind "cart"; each later
+    // fold laid Old Barrow's six roads again (18 of each by session 1430) and no barrow-dead rose.
+    if let Some(k) = content.retired.keys().find(|k| def.places.contains_key(*k) || def.places.values().any(|p| p.kind == **k)) {
+        anyhow::bail!("retired.json: '{k}' is also a place or a kind of place in world.json, and folding it would rename that in every saved world; leave this good unfolded");
+    }
     let place = |p: &str, ctx: &str| if def.places.contains_key(p) { Ok(()) } else { Err(anyhow::anyhow!("world.json {ctx}: unknown place '{p}'")) };
     let item = |i: &str, ctx: &str| if content.items.contains_key(i) || i == crate::state::COINS { Ok(()) } else { Err(anyhow::anyhow!("world.json {ctx}: unknown item '{i}'")) };
     for (a, b) in &def.routes {
