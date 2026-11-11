@@ -201,6 +201,16 @@
     "note": "A cut: leaves out the Old Wyrm's seals once all seven are broken, some 9,000 characters, a quarter of the night (Nov 8 2026): does anyone still need them?",
     "drop": [
       "THE OLD WYRM'S SEALS"
+    ],
+    "ended": "even: failed 8.0% vs plain 8.5%, idle 13.5% vs 13.0%, deeds 45.5% vs 46.8%, with others 27.9% vs 27.8%, 2% shorter (not 5%), 602 nights, 5,840 decisions (session 1423)"
+  },
+  {
+    "id": "no_renown_roll",
+    "night": true,
+    "born": 1423,
+    "note": "A cut: leaves out the renown line, the night's longest after the deeds (3,499 chars for Garrick, session 1423): how renown is reckoned and every relic of the valley with its people and worth. Some 5% of the night. Does the night plan as well without the roll?",
+    "cut": [
+      "Renown, the worth of the treasures"
     ]
   }
 ]

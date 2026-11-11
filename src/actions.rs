@@ -2176,7 +2176,7 @@ pub fn covers(content: &Content, usable: &Bag, need: &Bag) -> bool {
     bag_has(&cover(content, usable, need).1, need)
 }
 
-/// What `usable` covers of each material, its stand-ins counted (a star-cramped course for 24 stone):
+/// What `usable` covers of each material, its stand-ins counted (a great quoin for 40 stone):
 /// Bloodbriar's builders failed to mend for want of stone with 21 such courses in their store (session 718).
 pub fn stood_for(content: &Content, usable: &Bag) -> Bag {
     let mut out = usable.clone();
@@ -15174,11 +15174,11 @@ mod tests {
         let mut log = Log::default();
         let edda = w.characters["edda"].clone();
         w.places.get_mut(&edda.place).unwrap().buildings.push(Building { id: 998, kind: "well".into(), faction: Some(edda.faction.clone()), owner: Some("edda".into()), condition: 90.0, ..Default::default() });
-        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("cramped_course".to_string(), 1), ("wattle_daub".to_string(), 1)]);
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("great_quoin".to_string(), 1), ("wattle_daub".to_string(), 1)]);
         begin(&mut w, &c, "edda", Action::Repair { building: 998, hours: 1 }, "", &mut log).unwrap();
         assert!(w.places[&edda.place].buildings.iter().find(|b| b.id == 998).unwrap().condition > 90.0);
         let inv = &w.characters["edda"].inventory;
-        assert_eq!((inv.get("cramped_course").copied(), inv.get("wattle_daub").copied().unwrap_or(0)), (Some(1), 0));
+        assert_eq!((inv.get("great_quoin").copied(), inv.get("wattle_daub").copied().unwrap_or(0)), (Some(1), 0));
         assert!(inv.get("stone").copied().unwrap_or(0) > 0);
     }
 

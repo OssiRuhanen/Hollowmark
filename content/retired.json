@@ -270,10 +270,10 @@
   "slumber_drum": "lulling_tabor",
   "stretch_slumber_drum": "tune_lulling_tabor",
   "hold_velvet_night": "open_the_lantern",
-  "iron_course": "cramped_course",
-  "bond_iron_course": "set_cramped_course",
-  "charnel_course": "rubble_core",
-  "rack_charnel_course": "pour_rubble_core",
+  "iron_course": "great_quoin",
+  "bond_iron_course": "hew_great_quoin",
+  "charnel_course": "ashlar",
+  "rack_charnel_course": "dress_ashlar",
   "cyclopean_course": "great_quoin",
   "lay_cyclopean_course": "hew_great_quoin",
   "weights": "ashlar",
@@ -485,5 +485,11 @@
   "steep_fast_ink": "boil_bone_black",
   "fast_ink": "dye",
   "brew_marsh_fever": "scrape_plague_rag",
-  "fever_draught": "plague_rag"
+  "fever_draught": "plague_rag",
+  "cramped_course": "great_quoin",
+  "set_cramped_course": "hew_great_quoin",
+  "rubble_core": "ashlar",
+  "pour_rubble_core": "dress_ashlar",
+  "burn_bone_lime": "burn_lime",
+  "temper_fireclay": "fire_bricks"
 }
