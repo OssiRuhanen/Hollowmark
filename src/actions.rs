@@ -7228,7 +7228,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, Action::Perform { act, of, mock }, "performing".into(), 2, why, Bag::new());
         }
         Action::Dice { stake } => {
-            let Some((k, p)) = dice(&c, content) else { return Err("you carry no dice: carve_dice makes bone dice".into()) };
+            let Some((k, p)) = dice(&c, content) else { return Err("you carry no dice: carve_wood_dice makes boxwood dice of a wood".into()) };
             let k = k.to_string();
             let stake = stake.clamp(1, 100);
             // Like a show's tips: the hungry do not play, and no one stakes more than a tenth of their purse.

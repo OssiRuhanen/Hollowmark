@@ -475,5 +475,10 @@
   "walking_staff": "boots",
   "cut_walking_staff": "cobble_boots",
   "valley_atlas": "lodestone_needle",
-  "bind_atlas": "set_lodestone_needle"
+  "bind_atlas": "set_lodestone_needle",
+  "bone_dice": "wood_dice",
+  "carve_dice": "carve_wood_dice",
+  "lace_lamellar": "stitch_armor",
+  "scrimshaw": "rood",
+  "carve_scrimshaw": "carve_rood"
 }

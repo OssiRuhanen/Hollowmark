@@ -175,7 +175,17 @@
     "id": "no_self_lines",
     "note": "A cut: leaves out two lines about oneself that name no deed: 'Your skills total N levels of the 700...' (capped folk, ~190 chars; the skill marks and the night say what fades) and 'Through your spyglass...' (~200 chars, Alban session 1401; the travel option already names beasts to fight on the roads near). Does the day act as well without them?",
     "cut": ["Your skills total ", "Through your spyglass"],
-    "born": 1401
+    "born": 1401,
+    "ended": "even: failed 7.3% vs plain 7.8%, idle 11.9% vs 12.8%, deeds 47.3% vs 47.6%, with others 27.8% vs 28.6%, 1% shorter (not 5%), 3,101 decisions (session 1417)"
+  },
+  {
+    "id": "no_self_glosses",
+    "note": "A cut: leaves out two glosses in YOU that say how the engine works, not what to do: 'You eat and drink from your pack by yourself once either reaches 50: no deed needed.' and '(the best carried of each kind is worn; carry it to wear it)' after the weapon one fights with (~150 chars, Jack session 1417); the night's rules say both. Does the day act as well without them?",
+    "replace": [
+      [" You eat and drink from your pack by yourself once either reaches 50: no deed needed.", ""],
+      [" (the best carried of each kind is worn; carry it to wear it)", ""]
+    ],
+    "born": 1417
   },
   {
     "id": "rival",
