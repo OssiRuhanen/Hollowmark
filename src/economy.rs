@@ -168,16 +168,29 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     if sell.is_empty() && buy.is_empty() {
         return Err("name what to sell (sell) or buy (buy)".into());
     }
+    // One sells what one has of it here: 21 sales failed in session 1419 asking more, the count on
+    // one's stall (Archeon's 159 nightshade), the people's store (Bennet's 39 garnets) or a price
+    // (Pete's 90 oak hearts); and where none is one's own, it says where it lies.
     let own = actions::own_goods(world, &c);
-    if let Some((k, _)) = sell.iter().find(|(k, n)| own.get(*k).copied().unwrap_or(0) < **n) {
-        return Err(format!("you have no {} here to sell", content.item_name(k)));
+    let have = |k: &str| own.get(k).copied().unwrap_or(0).saturating_sub(lent(&c, k));
+    if let Some(k) = sell.keys().find(|k| have(k) == 0) {
+        let name = content.item_name(k);
+        let stall = world.stalls.get(cid).filter(|st| st.place == here).and_then(|st| st.goods.get(k)).copied().unwrap_or(0);
+        let store = world.factions.get(&c.faction).filter(|f| f.home == here).and_then(|f| f.stockpile.get(k)).copied().unwrap_or(0);
+        return Err(if lent(&c, k) > 0 {
+            format!("the {name} is your people's, lent you by their armoury: no market buys it; put it back in their store if you have no use for it")
+        } else if stall > 0 {
+            format!("your {stall} {name} stand on your stall: take them back from it (stall, take) to sell them here")
+        } else if store > 0 {
+            format!("the {store} {name} in the stockpile are your people's: take some as your own first (withdraw), then sell them")
+        } else {
+            format!("you have no {name} here to sell")
+        });
     }
-    if let Some((k, _)) = sell.iter().find(|(k, n)| own.get(*k).copied().unwrap_or(0) < **n + lent(&c, k)) {
-        return Err(format!("the {} is your people's, lent you by their armoury: no market buys it; put it back in their store if you have no use for it", content.item_name(k)));
-    }
-    actions::bring_out(world, cid, sell);
+    let sell: Bag = sell.iter().map(|(k, n)| (k.clone(), (*n).min(have(k)))).collect();
+    actions::bring_out(world, cid, &sell);
     let (mut sold, mut got) = (Bag::new(), 0u32);
-    for (k, n) in sell {
+    for (k, n) in &sell {
         for _ in 0..*n {
             let p = pays(world, content, &here, k);
             if p == 0 {

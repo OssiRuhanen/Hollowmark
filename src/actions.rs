@@ -18918,6 +18918,22 @@ mod tests {
     }
 
     #[test]
+    // Bug: asking a market to buy more than one has (the count on one's stall or the people's store,
+    // or a price) failed outright: 21 failed sales in session 1419. One sells what one has.
+    fn selling_more_than_one_has_sells_what_one_has() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.factions["ashford"].home.clone();
+        w.markets.get_mut(&home).unwrap().purse = 1000;
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("sword".to_string(), 2)]));
+        let sell = Bag::from([("sword".to_string(), 90)]);
+        crate::economy::trade(&mut w, &c, "edda", &sell, &Bag::new(), &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("sword"), None);
+    }
+
+    #[test]
     // Bug: mending a grave-rot dagger asked a whole iron dagger (Rufus, session 514); the gear an
     // item is made from is mended in turn.
     fn mending_spends_no_whole_gear() {
