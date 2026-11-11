@@ -15022,7 +15022,7 @@ mod tests {
     fn an_unknown_item_names_goods_by_its_word() {
         let (_, c) = world();
         let e = unknown_item(&c, "keeping_food");
-        assert!(e.contains("pemmican"), "{e}");
+        assert!(e.contains("ration"), "{e}");
         assert!(unknown_item(&c, "horn").contains("horn"));
     }
 

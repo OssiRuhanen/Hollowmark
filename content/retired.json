@@ -449,5 +449,9 @@
   "vigil_lamp": "lantern",
   "cast_vigil_lamp": "hang_lantern",
   "smoker": "reed_smoker",
-  "fire_smoker": "weave_reed_smoker"
+  "fire_smoker": "weave_reed_smoker",
+  "tallow": "dripping",
+  "render_tallow": "render_carcass",
+  "pemmican": "ration",
+  "pound_pemmican": "pack_rations"
 }

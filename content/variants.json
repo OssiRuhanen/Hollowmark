@@ -108,7 +108,14 @@
     "id": "spend",
     "note": "A wording: in session 1382 nine of the 26 living kept a goal of 'hold N private coins' (500 to 12,000, 'no speculative purchases'), 225 buys went to the caravan and 42 to one another, and the Brotherhood's treasury sits idle. Does saying a purse does nothing until spent turn coin into deeds (hiring, buying from neighbours, bounties, gifts)?",
     "system": "Coins lying in a purse change nothing: spend them on what moves the valley (hire a hand, buy from a neighbour, set a price on a head, win a friend).",
-    "born": 1382
+    "born": 1382,
+    "ended": "even: failed 9.1% vs plain 9.3%, idle 12.8% vs 11.9%, deeds 45.5% vs 46.6%, with others 25.5% vs 26.4%, 1% shorter (not 5%), 3,086 decisions (session 1399)"
+  },
+  {
+    "id": "raid_odds",
+    "note": "A line above the options: in session 1399 Alban stood at the Stair with his people's raid by dark on the Pact offered at 93 in 100 and a twentieth of 132,750 coins to each raider, and chose fish; one raid in the whole session, none in many before. Does saying plainly what good odds are worth turn them into raids?",
+    "add": "When a raid by dark is offered and your side wins most times, it pays more than any day's work: go with your people.",
+    "born": 1399
   },
   {
     "id": "orders_keep",
