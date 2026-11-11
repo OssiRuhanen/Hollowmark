@@ -14982,11 +14982,15 @@ mod tests {
     }
 
     // Bug (session 1177): "star-iron picks" found the star-iron pick, a weapon, so selling the picks failed.
+    // Bug (session 1386): Bob owed George a star-iron pick, gave him star-iron picks (a thief's), failed
+    // three times more and broke the debt; the thief's are "star-iron lockpicks" now.
     #[test]
     fn a_plural_name_is_its_own_item_before_its_singular() {
         let (_, c) = world();
-        assert_eq!(find_item(&c, "star-iron picks"), "star_picks");
+        assert_eq!(find_item(&c, "star-iron lockpicks"), "star_picks");
+        assert_eq!(find_item(&c, "star-iron picks"), "star_pick");
         assert_eq!(find_item(&c, "star-iron pick"), "star_pick");
+        assert_eq!(find_item(&c, "lockpicks"), "picks");
     }
 
     #[test]
