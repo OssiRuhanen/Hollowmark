@@ -4339,7 +4339,8 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 }
                 // Numbers and bags crossed: a minion order's {"kind": 0} meant every kind (6 failed, sessions 1347-1349),
                 // Beard's {"put": 2743} his coins and his loan's {"back": {"coins": 1}} a number (session 1350).
-                if val.as_u64() == Some(0) && matches!(k.as_str(), "kind" | "item" | "place") {
+                // So is {"kind": "all"}: Roadman George's 7 minions at Grey Quarry "had not the wits" for stone (session 1400).
+                if (val.as_u64() == Some(0) && matches!(k.as_str(), "kind" | "item" | "place")) || (k == "kind" && matches!(val.as_str(), Some("all" | "any"))) {
                     continue;
                 }
                 let val = match val.as_u64() {
@@ -19592,6 +19593,8 @@ mod tests {
         // Sessions 1347-1350: {"kind": 0} failed 6 minion orders; {"put": 2743} and {"back": {"coins": 1}} failed Beard.
         let ch = Choice { label: String::new(), template: json!({"verb":"command","order":"","place":"","item":"","count":0}), args: "order" };
         let Ok(Action::Command { kind, .. }) = resolve(&ch, &json!({"order":"gather","item":"stone","count":0,"kind":0})) else { panic!() };
+        assert_eq!(kind, "");
+        let Ok(Action::Command { kind, .. }) = resolve(&ch, &json!({"order":"gather","item":"stone","count":0,"kind":"all"})) else { panic!() };
         assert_eq!(kind, "");
         let ch = Choice { label: String::new(), template: json!({"verb":"stash","put":{},"take":{}}), args: "put" };
         let Ok(Action::Stash { put, .. }) = resolve(&ch, &json!({"put":2743})) else { panic!() };
