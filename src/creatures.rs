@@ -598,7 +598,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         let want: Bag = want.into_iter().take(3).map(|(k, v)| (k.clone(), *v)).collect();
         // Beasts take only food; with none in store they leave empty-mouthed.
         // A warband takes the three costliest goods and some coin, and carries them.
-        let mut lost = actions::steal(world, fid, &want, (if plunder { 6 } else { 4 } * pack.len() as u32).min(want.values().sum()));
+        let mut lost = actions::steal(world, content, fid, &want, (if plunder { 6 } else { 4 } * pack.len() as u32).min(want.values().sum()));
         if plunder {
             let f = world.factions.get_mut(fid).unwrap();
             let coins = f.treasury.min(10 * pack.len() as u32);
@@ -1266,7 +1266,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         let def = actions::raid_roll(defenders, rng.gen_range(1..=20));
                         let fname = world.factions[&fid].name.clone();
                         if atk > def {
-                            let stolen = actions::steal(world, &fid, &Default::default(), carry);
+                            let stolen = actions::steal(world, content, &fid, &Default::default(), carry);
                             log.push_data(tick, "raid", Some(&place), &[], format!("A {} of {} raids {} and makes off with {}!", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), fname, if stolen.is_empty() { "nothing".into() } else { content.bag_text(&stolen) }), serde_json::json!({"news_for": fid}));
                             m.carrying = stolen;
                             if m.carrying.is_empty() {

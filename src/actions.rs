@@ -9922,7 +9922,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     }
     if atk > def {
         let carry = 8 * raiders.len() as u32 + my_minions.len() as u32 * 6;
-        let stolen = steal(world, &fid, want, carry);
+        let stolen = steal(world, content, &fid, want, carry);
         // A twentieth of their treasury for each raider, into each raider's own purse: the leader
         // took it all, and the Pact, its members saving private purses, would join no band without
         // "agreed equal shares" (no raid in 20 sessions, w1 session 1253).
@@ -11603,13 +11603,16 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
 }
 
 /// Take up to `carry` units from a faction stockpile, preferring `want`, then valuable goods.
-pub fn steal(world: &mut World, fid: &str, want: &Bag, carry: u32) -> Bag {
+pub fn steal(world: &mut World, content: &Content, fid: &str, want: &Bag, carry: u32) -> Bag {
     let f = world.factions.get_mut(fid).unwrap();
     let mut out = Bag::new();
     let mut left = carry;
     let mut order: Vec<(String, u32)> = want.iter().map(|(k, v)| (k.clone(), *v)).collect();
     let mut rest: Vec<(String, u32)> = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).collect();
-    rest.sort_by_key(|(_, v)| std::cmp::Reverse(*v));
+    // Dearest first: sorted by the size of the pile, six raiders carried off 48 water from a
+    // store holding 148 star iron and 107 wyrm scales (w1 session 1394).
+    let value = |k: &str| content.items.get(k).map_or(0, |d| d.value);
+    rest.sort_by_key(|(k, v)| (std::cmp::Reverse(value(k)), std::cmp::Reverse(*v)));
     order.extend(rest);
     for (k, n) in order {
         if left == 0 {
@@ -13869,6 +13872,18 @@ mod tests {
 
     // Rule: goods are listed "a, b, c", so a name with a comma reads as two goods: Seraphine Voss sold
     // "a lens over a linen-slung frame" three times, half of her copying cradle's old name (session 1359).
+    #[test]
+    fn raiders_carry_off_the_dearest_goods_not_the_biggest_pile() {
+        // Six raiders took 48 water from a store of star iron and wyrm scales (session 1394).
+        let (mut w, c) = world();
+        let s = &mut w.factions.get_mut("ashford").unwrap().stockpile;
+        s.clear();
+        s.insert("water".into(), 500);
+        s.insert("sword".into(), 3);
+        let took = steal(&mut w, &c, "ashford", &Bag::new(), 5);
+        assert_eq!(took.get("sword"), Some(&3), "{took:?}");
+    }
+
     #[test]
     fn no_item_name_holds_a_comma() {
         let (_, c) = world();
