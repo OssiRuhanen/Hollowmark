@@ -4798,7 +4798,14 @@ pub fn unpack(world: &mut World, content: &Content, cid: &str, keep: &Bag, log: 
     if !at_store && home.is_none() {
         return;
     }
-    let kept = kept_in_pack(content, c, keep);
+    // What one took out of the store lately was taken to carry: Archeon took 18 bread for the road and
+    // left 11 in his own home, Bennet the Library's tanned leather, 66 times since tick 130000.
+    let mut keep = keep.clone();
+    for (k, m) in c.mind.stocked.iter().filter(|(_, m)| !m.1 && world.tick < m.0 + 6) {
+        let e = keep.entry(k.clone()).or_default();
+        *e = (*e).max(m.2);
+    }
+    let kept = kept_in_pack(content, c, &keep);
     let goods: Bag = c.inventory.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n - kept.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect();
     if goods.is_empty() {
         return;
@@ -19456,6 +19463,23 @@ mod tests {
         let to = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
         begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::from([("bread".to_string(), 4)]) }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory["bread"], 4, "{:?} {:?} {:?}", w.characters["edda"].chest, w.characters["edda"].inventory, log.events.iter().rev().take(4).map(|e| &e.text).collect::<Vec<_>>());
+    }
+
+    // Session 1404: what was taken from the store went into one's own home on leaving (Archeon's
+    // 18 bread for the road, 11 of them; 66 times since tick 130000).
+    #[test]
+    fn leaving_keeps_what_was_taken_from_the_store() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("plank".into(), 6);
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.asleep, e.activity, e.share, e.chest, e.inventory) = (home.clone(), false, None, String::new(), Bag::new(), Bag::new());
+        begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("plank".into(), 4)]) }, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let to = w.places.keys().find(|p| **p != home && !w.places[*p].hidden && w.route(&home, p, "edda").is_some()).unwrap().clone();
+        begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("plank"), Some(&4));
     }
 
     // Session 705: Will's chest from before his crypt at Bloodbriar could never be opened again.
