@@ -2210,11 +2210,14 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
 
 /// On patrol at war, and by night the people's lands the enemy scorched.
 fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
-    if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
-        return String::new();
+    let war = world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty());
+    let mut s = if c.patrol && war { "You are on patrol: by yourself you fall on an enemy here you would beat, burn their unguarded buildings here and set off for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
+    if c.patrol && world.sail_pace(&c.id) > 1.0 {
+        let due = crate::economy::ships_due(world, c);
+        let due = if due.is_empty() { "none sails into a harbour you reach within a day".to_string() } else { due.join("; ") };
+        let _ = writeln!(s, "You lie in wait for ships: standing at a harbour you fall on any other people's wagon (not an ally's) that comes in by sea, war or none, if you beat its guards; piracy sours your peoples. Ships due: {due}.");
     }
-    let mut s = if c.patrol { "You are on patrol: by yourself you fall on an enemy here you would beat, burn their unguarded buildings here and set off for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
-    if !day {
+    if !day && war {
         let burnt: Vec<String> = world.places.iter().filter(|(_, p)| p.scorched > world.tick && p.occupier.as_ref().or(p.owner.as_ref()) == Some(&c.faction)).map(|(_, p)| format!("{} (until {})", p.name, clock(p.scorched))).collect();
         if !burnt.is_empty() {
             let _ = writeln!(s, "Your people's lands the enemy scorched, nothing growing back there: {}.", burnt.join(", "));
@@ -3266,7 +3269,13 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         format!(",\n  \"nature\": \"the one of these that is most truly you by your persona, what you are and do in the open, not your secret aim, faults before virtues (it stays with you): {}\"", content.natures.iter().map(|(k, n)| format!("{k}: {}", n.line)).collect::<Vec<_>>().join(" | "))
     };
     // War was talk: bands raised and broken, no raid in 20 sessions (Nov 8 2026); a patrol fights by itself.
-    let patrol = if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) { "" } else if c.patrol {
+    let patrol = if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
+        if !(world.sail_pace(&c.id) > 1.0) { "" } else if c.patrol {
+            ",\n  \"patrol\": \"false only to stop lying in wait for ships (you are on it); else leave this out\""
+        } else {
+            ",\n  \"patrol\": \"true to lie in wait for ships: at a harbour you fall on other peoples' wagons coming in by sea (piracy, no war needed; it sours your peoples); else leave this out\""
+        }
+    } else if c.patrol {
         ",\n  \"patrol\": \"false only to come off patrol (you are on it); else leave this out\""
     } else {
         ",\n  \"patrol\": \"true to go on patrol at war: by yourself you fall on enemies you would beat (60 in 100 or better) wherever you are, burn their unguarded buildings off their home, and go for the nearest within 12h, without being asked; else leave this out\""

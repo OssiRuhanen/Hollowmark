@@ -12122,6 +12122,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                             .filter(|p| *p != here && world.places.contains_key(p) && !roads.contains(p)).collect::<BTreeSet<_>>().into_iter().collect();
                         for p in &lanes {
                             world.routes.push((here.clone(), p.clone()));
+                            world.lanes.push((here.clone(), p.clone()));
                         }
                         if !lanes.is_empty() {
                             let to: Vec<String> = lanes.iter().map(|p| world.place_name(p)).collect();
@@ -16017,6 +16018,37 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", fish.clone(), "", &mut log).is_err());
         w.characters.get_mut("edda").unwrap().inventory.insert("skiff".into(), 1);
         begin(&mut w, &c, "edda", fish, "", &mut log).unwrap();
+    }
+
+    // Rule (seafaring, Nov 11 2026): a ship one can sail crosses a sea lane at its pace, and one
+    // cannot sail does nothing; a wagon come in by sea is fallen on by a pirate there, war or none.
+    #[test]
+    fn ships_cross_lanes_faster_and_pirates_fall_on_wagons_by_sea() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (a, b) = ("ashford".to_string(), "saltmere".to_string());
+        w.routes.push((a.clone(), b.clone()));
+        w.lanes.push((a.clone(), b.clone()));
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction) = (a.clone(), "ashford".into());
+        let walk = w.route(&a, &b, "edda").unwrap().0;
+        w.characters.get_mut("edda").unwrap().inventory.insert("cog".into(), 1);
+        assert_eq!(w.route(&a, &b, "edda").unwrap().0, walk);
+        w.characters.get_mut("edda").unwrap().inventory.insert("skiff".into(), 1);
+        assert!(w.route(&a, &b, "edda").unwrap().0 < walk);
+        // Edda of Ashford lies in wait at Saltmere for a sea people's wagon from Ashford, no war between them.
+        let mut sea = w.factions["ashford"].clone();
+        (sea.name, sea.home) = ("Sea Folk".into(), "tidewood".into());
+        (sea.hostile, sea.allies) = (Default::default(), Default::default());
+        let fid = "sea".to_string();
+        w.factions.insert(fid.clone(), sea);
+        assert!(!w.is_hostile(&fid, "ashford"));
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.patrol, e.asleep, e.activity) = (b.clone(), true, false, None);
+        let tick = w.tick;
+        w.factions.get_mut(&fid).unwrap().wagons = vec![Wagon { id: 1, place: a.clone(), heading: Some(b.clone()), way: vec![b.clone()], busy_until: tick, cargo: [("sword".to_string(), 3)].into(), ..Default::default() }];
+        crate::economy::step(&mut w, &c, &mut log);
+        assert!(w.places[&b].ground.get("sword").is_some_and(|n| *n >= 3), "{:?}", w.factions[&fid].wagons);
     }
 
     // Rule (Adanneon's smoker, session 925): comb taken under a reed smoker draws only half from the nest.

@@ -72,6 +72,10 @@ pub struct ItemDef {
     /// Strength a weapon, armor or shield adds; the best of each kind counts.
     #[serde(default)]
     pub power: i32,
+    /// A ship: carried by one who can handle it, it crosses sea lanes at its `work` pace; kept in a
+    /// people's store, its wagons do.
+    #[serde(default)]
+    pub sails: bool,
     /// A tool that serves only one of this level at its skills (a ship: seafaring 15 sails a cog).
     #[serde(default)]
     pub handles: u32,

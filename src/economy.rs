@@ -440,18 +440,21 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 continue;
             }
             let arrived = w.heading.take();
+            // The last road it came by: a sea lane brings pirates.
+            let came = w.way.iter().rev().nth(1).cloned().unwrap_or_else(|| w.place.clone());
             if let Some(h) = &arrived {
                 w.place = h.clone();
             }
+            let by_sea = arrived.is_some() && world.is_lane(&came, &w.place);
             at_stop(world, content, &fid, &mut w, log);
             // Waylaid where it calls, with what it took on there.
-            if arrived.is_some() && waylaid(world, content, &fid, &mut w, log) {
+            if arrived.is_some() && waylaid(world, content, &fid, &mut w, by_sea, log) {
                 world.factions.get_mut(&fid).unwrap().wagons[i] = w;
                 continue;
             }
             let to = next_stop(world, content, &fid, &w);
             if to != w.place {
-                if let Some((h, way)) = world.route(&w.place, &to, &guide(world, &fid)) {
+                if let Some((h, way)) = world.route_at(&w.place, &to, &guide(world, &fid), world.fleet_pace(&fid)) {
                     (w.way, w.set_out) = (way, tick);
                     w.busy_until = tick + ((h as f32) * 3.0 / (3.0 + w.speed as f32)).ceil().max(1.0) as u64;
                     w.heading = Some(to);
@@ -580,13 +583,25 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
 
 /// Enemies at war where a wagon comes (minions holding or patrolling there, folk on patrol) fall on
 /// it when they are the stronger: its load falls to them, or to the ground for those who come.
-fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: &mut Log) -> bool {
+/// Who would fall on a people's wagon come into `here` by sea though no war is between them:
+/// pirates, on patrol with a ship they can sail, of no people allied to it.
+pub fn pirates(world: &World, fid: &str, here: &str) -> Vec<String> {
+    world.characters.values()
+        .filter(|c| c.alive && !c.asleep && c.place == here && c.patrol && !actions::travelling(c) && c.faction != fid && !world.factions.get(fid).is_some_and(|f| f.allies.contains(&c.faction)) && world.sail_pace(&c.id) > 1.0)
+        .map(|c| c.id.clone()).collect()
+}
+
+fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, by_sea: bool, log: &mut Log) -> bool {
     if held(w) == 0 && w.purse == 0 {
         return false;
     }
     let here = w.place.clone();
     let foes: Vec<u64> = world.creatures.iter().filter(|m| m.place == here && m.busy_until <= world.tick && m.faction.as_deref().is_some_and(|f| world.is_hostile(f, fid)) && matches!(m.order, Order::Hold { .. } | Order::Patrol)).map(|m| m.id).collect();
-    let folk: Vec<String> = world.characters.values().filter(|c| c.alive && !c.asleep && c.place == here && c.patrol && !actions::travelling(c) && world.is_hostile(&c.faction, fid)).map(|c| c.id.clone()).collect();
+    let mut folk: Vec<String> = world.characters.values().filter(|c| c.alive && !c.asleep && c.place == here && c.patrol && !actions::travelling(c) && world.is_hostile(&c.faction, fid)).map(|c| c.id.clone()).collect();
+    if by_sea {
+        let more: Vec<String> = pirates(world, fid, &here).into_iter().filter(|p| !folk.contains(p)).collect();
+        folk.extend(more);
+    }
     if foes.is_empty() && folk.is_empty() {
         return false;
     }
@@ -600,7 +615,12 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         log.push(tick, "wagon", Some(&here), &[], format!("{by} fall on {them}'s wagon {} at {} and are beaten off by its guards.", w.id, world.place_name(&here)));
         return false;
     }
-    crate::war::points(world, &who, fid, crate::war::WAGON);
+    // Piracy is no act of war: it sours the two peoples instead.
+    if world.is_hostile(&who, fid) {
+        crate::war::points(world, &who, fid, crate::war::WAGON);
+    } else {
+        world.relate(&who, fid, -10);
+    }
     let mut loot = std::mem::take(&mut w.cargo);
     for (k, n) in std::mem::take(&mut w.wares) {
         bag_add(&mut loot, &k, n);
@@ -638,6 +658,20 @@ pub fn keep_line(world: &World, fid: &str) -> Option<String> {
     Some(format!("Keeping your people's buildings costs its treasury {cost} coins a day, paid to the townsfolk of your market; it holds {} ({} days). What it cannot keep wears: sell from the store at a market, or tear down what stands idle.", f.treasury, f.treasury / cost))
 }
 
+/// Other peoples' wagons sailing into a harbour `c` reaches before they do, within a day: a pirate's quarry.
+pub fn ships_due(world: &World, c: &Character) -> Vec<String> {
+    let far = world.distances(&c.place, &c.id);
+    let mut due: Vec<(u64, String)> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w))).filter_map(|(f, w)| {
+        let to = w.heading.as_ref()?;
+        let came = w.way.iter().rev().nth(1).unwrap_or(&w.place);
+        let left = w.busy_until.saturating_sub(world.tick);
+        let reach = *far.get(to).or((to == &c.place).then_some(&0))?;
+        (world.is_lane(came, to) && left <= 24 && reach <= left).then(|| (left, format!("{}'s wagon {} into {} in {left}h ({}h from you; {} coins, {} goods)", f.name, w.id, world.place_name(to), reach, w.purse, w.cargo.values().chain(w.wares.values()).sum::<u32>())))
+    }).collect();
+    due.sort();
+    due.into_iter().take(3).map(|(_, s)| s).collect()
+}
+
 /// A people's wagons and trade, one line for its folk at night.
 pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String> {
     let f = world.factions.get(fid)?;
@@ -656,7 +690,9 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
     }
     let trade = [(!sell.is_empty()).then(|| format!("sell past {}", sell.iter().take(5).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", "))), (!buy.is_empty()).then(|| format!("buy up to {}", buy.iter().take(5).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", ")))].into_iter().flatten().collect::<Vec<_>>().join("; ");
     let trade = if trade.is_empty() { String::new() } else { format!(" They {trade}.") };
-    Some(format!("Your people's wagons (the engine drives them): {}.{trade}", ws.join("; ")))
+    let pace = world.fleet_pace(fid);
+    let sea = if pace > 1.0 { format!(" With the ship in your store they cross the sea lanes at {pace:.1} times the pace.") } else { String::new() };
+    Some(format!("Your people's wagons (the engine drives them): {}.{trade}{sea}", ws.join("; ")))
 }
 
 /// The voice's levers on wagons and trade, from the mailbox: "trade" ("iron_ore=buy 40", "wood=sell 100",

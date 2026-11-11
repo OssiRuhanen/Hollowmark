@@ -159,6 +159,12 @@ pub struct World {
     /// Building kinds that watch their place and the roads out of it, and count twice in taking land.
     #[serde(skip)]
     pub sights: BTreeSet<String>,
+    /// Ships (items that sail): their pace on a sea lane, the level of their skill that sails them, and that skill.
+    #[serde(skip)]
+    pub ships: BTreeMap<String, (f32, u32, String)>,
+    /// Sea lanes: roads between harbours, crossed at a ship's pace by one who sails it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lanes: Vec<(String, String)>,
     /// Land was set back to homes, outposts and works when outposts came to claim it (regions).
     #[serde(default)]
     pub lands_reset: bool,
@@ -1952,6 +1958,11 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
     place
 }
 
+/// The items that sail, by id: (pace, level to sail, skill).
+fn ships(content: &crate::content::Content) -> BTreeMap<String, (f32, u32, String)> {
+    content.items.iter().filter(|(_, d)| d.sails).map(|(k, d)| (k.clone(), (d.work.max(1.0), d.handles, d.skills.first().cloned().unwrap_or_default()))).collect()
+}
+
 impl World {
     pub fn from_def(def: &WorldDef, content: &crate::content::Content) -> World {
         let mut next_id = 1;
@@ -2087,6 +2098,8 @@ impl World {
             unrest: BTreeMap::new(),
             relations: BTreeMap::new(),
             sights: content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect(),
+            ships: ships(content),
+            lanes: vec![],
         }
     }
 
@@ -2101,6 +2114,32 @@ impl World {
         self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();
         self.watching = content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect();
         self.sights = content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect();
+        self.ships = ships(content);
+    }
+
+    /// Whether the road between two places is a sea lane.
+    pub fn is_lane(&self, a: &str, b: &str) -> bool {
+        self.lanes.iter().any(|(x, y)| (x == a && y == b) || (x == b && y == a))
+    }
+
+    /// The pace of the best ship `who` carries and can sail (1: none, or not a character).
+    pub fn sail_pace(&self, who: &str) -> f32 {
+        let Some(c) = self.characters.get(who) else { return 1.0 };
+        c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| self.ships.get(k)).filter(|(_, h, sk)| crate::actions::skill_level(c, sk) >= *h).map(|s| s.0).fold(1.0, f32::max)
+    }
+
+    /// The pace of the best ship in a people's store at home that one of its living folk can sail:
+    /// its wagons cross the sea lanes at it.
+    pub fn fleet_pace(&self, fid: &str) -> f32 {
+        let Some(f) = self.factions.get(fid) else { return 1.0 };
+        let folk: Vec<&Character> = self.characters.values().filter(|c| c.alive && c.faction == fid).collect();
+        f.stockpile.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| self.ships.get(k)).filter(|(_, h, sk)| folk.iter().any(|c| crate::actions::skill_level(c, sk) >= *h)).map(|s| s.0).fold(1.0, f32::max)
+    }
+
+    /// Hours of one road at a ship's `pace` (only a sea lane goes faster).
+    pub fn leg_hours(&self, a: &str, b: &str, pace: f32) -> u64 {
+        let h = self.road_hours(a, b);
+        if pace > 1.0 && self.is_lane(a, b) { ((h as f32 / pace).ceil() as u64).max(1) } else { h }
     }
 
     /// The places a people's watch posts see: where one stands and every road's end from there.
@@ -2650,6 +2689,10 @@ impl World {
     /// Hours by known roads from one place to every place it reaches (Dijkstra over
     /// the small road graph), with the stop before each on the way.
     fn shortest(&self, from: &str, who: &str) -> (BTreeMap<String, u64>, BTreeMap<String, String>) {
+        self.shortest_at(from, who, self.sail_pace(who))
+    }
+
+    fn shortest_at(&self, from: &str, who: &str, pace: f32) -> (BTreeMap<String, u64>, BTreeMap<String, String>) {
         let mut dist: BTreeMap<String, u64> = BTreeMap::new();
         let mut prev: BTreeMap<String, String> = BTreeMap::new();
         let mut open: Vec<String> = vec![from.to_string()];
@@ -2658,7 +2701,7 @@ impl World {
             open.sort_by_key(|p| std::cmp::Reverse(dist[p]));
             let cur = open.pop().unwrap();
             for n in self.neighbors(&cur, who) {
-                let nd = dist[&cur] + self.road_hours(&cur, &n);
+                let nd = dist[&cur] + self.leg_hours(&cur, &n, pace);
                 if dist.get(&n).map_or(true, |d| nd < *d) {
                     dist.insert(n.clone(), nd);
                     prev.insert(n.clone(), cur.clone());
@@ -2679,10 +2722,15 @@ impl World {
 
     /// Shortest path. Returns (hours, path without start).
     pub fn route(&self, from: &str, to: &str, who: &str) -> Option<(u64, Vec<String>)> {
+        self.route_at(from, to, who, self.sail_pace(who))
+    }
+
+    /// Shortest path by `who`'s knowledge of the ways, crossing sea lanes at `pace`.
+    pub fn route_at(&self, from: &str, to: &str, who: &str, pace: f32) -> Option<(u64, Vec<String>)> {
         if from == to {
             return Some((0, vec![]));
         }
-        let (dist, prev) = self.shortest(from, who);
+        let (dist, prev) = self.shortest_at(from, who, pace);
         let total = *dist.get(to)?;
         let mut path = vec![to.to_string()];
         let mut cur = to.to_string();
