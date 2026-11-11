@@ -412,7 +412,6 @@
   "silver_medal": {"name": "silver pilgrim's medal", "kind": "ward", "value": 25, "power": 2, "wear": 0.03, "hallows": true},
   "silver_arrows": {"name": "sheaf of silver-tipped arrows", "kind": "ammo", "value": 30, "power": 4, "wear": 0.3, "hallows": true, "with": ["longbow", "warbow"]},
   "silver_blade": {"parry": 2, "arm": "blades", "name": "silver-edged sword", "kind": "weapon", "value": 140, "power": 8, "wear": 0.03, "hallows": true},
-  "silver_axe": {"hews": true, "arm": "axes", "weight": 2, "name": "silver-bearded war axe", "kind": "weapon", "value": 140, "power": 9, "wear": 0.03, "hallows": true},
   "silver_headsman": {"hews": true, "two_hands": true, "pierce": 2, "weight": 2, "arm": "axes", "name": "silver-chased headsman's axe", "kind": "weapon", "value": 480, "power": 16, "wear": 0.01, "hallows": true},
   "awl_pike": {"reach": true, "two_hands": true, "pierce": 3, "weight": 2, "arm": "spears", "name": "steel awl pike", "kind": "weapon", "value": 65, "power": 9, "wear": 0.02},
   "silver_partisan": {"reach": true, "two_hands": true, "pierce": 2, "weight": 2, "arm": "spears", "name": "silver-shod partisan", "kind": "weapon", "value": 400, "power": 14, "wear": 0.01, "hallows": true},

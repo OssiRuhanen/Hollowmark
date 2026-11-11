@@ -430,5 +430,8 @@
   "curse_box": "rot_box",
   "curse_rot_box": "rig_rot_box",
   "sailors_dream": "mead",
-  "steep_sailors_dream": "brew_mead"
+  "steep_sailors_dream": "brew_mead",
+  "flux_bloom": "smelt_iron",
+  "silver_axe": "silver_blade",
+  "beard_silver_axe": "edge_silver_blade"
 }
