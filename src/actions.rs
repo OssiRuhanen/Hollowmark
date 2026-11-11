@@ -20127,7 +20127,8 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", steal(), "", &mut log).is_err());
         let one = Action::Steal { from: "vel".into(), items: Bag::from([("bones".to_string(), 1)]) };
         assert!(begin(&mut w, &c, "edda", one, "", &mut log).is_err());
-        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 1)]);
+        // A holding lock snaps a pick since session 1426, so one pick made this test fail at random.
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 50)]);
         // A lock may hold; tried again, it gives.
         while !w.characters["edda"].inventory.contains_key("bones") {
             let e = w.characters.get_mut("edda").unwrap();
