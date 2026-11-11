@@ -14768,6 +14768,15 @@ mod tests {
         let coins = w.characters["edda"].coins;
         begin(&mut w, &c, "edda", Action::Market { sell: Bag::from([("sword".into(), 1)]), buy: Bag::new() }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].coins, w.markets[&home].purse), (coins + sword - 1, 0));
+        // Bug (session 1392): Jack, with no coin, sold for 24 and bought for 24 in one deed, the levy took 2
+        // after, and his purse wrapped to 4294967294; what one buys leaves room for the levy.
+        w.markets.get_mut(&home).unwrap().purse = 1000;
+        w.factions.values_mut().for_each(|f| f.tax = 20);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.coins, edda.activity) = (0, None);
+        edda.inventory.insert("sword".into(), 1);
+        begin(&mut w, &c, "edda", Action::Market { sell: Bag::from([("sword".into(), 1)]), buy: Bag::from([("bread".into(), 50)]) }, "", &mut log).unwrap();
+        assert!(w.characters["edda"].coins < sword);
     }
 
     // Rule (regions): a labourer at a remote work leaves its load there when its people has a wagon,

@@ -182,12 +182,14 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
             got += p;
         }
     }
+    // The levy on the sale is counted before buying with it: Jack, with no coin, sold for 24, bought
+    // for 24 and paid 2 to the treasury, and his purse wrapped to 4294967294 (session 1392).
+    let tax = actions::market_levy(world, &here, cid, got);
     let (mut bought, mut paid) = (Bag::new(), 0u32);
-    let mut purse = c.coins;
     for (k, n) in buy {
         for _ in 0..*n {
             let p = asks(world, content, &here, k);
-            if p == 0 || purse + got < paid + p {
+            if p == 0 || c.coins + got < paid + p + tax {
                 break;
             }
             let m = world.markets.get_mut(&here).unwrap();
@@ -214,11 +216,9 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
             _ => format!("the market at {at} trades nothing of that"),
         });
     }
-    let tax = actions::market_levy(world, &here, cid, got);
     let me = world.characters.get_mut(cid).unwrap();
     actions::char_take(me, &sold);
-    purse = me.coins + got - tax;
-    me.coins = purse - paid;
+    me.coins = me.coins + got - tax - paid;
     actions::char_give(me, &bought);
     let what = [(!sold.is_empty()).then(|| format!("sells {} for {got} coins", content.bag_text(&sold))), (!bought.is_empty()).then(|| format!("buys {} for {paid}", content.bag_text(&bought)))].into_iter().flatten().collect::<Vec<_>>().join(" and ");
     let tax = if tax > 0 { format!(" ({tax} to the treasury here)") } else { String::new() };
