@@ -627,9 +627,10 @@ impl<'a> Sim<'a> {
             let harm = if actions::senseless(c) { 4.0f32.min(c.health - 1.0) } else { 4.0 };
             // A gather of food pays only at its end: Archeon, starving at 20 health, fished 6h at the
             // Stair and died the hour his 5 fish came in (session 879). One who would not live to its
-            // end stops with what they have and eats it.
+            // end stops with what they have and eats it. The needs come before the hour's work ends:
+            // Seraphine, at 6 health, drew water 2h at the Ashen Ruins and died the hour it came in (session 1425).
             let food = match c.activity.as_ref().map(|a| (&a.action, a.ends)) {
-                Some((Action::Gather { item, .. }, ends)) => self.content.items.get(item).is_some_and(|d| d.hunger > 0 || d.thirst > 0) && c.health <= harm * ends.saturating_sub(tick) as f32,
+                Some((Action::Gather { item, .. }, ends)) => self.content.items.get(item).is_some_and(|d| d.hunger > 0 || d.thirst > 0) && c.health <= harm * (ends.saturating_sub(tick) + 1) as f32,
                 _ => false,
             };
             if starving && food {
@@ -3553,13 +3554,20 @@ mod tests {
         let c = world.characters.get_mut("edda").unwrap();
         (c.place, c.inventory, c.activity, c.asleep, c.tired) = (pid, Bag::new(), None, false, 0.0);
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
-        actions::begin(&mut sim.world, sim.content, "edda", Action::Gather { item, hours: 6, at: None }, "", &mut sim.log).unwrap();
+        actions::begin(&mut sim.world, sim.content, "edda", Action::Gather { item: item.clone(), hours: 6, at: None }, "", &mut sim.log).unwrap();
         sim.world.tick += 3;
         let c = sim.world.characters.get_mut("edda").unwrap();
         (c.hunger, c.health) = (100.0, 10.0);
         sim.needs();
         let c = &sim.world.characters["edda"];
         assert!(c.alive && c.activity.is_none() && c.hunger < 100.0);
+        // Nor in the gather's last hour (Seraphine, session 1425).
+        actions::begin(&mut sim.world, sim.content, "edda", Action::Gather { item, hours: 2, at: None }, "", &mut sim.log).unwrap();
+        sim.world.tick = sim.world.characters["edda"].activity.as_ref().unwrap().ends;
+        let c = sim.world.characters.get_mut("edda").unwrap();
+        (c.hunger, c.health, c.inventory) = (100.0, 3.0, Bag::new());
+        sim.needs();
+        assert!(sim.world.characters["edda"].alive);
     }
 
     // Rule: one of a people with nothing to eat eats from the muster hardtack another of them carries
