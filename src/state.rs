@@ -2260,7 +2260,7 @@ impl World {
         }
         self.provisions = def.provisions.clone();
         // A region's resources follow the first world-file place that yields the same item.
-        let template = |item: &str| def.places.values().flat_map(|p| &p.resources).find(|r| r.item == item);
+        let template = |item: &str| def.region_yield(item);
         for (pid, place) in &mut self.places {
             // A building whose kind has since come to yield something starts yielding (ossuaries and bones).
             for b in &place.buildings {
@@ -2319,7 +2319,7 @@ impl World {
         if spec.places.len() != 4 {
             anyhow::bail!("a region has exactly 4 places");
         }
-        let template = |item: &str| def.places.values().flat_map(|p| &p.resources).find(|r| r.item == item).cloned();
+        let template = |item: &str| def.region_yield(item).cloned();
         for p in &spec.places {
             let name = p.name.trim();
             if name.is_empty() || name.len() > 40 || p.kind.trim().is_empty() || p.kind.len() > 20 || p.description.len() > 300 || p.resources.len() > 3 {
@@ -3714,6 +3714,16 @@ mod tests {
         let mut v = serde_json::json!({"stock": {"broken_riveted_coat": 1, "riveted_coat": 14, "broken_sword": 2}});
         retire(&mut v, &to, &|i| ["riveted_coat", "sword", "broken_sword"].contains(&i));
         assert_eq!(v, serde_json::json!({"stock": {"riveted_coat": 14, "broken_sword": 2}}));
+    }
+
+    // Bug: a region's spring copied the abbey's cistern (8 water a day), and Velori of the
+    // Marevanti League died of thirst with five others drinking from it (session 1430).
+    #[test]
+    fn a_regions_spring_gives_as_a_peoples_home_does() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        assert!(def.region_yield("water").unwrap().regen_per_day >= 15.0);
     }
 
     // Bug: House of Vel's 54,695 coins and the Troll-Mother's Ember vanished when its last two left (session 627).

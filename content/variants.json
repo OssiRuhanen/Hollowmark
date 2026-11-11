@@ -122,7 +122,14 @@
     "id": "sell_where_lacked",
     "note": "Selling is a third of the lessons the living hold (deals 31%, selling and buying 23%, session 1416): 'do not gather goods merely to dump them cheaply', 'the night-boats sell but do not buy'. Folk gather and craft to their own stores (275 gathers, 144 crafts, 34 trades between people in session 1416). Does asking who lacks a good before making it turn work into trade?",
     "system": "Before you gather or make, ask who lacks it: what a neighbour, another people or a harbour's boats will pay for sells; what your store already holds does not.",
-    "born": 1416
+    "born": 1416,
+    "ended": "lost: idle 15.5% vs plain 12.3%, deeds 43.8% vs 45.7%, failed 8.1% vs 8.0%, with others 27.7% vs 26.7%, 1% shorter, 3,175 decisions (session 1430)"
+  },
+  {
+    "id": "site_goods",
+    "note": "A line above the options: no building was finished in session 1430, and ten sites were planned night after night and never finished (Fuocanti's harbour, saw pit and stone pit 3 nights each), while 125 gathers went to stores. Does saying that a site is finished by the goods carried into it turn gathering into buildings?",
+    "add": "A site your people laid here is finished by the goods carried into it: work on it with what you hold of what it lacks before you gather for anything else.",
+    "born": 1430
   },
   {
     "id": "orders_keep",
@@ -199,7 +206,15 @@
     "night": true,
     "born": 1302,
     "note": "Asks the night to name who stands in the way: conflict was rare and unilateral, betrayals 6 a day (Nov 8 2026).",
-    "system": "Before you plan, name to yourself who stands in your way or holds what you want, and plan what you will do about them tomorrow."
+    "system": "Before you plan, name to yourself who stands in your way or holds what you want, and plan what you will do about them tomorrow.",
+    "ended": "even: failed 7.8% vs plain 8.2%, idle 13.3% vs 13.0%, deeds 46.5% vs 47.3%, with others 27.5% vs 26.5%, +0% longer, 602 nights, 5,947 decisions (session 1430)"
+  },
+  {
+    "id": "finish_first",
+    "night": true,
+    "born": 1430,
+    "note": "Ten buildings were planned night after night and never finished in session 1430, and none was finished at all (the League planned a harbour, saw pit and stone pit 3 nights each, all at once). Does asking the night to finish one site before laying or planning another turn plans into buildings?",
+    "system": "A site half built is worth nothing: plan to finish one your people already laid, with the goods it lacks, before you lay or plan another."
   },
   {
     "id": "no_seals",

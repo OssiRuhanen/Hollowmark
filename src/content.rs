@@ -1090,6 +1090,17 @@ pub struct WorldDef {
     pub winter: Winter,
 }
 
+impl WorldDef {
+    /// What a place the world file does not hold (a player's region) yields of an item: a
+    /// people's home's yield first. The first place by name was the abbey, so every region's
+    /// spring gave 8 water a day; six of the Marevanti League drank from one, and Velori died
+    /// of thirst at the Ember Caldera (session 1430, chat note 242.2).
+    pub fn region_yield(&self, item: &str) -> Option<&ResourceDef> {
+        let homes = self.factions.values().filter_map(|f| self.places.get(&f.home));
+        homes.chain(self.places.values()).flat_map(|p| &p.resources).find(|r| r.item == item)
+    }
+}
+
 /// Winter, the last quarter of the year: sources worked by these skills grow by `growth`
 /// a day of what they grow otherwise (drawn water never slows).
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
