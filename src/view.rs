@@ -1082,13 +1082,16 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         // Garrick, starving at Old Barrow, was shown "explore the wild country beyond Old Barrow
         // (here)" first, so "go now" never came, and dug stone till he died with salt meat 2h off
         // (session 1011): a guess at unknown land goes after every sure way and is not the nearest.
+        // Velora, starving and worn out at Ashford Fields, saw "hunt deer or hare (here)" first,
+        // won about 10%, fled 2h each time she lost, and died with honeycomb 2h off (session 1388):
+        // a hunt is a gamble, so it goes after every sure way, before a guess at unknown land.
         let mut ways = vec![];
         for (id, d) in content.items.iter().filter(|(_, d)| fits(d)) {
-            ways.extend(sources(world, content, c, id).into_iter().map(|w| (w.starts_with("explore "), hours(&w), format!("{}: {w}", d.name))));
+            ways.extend(sources(world, content, c, id).into_iter().map(|w| (if w.starts_with("explore ") { 2 } else { w.starts_with("hunt ") as u8 }, hours(&w), format!("{}: {w}", d.name))));
         }
         ways.sort_by_key(|w| (w.0, w.1));
         let left = ((100.0 - level) / rise + c.health / 4.0).floor() as u64;
-        let go = match ways.iter().find(|w| !w.0).map(|w| w.1) {
+        let go = match ways.iter().find(|w| w.0 == 0).map(|w| w.1) {
             None | Some(0) => String::new(),
             Some(n) if n + 2 >= left => format!("; the nearest is {n}h away: go now, or you die on the way or here"),
             Some(n) => format!("; the nearest is {n}h away"),
@@ -3713,6 +3716,23 @@ mod tests {
         let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
         let src = sources(&w, &content, &w.characters["edda"], "hide").join(" | ");
         assert!(src.contains("hunt ") && src.contains("they give hide"), "{src}");
+    }
+
+    // Bug: Velora, starving at Ashford Fields, saw a hunt there as the first way to food, lost to the
+    // deer three times and died with sure food 2h off (session 1388): a hunt comes after sure ways.
+    #[test]
+    fn a_starving_one_is_shown_sure_food_before_a_hunt() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        w.creatures.push(crate::state::Creature::new(9301, "deer", None, "fields"));
+        let c = w.characters.get_mut("edda").unwrap();
+        (c.place, c.hunger, c.thirst) = ("fields".into(), 95.0, 0.0);
+        c.inventory.clear();
+        let c = c.clone();
+        let s = status_block(&w, &content, &c, false);
+        let ways: Vec<&str> = s.lines().skip_while(|l| !l.starts_with("HUNGRY AND NO FOOD")).skip(1).take_while(|l| l.starts_with("  - ")).collect();
+        assert!(!ways.is_empty() && !ways[0].contains(": hunt ") && !ways[0].contains("explore "), "{s}");
     }
 
     // Bug: Jack was sent to explore four wild countries for eggs, which lie only in coops (session 1097).
