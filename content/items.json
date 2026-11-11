@@ -409,7 +409,6 @@
   "thunder_pot": {"arm": "throwing", "ranged": true, "name": "thunder pot", "kind": "weapon", "value": 16, "power": 11, "wear": 1.0, "burns": true},
   "petard": {"weight": 3, "name": "powder petard", "kind": "material", "value": 75, "rams": true},
   "trip_cord": {"name": "bell-strung trip-cord", "kind": "material", "value": 10, "wakes": 0.6},
-  "leather_hinge": {"name": "leather hinge", "kind": "material", "value": 5},
   "creaking_door": {"weight": 3, "name": "creaking strap-hung door", "kind": "material", "value": 22, "alarm": 0.5, "wear": 0.1},
   "chattering_skull": {"weight": 1, "name": "chattering skull", "kind": "material", "value": 45, "wakes": 0.85, "wear": 0.2},
   "ore_satchel": {"name": "padded ore satchel", "kind": "material", "value": 35, "hides": 6, "wear": 0.25},
