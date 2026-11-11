@@ -37,7 +37,7 @@
   "oxymel": "salve",
   "tincture": "salve",
   "cordial": "salve",
-  "restorative": "field_draught",
+  "restorative": "salve",
   "bottled_ale": "wassail",
   "stout": "wassail",
   "barleywine": "berserker_mead",
@@ -76,7 +76,7 @@
   "full_wool_cloak": "quilt_gambeson",
   "full_loden_coat": "quilt_brigandine",
   "lay_down_eggs": "press_cheese",
-  "pack_restorative": "seal_field_draught",
+  "pack_restorative": "brew_salve",
   "cast_star_amulet": "hang_lantern",
   "chase_wyrm_gorget": "hang_lantern",
   "bottle_ale": "mull_wassail",
@@ -467,5 +467,13 @@
   "light_paschal_fire": "toll_knell",
   "render_lampblack": "smoke_tallow_lampblack",
   "nightjar_cowl": "moth_hood",
-  "sew_nightjar_cowl": "sew_moth_hood"
+  "sew_nightjar_cowl": "sew_moth_hood",
+  "trail_cake": "waybread",
+  "pound_trail_cakes": "bake_waybread",
+  "field_draught": "salve",
+  "seal_field_draught": "brew_salve",
+  "walking_staff": "boots",
+  "cut_walking_staff": "cobble_boots",
+  "valley_atlas": "lodestone_needle",
+  "bind_atlas": "set_lodestone_needle"
 }
