@@ -462,5 +462,7 @@
   "bind_false_spine": "sew_ore_satchel",
   "chronicle_copy": "ruin_fair_copy",
   "copy_starwatch_chronicle": "copy_ruin_transcript",
-  "wash_charter_palimpsest": "seethe_flax_paper"
+  "wash_charter_palimpsest": "seethe_flax_paper",
+  "open_table": "give_alms_supper",
+  "light_paschal_fire": "toll_knell"
 }
