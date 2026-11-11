@@ -10635,8 +10635,15 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     if let Some(l) = &locked {
         let odds = pick_odds(&world.characters[cid], content, tumblers(content, l));
         if rand::random::<f64>() >= odds {
-            world.characters.get_mut(cid).unwrap().stole = tick;
-            log.push(tick, "steal", None, &[cid], format!("{me} works at the {} on {victim_name}, but it holds (your odds {:.0}%).", content.item_name(l), 100.0 * odds));
+            // Picks were spent only when caught, so 58 slip-picks and 54 jigs lay in the Brotherhood's store
+            // and no thief made one in 14 days (session 1426): a lock that holds snaps one.
+            let t = world.characters.get_mut(cid).unwrap();
+            t.stole = tick;
+            let snap = picks.as_ref().map_or(String::new(), |(k, _)| {
+                bag_take(&mut t.inventory, k, 1);
+                format!("; a {} snaps in it", content.item_name(k))
+            });
+            log.push(tick, "steal", None, &[cid], format!("{me} works at the {} on {victim_name}, but it holds (your odds {:.0}%){snap}.", content.item_name(l), 100.0 * odds));
             return Ok(());
         }
     }
@@ -11238,7 +11245,8 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     // Its door's lock, and a padlock inside if one is kept there.
     let inner = lock(&h.stash, content);
     if rand::random::<f64>() >= pick_odds(&c, content, 0) || inner.is_some_and(|l| rand::random::<f64>() >= pick_odds(&c, content, tumblers(content, &l))) {
-        log.push(tick, "steal", None, &[cid], format!("{} works at the lock on {victim}, but it holds.", c.name));
+        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
+        log.push(tick, "steal", None, &[cid], format!("{} works at the lock on {victim}, but it holds; a {} snaps in it.", c.name, content.item_name(&k)));
         return Ok(());
     }
     let b = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == home).unwrap();
@@ -20186,10 +20194,12 @@ mod tests {
         (edda.place, edda.asleep) = (place, false);
         let steal = |n| Action::Steal { from: vid.clone(), items: Bag::from([(COINS.to_string(), n)]) };
         assert!(begin(&mut w, &c, "edda", steal(5), "", &mut log).is_err());
-        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 1)]);
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 50)]);
         assert!(begin(&mut w, &c, "edda", steal(40), "", &mut log).is_err());
-        // A lock may hold; tried again, it gives.
+        // A lock may hold, snapping a pick (session 1426: picks were never spent, so never made); tried again, it gives.
         while w.characters[&vid].inventory.contains_key("coffer") {
+            let held = log.events.iter().filter(|e| e.text.contains("snaps in it")).count() as u32;
+            assert_eq!(w.characters["edda"].inventory.get("picks").copied().unwrap_or(0), 50 - held);
             let e = w.characters.get_mut("edda").unwrap();
             (e.stole, e.activity) = (0, None);
             begin(&mut w, &c, "edda", steal(5), "", &mut log).unwrap();
