@@ -43,21 +43,20 @@ fn is_market_home(world: &World, place: &str) -> bool {
     world.places.get(place).is_some_and(|p| p.plots > 0) && world.factions.values().any(|f| f.home == place)
 }
 
-/// Once: a market opens at each people's home, its purse and stock a share of the roaming caravan's,
-/// which keeps to the overseas landing from now on.
+/// A market opens at each people's home that has none, its purse and stock a share of the roaming
+/// caravan's, which keeps to the overseas landing. Once at first it was: the Marevanti League, come
+/// a day after the markets opened (Nov 11 2026), had no market and no wagon, and its six sold
+/// nothing beyond their own and held 1-8 coins each.
 pub fn open_markets(world: &mut World, log: &mut Log) {
-    if world.markets_opened {
-        return;
-    }
-    world.markets_opened = true;
-    let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).filter(|h| is_market_home(world, h)).collect();
+    let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).filter(|h| !world.markets.contains_key(h) && is_market_home(world, h)).collect();
     if homes.is_empty() {
         return;
     }
     let n = homes.len() as u32;
-    let purse = world.caravan.purse / 2 / n;
+    let share = (world.markets.len() + homes.len()) as u32;
+    let purse = world.caravan.purse / 2 / share;
     world.caravan.purse -= purse * n;
-    let stock: Bag = world.caravan.stock.iter().map(|(k, v)| (k.clone(), v / 2 / n)).filter(|(_, v)| *v > 0).collect();
+    let stock: Bag = world.caravan.stock.iter().map(|(k, v)| (k.clone(), v / 2 / share)).filter(|(_, v)| *v > 0).collect();
     for (k, v) in &stock {
         bag_take(&mut world.caravan.stock, k, v * n);
     }

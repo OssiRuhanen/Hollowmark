@@ -14692,6 +14692,19 @@ mod tests {
         assert!(!w.is_hostile(&a, &b), "a spent war ends");
     }
 
+    // Bug (Nov 11 2026): markets opened once, so the Marevanti League, come a day later, never had
+    // one, nor a wagon. A people's home without a market gets one, from the caravan's purse.
+    #[test]
+    fn a_people_come_late_gets_a_market() {
+        let (mut w, _c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.factions[&w.characters["edda"].faction].home.clone();
+        w.markets.remove(&home);
+        crate::economy::open_markets(&mut w, &mut log);
+        assert!(w.markets.contains_key(&home));
+    }
+
     // Rule (grand strategy, Nov 10 2026): two peoples' standing is one number: war sours it, and below
     // SHUT each one's market is shut to the other.
     #[test]

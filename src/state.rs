@@ -162,11 +162,9 @@ pub struct World {
     /// Land was set back to homes, outposts and works when outposts came to claim it (regions).
     #[serde(default)]
     pub lands_reset: bool,
-    /// Each people's home market (regions), opened once.
+    /// Each people's home market (regions).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub markets: BTreeMap<String, Market>,
-    #[serde(default)]
-    pub markets_opened: bool,
     /// How two peoples stand with each other, -100 to 100, by their pair ("a|b", in order): see `relate`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub relations: BTreeMap<String, i32>,
@@ -2082,7 +2080,6 @@ impl World {
             watching: content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect(),
             lands_reset: true,
             markets: BTreeMap::new(),
-            markets_opened: false,
             wars: BTreeMap::new(),
             spies: BTreeMap::new(),
             warmed: BTreeMap::new(),
