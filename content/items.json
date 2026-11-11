@@ -175,7 +175,6 @@
   "fever_ward": {"name": "fever ward", "kind": "material", "value": 18, "wards_fever": true},
   "hartshorn": {"name": "hartshorn salts", "kind": "material", "value": 12, "wards_poison": true, "rouses": true},
   "ear_stoppers": {"name": "wax ear-stoppers", "kind": "material", "value": 3, "weight": 0, "stops_ears": true},
-  "fever_draught": {"name": "marsh-fever draught", "kind": "poison", "value": 25, "fever": true},
   "loaded_dice": {"name": "loaded dice", "kind": "tool", "value": 15, "dice": 0.75, "wear": 0.05},
   "flute": {"name": "bone flute", "kind": "tool", "value": 7, "work": 1.8, "skills": ["performing"], "wear": 0.06},
   "lute": {"name": "lute", "kind": "tool", "value": 32, "work": 2.5, "skills": ["performing"], "wear": 0.03},
@@ -490,6 +489,5 @@
   "tongueless_bell": {"weight": 1, "name": "the Tongueless Bell", "kind": "tool", "value": 300, "voice": true, "work": 3.0, "skills": ["devotion", "performing"], "wear": 0, "renown": 100},
   "bound_roll": {"weight": 1, "name": "the Library's Roll of the Bound", "kind": "tool", "value": 300, "work": 3.0, "skills": ["investigation", "forgery"], "wear": 0, "renown": 100},
   "nightjar_roll": {"weight": 1, "name": "the Nightjar Roll", "kind": "tool", "value": 300, "picks": 8, "ciphers": true, "work": 3.0, "skills": ["stealing", "stealth"], "wear": 0, "renown": 100},
-  "fast_ink": {"name": "fast bone-black ink", "kind": "material", "value": 30},
   "unfading_songbook": {"name": "unfading songbook", "kind": "tool", "value": 320, "work": 3.8, "skills": ["performing"], "wear": 0, "treasure": true, "teaches": 80}
 }

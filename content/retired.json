@@ -103,7 +103,7 @@
   "pepper_dust": "smoke_pot",
   "compound_attar": "blend_night_musk",
   "brew_feverfew": "distil_fever_ward",
-  "grind_pepper_dust": "mix_smoke_pots",
+  "grind_pepper_dust": "pack_smoke_pot",
   "set_mirewort_roots": "brew_salve",
   "smelt_scrap_swords": "melt_swords",
   "smelt_scrap_tools": "melt_swords",
@@ -480,5 +480,10 @@
   "carve_dice": "carve_wood_dice",
   "lace_lamellar": "stitch_armor",
   "scrimshaw": "rood",
-  "carve_scrimshaw": "carve_rood"
+  "carve_scrimshaw": "carve_rood",
+  "mix_smoke_pots": "pack_smoke_pot",
+  "steep_fast_ink": "boil_bone_black",
+  "fast_ink": "dye",
+  "brew_marsh_fever": "scrape_plague_rag",
+  "fever_draught": "plague_rag"
 }

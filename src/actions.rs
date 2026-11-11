@@ -20236,9 +20236,9 @@ mod tests {
         assert!(w.characters[&v].asleep);
     }
 
-    // Rule: a marsh-fever draught gives a fever, unless the eater carries a fever ward, which it uses up.
+    // Rule: plague-rag scrapings (the marsh-fever draught folded in) give a fever, unless the eater carries a fever ward, which it uses up.
     #[test]
-    fn fever_draught_and_ward() {
+    fn fever_poison_and_ward() {
         let (mut w, c) = world();
         let mut log = Log::default();
         for o in w.characters.values_mut() {
@@ -20249,8 +20249,8 @@ mod tests {
         let victim = w.characters.get_mut(&v).unwrap();
         (victim.place, victim.asleep, victim.fever, victim.inventory) = (place, false, None, Bag::from([("fever_ward".to_string(), 1)]));
         let edda = w.characters.get_mut("edda").unwrap();
-        (edda.asleep, edda.inventory) = (false, Bag::from([("fever_draught".to_string(), 2)]));
-        let dose = || Action::Poison { target: v.clone(), item: "fever_draught".into() };
+        (edda.asleep, edda.inventory) = (false, Bag::from([("plague_rag".to_string(), 2)]));
+        let dose = || Action::Poison { target: v.clone(), item: "plague_rag".into() };
         begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
         assert_eq!((w.characters[&v].fever, w.characters[&v].inventory.get("fever_ward")), (None, None));
         begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();

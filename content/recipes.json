@@ -164,7 +164,6 @@
   "cut_shuttle": {"inputs": {"plank": 1, "bones": 2, "linen": 1}, "outputs": {"shuttle": 1}, "hours": 2, "skill": "weaving", "min_skill": 10},
   "wax_cerecloth": {"inputs": {"linen": 1, "candle": 2}, "outputs": {"cerecloth": 3}, "hours": 1, "skill": "weaving", "station": "hearth", "min_skill": 5},
   "weave_arras": {"inputs": {"linen": 12, "dye": 3}, "outputs": {"arras": 1}, "hours": 6, "skill": "weaving", "station": "loom", "min_skill": 30},
-  "mix_smoke_pots": {"inputs": {"charcoal": 2, "beeswax": 1}, "outputs": {"smoke_pot": 2}, "hours": 1, "skill": "herbalism", "station": "den", "factions": ["brotherhood_of_thieves"]},
   "strike_false_crowns": {"inputs": {"fence_bar": 1, "iron_ingot": 3, "charcoal": 2}, "outputs": {"false_coin": 120}, "hours": 4, "skill": "forgery", "station": "den", "min_skill": 5, "factions": ["brotherhood_of_thieves"]},
   "seethe_flax_paper": {"inputs": {"flax": 6, "water": 3}, "outputs": {"parchment": 4}, "hours": 3, "skill": "forgery", "station": "hearth"},
   "cut_false_seal": {"inputs": {"parchment": 1, "beeswax": 1, "dye": 1}, "outputs": {"false_seal": 2}, "hours": 2, "skill": "forgery", "min_skill": 0},
@@ -174,7 +173,6 @@
   "draw_bill": {"inputs": {"parchment": 4, "dye": 1, "candle": 4}, "outputs": {"bill_of_exchange": 1}, "hours": 4, "skill": "forgery", "min_skill": 15},
   "engross_charter": {"inputs": {"parchment": 6, "dye": 2, "beeswax": 2, "grave_gold": 1}, "outputs": {"charter": 1}, "hours": 5, "skill": "forgery", "min_skill": 25},
   "distil_fever_ward": {"inputs": {"spirit": 1, "mirewort": 1, "honey": 1}, "outputs": {"fever_ward": 3}, "hours": 2, "skill": "herbalism", "station": "lab", "min_skill": 10, "factions": ["brotherhood_of_thieves"]},
-  "brew_marsh_fever": {"inputs": {"mirewort": 2, "bones": 2, "water": 1}, "outputs": {"fever_draught": 1}, "hours": 2, "skill": "herbalism", "station": "lab", "min_skill": 15, "factions": ["brotherhood_of_thieves"]},
   "forge_dagger": {"inputs": {"iron_ingot": 1}, "outputs": {"dagger": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 0},
   "frame_grindstone": {"inputs": {"whetstone": 6, "plank": 2, "iron_ingot": 1}, "outputs": {"grindstone": 1}, "hours": 3, "skill": "smithing", "min_skill": 5},
   "forge_stiletto": {"inputs": {"iron_ingot": 1, "leather": 1}, "outputs": {"stiletto": 1}, "hours": 2, "skill": "smithing", "station": "den", "min_skill": 5, "factions": ["brotherhood_of_thieves"]},
@@ -494,6 +492,5 @@
   "steep_deeproot_draught": {"inputs": {"belladonna": 1, "wheat": 2, "mirewort": 1, "water": 1}, "outputs": {"deeproot_draught": 2}, "hours": 2, "skill": "herbalism", "min_skill": 15},
   "roll_pine_incense": {"inputs": {"pitch": 2, "charcoal": 1}, "outputs": {"pine_incense": 3}, "hours": 1, "skill": "devotion", "min_skill": 0},
   "blend_temple_incense": {"inputs": {"spice": 1, "pine_incense": 2, "beeswax": 1}, "outputs": {"temple_incense": 2}, "hours": 2, "skill": "devotion", "min_skill": 15},
-  "steep_fast_ink": {"inputs": {"dye": 3, "bones": 2, "linseed_oil": 1, "bottle": 1}, "outputs": {"fast_ink": 2}, "hours": 2, "skill": "herbalism", "min_skill": 30},
-  "ink_unfading_songbook": {"inputs": {"blank_codex": 1, "ballad_sheet": 2, "fast_ink": 2, "grave_gold": 1}, "outputs": {"unfading_songbook": 1}, "hours": 5, "skill": "performing", "min_skill": 45}
+  "ink_unfading_songbook": {"inputs": {"blank_codex": 1, "ballad_sheet": 2, "dye": 3, "grave_gold": 1}, "outputs": {"unfading_songbook": 1}, "hours": 5, "skill": "performing", "min_skill": 45}
 }
