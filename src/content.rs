@@ -1354,6 +1354,28 @@ pub struct ExploreDef {
     /// One of a kind: found once in the whole world, told of where it may lie.
     #[serde(default)]
     pub relics: Vec<RelicDef>,
+    /// The sea beyond a harbour, explored from a ship one can sail.
+    #[serde(default)]
+    pub sea: SeaDef,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct SeaDef {
+    /// Finds the sea beyond each harbour holds.
+    pub finds: u32,
+    /// Islands, each found once in the world: a new place a sea lane from the harbour it was found from.
+    pub isles: Vec<IsleDef>,
+    /// Wrecks, found like a cache.
+    pub wrecks: Vec<CacheDef>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct IsleDef {
+    pub name: String,
+    pub kind: String,
+    pub description: String,
+    pub plots: u32,
+    pub resources: Vec<ResourceDef>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

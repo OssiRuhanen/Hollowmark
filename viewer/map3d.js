@@ -12,7 +12,7 @@ const query = new URLSearchParams(location.search);
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#d1345b", "#3fb0a0", "#d27fb0"];
 const FIXED_COLORS = { old_wyrm: "#8f3a3a" };
 const PLACE_ICONS = { village: "🏘️", town: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", altar: "🕯️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺",
-  grove: "🌳", weir: "🐟", strongroom: "🔐", strand: "🐚", reef: "🪸", pasture: "🐑", mint: "🪙", grave: "✝️", ford: "💧", burn: "🔥", bog: "🐸", battlefield: "⚔️", archive: "📜", pipe: "💎", marsh: "🐸", lair: "🐉", wreck: "⚓", sawmill: "🪚", crag: "⛰️" };
+  grove: "🌳", weir: "🐟", strongroom: "🔐", strand: "🐚", reef: "🪸", pasture: "🐑", mint: "🪙", grave: "✝️", ford: "💧", burn: "🔥", bog: "🐸", battlefield: "⚔️", archive: "📜", pipe: "💎", marsh: "🐸", lair: "🐉", wreck: "⚓", sawmill: "🪚", crag: "⛰️", isle: "🏝️" };
 const placeIcon = (kind) => PLACE_ICONS[kind] || Object.entries(PLACE_ICONS).find(([k]) => kind.includes(k))?.[1] || "◆";
 const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
@@ -37,7 +37,7 @@ const KIND_LAND = {
   fields: "fields", pasture: "fields",
   wilds: "heath", bog: "marsh", marsh: "marsh", lowwater: "marsh", weir: "marsh", ford: "plain",
   barrow: "dead", necropolis: "dead", grave: "dead", battlefield: "dead", ruin: "dead", archive: "dead", altar: "dead",
-  burn: "burn", lake: "shore", coast: "shore", strand: "shore", reef: "shore", wreck: "shore",
+  burn: "burn", lake: "shore", coast: "shore", strand: "shore", reef: "shore", wreck: "shore", isle: "shore",
 };
 const landOf = (kind) => LANDS[KIND_LAND[kind] || Object.entries(KIND_LAND).find(([k]) => kind.includes(k))?.[1] || "plain"];
 const SEASIDE = new Set(["coast", "strand", "reef", "wreck"]), ISLETS = new Set(["reef", "wreck"]);

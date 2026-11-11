@@ -15,6 +15,7 @@ const BIOMES = {
   barrow: [150, 134, 120, "mound", 26, 100],
   lake: [168, 178, 140, "reed", 9, 90],
   coast: [206, 192, 150, "tuft", 32, 90],
+  isle: [206, 192, 150, "tuft", 32, 90],
   crossroads: [204, 184, 138, "tuft", 34, 80],
 };
 const PLAIN = [208, 188, 144, "tuft", 36, 90];

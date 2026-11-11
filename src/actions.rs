@@ -3368,7 +3368,7 @@ pub fn untold_relic<'a>(world: &World, content: &'a Content, pid: &str) -> Optio
 
 /// Whether exploring at a place may still find something for this one.
 pub fn hidden_at(world: &World, content: &Content, c: &Character, p: &str) -> bool {
-    finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty() || dowsable(world, content, c, p) || delvable(world, content, c, p) > 0
+    finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty() || dowsable(world, content, c, p) || delvable(world, content, c, p) > 0 || sea_open(world, content, c, p)
 }
 
 /// Whether explore is offered here, and on what terms, with where something is still hidden nearby.
@@ -9073,13 +9073,14 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let left = finds_left(world, content, &here);
     let dowse = dowsable(world, content, &c, &here);
     let delve = delvable(world, content, &c, &here);
-    let charted = unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() && !dowse && delve == 0;
+    let at_sea = sea_open(world, content, &c, &here);
+    let charted = !at_sea && unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() && !dowse && delve == 0;
     // Supplies for the road: whatever food the explorer carries most of. Copying a ruin's writing
     // is no road and takes none: Ilyra and Iven walked the Ashen Ruins to the Athenaeum and back
     // for fish to copy there, and Ilyra copied twice with 14 parchment and a lens (session 1071).
     let mut food = road_supplies(content, &c);
     let fed = road_fed(world, content, &c);
-    let copy = (charted || !fed) && can_copy_ruin(world, content, &c);
+    let copy = !at_sea && (charted || !fed) && can_copy_ruin(world, content, &c);
     if charted && !copy {
         return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
     }
@@ -9099,6 +9100,10 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
         if need == 0 {
             break;
         }
+    }
+    if at_sea {
+        voyage(world, content, cid, &me, log);
+        return Ok(());
     }
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
     let level = explore_level(&c, content, &world.places[&here].kind);
@@ -9157,6 +9162,46 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
         log.push(tick, "explore", Some(&here), &[cid], format!("{me} searches the wild country beyond {} and finds only old tracks.", world.place_name(&here)));
     }
     Ok(())
+}
+
+/// Whether exploring at `p` goes to sea: a harbour, a ship carried that `c` can sail, and the sea
+/// beyond still holding finds.
+pub fn sea_open(world: &World, content: &Content, c: &Character, p: &str) -> bool {
+    world.sail_pace(&c.id) > 1.0 && sea_left(world, content, p) > 0 && harbours(world, content).iter().any(|h| h == p)
+}
+
+pub fn sea_left(world: &World, content: &Content, p: &str) -> u32 {
+    content.explore.sea.finds.saturating_sub(world.sea.get(p).copied().unwrap_or(0))
+}
+
+/// A voyage out from a harbour: by seafaring and the ship's pace it may find an island no one
+/// knew (once each in the world) or a wreck, and spends one of the sea's finds there.
+fn voyage(world: &mut World, content: &Content, cid: &str, me: &str, log: &mut Log) {
+    use rand::seq::SliceRandom;
+    let (tick, here) = (world.tick, world.characters[cid].place.clone());
+    let level = skill_level(&world.characters[cid], "seafaring") + ((world.sail_pace(cid) - 1.0) * 5.0).round() as u32;
+    practice(tick, world.characters.get_mut(cid).unwrap(), "seafaring", 4.0);
+    let mut rng = rand::thread_rng();
+    if !rng.gen_bool((0.25 + 0.1 * level as f64).min(0.8)) {
+        log.push(tick, "explore", Some(&here), &[cid], format!("{me} sails out beyond {} and finds only open water.", world.place_name(&here)));
+        return;
+    }
+    *world.sea.entry(here.clone()).or_default() += 1;
+    let isles: Vec<&crate::content::IsleDef> = content.explore.sea.isles.iter().filter(|d| !world.places.values().any(|p| p.name == d.name)).collect();
+    let wrecks: Vec<&crate::content::CacheDef> = content.explore.sea.wrecks.iter().filter(|w| w.min_skill <= level).collect();
+    if let Some(d) = isles.choose(&mut rng).filter(|_| wrecks.is_empty() || rng.gen_bool(0.5)) {
+        let id = world.add_isle(&here, d, cid);
+        let goods: Vec<String> = world.places[&id].resources.iter().map(|r| content.item_name(&r.def.item)).collect();
+        log.push(tick, "discovered", Some(&here), &[cid], format!("{me} sails out beyond {} and sights land no one knew: {}, {}h away by sea. {} It holds {}. Only they know the way, unless they tell it; a watch post there makes it their people's land.", world.place_name(&here), d.name, world.road_hours(&here, &id), d.description, goods.join(", ")));
+    } else if let Some(w) = wrecks.choose(&mut rng) {
+        let ground = &mut world.places.get_mut(&here).unwrap().ground;
+        for (k, n) in &w.bag {
+            bag_add(ground, k, *n);
+        }
+        log.push(tick, "discovered", Some(&here), &[cid], format!("{me} sails out beyond {} and finds {}: {} brought ashore, left lying for the taking.", world.place_name(&here), w.text, bag_text_coins(content, &w.bag)));
+    } else {
+        log.push(tick, "explore", Some(&here), &[cid], format!("{me} sails out beyond {} and finds only open water.", world.place_name(&here)));
+    }
 }
 
 fn order_place(o: &Order) -> Option<&String> {
@@ -13559,7 +13604,13 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let cost = road_cost(world, c);
     // A hidden home beyond counts too: the way to the Old Wyrm's lair is found from the Kings' Barrow.
     let (roads, homes) = unknown_roads(world, &c.id, &c.place);
-    if supplied && (!roads.is_empty() || !homes.is_empty()) {
+    if supplied && sea_open(world, content, c, &c.place) {
+        out.push(Choice {
+            label: format!("explore the sea beyond {} in your ship (4h, {cost}; {} finds left out there: an island no one knows, or a wreck; your seafaring and your ship's pace find more)", place.name, sea_left(world, content, &c.place)),
+            template: json!({"verb":"explore"}),
+            args: "",
+        });
+    } else if supplied && (!roads.is_empty() || !homes.is_empty()) {
         out.push(Choice {
             label: format!("explore the wild beyond {} (4h, {cost})", place.name),
             template: json!({"verb":"explore"}),
@@ -16049,6 +16100,29 @@ mod tests {
         w.factions.get_mut(&fid).unwrap().wagons = vec![Wagon { id: 1, place: a.clone(), heading: Some(b.clone()), way: vec![b.clone()], busy_until: tick, cargo: [("sword".to_string(), 3)].into(), ..Default::default() }];
         crate::economy::step(&mut w, &c, &mut log);
         assert!(w.places[&b].ground.get("sword").is_some_and(|n| *n >= 3), "{:?}", w.factions[&fid].wagons);
+    }
+
+    // Rule (seafaring, Nov 11 2026): exploring from a harbour with a ship one can sail goes to sea,
+    // where an island is found once in the world: a hidden place a sea lane out, known to its finder.
+    #[test]
+    fn a_voyage_finds_an_island_a_lane_away() {
+        let (mut w, mut c) = world();
+        c.explore.sea.wrecks.clear();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 1, kind: "harbour".into(), ..Default::default() });
+        let e = w.characters.get_mut("edda").unwrap();
+        e.inventory.insert("skiff".into(), 1);
+        e.skills.insert("seafaring".into(), 1_000_000.0);
+        assert!(sea_open(&w, &c, &w.characters["edda"], &here));
+        for _ in 0..c.explore.sea.finds {
+            let e = w.characters.get_mut("edda").unwrap();
+            (e.activity, e.place) = (None, here.clone());
+            e.inventory.insert("bread".into(), 10);
+            begin(&mut w, &c, "edda", Action::Explore, "", &mut log).unwrap();
+        }
+        let isle = w.places.iter().find(|(_, p)| c.explore.sea.isles.iter().any(|d| d.name == p.name)).map(|(k, _)| k.clone()).expect("no island in six voyages at master seafaring");
+        assert!(w.is_lane(&here, &isle) && w.knows_way("edda", &isle) && !w.knows_way("grist", &isle));
     }
 
     // Rule (Adanneon's smoker, session 925): comb taken under a reed smoker draws only half from the nest.

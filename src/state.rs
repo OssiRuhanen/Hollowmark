@@ -165,6 +165,9 @@ pub struct World {
     /// Sea lanes: roads between harbours, crossed at a ship's pace by one who sails it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lanes: Vec<(String, String)>,
+    /// Finds spent in the sea beyond each harbour.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sea: BTreeMap<String, u32>,
     /// Land was set back to homes, outposts and works when outposts came to claim it (regions).
     #[serde(default)]
     pub lands_reset: bool,
@@ -2100,6 +2103,7 @@ impl World {
             sights: content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect(),
             ships: ships(content),
             lanes: vec![],
+            sea: BTreeMap::new(),
         }
     }
 
@@ -2115,6 +2119,29 @@ impl World {
         self.watching = content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect();
         self.sights = content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect();
         self.ships = ships(content);
+    }
+
+    /// An island found by `who` at sea beyond the harbour `from`: a hidden place a sea lane out,
+    /// away from the valley's middle, known to its finder. Returns its id.
+    pub fn add_isle(&mut self, from: &str, def: &crate::content::IsleDef, who: &str) -> String {
+        use rand::Rng;
+        let n = self.places.len() as f32;
+        let (cx, cy) = self.places.values().fold((0.0, 0.0), |(x, y), p| (x + p.x / n, y + p.y / n));
+        let (fx, fy) = (self.places[from].x, self.places[from].y);
+        let mut rng = rand::thread_rng();
+        let out = (fy - cy).atan2(fx - cx) + rng.gen_range(-1.0..1.0);
+        let far = rng.gen_range(7.0..11.0);
+        let mut id: String = crate::actions::norm(&def.name).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>().trim_matches('_').to_string();
+        while self.places.contains_key(&id) {
+            id.push('_');
+        }
+        let resources = def.resources.iter().map(|r| Resource { def: ResourceDef { stock: r.max, ..r.clone() }, building: None, found: true, used: 0, sown: 0 }).collect();
+        self.places.insert(id.clone(), Place {
+            name: def.name.clone(), x: fx + far * out.cos(), y: fy + far * out.sin(), kind: def.kind.clone(), description: def.description.clone(), resources, buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots: def.plots, hidden: true, finds: None, vigil: None, found_road: false, hallowed: 0, lamplit: 0, thawed: 0, cleansed: 0, known: vec![who.to_string()], owner: None, occupier: None, scorched: 0, taking: None, lawless: false,
+        });
+        self.routes.push((from.to_string(), id.clone()));
+        self.lanes.push((from.to_string(), id.clone()));
+        id
     }
 
     /// Whether the road between two places is a sea lane.
