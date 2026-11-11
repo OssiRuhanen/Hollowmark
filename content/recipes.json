@@ -119,6 +119,7 @@
   "swear_sword_brother": {"inputs": {"sword": 1, "shield": 1, "bread": 6}, "outputs": {}, "creature": "sword_brother", "hours": 4, "skill": "blades", "station": "training_yard", "min_skill": 60, "species": ["human"]},
   "swear_sword_captain": {"inputs": {"masters_sword": 1, "fine_mail": 1, "tempering_strop": 2, "bread": 10}, "outputs": {}, "creature": "sword_captain", "hours": 6, "skill": "blades", "station": "training_yard", "min_skill": 80, "species": ["human"]},
   "muster_militia": {"inputs": {"hardened_spear": 1, "gambeson": 1, "bread": 4}, "outputs": {}, "creature": "militia", "hours": 2, "skill": "blades", "station": "barracks"},
+  "swear_watchman": {"inputs": {"hardened_spear": 1, "lantern": 1, "bread": 4}, "outputs": {}, "creature": "watchman", "hours": 2, "skill": "blades", "station": "reeve"},
   "muster_archer": {"inputs": {"longbow": 1, "arrows": 4, "bread": 4}, "outputs": {}, "creature": "archer", "hours": 2, "skill": "archery", "station": "barracks", "station_level": 2, "min_skill": 5},
   "arm_man_at_arms": {"inputs": {"sword": 1, "mail": 1, "shield": 1, "bread": 4}, "outputs": {}, "creature": "man_at_arms", "hours": 3, "skill": "blades", "station": "barracks", "station_level": 3, "min_skill": 15},
   "muster_rider": {"inputs": {"horse": 1, "sword": 1, "leather_armor": 1, "bread": 4}, "outputs": {}, "creature": "rider", "hours": 3, "skill": "husbandry", "station": "barracks", "station_level": 4, "min_skill": 10},

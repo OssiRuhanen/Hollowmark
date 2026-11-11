@@ -861,6 +861,11 @@ pub struct BuildingDef {
     /// and this many more for every coin of what they reached for, up to the most.
     #[serde(default)]
     pub gaol: u64,
+    /// A reeve's office: its people's minions holding its place (guarding it, at home) keep the
+    /// peace for everyone there: they watch every purse, stall and store and stand with whoever
+    /// is set upon unprovoked (the Marevanti League's proposal, Nov 11 2026).
+    #[serde(default)]
+    pub watch: bool,
     #[serde(default)]
     pub gaol_per_coin: u64,
     #[serde(default)]

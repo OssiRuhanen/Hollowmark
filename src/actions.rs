@@ -10684,10 +10684,15 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     // in about 136 tries, and Seraphine took 288 coins from Vel's store under 24 bone knights
     // (sessions 470-480). A minion guarding it counts as one awake (at most three), a watchtower
     // or lookout standing over it adds 0.1.
-    let sentry = victim_faction.as_deref().filter(|fid| world.factions[*fid].home == here).and_then(|fid| {
-        let guards = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.place == here && m.busy_until <= tick && (m.order == crate::state::Order::Guard || m.order == crate::state::Order::Hold { place: here.clone() })).count().min(3);
-        let tower = world.places[&here].buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && (b.kind == "watchtower" || b.kind == "lookout"));
-        let kind = world.creatures.iter().find(|m| m.faction.as_deref() == Some(fid) && m.place == here && m.order == crate::state::Order::Guard).map_or("watchtower's watch".to_string(), |m| format!("guarding {}", m.kind.replace('_', " ")));
+    // A reeve's office keeps watch over every purse and stall in its place, not only its store.
+    let reeve = watch_of(world, content, &here);
+    let keeper = victim_faction.clone().filter(|fid| world.factions[fid].home == here).or(reeve.clone());
+    let sentry = keeper.as_deref().and_then(|fid| {
+        let home = world.factions[fid].home == here;
+        let on_watch = |m: &&crate::state::Creature| m.faction.as_deref() == Some(fid) && m.place == here && m.busy_until <= tick && ((home && m.order == crate::state::Order::Guard) || m.order == crate::state::Order::Hold { place: here.clone() });
+        let guards = world.creatures.iter().filter(on_watch).count().min(3);
+        let tower = world.places[&here].buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && (b.kind == "watchtower" || b.kind == "lookout" || content.buildings.get(&b.kind).is_some_and(|d| d.watch)));
+        let kind = world.creatures.iter().find(on_watch).map_or(if reeve.as_deref() == Some(fid) { "reeve's watch" } else { "watchtower's watch" }.to_string(), |m| format!("guarding {}", m.kind.replace('_', " ")));
         (guards > 0 || tower).then(|| (0.15 * guards as f64 + if tower { 0.1 } else { 0.0 }, kind))
     });
     let owner = victim_faction.as_deref().or_else(|| world.characters.get(from).map(|v| v.faction.as_str()));
@@ -10955,6 +10960,11 @@ pub fn gaol_at<'a>(world: &'a World, content: &'a Content, place: &str) -> Optio
         .filter_map(|b| content.buildings.get(&b.kind).filter(|d| d.gaol > 0).map(|d| (b, d))).collect();
     gaols.sort_by_key(|(b, _)| b.faction.as_deref() != home);
     gaols.into_iter().next()
+}
+
+/// The people whose reeve's office keeps the peace here, if one stands.
+pub fn watch_of(world: &World, content: &Content, place: &str) -> Option<String> {
+    world.places.get(place)?.buildings.iter().find(|b| content.buildings.get(&b.kind).is_some_and(|d| d.watch)).and_then(|b| b.faction.clone())
 }
 
 /// The chance one caught slips away before they can be held.
@@ -11988,9 +11998,13 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             }
             if let Some(kind) = content.recipes.get(recipe).and_then(|r| r.creature.as_ref()) {
                 let faction = world.characters[cid].faction.clone();
+                // Sworn at a reeve's office, the watch takes up its beat there at once.
+                let st = content.recipes[recipe].station.as_deref();
+                let beat = content.buildings.values().any(|d| d.watch && d.station.is_some() && d.station.as_deref() == st);
                 for _ in 0..done {
                     let id = world.new_id();
-                    world.creatures.push(Creature { owner: Some(cid.to_string()), ..Creature::new(id, kind, Some(&faction), &here) });
+                    let m = Creature { owner: Some(cid.to_string()), ..Creature::new(id, kind, Some(&faction), &here) };
+                    world.creatures.push(if beat { Creature { order: crate::state::Order::Hold { place: here.clone() }, ..m } } else { m });
                 }
                 let how = if spent.contains_key(COINS) { "hires" } else { "raises" };
                 log.push(tick, "raised", Some(&here), &[cid], format!("{name} {how} {done} {kind}(s); they take orders from {name}."));
@@ -17363,6 +17377,24 @@ mod tests {
         let away = w.routes.iter().find(|(a, _)| *a == home).map(|(_, b)| b.clone()).unwrap();
         w.creatures.iter_mut().find(|m| m.kind == "militia").unwrap().place = away.clone();
         assert!(w.sees("ashford").contains(&away));
+    }
+
+    // Rule (the Marevanti League's proposal, Nov 11 2026): a watchman sworn at a reeve's office walks
+    // its beat there at once (an idle one would watch nothing), and the office's people keep its peace.
+    #[test]
+    fn a_watchman_sworn_at_a_reeves_office_holds_its_place() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        let bid = w.new_id();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: bid, kind: "reeve_office".into(), faction: Some("ashford".into()), condition: 100.0, level: 1, ..Default::default() });
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("hardened_spear".into(), 1), ("lantern".into(), 1), ("bread".into(), 4)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "swear_watchman".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        let m = w.creatures.iter().find(|m| m.kind == "watchman").unwrap();
+        assert_eq!(m.order, Order::Hold { place: here.clone() });
+        assert_eq!(watch_of(&w, &c, &here).as_deref(), Some("ashford"));
     }
 
     // Rule (the user, Nov 8 2026): troops on patrol set an enemy building alight and it burns down only

@@ -2700,6 +2700,14 @@ fn sides(world: &World, content: &Content, a: &Ambush) -> Option<(Vec<Fighter>, 
                     fighters.extend(g);
                 }
             }
+            // A reeve's watch stands with whoever is set upon unprovoked in its place.
+            if let Some(w) = actions::watch_of(world, content, &a.place).filter(|w| !unprovoked.is_empty() && *w != me.faction && *w != them.faction) {
+                let g = combat::guards(world, content, &w, &a.place, 1);
+                if let Some(f) = g.first() {
+                    guarded.push(format!("the reeve's watch, {} {}, stand{} with {}", g.len(), f.name, if g.len() > 1 { "" } else { "s" }, them.name));
+                }
+                fighters.extend(g);
+            }
             let guarded = if guarded.is_empty() { String::new() } else { format!(" ({})", guarded.join("; ")) };
             format!("{} attacks {}{unprovoked}{how} at {here}{guarded}", me.name, them.name)
         }
