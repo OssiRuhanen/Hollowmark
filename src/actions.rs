@@ -7047,7 +7047,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if world.places[&here].lawless {
                     return Err(format!("no law reaches {}: what is stolen or slipped into a cup here leaves no trail; guard your pack, or settle it yourself", world.place_name(&here)));
                 }
-                return Err("no theft here this week is left for you to unravel (your own people's you know already; a poisoning's dregs want an assay case)".into());
+                return Err("no theft here this week is left for you to unravel (a poisoning's dregs want an assay case)".into());
             };
             let k = world.clues[i].clone();
             let thief = world.characters[&k.thief].clone();
@@ -13811,7 +13811,7 @@ fn robbed_here(world: &World, c: &Character) -> bool {
 }
 
 fn traceable(world: &World, case: bool, far: bool, c: &Character, k: &Clue) -> bool {
-    (case || !k.poison) && (k.place == c.place || far && robbed(world, c, k)) && world.characters.get(&k.thief).is_some_and(|t| t.faction != c.faction) && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24
+    (case || !k.poison) && (k.place == c.place || far && robbed(world, c, k)) && k.thief != c.id && world.characters.contains_key(&k.thief) && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24
 }
 
 /// What a person may do about orders: order goods, fill one they carry the goods for, call one off.
@@ -16910,12 +16910,12 @@ mod tests {
         w.characters.get_mut(&victim).unwrap().coins = 50;
         begin(&mut w, &c, "edda", Action::Steal { from: victim.clone(), items: Bag::from([(COINS.to_string(), 2)]) }, "", &mut log).unwrap();
         assert_eq!(w.clues.len(), 1);
-        // One's own people's thefts are known work, not a case: only an outsider traces Edda.
-        let kin = w.characters.values().find(|o| o.id != "edda" && o.faction == w.characters["edda"].faction).unwrap().id.clone();
-        w.characters.get_mut(&kin).unwrap().place = place.clone();
-        w.characters.get_mut(&kin).unwrap().asleep = false;
-        assert!(begin(&mut w, &c, &kin, Action::Investigate, "", &mut log).is_err());
-        let sleuth = w.characters.values().find(|o| o.id != victim && o.faction != w.characters["edda"].faction).unwrap().id.clone();
+        // The thief has no case against themself.
+        assert!(begin(&mut w, &c, "edda", Action::Investigate, "", &mut log).is_err());
+        // Bug: a theft by one's own people could not be traced ("you know already"), so the Black
+        // Library could not find who robbed the Athenaeum, its people's aim, while its own folk stole
+        // from each other a dozen times unseen (sessions 1405-1412): a kin sleuth traces it too.
+        let sleuth = w.characters.values().find(|o| o.id != victim && o.id != "edda" && o.faction == w.characters["edda"].faction).unwrap().id.clone();
         let s = w.characters.get_mut(&sleuth).unwrap();
         s.place = place;
         s.asleep = false;
