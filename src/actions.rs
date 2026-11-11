@@ -7689,6 +7689,26 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         stored_done(world, content, cid, &items);
         return Err(format!("you took {} from the stockpile at {}:00 already and carry it still: taking it again would take it twice; you eat and drink from your pack by yourself, and at home from the stockpile itself, so do the next thing", content.bag_text(&items), hour_of(at)));
     }
+    // Jack asked the empty store four times for the sword in his own chest beside it, and Raivo for the
+    // planks in his house (session 1389): what the store lacks comes out of one's own home or chest here.
+    let own = own_goods(world, &c);
+    let stock = &world.factions[&c.faction].stockpile;
+    let mine: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| {
+        let stored = own.get(k).copied().unwrap_or(0).saturating_sub(c.inventory.get(k).copied().unwrap_or(0));
+        (k.clone(), v.saturating_sub(stock.get(k).copied().unwrap_or(0)).min(stored))
+    }).filter(|(_, n)| *n > 0).collect();
+    let mine = content.fit(&c.inventory, &mine)?;
+    let own_text = if mine.is_empty() { String::new() } else { format!("{} out of their own {}", content.bag_text(&mine), if home_here(world, &c).is_some() { "home" } else { "chest" }) };
+    for (k, n) in &mine {
+        draw_stored(world, cid, k, *n);
+        bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, k, *n);
+        bag_take(&mut items, k, *n);
+    }
+    let c = world.characters[cid].clone();
+    if !mine.is_empty() && coins == 0 && items.keys().all(|k| k == COINS) {
+        log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {own_text}."));
+        return Ok(());
+    }
     let f = world.factions.get_mut(&c.faction).unwrap();
     let held = |k: &String| f.stockpile.get(k).copied().unwrap_or(0);
     let goods: Bag = items.iter().filter(|(k, _)| *k != COINS && held(k) > 0).map(|(k, v)| (k.clone(), (*v).min(held(k)))).collect();
@@ -7698,7 +7718,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         let e = f.asked.entry(k.clone()).or_insert(0);
         *e = (*e).max(*v).min(ASKED_MOST);
     }
-    if goods.is_empty() && coins == 0 {
+    if goods.is_empty() && coins == 0 && mine.is_empty() {
         // Merrin asked an empty store for iron tools four times while Vel held 23 (session 402).
         let c = &world.characters[cid];
         let mut e = format!("the stockpile holds no {}: it must be gathered, made or bought first", none.join(", no "));
@@ -7736,7 +7756,8 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         f.taken.remove(0);
     }
     let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
-    log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}{kept}.", bag_text_coins(content, &items)));
+    let taken = [(!items.is_empty()).then(|| format!("{} from the stockpile{short}{kept}", bag_text_coins(content, &items))), (!own_text.is_empty()).then_some(own_text)];
+    log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {}.", taken.into_iter().flatten().collect::<Vec<_>>().join(" and ")));
     Ok(())
 }
 
@@ -16208,6 +16229,11 @@ mod tests {
         let ask = Action::Withdraw { items: Bag::from([("water".into(), 1), (COINS.into(), 50)]) };
         begin(&mut w, &c, "edda", ask, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].inventory["water"], w.characters["edda"].coins, w.factions["ashford"].treasury), (water + 1, coins, 100));
+        // Bug (session 1389): Jack asked the empty store four times for the sword in his own chest.
+        w.characters.get_mut("edda").unwrap().chest.insert("salve".into(), 1);
+        let ask = Action::Withdraw { items: Bag::from([("salve".into(), 1)]) };
+        begin(&mut w, &c, "edda", ask, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].inventory.get("salve").copied(), w.characters["edda"].chest.get("salve")), (Some(1), None));
     }
 
     // Bug (Nov 4 2026): Bennet carried three of the Brotherhood's relics out of its store to the Library
