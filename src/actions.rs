@@ -6562,6 +6562,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "disguise", Some(&here), &[cid], format!("{} takes off a mask: it was {} all along.", me, c.name));
                 return Ok(());
             }
+            // A mask under one's own name hides nothing: Bob went as "Bob", Mara as "Mara Quill (masked)" (session 1439).
+            let words = |s: &str| s.split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.chars().count() >= 3).map(str::to_lowercase).collect::<Vec<_>>();
+            let own = words(c.name.split(" — ").next().unwrap_or(&c.name));
+            if words(&name).iter().any(|w| own.contains(w)) {
+                return Err(format!("'{name}' carries your own name, and a mask under it hides nothing: go as a name not yours (a stranger's, or another's to lay the blame on them)"));
+            }
             let (mask, stored) = mask_at_hand(world, content, &c).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks)")?;
             if !people.is_empty() && !world.factions.contains_key(&people) {
                 return Err(format!("'{people}' is no people of the valley; name one, or none to go as a stranger"));
@@ -17014,6 +17020,9 @@ mod tests {
         let place = w.characters["edda"].place.clone();
         w.characters.get_mut("brann").unwrap().place = place.clone();
         w.characters.get_mut("brann").unwrap().inventory.insert("mummers_mask".into(), 1);
+        // Bug (session 1439): Bob went masked as "Bob"; one's own name is refused.
+        let own = format!("{} (masked)", w.characters["brann"].name);
+        assert!(begin(&mut w, &c, "brann", Action::Disguise { name: own, people: String::new() }, "", &mut log).unwrap_err().contains("your own name"));
         begin(&mut w, &c, "brann", Action::Disguise { name: "Brother Anselm".into(), people: "vel".into() }, "", &mut log).unwrap();
         let alias = w.characters["brann"].guise.as_ref().unwrap().alias.clone();
         let view = crate::view::day_prompt(&w, &c, &w.characters["edda"], &choices(&w, &c, "edda"));
