@@ -6556,12 +6556,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "disguise", Some(&here), &[cid], format!("{} takes off a mask: it was {} all along.", me, c.name));
                 return Ok(());
             }
-            let mask = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.disguises)).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks)")?;
+            let (mask, stored) = mask_at_hand(world, content, &c).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks)")?;
             if !people.is_empty() && !world.factions.contains_key(&people) {
                 return Err(format!("'{people}' is no people of the valley; name one, or none to go as a stranger"));
             }
+            if stored {
+                bag_take(&mut world.factions.get_mut(&c.faction).unwrap().stockpile, &mask, 1);
+                bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &mask, 1);
+            }
             let alias = format!("stranger{}", world.new_id());
-            let mask = content.item_name(mask);
+            let mask = content.item_name(&mask);
             let until = tick + GUISE_HOURS;
             world.characters.get_mut(cid).unwrap().guise = Some(Guise { name: name.clone(), alias: alias.clone(), faction: people, until });
             log.push(tick, "disguise", None, &[cid], format!("{} puts on a {mask} and goes as {name} until {}.", c.name, clock(until)));
@@ -13091,6 +13095,17 @@ fn bird_at_hand(world: &World, content: &Content, c: &Character) -> Option<(Stri
     world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| bird(&f.stockpile)).map(|(k, n)| (k, n, true))
 }
 
+/// A mask carried, or one from the people's store at home (true). Thirty-eight masks lay in four
+/// stores and none in a pack, so going masked, and the masked raid, was offered to nobody (w1,
+/// sessions 1433-1436: 0 raids in 20 sessions).
+fn mask_at_hand(world: &World, content: &Content, c: &Character) -> Option<(String, bool)> {
+    let mask = |bag: &Bag| bag.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.disguises)).map(|(k, _)| k.clone());
+    if let Some(k) = mask(&c.inventory) {
+        return Some((k, false));
+    }
+    world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| mask(&f.stockpile)).map(|k| (k, true))
+}
+
 /// The counts of an enemy people's home one made oneself in the last two days, newest per people:
 /// a bird carries them. The Pact's voice held its band at Bloodbriar for "Ted's firsthand Stair
 /// report" while Ted and Roadman George stood by the Stair with counts a day old, 14h from home
@@ -13713,14 +13728,14 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "text",
         });
     }
-    match (world.guise(c), c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.disguises))) {
+    match (world.guise(c), mask_at_hand(world, content, c)) {
         (Some(g), _) => out.push(Choice {
             label: format!("take off your mask (you go as {} until {}; taking it off shows all here who you are)", g.name, clock(g.until)),
             template: json!({"verb":"disguise","name":""}),
             args: "",
         }),
-        (None, Some(k)) => out.push(Choice {
-            label: format!("put on your {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come){}", content.item_name(k),
+        (None, Some((k, stored))) => out.push(Choice {
+            label: format!("put on {} {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come){}", if stored { "a" } else { "your" }, content.item_name(&k) + if stored { " from your people's store" } else { "" },
                 if c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.livery)) { "; in your livery, guards and holds of that people and its friends let you be" } else { "" }),
             template: json!({"verb":"disguise","name":"","people":""}),
             args: "name (who you pass as: any name, even a real one), people (a faction id, or none for a stranger)",
@@ -17713,6 +17728,25 @@ mod tests {
         assert!(steal_in_targets(&w, &w.characters["grist"]).iter().any(|t| t.0 == "ashford"));
         begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on: "ashford".into() }, "", &mut log).unwrap();
         assert!(w.characters["grist"].guise.as_ref().unwrap().until > w.tick + h, "the mask holds till they come");
+    }
+
+    // Sessions 1433-1436: 38 masks lay in four peoples' stores and none in a pack, so going masked
+    // (and the masked raid) was offered to nobody; at home a mask comes from the store.
+    #[test]
+    fn a_mask_in_the_store_at_home_can_be_worn() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["grist"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let g = w.characters.get_mut("grist").unwrap();
+        (g.place, g.activity) = (home, None);
+        g.inventory.remove("mummers_mask");
+        bag_add(&mut w.factions.get_mut(&f).unwrap().stockpile, "mummers_mask", 2);
+        assert!(mask_at_hand(&w, &c, &w.characters["grist"]).is_some_and(|m| m.1));
+        begin(&mut w, &c, "grist", Action::Disguise { name: "Red Hood".into(), people: String::new() }, "", &mut log).unwrap();
+        assert!(w.characters["grist"].guise.is_some());
+        assert_eq!(w.factions[&f].stockpile.get("mummers_mask"), Some(&1));
+        assert_eq!(w.characters["grist"].inventory.get("mummers_mask"), Some(&1));
     }
 
     // Session 1358: a raid passes the asleep by, but every count told them in, so the Brotherhood's
