@@ -10096,7 +10096,11 @@ pub const STEAL_IN_ROAD: u64 = 18;
 /// once offered; a masked company's masks now hold till it comes. Then 8 masks were worn in session
 /// 1439 and the steal-in was offered in one prompt: the road had to end by dark, so a company
 /// masked by day never saw it; one setting out by day now lies off the walls till dusk.
-pub fn steal_in_targets(world: &World, c: &Character) -> Vec<(String, u64)> {
+/// Session 1463: no raid in 20 sessions, no people at war, and the mask that opens a steal-in at peace
+/// offered 232 times and worn once, as the steal-in showed only after it was on; so a mask at hand
+/// counts as worn, and the leader puts it on as they set out.
+pub fn steal_in_targets(world: &World, content: &Content, c: &Character) -> Vec<(String, u64)> {
+    let c = &masked_as_set_out(world, content, c);
     world.factions.iter()
         .filter(|(fid, f)| f.home != c.place && (world.is_hostile(fid, &c.faction) || masked_raid(world, c, fid)) && crate::wyrm::of_people(world, fid).is_none())
         .filter_map(|(_, f)| world.route(&c.place, &f.home, &c.id).map(|r| (f.home.clone(), r.0.max(1))))
@@ -10105,10 +10109,19 @@ pub fn steal_in_targets(world: &World, c: &Character) -> Vec<(String, u64)> {
         .collect()
 }
 
+/// `c` as they would set out to steal in: unmasked with a mask at hand, wearing it as a stranger.
+fn masked_as_set_out(world: &World, content: &Content, c: &Character) -> Character {
+    let mut c = c.clone();
+    if world.guise(&c).is_none() && mask_at_hand(world, content, &c).is_some() {
+        c.guise = Some(Guise { name: "a masked stranger".into(), alias: String::new(), faction: String::new(), until: world.tick + STEAL_IN_ROAD + 24 });
+    }
+    c
+}
+
 /// A raid on the enemy home `home` struck by dark with one's people here: the enemy, my side, its
 /// defense with its folk asleep, and with those awake now standing.
 pub fn raid_by_dark(world: &World, content: &Content, c: &Character, home: &str) -> Option<(String, i32, i32, i32)> {
-    let mut kitted = c.clone();
+    let mut kitted = masked_as_set_out(world, content, c);
     for k in store_siege_kit(world, content, c) {
         bag_add(&mut kitted.inventory, &k, 1);
     }
@@ -10121,13 +10134,25 @@ pub fn raid_by_dark(world: &World, content: &Content, c: &Character, home: &str)
 /// guards' toll, and the raid is struck as they come (`complete`).
 fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Bag, why: &str, log: &mut Log) -> Result<(), String> {
     let c = &world.characters[cid];
-    let Some((_, road)) = steal_in_targets(world, c).into_iter().find(|t| t.0 == on) else {
+    let Some((_, road)) = steal_in_targets(world, content, c).into_iter().find(|t| t.0 == on) else {
         return Err(format!("you can steal in only on an enemy home (or, masked, any people's) at most {STEAL_IN_ROAD}h away; {} is not one from here now", world.place_name(on)));
     };
     if world.tick < steal_again(content, c) {
         return Err("you stole or raided too lately; your nerve has not come back".into());
     }
     let fid = world.factions.iter().find(|(_, f)| f.home == on).map(|(k, _)| k.clone()).unwrap_or_default();
+    if !world.is_hostile(&fid, &c.faction) && world.guise(c).is_none() {
+        let (mask, stored) = mask_at_hand(world, content, c).ok_or("going masked wants a mask")?;
+        let (home, name, alias) = (c.faction.clone(), c.name.clone(), format!("stranger{}", world.new_id()));
+        if stored {
+            bag_take(&mut world.factions.get_mut(&home).unwrap().stockpile, &mask, 1);
+            bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &mask, 1);
+        }
+        world.characters.get_mut(cid).unwrap().guise = Some(Guise { name: "a masked stranger".into(), alias: alias.clone(), faction: String::new(), until: world.tick + road + 2 });
+        log.push(world.tick, "disguise", None, &[cid], format!("{name} puts on a {} and sets out as a masked stranger.", content.item_name(&mask)));
+        log.masks.insert(cid.to_string(), alias);
+    }
+    let c = &world.characters[cid];
     let mut company = raid_crew(world, content, c, &c.place, &fid);
     company.push(cid.to_string());
     let label = format!("stealing in on {} by dark", world.place_name(on));
@@ -13735,15 +13760,16 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     let kit: Vec<String> = store_siege_kit(world, content, c).iter().map(|k| content.item_name(k)).collect();
     let kit = if kit.is_empty() { String::new() } else { format!(", your store's {} over its walls", kit.join(" and ")) };
-    for (home, road) in steal_in_targets(world, c) {
+    for (home, road) in steal_in_targets(world, content, c) {
         let Some((fid, atk, asleep, def)) = raid_by_dark(world, content, c, &home) else { continue };
         if !raid_winnable(atk, asleep) {
             continue;
         }
+        let wear = if world.is_hostile(&fid, &c.faction) || world.guise(c).is_some() { "" } else { ", your mask put on as you set out" };
         // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         out.push(Choice {
-            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk, past its guards' toll{kit}; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, a twentieth of their {} coins into each raider's own purse; a loss costs each raider {RAID_LOSS} health", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), world.factions[&fid].treasury),
+            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, a twentieth of their {} coins into each raider's own purse; a loss costs each raider {RAID_LOSS} health", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), world.factions[&fid].treasury),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -18035,7 +18061,7 @@ mod tests {
         (g.place, g.activity, g.stole) = (road.clone(), None, 0);
         let h = w.route(&road, "ashford", "grist").unwrap().0.max(1);
         w.tick = w.tick / 24 * 24 + 24 + 12 - h;
-        assert_eq!(steal_in_targets(&w, &w.characters["grist"]).first(), Some(&("ashford".to_string(), h + 10)));
+        assert_eq!(steal_in_targets(&w, &c, &w.characters["grist"]).first(), Some(&("ashford".to_string(), h + 10)));
         begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on: "ashford".into() }, "", &mut log).unwrap();
         assert_eq!(w.characters["grist"].place, road);
         w.tick += h + 10;
@@ -18064,7 +18090,7 @@ mod tests {
         let s = &mut w.factions.get_mut(&mine).unwrap().stockpile;
         s.extend([("mummers_mask".to_string(), 1), ("ladder".into(), 1), ("firepot".into(), 1)]);
         w.characters.get_mut("grist").unwrap().guise = Some(Guise { name: "Red Hood".into(), alias: "stranger9".into(), faction: String::new(), until: w.tick + 8 });
-        let (on, _) = steal_in_targets(&w, &w.characters["grist"]).into_iter().next().expect("a home in reach");
+        let (on, _) = steal_in_targets(&w, &c, &w.characters["grist"]).into_iter().next().expect("a home in reach");
         begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on }, "", &mut log).unwrap();
         assert!(w.characters[&mate].guise.is_some(), "the mate masks from the store");
         assert!(w.characters["grist"].inventory.contains_key("ladder") && w.characters["grist"].inventory.contains_key("firepot"));
@@ -18085,11 +18111,30 @@ mod tests {
         (g.place, g.activity, g.stole) = (road.clone(), None, 0);
         let h = w.route(&road, "ashford", "grist").unwrap().0.max(1);
         w.tick = w.tick / 24 * 24 + 24 + 23 - h;
-        assert!(steal_in_targets(&w, &w.characters["grist"]).is_empty(), "unmasked, no steal-in at peace");
+        w.characters.get_mut("grist").unwrap().inventory.remove("mummers_mask");
+        assert!(steal_in_targets(&w, &c, &w.characters["grist"]).is_empty(), "with no mask, no steal-in at peace");
         w.characters.get_mut("grist").unwrap().guise = Some(Guise { name: "Red Hood".into(), alias: "stranger9".into(), faction: String::new(), until: w.tick + 1 });
-        assert!(steal_in_targets(&w, &w.characters["grist"]).iter().any(|t| t.0 == "ashford"));
+        assert!(steal_in_targets(&w, &c, &w.characters["grist"]).iter().any(|t| t.0 == "ashford"));
         begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on: "ashford".into() }, "", &mut log).unwrap();
         assert!(w.characters["grist"].guise.as_ref().unwrap().until > w.tick + h, "the mask holds till they come");
+    }
+
+    // Session 1463: no raid in 20 sessions, none at war, a mask offered 232 times and worn once, and
+    // the steal-in shown only once it was on; a mask carried opens it, and is put on as they set out.
+    #[test]
+    fn a_mask_carried_opens_the_steal_in_and_goes_on_as_they_set_out() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for f in w.factions.values_mut() {
+            f.hostile.clear();
+        }
+        let road = w.roads_from("ashford")[0].clone();
+        let g = w.characters.get_mut("grist").unwrap();
+        (g.place, g.activity, g.stole, g.guise) = (road, None, 0, None);
+        g.inventory.insert("mummers_mask".into(), 1);
+        assert!(steal_in_targets(&w, &c, &w.characters["grist"]).iter().any(|t| t.0 == "ashford"));
+        begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on: "ashford".into() }, "", &mut log).unwrap();
+        assert!(w.guise(&w.characters["grist"]).is_some_and(|g| g.faction.is_empty()));
     }
 
     // Sessions 1433-1436: 38 masks lay in four peoples' stores and none in a pack, so going masked

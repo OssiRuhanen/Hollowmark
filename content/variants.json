@@ -295,7 +295,15 @@
     "night": true,
     "born": 1443,
     "note": "A cut of three long rolls (Garrick, session 1443): the 'Farther:' places past the near ones (2,380 chars), every fellow believer and where they stand (1,556) and every trade with one's level in it (1,512), some 7% of the night. Travel names any place by day, preaching finds its flock where it stands, and the professions answer rarely changes. Does the night plan as well without them?",
-    "cut": ["Farther: ", "Fellow believers: ", "Trades: "]
+    "cut": ["Farther: ", "Fellow believers: ", "Trades: "],
+    "ended": "won: failed 9.2% vs plain 8.0%, idle 12.6% vs 12.3%, deeds 47.7% vs 48.1%, with others 24.8% vs 25.4%, as well within 2 points and 7% shorter, 614 nights, 5,850 decisions (session 1463); to be written into the night prompt on the next fix wake"
+  },
+  {
+    "id": "no_rare_rolls",
+    "night": true,
+    "born": 1463,
+    "note": "A cut of three rolls for deeds seldom done (session 1463): beasts to tame and where (1,041 chars in Velora's night; tame 3 times in 20 sessions), what one saw lying on the ground (1,344; pickup 3 this session) and how crews work (1,239), some 5% of the night. The day offers taming, pickup and crew work where they can be done. Does the night plan as well without them?",
+    "cut": ["Beasts to tame, ", "What you saw lying on the ground", "Crews: "]
   },
   {
     "id": "spend_purse",
