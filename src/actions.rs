@@ -20353,8 +20353,8 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         edda.inventory = Bag::from([("tools".to_string(), 1)]);
         assert!(cloak(edda, &c).is_none());
-        edda.inventory.insert("cloak".into(), 1);
-        assert_eq!(cloak(edda, &c).map(|t| t.0), Some("cloak"));
+        edda.inventory.insert("shadow_cloak".into(), 1);
+        assert_eq!(cloak(edda, &c).map(|t| t.0), Some("shadow_cloak"));
     }
 
     // Rule: fetters keep a captive from travelling, but one wasting with thirst works free (none die bound).
