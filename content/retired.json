@@ -511,5 +511,9 @@
   "hand_ledger": "casebook",
   "rule_hand_ledger": "bind_casebook",
   "tempering_strop": "edge_wax",
-  "strop_edges": "wax_edges"
+  "strop_edges": "wax_edges",
+  "silvered_plate": "plate_harness",
+  "silver_plate": "forge_plate_harness",
+  "silver_arrows": "silver_medal",
+  "tip_silver_arrows": "strike_silver_medals"
 }

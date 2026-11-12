@@ -129,7 +129,8 @@
     "id": "site_goods",
     "note": "A line above the options: no building was finished in session 1430, and ten sites were planned night after night and never finished (Fuocanti's harbour, saw pit and stone pit 3 nights each), while 125 gathers went to stores. Does saying that a site is finished by the goods carried into it turn gathering into buildings?",
     "add": "A site your people laid here is finished by the goods carried into it: work on it with what you hold of what it lacks before you gather for anything else.",
-    "born": 1430
+    "born": 1430,
+    "ended": "won: deeds 48.0% vs plain 44.7%, idle 12.0% vs 13.6%, failed 8.3% vs 8.4%, with others 25.7% vs 25.6%, +2% longer (needs 3 points: deeds +3.3), 3,134 decisions (session 1444); to be written into the plain prompt at the next fix wake"
   },
   {
     "id": "orders_keep",
@@ -218,6 +219,12 @@
     "note": "A cut: the flaw and virtue glosses in YOU (some 400-600 chars for those who hold one; Vaelith's greed and generosity, session 1443) explain what the engine already does to them, and the night plans with them; the craving and fading lines that ask an answer now stay. Does the day act as well without the gloss?",
     "cut": ["Your virtue (", "Your flaw: "],
     "born": 1443
+  },
+  {
+    "id": "dare",
+    "note": "A line above the options: 0 raids in 20 sessions, 7 thefts in 1,350 decisions (session 1444), and no bounty, brand or band taken up while three Pact folk with 500-1,634 coins on their heads slept at Bloodbriar beside the others. Does naming the unwatched as a chance turn safe gathering into thefts, masks and bounties taken?",
+    "add": "Someone here asleep, away or unwatched is a chance: a theft, a mask, a branding or a bounty taken may pay more than a day's gathering, if you dare it.",
+    "born": 1444
   },
   {
     "id": "rival",
