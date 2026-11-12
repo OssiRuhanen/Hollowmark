@@ -443,8 +443,8 @@
   "sailors_dream": "mead",
   "steep_sailors_dream": "brew_mead",
   "flux_bloom": "smelt_iron",
-  "silver_axe": "silver_blade",
-  "beard_silver_axe": "edge_silver_blade",
+  "silver_axe": "silver_medal",
+  "beard_silver_axe": "strike_silver_medals",
   "hold_revel": "hold_masque",
   "write_songbook": "ink_unfading_songbook",
   "treatise_performing": "unfading_songbook",
@@ -536,5 +536,9 @@
   "straw_skep": "reed_smoker",
   "plait_skep": "weave_reed_smoker",
   "burn_corn_king": "quicken_furrows",
-  "walk_the_bounds": "quicken_furrows"
+  "walk_the_bounds": "quicken_furrows",
+  "silver_blade": "silver_medal",
+  "edge_silver_blade": "strike_silver_medals",
+  "war_axe": "hand_axe",
+  "forge_war_axe": "forge_hand_axe"
 }
