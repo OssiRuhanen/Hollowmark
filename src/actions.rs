@@ -1266,9 +1266,20 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     if !is_present(world, from, to) {
         return Err(not_here(world, from, to));
     }
+    // Beard gave Pete the greataxe the Pact's armoury lent him and Pete sold it at market (chat
+    // note 261.1): what was lent stays lent in a fellow's hands; given to a stranger it is gone.
+    let g = &world.characters[from];
+    let lent: Bag = items.iter().map(|(k, n)| (k.clone(), g.lent.get(k).copied().unwrap_or(0).min(g.inventory.get(k).copied().unwrap_or(0)).min(*n))).filter(|(_, n)| *n > 0).collect();
+    let fellow = g.faction == world.characters[to].faction;
     hand_out(world, content, from, &items)?;
     crate::wyrm::received(world, to, &items);
     char_give(world.characters.get_mut(to).unwrap(), &items);
+    for (k, n) in &lent {
+        bag_take(&mut world.characters.get_mut(from).unwrap().lent, k, *n);
+        if fellow {
+            bag_add(&mut world.characters.get_mut(to).unwrap().lent, k, *n);
+        }
+    }
     eat_now(world, content, to);
     let (mine, theirs) = (world.characters[from].faction.clone(), world.characters[to].faction.clone());
     world.warm(&mine, &theirs);
@@ -19801,6 +19812,14 @@ mod tests {
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "mail", 1);
         crate::economy::trade(&mut w, &c, "edda", &Bag::from([("sword".to_string(), 1), ("mail".to_string(), 1)]), &Bag::new(), &mut log).unwrap();
         assert_eq!((w.characters["edda"].inventory.get("sword"), w.characters["edda"].inventory.get("mail")), (Some(&1), None));
+        // Nor does a fellow it is given to sell it (chat note 261.1: Beard gave Pete a lent greataxe, Pete sold it).
+        let pete = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let here = w.characters["edda"].place.clone();
+        let p = w.characters.get_mut(&pete).unwrap();
+        (p.place, p.faction) = (here, "ashford".into());
+        hand_over(&mut w, &c, "edda", &pete, &sell, &mut log).unwrap();
+        let err = crate::economy::trade(&mut w, &c, &pete, &sell, &Bag::new(), &mut log).unwrap_err();
+        assert!(err.contains("lent you"), "{err}");
     }
 
     #[test]
