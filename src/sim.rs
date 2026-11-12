@@ -811,6 +811,7 @@ impl<'a> Sim<'a> {
             let text = format!("Worn to nothing and unused for {} days, {whose}buildings fall to ruin ({}) at {}; half of what they were built of lies in the rubble.", actions::RUIN_DAYS, what.join(", "), places.join(", "));
             self.log.push_data(tick, "ruin", None, &[], text, serde_json::json!({"news_for": fid}));
         }
+        storm(&mut self.world, self.content, &mut self.log);
         // Food rots: hoarding hundreds of loaves is pointless.
         let mut rng = rand::thread_rng();
         let content = self.content;
@@ -2136,6 +2137,54 @@ fn optional_reply<T>(reply: anyhow::Result<T>) -> anyhow::Result<Option<T>> {
         Ok(v) => Ok(Some(v)),
         Err(e) if crate::brain::service_down(&e) => Err(e),
         Err(_) => Ok(None),
+    }
+}
+
+/// A storm on a dawn, by its season's chance, over a place with buildings and those a road
+/// from it: plank and wood give where stone stands, a cheap flimsy building battered to nothing
+/// blows down to rubble anyone may pick over, and fields and hives lose half their standing
+/// crop. The treasury's keep makes good only a day's wear: builders mend the rest (the
+/// Brotherhood of Thieves' proposal, Nov 12 2026: more bad weather, low buildings break down).
+fn storm(world: &mut World, content: &Content, log: &mut Log) {
+    let w = world.weather.clone();
+    let Some(s) = w.storms.get(season(world.tick) as usize) else { return };
+    let mut rng = rand::thread_rng();
+    let built: Vec<String> = world.places.iter().filter(|(_, p)| !p.buildings.is_empty()).map(|(id, _)| id.clone()).collect();
+    let Some(eye) = built.choose(&mut rng).cloned().filter(|_| rand::Rng::gen_bool(&mut rng, s.chance.clamp(0.0, 1.0))) else { return };
+    let mut over = vec![eye.clone()];
+    over.extend(world.roads_from(&eye));
+    // Each people's battered buildings and those blown down.
+    let mut hit: std::collections::BTreeMap<String, (u32, Vec<String>)> = Default::default();
+    for pid in &over {
+        let Some(p) = world.places.get_mut(pid) else { continue };
+        for r in p.resources.iter_mut().filter(|r| !r.found && w.flattens.contains(&r.def.skill)) {
+            r.def.stock = (r.def.stock / 2.0).floor();
+        }
+        let mut down = vec![];
+        for b in &mut p.buildings {
+            let Some(d) = content.buildings.get(&b.kind) else { continue };
+            let stone: u32 = d.cost.iter().filter(|(k, _)| w.sturdy.contains(k)).map(|(_, v)| v).sum();
+            let flimsy = stone * 2 < d.cost.values().sum::<u32>();
+            b.condition = (b.condition - if flimsy { w.harm } else { w.harm / 3.0 }).max(0.0);
+            let Some(f) = b.faction.clone() else { continue };
+            hit.entry(f.clone()).or_default().0 += 1;
+            // What holds minions, beasts, goods, captives or plots stands on, battered.
+            let kept = d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.storage > 0;
+            if flimsy && b.condition <= 0.0 && d.work <= w.blows_down && !kept {
+                down.push((b.id, f));
+            }
+        }
+        for (id, f) in down {
+            let kind = world.places[pid].buildings.iter().find(|b| b.id == id).map(|b| content.building_name(&b.kind)).unwrap_or_default();
+            actions::tear_down(world, content, pid, id, true);
+            hit.entry(f).or_default().1.push(format!("{kind} at {}", world.place_name(pid)));
+        }
+    }
+    let places: Vec<String> = over.iter().map(|p| world.place_name(p)).collect();
+    for (fid, (n, down)) in hit {
+        let down = if down.is_empty() { String::new() } else { format!(" Blown down to rubble anyone may pick over: {}.", down.join(", ")) };
+        let text = format!("A {} sweeps over {} at dawn: {n} of {}'s buildings there are battered, plank and wood worst, stone least; a builder mends them (repair), as the treasury's keep does not.{down} Fields, hives and herbs there lose half their standing crop.", s.name, places.join(", "), world.people_name(&fid));
+        log.push_data(world.tick, "world_event", Some(&eye), &[], text, json!({"news_for": fid}));
     }
 }
 
@@ -4318,5 +4367,28 @@ mod tests {
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &Haggler, 1);
         sim.daily();
         assert!(sim.world.places.values().flat_map(|p| &p.resources).any(|r| r.def.stock == big));
+    }
+
+    // Rule: a storm blows down a cheap plank building battered to nothing, while stone stands
+    // and a store, however flimsy, stands on with its goods (the Brotherhood's proposal, Nov 12 2026).
+    #[test]
+    fn a_storm_blows_down_plank_not_stone_or_stores() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut w = World::from_def(&def, &content);
+        w.weather.storms.iter_mut().for_each(|s| s.chance = 1.0);
+        let f = w.factions.keys().next().cloned();
+        for p in w.places.values_mut() {
+            p.buildings.clear();
+        }
+        let at = w.places.values_mut().next().unwrap();
+        for (id, kind) in [(1, "flax_field"), (2, "well"), (3, "storehouse")] {
+            at.buildings.push(Building { id, kind: kind.into(), faction: f.clone(), condition: 30.0, ..Default::default() });
+        }
+        storm(&mut w, &content, &mut Log::default());
+        let left: Vec<(&str, f32)> = w.places.values().flat_map(|p| &p.buildings).map(|b| (b.kind.as_str(), b.condition)).collect();
+        assert_eq!(left.len(), 2, "{left:?}");
+        assert!(left.iter().any(|(k, c)| *k == "well" && *c > 15.0) && left.iter().any(|(k, c)| *k == "storehouse" && *c == 0.0), "{left:?}");
     }
 }

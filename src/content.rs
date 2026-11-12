@@ -1088,6 +1088,35 @@ pub struct WorldDef {
     /// What grows slower in winter.
     #[serde(default)]
     pub winter: Winter,
+    #[serde(default)]
+    pub weather: Weather,
+}
+
+/// Storms (the Brotherhood of Thieves' proposal, Nov 12 2026: more bad weather, and low
+/// buildings that break down). On a dawn, by its season's chance, one blows over a place and
+/// those a road from it.
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub struct Weather {
+    /// One a season, spring first.
+    #[serde(default)]
+    pub storms: Vec<Storm>,
+    /// Condition a building of plank and wood loses; one built mostly of `sturdy` loses a third.
+    #[serde(default)]
+    pub harm: f32,
+    #[serde(default)]
+    pub sturdy: Vec<String>,
+    /// Sources worked by these skills lose half their standing stock.
+    #[serde(default)]
+    pub flattens: Vec<String>,
+    /// A flimsy building of at most this much work, battered to nothing, blows down.
+    #[serde(default)]
+    pub blows_down: u32,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub struct Storm {
+    pub name: String,
+    pub chance: f64,
 }
 
 impl WorldDef {

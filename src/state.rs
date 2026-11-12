@@ -94,6 +94,9 @@ pub struct World {
     /// What winter slows (read afresh from the world file).
     #[serde(default)]
     pub winter: crate::content::Winter,
+    /// Storms (read afresh from the world file).
+    #[serde(skip)]
+    pub weather: crate::content::Weather,
     /// Where those asked back wait and rise (read afresh from the world file).
     #[serde(default)]
     pub altar: String,
@@ -2103,6 +2106,7 @@ impl World {
             spirit_cost: def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect(),
             resurrect_cost: def.resurrection.clone(),
             winter: def.winter.clone(),
+            weather: def.weather.clone(),
             altar: def.altar.clone(),
             pack_from: 0,
             news: vec![],
@@ -2274,6 +2278,7 @@ impl World {
         self.spirit_cost = def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect();
         self.resurrect_cost = def.resurrection.clone();
         self.winter = def.winter.clone();
+        self.weather = def.weather.clone();
         self.altar = def.altar.clone();
         self.creature_kinds = def.creatures.clone();
         self.read_hiding(content);
