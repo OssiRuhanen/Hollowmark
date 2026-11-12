@@ -97,6 +97,9 @@ pub struct World {
     /// Storms (read afresh from the world file).
     #[serde(skip)]
     pub weather: crate::content::Weather,
+    /// Fires burning at peoples' homes.
+    #[serde(default)]
+    pub fires: Vec<Blaze>,
     /// Where those asked back wait and rise (read afresh from the world file).
     #[serde(default)]
     pub altar: String,
@@ -466,6 +469,21 @@ impl Notice {
     pub fn hand(&self) -> &str {
         if self.hand.is_empty() { &self.by } else { &self.hand }
     }
+}
+
+/// A fire at a people's home: `hands` hours of dousing so far, `helpers` the other peoples that
+/// lent theirs, `lost` what the store has burnt.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Blaze {
+    pub place: String,
+    pub faction: String,
+    pub until: u64,
+    #[serde(default)]
+    pub hands: u32,
+    #[serde(default)]
+    pub helpers: Vec<String>,
+    #[serde(default)]
+    pub lost: Bag,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2112,6 +2130,7 @@ impl World {
             resurrect_cost: def.resurrection.clone(),
             winter: def.winter.clone(),
             weather: def.weather.clone(),
+            fires: vec![],
             altar: def.altar.clone(),
             pack_from: 0,
             news: vec![],

@@ -69,6 +69,8 @@ pub enum Action {
     Preach { faith: String, #[serde(default)] teaching: String },
     /// Take sanctuary in a church here: none may seize one there, and who lays hands on one breaks the peace.
     Sanctuary,
+    /// An hour's hands against the fire burning here (2 water carried make it count twice).
+    Douse,
     /// Go masked (a mummer's mask or visor) under another name and people; no name takes it off.
     Disguise { #[serde(default)] name: String, #[serde(default)] people: String },
     /// Free one held in the gaol here: by paying their bail, or (bail false) breaking them out with lockpicks.
@@ -3967,6 +3969,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "",
         });
     }
+    if let Some(b) = world.fires.iter().find(|b| b.place == c.place) {
+        let wet = if c.inventory.get("water").copied().unwrap_or(0) >= 2 { "; your 2 water make it count twice" } else { "" };
+        out.push(Choice {
+            label: format!("douse the fire burning {}'s home (1h{wet}): {} of {} hours of hands so far; unquenched it burns until {}", world.people_name(&b.faction), b.hands, world.weather.fire.hands, crate::state::clock(b.until)),
+            template: json!({"verb":"douse"}),
+            args: "",
+        });
+    }
     if let Some((k, p)) = dice(c, content).filter(|_| done_today(world, c, "throw dice") < 2 && c.coins > 0 && (ashore > 0 || others.iter().any(|o| !o.asleep))) {
         let loaded = if p > 0.5 { "; loaded, so each player may spot it (their investigation against your stealth): spotted, you pay every stake, lose the dice and are known as a cheat for a week" } else { "" };
         out.push(Choice {
@@ -6623,6 +6633,31 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "sanctuary", Some(&here), &[cid], format!("{me} takes sanctuary in the church at {}.", world.place_name(&here)));
             }
             start(world, cid, action, "in sanctuary".into(), SANCTUARY_HOURS, why, Bag::new());
+        }
+        Action::Douse => {
+            let i = world.fires.iter().position(|b| b.place == here).ok_or("no fire burns here")?;
+            let need = world.weather.fire.hands;
+            let wet = c.inventory.get("water").copied().unwrap_or(0) >= 2;
+            if wet {
+                bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, "water", 2);
+            }
+            let b = &mut world.fires[i];
+            b.hands += if wet { 2 } else { 1 };
+            let (owner, done) = (b.faction.clone(), b.hands >= need);
+            if owner != c.faction && !b.helpers.contains(&c.faction) {
+                b.helpers.push(c.faction.clone());
+                world.relate(&c.faction, &owner, world.weather.fire.warmth);
+            }
+            let name = world.people_name(&owner);
+            log.push(tick, "douse", Some(&here), &[cid], format!("{me} fights the fire at {}{}.", world.place_name(&here), if wet { " with buckets of water" } else { "" }));
+            if done {
+                let b = world.fires.remove(i);
+                let lost = if b.lost.is_empty() { "nothing of the store".to_string() } else { content.bag_text(&b.lost) };
+                let help: Vec<String> = b.helpers.iter().map(|f| world.people_name(f)).collect();
+                let thanks = if help.is_empty() { String::new() } else { format!(" {name} owes thanks to {}.", help.join(", ")) };
+                log.push_data(tick, "world_event", Some(&here), &[cid], format!("The fire at {} is put out; it took {lost}.{thanks}", world.place_name(&here)), json!({"news_for": owner}));
+            }
+            start(world, cid, action, "fighting the fire".into(), 1, why, Bag::new());
         }
         Action::Disguise { name, people } => {
             let name: String = name.trim().chars().take(40).collect();
@@ -9536,6 +9571,9 @@ pub struct WorldEvent {
     /// Stair kept every raid off its 359,000 coins for 21 sessions (1080-1100).
     #[serde(default)]
     pub desert: u32,
+    /// A fire breaks out at the place, a people's home (see sim::kindle).
+    #[serde(default)]
+    pub fire: bool,
 }
 
 #[derive(Deserialize)]
@@ -9594,6 +9632,16 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     }
     if let Some((k, _)) = ev.blight.iter().find(|(k, s)| !content.items.contains_key(*k) || !(0.0..=1.0).contains(*s)) {
         return Err(format!("blight needs a known item and a share 0-1: {k}"));
+    }
+    let burning = match (ev.fire, &place) {
+        (false, _) => None,
+        (true, Some(p)) => Some(world.factions.iter().find(|(_, f)| &f.home == p && world.markets.contains_key(p)).map(|(id, _)| id.clone()).ok_or("a fire needs a people's home")?),
+        (true, None) => return Err("a fire needs a place".into()),
+    };
+    if let (Some(fid), Some(p)) = (&burning, &place) {
+        if !world.fires.iter().any(|b| &b.place == p) {
+            crate::sim::kindle(world, fid, p, log);
+        }
     }
     let mut text = text.to_string();
     let mut rotted: Vec<String> = Vec::new();
@@ -10979,7 +11027,8 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let lookouts = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && sworn(content, me_c, &o.faction)).count();
     // A show halves the risk: a thief and a player can work a crowd together.
     let sly = hood(world, content, cid, log);
-    let risk = risk / sly / (1.0 + 0.5 * lookouts as f64) / (1 + shows(world, content, cid)) as f64;
+    let smoke = if world.fires.iter().any(|b| b.place == here) { 2.0 } else { 1.0 };
+    let risk = risk / sly / smoke / (1.0 + 0.5 * lookouts as f64) / (1 + shows(world, content, cid)) as f64;
     world.characters.get_mut(cid).unwrap().stole = tick;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {

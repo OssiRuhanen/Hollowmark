@@ -1114,6 +1114,23 @@ pub struct Weather {
     /// A flimsy building of at most this much work, battered to nothing, blows down.
     #[serde(default)]
     pub blows_down: u32,
+    #[serde(default)]
+    pub fire: Fire,
+}
+
+/// A fire at a people's home in the small hours, by `chance` a night (wake 1475): each hour for
+/// `hours` its buildings lose `harm` (a third if sturdy) and its store a `share` of each of `burns`,
+/// until `hands` hours of dousing put it out; each other people that helps stands `warmth` warmer.
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[serde(default)]
+pub struct Fire {
+    pub chance: f64,
+    pub hours: u64,
+    pub harm: f32,
+    pub share: f32,
+    pub hands: u32,
+    pub burns: Vec<String>,
+    pub warmth: i32,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]

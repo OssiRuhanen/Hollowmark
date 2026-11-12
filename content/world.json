@@ -385,7 +385,9 @@
   "altar": "altar",
   "winter": { "growth": 0.5, "skills": ["farming", "beekeeping", "foraging", "herbalism", "hunting"] },
   "weather": { "storms": [ { "name": "spring cloudburst", "chance": 0.3 }, { "name": "summer hailstorm", "chance": 0.25 }, { "name": "autumn gale", "chance": 0.5 }, { "name": "winter blizzard", "chance": 0.4 } ],
-               "harm": 40, "sturdy": ["stone", "ashlar", "vault_arch", "bones"], "flattens": ["farming", "beekeeping", "herbalism"], "blows_down": 36 },
+               "harm": 40, "sturdy": ["stone", "ashlar", "vault_arch", "bones"], "flattens": ["farming", "beekeeping", "herbalism"], "blows_down": 36,
+               "fire": { "chance": 0.08, "hours": 18, "harm": 4, "share": 0.03, "hands": 10, "warmth": 5,
+                         "burns": ["wood", "plank", "charcoal", "flax", "wheat", "flour", "hide", "linen", "pitch", "oak_bole"] } },
   "characters": {
     "edda":     { "name": "Edda Marrow", "faction": "ashford", "species": "human", "place": "ashford",
                   "persona": "A warm, stubborn widow who believes a village is only as strong as its bread. Talks a lot, remembers every favour.",

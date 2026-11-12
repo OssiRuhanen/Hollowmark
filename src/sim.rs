@@ -408,6 +408,7 @@ impl<'a> Sim<'a> {
         }
         crate::creatures::step(&mut self.world, self.content, &mut self.log);
         crate::economy::step(&mut self.world, self.content, &mut self.log);
+        burn(&mut self.world, self.content, &mut self.log);
         // The Old Wyrm, woken from its long sleep, thinks over the valley before it flies.
         if let Some(id) = crate::wyrm::step(&mut self.world, self.content, &mut self.log) {
             self.reflect(&[id], true)?;
@@ -813,6 +814,12 @@ impl<'a> Sim<'a> {
             self.log.push_data(tick, "ruin", None, &[], text, serde_json::json!({"news_for": fid}));
         }
         storm(&mut self.world, self.content, &mut self.log);
+        if rand::Rng::gen_bool(&mut rand::thread_rng(), self.world.weather.fire.chance.clamp(0.0, 1.0)) {
+            let homes: Vec<(String, String)> = self.world.factions.iter().filter(|(_, f)| self.world.markets.contains_key(&f.home) && !self.world.fires.iter().any(|b| b.place == f.home)).map(|(id, f)| (id.clone(), f.home.clone())).collect();
+            if let Some((fid, home)) = homes.choose(&mut rand::thread_rng()) {
+                kindle(&mut self.world, fid, home, &mut self.log);
+            }
+        }
         // Food rots: hoarding hundreds of loaves is pointless.
         let mut rng = rand::thread_rng();
         let content = self.content;
@@ -2187,6 +2194,60 @@ fn storm(world: &mut World, content: &Content, log: &mut Log) {
         let text = format!("A {} sweeps over {} at dawn: {n} of {}'s buildings there are battered, plank and wood worst, stone least; a builder mends them (repair), as the treasury's keep does not.{down} Fields, hives and herbs there lose half their standing crop.", s.name, places.join(", "), world.people_name(&fid));
         log.push_data(world.tick, "world_event", Some(&eye), &[], text, json!({"news_for": fid}));
     }
+}
+
+/// A fire breaks out at a people's home (by chance in the small hours, or set by Logos): it burns
+/// `hours` unless `hands` hours of dousing put it out first (actions `douse`). Every people hears
+/// of it and chooses: lend hands and be thanked, steal in the smoke, or stay away (wake 1475,
+/// after wake 1472's fire that never went live; the user's roadmap: emergency work).
+pub fn kindle(world: &mut World, fid: &str, home: &str, log: &mut Log) {
+    let f = world.weather.fire.clone();
+    world.fires.push(crate::state::Blaze { place: home.into(), faction: fid.into(), until: world.tick + f.hours, ..Default::default() });
+    for c in world.characters.values_mut().filter(|c| c.place == home) {
+        c.stirred = true;
+    }
+    let (name, at) = (world.people_name(fid), world.place_name(home));
+    let text = format!("Fire at {at}! Flames run over {name}'s roofs and store: each hour its buildings char and the store's wood, plank, grain and cloth go up in smoke, until {} hours of hands douse it there (2 water carried make an hour count twice); else it burns {} hours.", f.hands, f.hours);
+    log.push_data(world.tick, "world_event", Some(home), &[], text, json!({"news_for": fid}));
+    for o in world.factions.keys().filter(|o| *o != fid && world.markets.contains_key(&world.factions[*o].home)) {
+        let text = format!("Smoke over {at}: {name}'s home is burning. Hands that douse it there are remembered by {name}; in the smoke a thief is seen half as often.");
+        log.push_data(world.tick, "world_event", None, &[], text, json!({"news_for": o}));
+    }
+}
+
+/// An hour of each fire: its people's buildings there char (stone a third as much) and a share of
+/// each burnable in their store goes up; past its hours it burns itself out.
+fn burn(world: &mut World, content: &Content, log: &mut Log) {
+    let (f, sturdy) = (world.weather.fire.clone(), world.weather.sturdy.clone());
+    let mut fires = std::mem::take(&mut world.fires);
+    fires.retain_mut(|b| {
+        if world.tick >= b.until {
+            let lost = if b.lost.is_empty() { "nothing of the store".to_string() } else { content.bag_text(&b.lost) };
+            let text = format!("The fire at {} burns itself out after {} hours, unquenched; it took {lost}.", world.place_name(&b.place), f.hours);
+            log.push_data(world.tick, "world_event", Some(&b.place), &[], text, json!({"news_for": b.faction}));
+            return false;
+        }
+        if let Some(p) = world.places.get_mut(&b.place) {
+            for x in p.buildings.iter_mut().filter(|x| x.faction.as_deref() == Some(b.faction.as_str())) {
+                let Some(d) = content.buildings.get(&x.kind) else { continue };
+                let stone: u32 = d.cost.iter().filter(|(k, _)| sturdy.contains(k)).map(|(_, v)| v).sum();
+                x.condition = (x.condition - if stone * 2 < d.cost.values().sum::<u32>() { f.harm } else { f.harm / 3.0 }).max(0.0);
+            }
+        }
+        if let Some(fa) = world.factions.get_mut(&b.faction) {
+            for k in &f.burns {
+                let Some(n) = fa.stockpile.get_mut(k) else { continue };
+                let gone = ((*n as f32 * f.share).ceil() as u32).min(*n);
+                *n -= gone;
+                if gone > 0 {
+                    *b.lost.entry(k.clone()).or_default() += gone;
+                }
+            }
+            fa.stockpile.retain(|_, n| *n > 0);
+        }
+        true
+    });
+    world.fires = fires;
 }
 
 fn heard_lines(world: &World, said: &[(String, Value)]) -> Vec<String> {
@@ -4368,6 +4429,35 @@ mod tests {
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &Haggler, 1);
         sim.daily();
         assert!(sim.world.places.values().flat_map(|p| &p.resources).any(|r| r.def.stock == big));
+    }
+
+    // Rule: a fire burns its people's store each hour until hands douse it, and another people's
+    // hands warm the two peoples (wake 1475; wake 1472's fire never went live).
+    #[test]
+    fn a_fire_burns_the_store_until_strangers_douse_it() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut w = World::from_def(&def, &content);
+        crate::economy::open_markets(&mut w, &mut Log::default());
+        let homes: Vec<(String, String)> = w.factions.iter().filter(|(_, f)| w.markets.contains_key(&f.home)).map(|(id, f)| (id.clone(), f.home.clone())).collect();
+        let ((fid, home), other) = (homes[0].clone(), homes[1].0.clone());
+        let cid = w.characters.values().find(|c| c.faction == other && c.alive).unwrap().id.clone();
+        w.factions.get_mut(&fid).unwrap().stockpile.insert("wood".into(), 100);
+        let mut log = Log::default();
+        kindle(&mut w, &fid, &home, &mut log);
+        burn(&mut w, &content, &mut log);
+        assert_eq!(w.factions[&fid].stockpile["wood"], 97);
+        let before = w.relation(&fid, &other);
+        let c = w.characters.get_mut(&cid).unwrap();
+        c.place = home.clone();
+        c.inventory.insert("water".into(), 100);
+        for _ in 0..5 {
+            w.characters.get_mut(&cid).unwrap().activity = None;
+            actions::begin(&mut w, &content, &cid, actions::Action::Douse, "", &mut log).unwrap();
+        }
+        assert!(w.fires.is_empty());
+        assert_eq!(w.relation(&fid, &other), before + 5);
     }
 
     // Rule: a storm blows down a cheap plank building battered to nothing, while stone stands
