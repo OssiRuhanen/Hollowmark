@@ -1127,6 +1127,20 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         for (id, d) in content.items.iter().filter(|(_, d)| fits(d)) {
             ways.extend(sources(world, content, c, id).into_iter().map(|w| (if w.starts_with("explore ") { 2 } else { w.starts_with("hunt ") as u8 }, hours(&w), format!("{}: {w}", d.name))));
         }
+        // Vittoria starved at Ashford Fields with 112 coins, Ashford's market 2h off selling fish
+        // and salt meat, told only of markets here and at home (session 1458): the nearest other one.
+        let home = world.factions.get(&c.faction).map(|f| f.home.as_str());
+        let market = world.markets.iter().filter(|(pid, _)| **pid != c.place && Some(pid.as_str()) != home && !c.lich && world.knows_way(&c.id, pid) && crate::economy::open_to(world, &c.faction, pid))
+            .filter_map(|(pid, m)| {
+                let mut goods: Vec<_> = m.stock.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| fits(d) && d.kind != "raw_food"))
+                    .map(|(k, n)| (crate::economy::asks(world, content, pid, k), k, n)).filter(|x| x.0 <= c.coins).collect();
+                goods.sort();
+                let goods: Vec<String> = goods.iter().take(4).map(|(p, k, n)| format!("{} {n} at {p}c", content.item_name(k))).collect();
+                Some((*dist.get(pid)?, pid, goods)).filter(|x| !x.2.is_empty())
+            }).min_by_key(|x| x.0);
+        if let Some((h, pid, goods)) = market {
+            ways.push((0, h, format!("buy at the market at {} ({h}h away; {})", world.place_name(pid), goods.join(", "))));
+        }
         ways.sort_by_key(|w| (w.0, w.1));
         let left = ((100.0 - level) / rise + c.health / 4.0).floor() as u64;
         let go = match ways.iter().find(|w| w.0 == 0).map(|w| w.1) {
@@ -3760,6 +3774,24 @@ mod tests {
         let s = status_block(&w, &content, &c, false);
         let ways: Vec<&str> = s.lines().skip_while(|l| !l.starts_with("HUNGRY AND NO FOOD")).skip(1).take_while(|l| l.starts_with("  - ")).collect();
         assert!(!ways.is_empty() && !ways[0].contains("wheat"), "{s}");
+    }
+
+    // Bug: Vittoria starved at Ashford Fields with 112 coins while Ashford's market 2h off sold salt
+    // meat, told only of markets here and at home (session 1458): the nearest other market is named.
+    #[test]
+    fn a_starving_one_with_coins_is_told_of_a_market_near() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        w.markets.insert("ashford".into(), crate::state::Market { stock: [("salt_meat".to_string(), 5)].into(), purse: 0 });
+        w.factions.get_mut("vel").unwrap().hostile.clear();
+        w.factions.get_mut("ashford").unwrap().hostile.clear();
+        let c = w.characters.get_mut("edda").unwrap();
+        (c.place, c.hunger, c.thirst, c.coins, c.faction) = ("fields".into(), 95.0, 0.0, 100, "vel".into());
+        c.inventory.clear();
+        let c = c.clone();
+        let s = status_block(&w, &content, &c, false);
+        assert!(s.contains("buy at the market at Ashford (2h away; salt meat 5 at"), "{s}");
     }
 
     // Bug: Jack was sent to explore four wild countries for eggs, which lie only in coops (session 1097).
