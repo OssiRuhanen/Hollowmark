@@ -19683,6 +19683,22 @@ mod tests {
     }
 
     #[test]
+    // Bug: told only "sell it to folk", Pete and Jack offered Bloodbriar's market flax 4 times in a
+    // session (1461); a raw good the market will not take names what one can make of it that it buys.
+    fn a_market_refusing_raw_goods_names_what_to_make_of_them() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.factions["ashford"].home.clone();
+        w.markets.get_mut(&home).unwrap().purse = 1000;
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("flax".to_string(), 5)]));
+        let sell = Bag::from([("flax".to_string(), 5)]);
+        let err = crate::economy::trade(&mut w, &c, "edda", &sell, &Bag::new(), &mut log).unwrap_err();
+        assert!(err.contains("or make it into"), "{err}");
+    }
+
+    #[test]
     // Bug: mending a grave-rot dagger asked a whole iron dagger (Rufus, session 514); the gear an
     // item is made from is mended in turn.
     fn mending_spends_no_whole_gear() {

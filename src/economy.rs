@@ -154,6 +154,21 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     }
 }
 
+/// What one could make of a good the market here will not take, that it pays for: told only "sell
+/// it to folk", Pete and Jack offered Bloodbriar's market flax 4 times in a session and Archeon 30
+/// flax, berries and honeycomb, while linen from it sold there at 9 (session 1461).
+fn made_into(world: &World, content: &Content, c: &Character, item: &str) -> String {
+    let best = content.recipes.iter()
+        .filter(|(_, r)| r.inputs.contains_key(item) && r.rite.is_none() && r.creature.is_none() && !r.sows)
+        .filter(|(_, r)| actions::skill_level(c, &r.skill) >= r.min_skill)
+        .filter(|(_, r)| (r.species.is_empty() || r.species.contains(&c.species)) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
+        .flat_map(|(id, r)| r.outputs.keys().filter(|o| o.as_str() != item).map(move |o| (id, o)))
+        .map(|(id, o)| (pays(world, content, &c.place, o), id, o))
+        .filter(|(p, _, _)| *p > 0)
+        .max_by_key(|(p, _, _)| *p);
+    best.map_or(String::new(), |(p, id, o)| format!(", or make it into {} ({id}) and sell that here at {p}c", content.item_name(o)))
+}
+
 /// A character sells and buys at the market where they stand, in one deed.
 pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &Bag, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
@@ -229,7 +244,8 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
             (Some(k), _) => {
                 let p = price_at(content, m.stock.get(k).copied().unwrap_or(0), k);
                 let name = content.item_name(k);
-                if p == 0 && m.stock.get(k).copied().unwrap_or(0) == 0 { format!("the market at {at} does not deal in {name} (worth too little, or one of a kind): sell it to folk") } else if p == 0 { format!("the market at {at} holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market", m.stock.get(k).copied().unwrap_or(0)) } else { format!("the market at {at} buys {name} at {p}, but its purse holds only {} coins, under half of it: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn)", m.purse) }
+                let made = made_into(world, content, &c, k);
+                if p == 0 && m.stock.get(k).copied().unwrap_or(0) == 0 { format!("the market at {at} does not deal in {name} (worth too little, or one of a kind): sell it to folk{made}") } else if p == 0 { format!("the market at {at} holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market{made}", m.stock.get(k).copied().unwrap_or(0)) } else { format!("the market at {at} buys {name} at {p}, but its purse holds only {} coins, under half of it: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn)", m.purse) }
             }
             (_, Some(k)) if m.stock.get(k).copied().unwrap_or(0) == 0 => format!("the market at {at} holds no {} now", content.item_name(k)),
             (_, Some(k)) => format!("you have {} coins, and the market at {at} sells one {} for {}: earn or fetch the coins first", c.coins, content.item_name(k), asks(world, content, &here, k)),
