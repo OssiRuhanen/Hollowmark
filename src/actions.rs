@@ -3759,8 +3759,18 @@ fn road_supplies(content: &Content, c: &Character) -> Vec<(String, u32)> {
 /// Ilyra (undead, exploring 22 of the 25 her goal wanted) stood at the Ashen Ruins with a find
 /// still hidden and was told "not offered (you carry 0)"; Bennet asked the Stair's stores for
 /// "food" he could not eat and walked the Rime Barrow road 8 times (session 1194).
+/// At home the people's store feeds the road too: Alban stood at the Stair's harbour with a
+/// fishing skiff and an empty pack while the store held 113 fish, was never offered the sea, and
+/// sold the skiff; nine skiffs were made and all sold (session 1468).
 fn road_fed(world: &World, content: &Content, c: &Character) -> bool {
-    !world.has_needs(c) || road_supplies(content, c).iter().map(|(_, n)| n).sum::<u32>() >= SUPPLIES
+    let stored: u32 = home_store_food(world, content, c).iter().map(|(_, n)| n).sum();
+    !world.has_needs(c) || road_supplies(content, c).iter().map(|(_, n)| n).sum::<u32>() + stored >= SUPPLIES
+}
+
+/// Food for the road in one's people's store, when one stands at home.
+fn home_store_food(world: &World, content: &Content, c: &Character) -> Vec<(String, u32)> {
+    let food = |k: &str| content.items.get(k).is_some_and(|i| i.kind == "food" || i.kind == "raw_food");
+    world.factions.get(&c.faction).filter(|f| f.home == c.place).map_or(vec![], |f| f.stockpile.iter().filter(|(k, n)| **n > 0 && food(k)).map(|(k, n)| (k.clone(), *n)).collect())
 }
 
 /// What exploring costs one: "3 food", or nothing for the dead.
@@ -9153,6 +9163,21 @@ fn can_copy_ruin(world: &World, content: &Content, c: &Character) -> bool {
 
 fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
+    // Setting out from home, one takes what the pack lacks of the road's food from the store.
+    let me_c = &world.characters[cid];
+    let mut short = if world.has_needs(me_c) { SUPPLIES.saturating_sub(road_supplies(content, me_c).iter().map(|(_, n)| n).sum()) } else { 0 };
+    let mut stored = home_store_food(world, content, me_c);
+    stored.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    let fid = me_c.faction.clone();
+    for (k, n) in stored {
+        if short == 0 {
+            break;
+        }
+        let m = n.min(short);
+        bag_take(&mut world.factions.get_mut(&fid).unwrap().stockpile, &k, m);
+        bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &k, m);
+        short -= m;
+    }
     let c = world.characters[cid].clone();
     let here = c.place.clone();
     let me = world.char_name(&c.id);
@@ -16550,6 +16575,25 @@ mod tests {
         }
         let isle = w.places.iter().find(|(_, p)| c.explore.sea.isles.iter().any(|d| d.name == p.name)).map(|(k, _)| k.clone()).expect("no island in six voyages at master seafaring");
         assert!(w.is_lane(&here, &isle) && w.knows_way("edda", &isle) && !w.knows_way("grist", &isle));
+    }
+
+    // Bug (Alban, session 1468): at home with a skiff and no food in the pack, the sea was never
+    // offered though the store was full of fish, and every skiff made was sold; the store feeds the road.
+    #[test]
+    fn a_ship_at_home_goes_to_sea_on_the_store_food() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.characters["edda"].faction.clone();
+        let home = w.factions[&fid].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 1, kind: "harbour".into(), ..Default::default() });
+        w.factions.get_mut(&fid).unwrap().stockpile.insert("fish".into(), 10);
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home.clone();
+        e.inventory.retain(|k, _| c.items.get(k).is_none_or(|d| d.kind != "food" && d.kind != "raw_food"));
+        e.inventory.insert("skiff".into(), 1);
+        assert!(choices(&w, &c, "edda").iter().any(|o| o.label.starts_with("explore the sea")));
+        begin(&mut w, &c, "edda", Action::Explore, "", &mut log).unwrap();
+        assert_eq!(w.factions[&fid].stockpile["fish"], 7);
     }
 
     // Rule (Adanneon's smoker, session 925): comb taken under a reed smoker draws only half from the nest.
