@@ -61,6 +61,7 @@ function followStep() {
 
 function cardOpen(what) {
   stage.card = what;
+  stage.demolishNote = "";
   if (what.person !== stage.follow) stage.follow = null;
   cardRefresh(true);
   if (wantWhole()) wholeNow();
@@ -109,6 +110,14 @@ async function cardWhisper(ev, id) {
   const sent = how === "path" ? await sendMessage({ kind: "path", to: id, text: ta.value }, "#card-whisper-out") : await sendWhisper(id, ta.value, how === "then", "#card-whisper-out");
   stage.cardNote = $("#card-whisper-out")?.textContent || "";
   if (sent) ta.value = "";
+}
+
+// A motion to pull down one of one's people's buildings, with a reason the council reads.
+async function cardDemolish(fid, id) {
+  const why = prompt(`Why pull down #${id}? Your council reads it before it votes.`);
+  if (why === null) return;
+  await sendMessage({ kind: "motion", to: myPeoples.get(fid), text: JSON.stringify({ motion: "demolish", building: id, why: why.trim() }) }, "#card-demolish-out");
+  stage.demolishNote = $("#card-demolish-out")?.textContent || "";
 }
 
 // A person's card: who they are and where, then one of their pages. The open page stays
@@ -359,6 +368,10 @@ function buildingCard(kind) {
   for (const b of bs) if (b.owner) byOwner[b.owner] = (byOwner[b.owner] || 0) + 1;
   const owned = Object.keys(byOwner).length ? `<h3>Owned by</h3><div>${Object.entries(byOwner).map(([o, n]) => esc(state.characters[o]?.name || o) + (n > 1 ? ` ×${n}` : "")).join(", ")}</div>` : "";
   const free = d.stash ? bs.filter((b) => !b.owner).length : 0;
+  // One's own people's common buildings here at home may be put to its council to pull down, as the
+  // Council's demolish motion (players asked for it on the building, Nov 12 2026).
+  const fid = homeOf(stage.scene), mine = fid && myPeoples.get(fid) ? bs.filter((b) => b.faction === fid && !b.owner) : [];
+  const pull = mine.length ? `<h3>Pull down</h3><div class="muted">Put it to your council: if it votes yes at its next meeting, the building comes down and part of what it took comes back to the store.</div>${mine.map((b) => `<div>#${b.id} <span class="muted">lvl ${b.level || 1} · ${Math.round(b.condition ?? 100)}/100</span> <button onclick="cardDemolish('${esc(fid)}', ${b.id})">🪓 Propose</button></div>`).join("")}<div id="card-demolish-out" class="muted">${esc(stage.demolishNote || "")}</div>` : "";
   const working = (stage.atLot?.[kind] || []).map((c) => `<span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"}">${esc(c.name)}</span>`).join("");
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who"><div class="face">${BUILDING_ICONS[kind] || "🏠"}</div><div><b>${esc(d.name || kind.replace(/_/g, " "))}</b>${bs.length > 1 ? ` ×${bs.length}` : ""}
@@ -370,6 +383,7 @@ function buildingCard(kind) {
     ${levelsUp(d) && levels.some((l) => l < 3) ? `<div class="muted">Next level: ${levels.filter((l) => l < 3).map((l) => `to ${l + 1}: ${upgradeText(d, l)}`).join(" · ")}</div>` : ""}
     ${sites.map((x) => `<h3>Being built${x.upgrade ? " (a level up)" : ""}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% of the work done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
     ${owned}${free ? `<div class="muted" style="margin-top:6px">${free} nobody's home yet</div>` : ""}
+    ${pull}
     ${working ? `<h3>Here now</h3><div>${working}</div>` : ""}
     ${made.length ? `<h3>Made here · ${made.length}</h3><ul class="plain">${made.slice(0, 12).join("")}${made.length > 12 ? `<li>${bref(kind, `all ${made.length} →`)}</li>` : ""}</ul>` : ""}`;
 }
