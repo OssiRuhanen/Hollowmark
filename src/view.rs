@@ -1045,7 +1045,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // to put it on (session 870): carried gear is worn, and nothing said so.
     let fight = actions::gear(c, content).iter().map(|(k, _)| content.item_name(k)).collect::<Vec<_>>();
     let fight = if fight.is_empty() { String::new() } else { format!(" In a fight you use {}.", fight.join(", ")) };
-    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    // Vaelith offered the market a jawbone axe her armoury lent her 3 times in session 1464: her pack never said so.
+    let lent: Vec<String> = c.lent.keys().filter(|k| c.inventory.get(*k).is_some_and(|n| *n > 0)).map(|k| content.item_name(k)).collect();
+    let lent = if lent.is_empty() { String::new() } else { format!(" Lent by your people's armoury (no market buys it): {}.", lent.join(", ")) };
+    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}{lent}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
     // Sessions 1221-1230: Mikey, Jaquki, Jack and Pete, shown their one sword and harp here, cried them
     // at 0 sixteen times and wrote "keep my working sword out of trade" into goals: one worn or working piece is not stock.

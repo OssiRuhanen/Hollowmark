@@ -187,11 +187,11 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     // (Pete's 90 oak hearts); and where none is one's own, it says where it lies.
     let own = actions::own_goods(world, &c);
     let have = |k: &str| own.get(k).copied().unwrap_or(0).saturating_sub(lent(&c, k));
-    if let Some(k) = sell.keys().find(|k| have(k) == 0) {
+    let why = |k: &str| {
         let name = content.item_name(k);
         let stall = world.stalls.get(cid).filter(|st| st.place == here).and_then(|st| st.goods.get(k)).copied().unwrap_or(0);
         let store = world.factions.get(&c.faction).filter(|f| f.home == here).and_then(|f| f.stockpile.get(k)).copied().unwrap_or(0);
-        return Err(if lent(&c, k) > 0 {
+        if lent(&c, k) > 0 {
             format!("the {name} is your people's, lent you by their armoury: no market buys it; put it back in their store if you have no use for it")
         } else if stall > 0 {
             format!("your {stall} {name} stand on your stall: take them back from it (stall, take) to sell them here")
@@ -199,9 +199,16 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
             format!("the {store} {name} in the stockpile are your people's: take some as your own first (withdraw), then sell them")
         } else {
             format!("you have no {name} here to sell")
-        });
+        }
+    };
+    // One good that cannot be sold no longer spoils the rest: Father Cain's nine goods and Ilyra's
+    // ingot and planks went unsold over a lent iron mail and sling (session 1464); it is told after.
+    let unsold: Vec<&String> = sell.keys().filter(|k| have(k) == 0).collect();
+    if let Some(k) = unsold.first().filter(|_| unsold.len() == sell.len() && buy.is_empty()) {
+        return Err(why(k));
     }
-    let sell: Bag = sell.iter().map(|(k, n)| (k.clone(), (*n).min(have(k)))).collect();
+    let left = unsold.first().map_or(String::new(), |k| format!(" Not sold: {}.", why(k)));
+    let sell: Bag = sell.iter().filter(|(k, _)| have(k) > 0).map(|(k, n)| (k.clone(), (*n).min(have(k)))).collect();
     actions::bring_out(world, cid, &sell);
     let (mut sold, mut got) = (Bag::new(), 0u32);
     for (k, n) in &sell {
@@ -258,7 +265,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     actions::char_give(me, &bought);
     let what = [(!sold.is_empty()).then(|| format!("sells {} for {got} coins", content.bag_text(&sold))), (!bought.is_empty()).then(|| format!("buys {} for {paid}", content.bag_text(&bought)))].into_iter().flatten().collect::<Vec<_>>().join(" and ");
     let tax = if tax > 0 { format!(" ({tax} to the treasury here)") } else { String::new() };
-    log.push(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}.", c.name));
+    log.push(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}.{left}", c.name));
     // Trade warms two peoples to each other.
     if let Some(owner) = world.factions.iter().find(|(_, f)| f.home == here).map(|(k, _)| k.clone()) {
         world.warm(&c.faction, &owner);

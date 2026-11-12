@@ -19709,6 +19709,11 @@ mod tests {
         let sell = Bag::from([("sword".to_string(), 1)]);
         let err = crate::economy::trade(&mut w, &c, "edda", &sell, &Bag::new(), &mut log).unwrap_err();
         assert!(err.contains("lent you"), "{err}");
+        // Nor does it spoil the rest of a sale: Father Cain's nine goods went unsold over a lent mail (session 1464).
+        w.markets.get_mut(&w.characters["edda"].place.clone()).unwrap().purse = 1000;
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "mail", 1);
+        crate::economy::trade(&mut w, &c, "edda", &Bag::from([("sword".to_string(), 1), ("mail".to_string(), 1)]), &Bag::new(), &mut log).unwrap();
+        assert_eq!((w.characters["edda"].inventory.get("sword"), w.characters["edda"].inventory.get("mail")), (Some(&1), None));
     }
 
     #[test]
