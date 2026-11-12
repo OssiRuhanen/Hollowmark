@@ -509,5 +509,7 @@
   "account_book": "tally_slate",
   "bind_account_book": "rule_tally_slate",
   "hand_ledger": "casebook",
-  "rule_hand_ledger": "bind_casebook"
+  "rule_hand_ledger": "bind_casebook",
+  "tempering_strop": "edge_wax",
+  "strop_edges": "wax_edges"
 }

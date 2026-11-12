@@ -389,7 +389,7 @@
   "linseed_oil": {"name": "linseed oil", "kind": "material", "value": 4},
   "field_lamp_oil": {"name": "Adanneon's field-lamp oil", "kind": "material", "value": 30},
   "fire_baskets": {"weight": 3, "name": "star-iron fire-baskets", "kind": "material", "value": 45},
-  "tempering_strop": {"name": "tempering strop", "kind": "ammo", "value": 16, "power": 5, "wear": 0.12, "with": ["sword", "kings_blade", "longsword", "star_greatsword", "masters_sword", "war_axe", "greataxe", "jawbone_axe", "headsman_axe", "stone_hatchet", "hand_axe", "pollaxe"]},  "altarpiece": {"name": "painted altarpiece", "kind": "material", "value": 120},
+  "altarpiece": {"name": "painted altarpiece", "kind": "material", "value": 120},
   "silver_medal": {"name": "silver pilgrim's medal", "kind": "ward", "value": 25, "power": 2, "wear": 0.03, "hallows": true},
   "silver_arrows": {"name": "sheaf of silver-tipped arrows", "kind": "ammo", "value": 30, "power": 4, "wear": 0.3, "hallows": true, "with": ["longbow", "warbow"]},
   "silver_blade": {"parry": 2, "arm": "blades", "name": "silver-edged sword", "kind": "weapon", "value": 140, "power": 8, "wear": 0.03, "hallows": true},
