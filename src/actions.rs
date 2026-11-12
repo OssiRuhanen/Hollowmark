@@ -3002,6 +3002,11 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
             return Some(format!("your people's {} #{} stands here at level {}: upgrade it instead (a builder's work, no plot), and level {} opens {}", b.name, x.id, x.level, x.level + 1, opens.join(", ")));
         }
     }
+    // Walls guard only a home: the League raised a watch post at Cinder Wood to level 2 while its
+    // forge, palisade and inn stood short of stone and planks (w1, session 1473, chat note 271.1).
+    if up.is_some() && at != f.home && b.plots == 0 && !b.stacks() && b.station.is_none() && b.resource.is_none() {
+        return Some(format!("a higher level adds only walls, and walls stand only at your people's home, {}", world.place_name(&f.home)));
+    }
     if let Some(r) = up.and_then(|x| world.places[at].resources.iter().find(|r| r.building == Some(x.id))).filter(|r| r.def.stock * 4.0 >= r.def.max) {
         return Some(format!("it still holds {} of {} {}: draw from it; a higher level helps only one drawn low", r.def.stock as u32, r.def.max as u32, content.item_name(&r.def.item)));
     }
@@ -19107,6 +19112,25 @@ mod tests {
         w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
+    }
+
+    // Bug (w1, session 1473, chat note 271.1): a watch post away from home was raised a level, which
+    // adds nothing there; at home its walls still count.
+    #[test]
+    fn a_watch_post_away_from_home_is_not_raised() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for at in ["ashford", "greenwood"] {
+            w.places.get_mut(at).unwrap().buildings.push(Building { id: if at == "ashford" { 998 } else { 999 }, kind: "watch_post".into(), faction: Some("ashford".into()), condition: 100.0, level: 1, ..Default::default() });
+        }
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("building".into(), 100.0);
+        edda.inventory.extend([("plank".to_string(), 999), ("stone".to_string(), 999)]);
+        w.characters.get_mut("edda").unwrap().place = "greenwood".into();
+        let e = begin(&mut w, &c, "edda", Action::Upgrade { building: 999 }, "", &mut log).unwrap_err();
+        assert!(e.contains("only walls"), "{e}");
+        w.characters.get_mut("edda").unwrap().place = "ashford".into();
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
     }
 
     // Bug (w1, session 1319): the barracks stood unbuilt 24 sessions, Bloodbriar full beside 17 Pact
