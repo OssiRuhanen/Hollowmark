@@ -2868,7 +2868,10 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
     }
     // Petra walked to the East Road Verge four times to lay her own oven beside the Wardens'
     // common one, told to use it or upgrade it (session 486): one's own goes up beside others'.
-    let theirs = |x: &Building| own.is_none_or(|o| x.owner.as_deref() == Some(o));
+    // But not beside a fellow's own: Fuocanti laid a saw pit and Stellari a hearth at Cinder Wood beside
+    // Vittoria's and Artefici's, open to all the League, and planned them 4 nights wanting 6 iron tools
+    // and 23 stone none of them could get (session 1452, chat note 245.2).
+    let theirs = |x: &Building| own.is_none_or(|o| x.owner.is_some() && x.faction.as_deref() == Some(fid) || x.owner.as_deref() == Some(o));
     // Stellari laid a second harbour for herself beside Artefici's finished one at Isola Ardente, and
     // Rufus one beside Alban's at the Pearl Shoals (chat notes 245.1-2): a quay serves its whole people.
     if b.harbour && let Some(x) = place.buildings.iter().find(|x| x.kind == bid && mine(x)) {
@@ -2880,6 +2883,7 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
         // upgrade a bone shrine, which has no levels: say so, and where another may go.
         return Some(match owner(x) {
             Some(o) => format!("{} already has a {}, {o}: anyone may use it, only they upgrade it", place.name, b.name),
+            None if x.owner.as_deref().is_some_and(|o| Some(o) != own) => format!("{} already has {}'s {} #{}, open to all your people: use it; yours can go up at another place", place.name, world.char_name(x.owner.as_deref().unwrap_or_default()), b.name, x.id),
             None if !b.levels() => format!("{} already has a {}, and it has no levels to raise: one is all a place needs, so lay another at a different place", place.name, b.name),
             None if own.is_none() && !b.common() => format!("{} already has a {}; use it, upgrade it for more, or lay one of your own (owner \"you\")", place.name, b.name),
             None => format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name),
@@ -17399,6 +17403,10 @@ mod tests {
         w.characters.get_mut("edda").unwrap().skills.insert("building".into(), 100.0);
         w.places.get_mut(&here).unwrap().buildings.push(Building { id: 995, kind: "harbour".into(), faction: Some(fid), owner: Some("brann".into()), ..Default::default() });
         assert!(build_blocker(&w, &c, &w.characters["edda"], &here, "harbour").is_some_and(|e| e.contains("#995")));
+        // Nor one's own oven beside a fellow's, open to all (session 1452: a saw pit and a hearth at Cinder Wood).
+        w.places.get_mut(&here).unwrap().buildings.retain(|b| b.kind != "oven");
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 994, kind: "oven".into(), faction: Some(w.characters["edda"].faction.clone()), owner: Some("brann".into()), level: 1, ..Default::default() });
+        assert!(build_blocker_for(&w, &c, &w.characters["edda"], &here, "oven", Some("edda")).is_some_and(|e| e.contains("#994")), "own beside a fellow's");
     }
 
     // Bug: Father Cain's chapel "for the_crimson_pact", his own people, was refused (session 636).

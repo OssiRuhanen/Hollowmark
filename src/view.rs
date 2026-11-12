@@ -625,7 +625,11 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         .map(|(pid, p, s)| {
             let at = if *pid == c.place { "here".into() } else { hours.get(pid).map_or("far".into(), |h| format!("{h}h away")) };
             let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them", content.bag_text(&s.needed)) };
-            format!("#{} at {} ({at}{wants})", s.id, p.name)
+            // Fuocanti planned saw pit #72812 4 nights beside Vittoria's standing one (session 1452).
+            let beside = p.buildings.iter().find(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && !def.stacks())
+                .map(|x| format!("; {} #{} already stands there, open to you: use it, and abandon this one if it adds nothing", x.owner.as_deref().map_or("your people's".into(), |o| format!("{}'s", world.char_name(o))), x.id))
+                .unwrap_or_default();
+            format!("#{} at {} ({at}{wants}{beside})", s.id, p.name)
         })
         .collect();
     if !sites.is_empty() {
