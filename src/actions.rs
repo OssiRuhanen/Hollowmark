@@ -2814,6 +2814,12 @@ pub fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &s
     site_blocker(world, content, at, bid, c, owner)
 }
 
+/// A foundation of `bid` one's people began at `at` and have not finished: one of a kind at a time,
+/// whoever's it is, but for homes, each their own.
+fn begun_site<'a>(world: &'a World, at: &str, bid: &str, fid: &str, b: &crate::content::BuildingDef) -> Option<&'a crate::state::Site> {
+    (b.stash == 0).then(|| world.places[at].sites.iter().find(|s| s.kind == bid && s.upgrade.is_none() && s.faction.as_deref() == Some(fid))).flatten()
+}
+
 /// What about the place itself stops faction `fid` putting a `bid` up there (one `owner`'s own, if named).
 fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Character, own: Option<&str>) -> Option<String> {
     let fid = c.faction.as_str();
@@ -2822,6 +2828,12 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
     // Severine raised her first bone shrine at the Necropolis, where home already anchors (lab).
     if b.anchor && world.factions.get(fid).is_some_and(|f| f.home == at) {
         return Some(format!("home already anchors your minions; a {} counts out in the valley", b.name));
+    }
+    // The Pact laid three cathedrals at Bloodbriar, each some 118 of 120 work and waiting on 2-8 vault
+    // arches, and the Brotherhood two harbours at the Pearl Shoals, neither finished (session 1434).
+    if let Some(s) = begun_site(world, at, bid, fid, b) {
+        let whose = s.owner.as_deref().map_or("your people's".to_string(), |o| format!("{}'s", world.char_name(o)));
+        return Some(format!("{whose} {} #{} here is still unfinished (wants {}): work on it or bring its goods before laying another", b.name, s.id, content.bag_text(&s.needed)));
     }
     // Ashford stood at Grey Quarry three days unable to start its own pit beside
     // the Wardens' (wild session 42): another people's workings block only walls and halls.
@@ -7453,7 +7465,8 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
     };
     // Two people deciding in the same hour would otherwise lay two foundations; one's own house
     // does not join another's (Bob's planks went into Alice's home).
-    if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction) && s.owner == owner).map(|s| s.id) {
+    let same = world.places[&here].sites.iter().find(|s| s.kind == building && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction) && s.owner == owner).map(|s| s.id);
+    if let Some(site) = same.or_else(|| begun_site(world, &here, &building, &c.faction, &b).map(|s| s.id)) {
         let hours = (b.work as u64).min(4);
         log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on the {} already begun here.", b.name));
         start(world, cid, Action::Work { site, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
@@ -17141,6 +17154,21 @@ mod tests {
         assert!(err.contains("of your own"), "{err}");
         begin(&mut w, &c, "edda", Action::Build { building: "oven".into(), owner: "you".into() }, "", &mut log).unwrap();
         assert!(w.places[&here].sites.iter().any(|s| s.kind == "oven" && s.owner.as_deref() == Some("edda")));
+    }
+
+    // Bug: the Pact laid three cathedrals at Bloodbriar, the Brotherhood two harbours at the Pearl Shoals,
+    // none finished (session 1434): one unfinished foundation of a kind a place, whoever's it is.
+    #[test]
+    fn a_second_foundation_of_a_kind_joins_the_first() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.characters.get_mut("edda").unwrap().skills.insert("building".into(), 100.0);
+        w.places.get_mut(&here).unwrap().buildings.retain(|b| b.kind != "oven");
+        begin(&mut w, &c, "edda", Action::Build { building: "oven".into(), owner: String::new() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Build { building: "oven".into(), owner: "you".into() }, "", &mut log).unwrap();
+        assert_eq!(w.places[&here].sites.iter().filter(|s| s.kind == "oven").count(), 1);
+        assert!(build_blocker(&w, &c, &w.characters["edda"], &here, "oven").is_some_and(|e| e.contains("unfinished")));
     }
 
     // Bug: Father Cain's chapel "for the_crimson_pact", his own people, was refused (session 636).
