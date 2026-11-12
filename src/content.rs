@@ -717,7 +717,7 @@ impl RiteDef {
             parts.push(format!("your people here regain {:.0} health and their minions are made whole", self.mend));
         }
         if self.curse {
-            parts.push("every living enemy here takes a fever".to_string());
+            parts.push("every living stranger here (not of your people or an ally), war or none, takes a fever, and their people and yours stand 10 lower".to_string());
         }
         if self.lull > 0 {
             parts.push(format!("everyone else here awake falls asleep {}h, seeing nothing while purses and stores lie open{}", self.lull, if self.unheard { ", wax in the ears or not" } else { "" }));

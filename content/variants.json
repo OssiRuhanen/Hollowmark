@@ -246,7 +246,8 @@
     "night": true,
     "born": 1430,
     "note": "Ten buildings were planned night after night and never finished in session 1430, and none was finished at all (the League planned a harbour, saw pit and stone pit 3 nights each, all at once). Does asking the night to finish one site before laying or planning another turn plans into buildings?",
-    "system": "A site half built is worth nothing: plan to finish one your people already laid, with the goods it lacks, before you lay or plan another."
+    "system": "A site half built is worth nothing: plan to finish one your people already laid, with the goods it lacks, before you lay or plan another.",
+    "ended": "even: failed 8.6% vs plain 8.4%, idle 13.0% vs 14.2%, deeds 47.9% vs 46.3%, with others 25.4% vs 24.2%, +1% longer, 600 nights, 5,644 decisions (session 1450)"
   },
   {
     "id": "no_seals",
@@ -274,5 +275,12 @@
     "born": 1443,
     "note": "A cut of three long rolls (Garrick, session 1443): the 'Farther:' places past the near ones (2,380 chars), every fellow believer and where they stand (1,556) and every trade with one's level in it (1,512), some 7% of the night. Travel names any place by day, preaching finds its flock where it stands, and the professions answer rarely changes. Does the night plan as well without them?",
     "cut": ["Farther: ", "Fellow believers: ", "Trades: "]
+  },
+  {
+    "id": "spend_purse",
+    "night": true,
+    "born": 1450,
+    "note": "Coins lie idle (session 1450): 12 of 33 folk hold 300 coins or more, 18,696 in purses, two treasuries 274k and 87k, while 0 buildings were finished, 8 sites planned night after night lacked goods, 17 offers were declined and no bounty was taken. Does naming the purse as something to spend turn plans into orders, wages, purchases and bounties?",
+    "system": "Coins held do nothing: plan to spend what you hold past a few days' needs on what moves your goals: an order, a wage, a builder's purse, a purchase, a bribe or a price on someone's head."
   }
 ]

@@ -11539,10 +11539,22 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         }
         told.push("their people's wounds and broken bones knit".into());
     }
+    // A curse fell only on enemies at war, and no people had been at war for 20 sessions: it found
+    // no one, and the curses went uncast (session 1450). It falls on every stranger here, war or
+    // none, and their people and the curser's stand 10 lower.
     if rite.curse {
-        let foes: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && world.is_hostile(&o.faction, &c.faction) && world.has_needs(o) && o.fever.is_none()).map(|o| o.id.clone()).collect();
-        let sick: Vec<&String> = foes.iter().filter(|id| fall_ill(world, content, id, log)).collect();
-        let sick: Vec<String> = sick.iter().map(|id| world.char_name(id)).collect();
+        let allies = world.factions.get(&c.faction).map(|f| f.allies.clone()).unwrap_or_default();
+        let foes: Vec<(String, String)> = world.characters.values().filter(|o| o.alive && o.place == c.place && o.faction != c.faction && !allies.contains(&o.faction) && world.has_needs(o) && o.fever.is_none()).map(|o| (o.id.clone(), o.faction.clone())).collect();
+        let (mut sick, mut wronged) = (vec![], std::collections::BTreeSet::new());
+        for (id, f) in &foes {
+            if fall_ill(world, content, id, log) {
+                sick.push(world.char_name(id));
+                wronged.insert(f.clone());
+            }
+        }
+        for f in wronged.iter().filter(|f| !world.is_hostile(f, &c.faction)).cloned().collect::<Vec<_>>() {
+            world.relate(&c.faction, &f, -10);
+        }
         told.push(if sick.is_empty() { "the curse finds no one to sicken".into() } else { format!("{} burn with a sudden fever", sick.join(", ")) });
     }
     // A minstrel's lullaby, the singer's own carouse: a thief's partner sings while the thief works.
@@ -15620,11 +15632,15 @@ mod tests {
     }
 
     // Rule: a rite of dread makes one's minions here stronger for a while, and a curse
-    // sickens the living enemies here but not the dead (who cannot fall ill).
+    // sickens the living strangers here, war or none (no war in 20 sessions left curses
+    // finding no one, session 1450), but not the dead (who cannot fall ill).
     #[test]
     fn rites_empower_minions_and_curse_the_living() {
         let (mut w, c) = world();
         let mut log = Log::default();
+        for f in w.factions.values_mut() {
+            f.hostile.clear();
+        }
         for id in ["mordekai", "edda", "grist"] {
             let o = w.characters.get_mut(id).unwrap();
             (o.place, o.activity, o.asleep, o.species) = ("necropolis".into(), None, false, if id == "edda" { "human" } else { "undead" }.into());

@@ -518,5 +518,7 @@
   "tip_silver_arrows": "strike_silver_medals",
   "flute": "tabor",
   "carve_flute": "stretch_tabor",
-  "beat_war_drums": "sing_battle_hymn"
+  "beat_war_drums": "sing_battle_hymn",
+  "cast_grave_pall": "wasting_curse",
+  "bind_phylactery": "cast_death_mask"
 }
