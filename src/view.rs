@@ -969,13 +969,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         }
     }
     if world.has_needs(c) {
-        // Archeon, hungry with 9 berries in his pack, spent 12 turns trying to eat (session 580).
-        let food = c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0));
-        let auto = if food && (c.hunger >= 40.0 || c.thirst >= 40.0) { " You eat and drink from your pack by yourself once either reaches 50: no deed needed." } else { "" };
+        // The eat-from-your-pack gloss went (variant evens_together won, session 1446).
         // The Crimson Pact spent about a hundred decisions in session 798 taking, storing and giving one
         // "carried meal" at Bloodbriar, not knowing the store at home feeds them by itself.
         let home = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
-        let auto = if home { format!("{auto} At home you eat and drink from your home, chest and people's stockpile by yourself: carry food only for the road.") } else { auto.to_string() };
+        let auto = if home { " At home you eat and drink from your home, chest and people's stockpile by yourself: carry food only for the road." } else { "" };
         let _ = writeln!(s, "Hunger {:.0}/100 ({}), thirst {:.0}/100 ({}), health {:.0}/100.{auto}", c.hunger, need_word(c.hunger), c.thirst, need_word(c.thirst), c.health);
         if !c.boons.is_empty() {
             let _ = writeln!(s, "Well fed: {}.", crate::content::boons_text(&c.boons));
@@ -1042,7 +1040,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // Raivo, told to wear Morikhane, gave it to Corvin and bought it back for 1000 coins looking for a way
     // to put it on (session 870): carried gear is worn, and nothing said so.
     let fight = actions::gear(c, content).iter().map(|(k, _)| content.item_name(k)).collect::<Vec<_>>();
-    let fight = if fight.is_empty() { String::new() } else { format!(" In a fight you use {} (the best carried of each kind is worn; carry it to wear it).", fight.join(", ")) };
+    let fight = if fight.is_empty() { String::new() } else { format!(" In a fight you use {}.", fight.join(", ")) };
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
     // Sessions 1221-1230: Mikey, Jaquki, Jack and Pete, shown their one sword and harp here, cried them
@@ -1145,7 +1143,8 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     let lesser = if lesser > 0 { format!(", and {lesser} lesser") } else { String::new() };
     let _ = writeln!(s, "Skills: {}{lesser}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
     let total = actions::skill_total(c);
-    if total + 50 > actions::SKILL_CAP {
+    // Only the night plans what fades (variant evens_together won by day, session 1446).
+    if all_skills && total + 50 > actions::SKILL_CAP {
         let fading = actions::fading_skill(c).unwrap_or_default();
         let why = if actions::marked_down(c, &fading) { "the one your voice lets fade" } else { "the one you have used least lately" };
         let _ = writeln!(s, "Your skills total {total} levels of the {} a mind can hold; past it, {fading}, {why}, fades as you learn.", actions::SKILL_CAP);
@@ -1228,19 +1227,19 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
 /// What reaches a character from beyond: their player's whisper, the news. By day only the
 /// news of here and of oneself or one's people: a day of the Brotherhood's thefts at the
 /// Crossroads stood in every prompt in the valley (session 466); the night hears it all.
-fn heard(world: &World, c: &Character, day: bool) -> String {
+/// The night's: earlier whispers and the news within reach. News left the day (variant
+/// evens_together won, session 1446).
+fn heard(world: &World, c: &Character) -> String {
     let mut s = String::new();
     // A whisper was heard for a day and gone (the user: it should be a large part of the game and
     // go with the character): it stays until another comes, with one's own last word on it, and
     // the night remembers the earlier ones and what was made of them.
-    if !day && !c.whispers.is_empty() {
+    if !c.whispers.is_empty() {
         let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, match w.how.as_str() { _ if w.done == 0 => String::new(), "replaced" => format!(", left unfinished when a new one came {}", clock(w.done)), how => format!(", set down as {} {}", if how.is_empty() { "done" } else { how }, clock(w.done)) })).collect();
         let _ = writeln!(s, "Earlier whispers: {}", old.join("; "));
     }
     let reach = world.distances(&c.place, &c.id);
-    let people = world.factions.get(&c.faction).map_or("", |f| f.name.as_str());
-    let mine = |n: &News| n.place.as_deref() == Some(c.place.as_str()) || n.text.contains(&c.name) || (!people.is_empty() && n.text.contains(people));
-    for n in world.news.iter().filter(|n| world.tick < n.tick + 24 && n.place.as_ref().is_none_or(|p| reach.contains_key(p)) && (!day || mine(n))) {
+    for n in world.news.iter().filter(|n| world.tick < n.tick + 24 && n.place.as_ref().is_none_or(|p| reach.contains_key(p))) {
         let _ = writeln!(s, "News: {}", n.text);
     }
     s
@@ -1384,7 +1383,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let lawless = if p.lawless { " No law reaches here: a theft or a poisoning leaves no trail anyone can follow." } else { "" };
     let _ = writeln!(s, "You are at {}{}.{lawless}", p.name, land_of(world, c, &c.place));
-    s.push_str(&heard(world, c, true));
     s.push_str(&rumours(world, c));
     // The buildings here are the night's to know: by day the options name what one may use,
     // mend or upgrade (the list ran 100-1,200 characters a prompt; lab min-new, Oct 25).
@@ -1430,7 +1428,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let words = |o: &Character| -> Vec<String> {
         o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4 && !["lord", "lady", "brother", "sister"].contains(&w.as_str())).chain([o.id.trim_end_matches('_').to_string()]).collect()
     };
-    let mut keys: Vec<String> = world.place_name(&c.place).split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4).collect();
     for o in &others {
         // Jack and Jaquki agreed a search at the Barge, then each slept while the other waited, 12h and
         // more, for they saw only "asleep" (w1, session 812, Oct 29 2026): the hour one wakes is shown.
@@ -1438,9 +1435,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         // A mask shows its name and people, and nothing one knows of the face behind it.
         let g = world.masked(c, o);
         let (name, id, faction) = g.map_or((&o.name, &o.id, &o.faction), |g| (&g.name, &g.alias, &g.faction));
-        if g.is_none() {
-            keys.extend(words(o));
-        }
         let rel = c.mind.relations.get(&o.id).filter(|_| g.is_none()).map(|r| {
             let feel = if r.feeling.is_empty() { String::new() } else { format!(", {}", r.feeling) };
             let why = if !r.note.is_empty() && words(o).iter().any(|w| plan.contains(w.as_str())) { format!(" ({})", clip(&r.note, 90)) } else { String::new() };
@@ -1476,11 +1470,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let list: Vec<String> = work.iter().map(|(k, who)| format!("{k} ({})", who.join("; "))).collect();
         let _ = writeln!(s, "At work here: {}. Join them at the same skill (a drill too): more done, and each of you learns more.", list.join(", "));
     }
-    // What one believes stood only in the night's view: what is known of those here or this place comes by day.
-    let known: Vec<String> = c.mind.knowledge.iter().chain(c.intel.iter().map(|i| &i.text)).filter(|k| { let k = k.to_lowercase(); keys.iter().any(|w| k.contains(w.as_str())) }).take(3).map(|k| clip(k, 140)).collect();
-    if !known.is_empty() {
-        let _ = writeln!(s, "You believe: {}", known.join(" "));
-    }
+    // What one believes stands only in the night's view (variant evens_together won by day, session 1446).
     // Wild beasts are named by the hunt and fight options. One entry per kind and owner:
     // 33 skeletons took 1,400 characters (test world, session 77).
     let mut groups: BTreeMap<String, Vec<u64>> = BTreeMap::new();
@@ -2372,6 +2362,11 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let _ = writeln!(s, "YOUR LAST ATTEMPT FAILED: {f}");
     }
     s.push_str(&rep);
+    // Variant site_goods won: deeds 48.0% vs 44.7%, idle 12.0% vs 13.6%, failed even (session 1444);
+    // said here only to those whose people laid a site where they stand.
+    if world.places[&c.place].sites.iter().any(|x| x.faction.as_deref() == Some(c.faction.as_str())) {
+        let _ = writeln!(s, "A site your people laid here is finished by the goods carried into it: work on it with what you hold of what it lacks before you gather for anything else.");
+    }
     let _ = writeln!(s, "\n== WHAT YOU CAN DO NOW ==");
     if !c.professions.is_empty() {
         let _ = writeln!(s, "Your professions: {}; anything else you may do and learn as well.", c.professions.join(" and "));
@@ -2698,49 +2693,29 @@ fn tool_step(world: &World, content: &Content, c: &Character, skill: &str) -> Op
 
 /// At the work itself: a tool line in the night plan, for the week's skills, was read and never
 /// acted on (sessions 679-684: none of fishing net, flute, bellows, spade, trug made).
-/// What a spyglass shows: other peoples' folk and beasts within its reach, and who comes this way.
+/// What a spyglass shows by day: who comes this way. Who stands where within its reach is the
+/// night's and the site's to know (variant evens_together won without it, session 1446).
 fn glass_line(world: &World, content: &Content, c: &Character) -> String {
     let reach = actions::sight(content, c);
     if reach == 0 {
         return String::new();
     }
-    let mut at: BTreeMap<(u64, String), Vec<String>> = BTreeMap::new();
     let mut coming = vec![];
-    for (o, h) in actions::in_sight(world, content, c) {
-        let who = format!("{} ({})", world.char_name(&o.id), world.factions.get(&o.faction).map_or("no people", |f| f.name.as_str()));
-        match o.activity.as_ref().map(|a| &a.action) {
-            Some(actions::Action::Move { to, .. }) if *to == c.place => coming.push(format!("{who} from {}", world.place_name(&o.place))),
-            _ => at.entry((h, o.place.clone())).or_default().push(who),
+    for (o, _) in actions::in_sight(world, content, c) {
+        if matches!(o.activity.as_ref().map(|a| &a.action), Some(actions::Action::Move { to, .. }) if *to == c.place) {
+            coming.push(format!("{} ({}) from {}", world.char_name(&o.id), world.factions.get(&o.faction).map_or("no people", |f| f.name.as_str()), world.place_name(&o.place)));
         }
     }
     let far = world.distances(&c.place, &c.id);
-    let mut beasts: BTreeMap<(u64, String), BTreeMap<String, u32>> = BTreeMap::new();
-    for m in world.creatures.iter().filter(|m| m.faction.as_deref() != Some(c.faction.as_str()) && m.place != c.place) {
-        let Some(h) = far.get(&m.place).filter(|h| **h <= reach) else { continue };
-        let name = content.wild.get(&m.kind).map_or_else(|| format!("{} of {}", m.kind.replace('_', " "), m.faction.as_deref().map_or("none", |f| world.factions.get(f).map_or(f, |x| x.name.as_str()))), |d| d.name.clone());
-        if m.heading.as_deref() == Some(c.place.as_str()) {
-            coming.push(name);
-        } else {
-            *beasts.entry((*h, m.place.clone())).or_default().entry(name).or_default() += 1;
+    for m in world.creatures.iter().filter(|m| m.faction.as_deref() != Some(c.faction.as_str()) && m.place != c.place && m.heading.as_deref() == Some(c.place.as_str())) {
+        if far.get(&m.place).is_some_and(|h| *h <= reach) {
+            coming.push(content.wild.get(&m.kind).map_or_else(|| format!("{} of {}", m.kind.replace('_', " "), m.faction.as_deref().map_or("none", |f| world.factions.get(f).map_or(f, |x| x.name.as_str()))), |d| d.name.clone()));
         }
     }
-    let mut parts = vec![];
-    let keys: std::collections::BTreeSet<(u64, String)> = at.keys().chain(beasts.keys()).cloned().collect();
-    for k in keys.into_iter().take(6) {
-        let mut seen: Vec<String> = at.get(&k).map(|v| v.iter().take(4).cloned().collect()).unwrap_or_default();
-        if let Some(n) = at.get(&k).map(|v| v.len()).filter(|n| *n > 4) {
-            seen.push(format!("{} more", n - 4));
-        }
-        seen.extend(beasts.get(&k).into_iter().flatten().map(|(b, n)| if *n > 1 { format!("{n} {b}") } else { b.clone() }));
-        parts.push(format!("{} ({}h): {}", world.place_name(&k.1), k.0, seen.join(", ")));
+    if coming.is_empty() {
+        return String::new();
     }
-    if !coming.is_empty() {
-        parts.push(format!("coming this way: {}", coming.join(", ")));
-    }
-    if parts.is_empty() {
-        return format!("Your spyglass shows no stranger within {reach}h.\n");
-    }
-    format!("Through your spyglass (within {reach}h): {}.\n", parts.join("; "))
+    format!("Your spyglass sees coming this way (within {reach}h): {}.\n", coming.join(", "))
 }
 
 fn tool_line(world: &World, content: &Content, c: &Character) -> String {
@@ -2980,7 +2955,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "You are at {}{}.", world.place_name(&c.place), land_of(world, c, &c.place));
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c, false));
-    s.push_str(&heard(world, c, false));
+    s.push_str(&heard(world, c));
     s.push_str(&talk(world, content, c));
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));

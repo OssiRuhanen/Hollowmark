@@ -130,7 +130,7 @@
     "note": "A line above the options: no building was finished in session 1430, and ten sites were planned night after night and never finished (Fuocanti's harbour, saw pit and stone pit 3 nights each), while 125 gathers went to stores. Does saying that a site is finished by the goods carried into it turn gathering into buildings?",
     "add": "A site your people laid here is finished by the goods carried into it: work on it with what you hold of what it lacks before you gather for anything else.",
     "born": 1430,
-    "ended": "won: deeds 48.0% vs plain 44.7%, idle 12.0% vs 13.6%, failed 8.3% vs 8.4%, with others 25.7% vs 25.6%, +2% longer (needs 3 points: deeds +3.3), 3,134 decisions (session 1444); to be written into the plain prompt at the next fix wake"
+    "ended": "won: deeds 48.0% vs plain 44.7%, idle 12.0% vs 13.6%, failed 8.3% vs 8.4%, with others 25.7% vs 25.6%, +2% longer (needs 3 points: deeds +3.3), 3,134 decisions (session 1444); written into the plain prompt at wake 1449, said only to those whose people laid a site where they stand"
   },
   {
     "id": "orders_keep",
@@ -206,7 +206,7 @@
       [" (the best carried of each kind is worn; carry it to wear it)", ""]
     ],
     "born": 1431,
-    "ended": "won: failed 8.3% vs plain 8.5%, idle 14.8% vs 14.2%, deeds 46.5% vs 45.2%, with others 23.2% vs 24.5% (all within 2), 5% shorter, 3,167 decisions (session 1446); to be written into the plain prompt at the next fix wake, with site_goods"
+    "ended": "won: failed 8.3% vs plain 8.5%, idle 14.8% vs 14.2%, deeds 46.5% vs 45.2%, with others 23.2% vs 24.5% (all within 2), 5% shorter, 3,167 decisions (session 1446); written into the plain prompt at wake 1449 (the hold lines were the night's already; the spyglass keeps only who comes this way)"
   },
   {
     "id": "no_need_lines",
