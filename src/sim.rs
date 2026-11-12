@@ -1410,17 +1410,29 @@ impl<'a> Sim<'a> {
     /// A patrol at war goes on without asking: it falls on an enemy here it would beat, burns what of
     /// theirs stands unguarded here, else sets off for the nearest such within 12 hours; with none,
     /// or hungry, thirsty, hurt or tired, its model chooses (players, Nov 8 2026: war was all talk,
-    /// bands raised and broken, no raid in 20 days).
+    /// bands raised and broken, no raid in 20 days). War or none, one lying in wait on the road falls
+    /// on another people's wagon passing that it would beat, and waits for one due within 3h.
     fn patrol(&mut self, id: &str) -> bool {
         let (world, content, tick) = (&self.world, self.content, self.world.tick);
         let c = &world.characters[id];
-        if !c.patrol || world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
+        if !c.patrol || (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 {
             return false;
         }
-        if (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 {
+        let war = world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty());
+        // Lying in wait on the road, war or none: a wagon passing is fallen on, one due soon waited for.
+        let prey = (tick >= actions::steal_again(content, c)).then(|| actions::wagons_passing(world, c)).unwrap_or_default().into_iter()
+            .filter(|(f, i)| { let (_, a, d) = actions::waylay_sides(world, content, c, f, *i); actions::waylay_chance(a, d) as f32 >= actions::PATROL_ODDS * 100.0 })
+            .max_by_key(|(f, i)| world.factions[f].wagons[*i].purse);
+        let due = world.factions.iter().filter(|(f, x)| **f != c.faction && !x.allies.contains(&c.faction))
+            .any(|(_, x)| x.wagons.iter().any(|w| crate::economy::road_eta(world, w, &c.place).is_some_and(|h| h <= 3)));
+        let (action, label) = if let Some((f, _)) = prey {
+            let name = world.char_name(&f);
+            (Action::Waylay { wagon: f }, format!("lying in wait, falls on {name}'s wagon"))
+        } else if due && tick >= actions::steal_again(content, c) {
+            (Action::Rest { hours: 1 }, "lying in wait for a wagon".to_string())
+        } else if !war {
             return false;
-        }
-        let (action, label) = if let Some(t) = actions::patrol_foe(world, content, c) {
+        } else if let Some(t) = actions::patrol_foe(world, content, c) {
             let name = world.char_name(&t);
             (Action::Attack { target: t, stance: "steady".into(), mercy: "rob".into(), spell: String::new() }, format!("on patrol, falls on {name}"))
         } else if let Some(b) = actions::razable(world, c).first() {

@@ -277,7 +277,7 @@ pub const THIEF_WEEK: u64 = 7 * 24;
 /// When `c` may next try stealing. To the Brotherhood it is a trade, done daily; anyone
 /// else needs a week's nerve: in w1 sessions 175-208, 24 of 26 people stole, Liora and Merrin
 /// some 60 times each, because the option stood in every prompt.
-fn steal_again(content: &Content, c: &Character) -> u64 {
+pub fn steal_again(content: &Content, c: &Character) -> u64 {
     match c.stole {
         0 => 0,
         t if content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) => t - hour_of(t) + 24,
@@ -15267,6 +15267,10 @@ mod tests {
         let wagon = crate::state::Wagon { id: 1, place: "far".into(), heading: Some("mart".into()), busy_until: tick + 2, set_out: tick, way: vec![here.clone(), "mart".into()], purse: 700, wares, ..Default::default() };
         w.factions.get_mut(&foe).unwrap().wagons.push(wagon);
         assert_eq!(wagons_passing(&w, &me), vec![(foe.clone(), 0)]);
+        // Session 1451 offered waylay 0 times: those who lie in wait must be told where wagons pass.
+        assert_eq!(crate::economy::road_eta(&w, &w.factions[&foe].wagons[0], &here), Some(0));
+        assert_eq!(crate::economy::road_eta(&w, &w.factions[&foe].wagons[0], "mart"), None, "not at the market it makes for");
+        assert_eq!(crate::economy::roads_due(&w, &me).len(), 1);
         w.factions.get_mut(&foe).unwrap().wagons[0].way = vec![here.clone()];
         assert!(wagons_passing(&w, &me).is_empty(), "not at the market it makes for");
         w.factions.get_mut(&foe).unwrap().wagons[0].way = vec![here.clone(), "mart".into()];

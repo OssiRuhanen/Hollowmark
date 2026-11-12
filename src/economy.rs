@@ -672,6 +672,30 @@ pub fn ships_due(world: &World, c: &Character) -> Vec<String> {
     due.into_iter().take(3).map(|(_, s)| s).collect()
 }
 
+/// Hours until wagon `w` rolls through `place` on its road (not the market it makes for), if it will.
+pub fn road_eta(world: &World, w: &Wagon, place: &str) -> Option<u64> {
+    let (n, span) = (w.way.len() as u64, w.busy_until.saturating_sub(w.set_out).max(1));
+    if w.heading.is_none() || w.busy_until <= world.tick || (w.purse == 0 && held(w) == 0) {
+        return None;
+    }
+    let now = (world.tick.saturating_sub(w.set_out) * n / span) as usize;
+    let j = w.way[..w.way.len().saturating_sub(1)].iter().enumerate().skip(now).find(|(_, p)| *p == place)?.0 as u64;
+    Some((w.set_out + (j * span).div_ceil(n)).saturating_sub(world.tick))
+}
+
+/// Other peoples' wagons (no ally's) `c` can reach on their road before they pass, within a day:
+/// waylay was offered 0 times in session 1451, as the wagons roll Ashford-Athenaeum by Wolf Gully,
+/// Wolfcairn and Greenwood with 600-911 coins and no guard, where no one stood the hour they passed.
+pub fn roads_due(world: &World, c: &Character) -> Vec<String> {
+    let far = world.distances(&c.place, &c.id);
+    let mut due: Vec<(u64, String)> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w))).filter_map(|(f, w)| {
+        let (eta, p, reach) = w.way.iter().filter_map(|p| Some((road_eta(world, w, p)?, p, if *p == c.place { 0 } else { *far.get(p)? }))).filter(|(eta, _, reach)| reach <= eta && *eta <= 24).min_by_key(|t| t.0)?;
+        Some((eta, format!("{}'s wagon {} passes {} in {eta}h ({reach}h from you; {} coins, {} goods, {} guards)", f.name, w.id, world.place_name(p), w.purse, held(w), w.guards)))
+    }).collect();
+    due.sort();
+    due.into_iter().take(3).map(|(_, s)| s).collect()
+}
+
 /// A people's wagons and trade, one line for its folk at night.
 pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String> {
     let f = world.factions.get(fid)?;

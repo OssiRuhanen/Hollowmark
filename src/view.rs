@@ -2168,6 +2168,11 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
         let due = if due.is_empty() { "none sails into a harbour you reach within a day".to_string() } else { due.join("; ") };
         let _ = writeln!(s, "You lie in wait for ships: standing at a harbour you fall on any other people's wagon (not an ally's) that comes in by sea, war or none, if you beat its guards; piracy sours your peoples. Ships due: {due}.");
     }
+    if c.patrol {
+        let due = crate::economy::roads_due(world, c);
+        let due = if due.is_empty() { "none you reach in time within a day".to_string() } else { due.join("; ") };
+        let _ = writeln!(s, "You lie in wait for wagons: standing on their road you fall by yourself on another people's wagon (not an ally's) as it passes, war or none, if you would win 60 in 100, and wait for one due within 3h; it sours your peoples. Wagons on the roads: {due}.");
+    }
     if !day && war {
         let burnt: Vec<String> = world.places.iter().filter(|(_, p)| p.scorched > world.tick && p.occupier.as_ref().or(p.owner.as_ref()) == Some(&c.faction)).map(|(_, p)| format!("{} (until {})", p.name, clock(p.scorched))).collect();
         if !burnt.is_empty() {
@@ -3205,23 +3210,25 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         format!(",\n  \"nature\": \"the one of these that is most truly you by your persona, what you are and do in the open, not your secret aim, faults before virtues (it stays with you): {}\"", content.natures.iter().map(|(k, n)| format!("{k}: {}", n.line)).collect::<Vec<_>>().join(" | "))
     };
     // War was talk: bands raised and broken, no raid in 20 sessions (Nov 8 2026); a patrol fights by itself.
+    let road = crate::economy::roads_due(world, c);
+    let road = if road.is_empty() { String::new() } else { format!(" (wagons on the roads you reach in time: {})", road.join("; ")) };
     let patrol = if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
-        if !(world.sail_pace(&c.id) > 1.0) { "" } else if c.patrol {
-            ",\n  \"patrol\": \"false only to stop lying in wait for ships (you are on it); else leave this out\""
-        } else {
-            ",\n  \"patrol\": \"true to lie in wait for ships: at a harbour you fall on other peoples' wagons coming in by sea (piracy, no war needed; it sours your peoples); else leave this out\""
-        }
+        if c.patrol {
+            format!(",\n  \"patrol\": \"false only to stop lying in wait for wagons (you are on it){road}; else leave this out\"")
+        } else if world.sail_pace(&c.id) > 1.0 || !road.is_empty() {
+            format!(",\n  \"patrol\": \"true to lie in wait for wagons: where you stand on their road, you and your people there fall by yourselves on another people's wagon (not an ally's) as it passes if you would win 60 in 100, at a harbour on ships coming in (no war needed; it sours your peoples){road}; else leave this out\"")
+        } else { String::new() }
     } else if c.patrol {
-        ",\n  \"patrol\": \"false only to come off patrol (you are on it); else leave this out\""
+        format!(",\n  \"patrol\": \"false only to come off patrol (you are on it){road}; else leave this out\"")
     } else {
-        ",\n  \"patrol\": \"true to go on patrol at war: by yourself you fall on enemies you would beat (60 in 100 or better) wherever you are, burn their unguarded buildings off their home, and go for the nearest within 12h, without being asked; else leave this out\""
+        format!(",\n  \"patrol\": \"true to go on patrol at war: by yourself you fall on enemies you would beat (60 in 100 or better) wherever you are, on wagons passing where you stand, burn their unguarded buildings off their home, and go for the nearest within 12h, without being asked{road}; else leave this out\"")
     };
     // What one brings home is unpacked by the engine (docs/goods.md): the night says where it goes.
     let share = if world.factions.get(&c.faction).is_none() || content.creeds.get(&c.faction).is_some_and(|d| d.shared_goods) { String::new() } else {
         let now = match c.share.as_str() { "people" => "people", "half" => "half", _ => "own" };
         format!(",\n  \"share\": \"where what you bring home goes when it is unpacked: own (your home or chest), people (your people's store) or half (now {now}); leave out to keep it\"")
     };
-    let extra = [secret, whisper, path, &votes, stances, vow, &nature, patrol, &share].concat();
+    let extra = [secret, whisper, path, &votes, stances, vow, &nature, &patrol, &share].concat();
     let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,
