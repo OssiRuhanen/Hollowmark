@@ -233,7 +233,18 @@
     "id": "use_kept",
     "note": "A line above the options: the goals of session 1457 were nearly all 'retain', 'keep', 'reserve' (Nick's sword and mail, Ted's whetstones, Rufus's stiletto and picks, Jaquki's six greataxes, the Pact's seven chart pieces), while 0 raids and 2 buildings were finished. Does naming kept gear as idle turn hoarding into use: the fight, the job, the trip it was kept for?",
     "add": "What you keep back does nothing until used: the blade kept for a fight, the picks kept for a job, the goods kept for a trip.",
-    "born": 1457
+    "born": 1457,
+    "ended": "even: failed 9.1% vs plain 8.7%, idle 10.5% vs 10.9%, deeds 46.9% vs 47.6%, with others 26.5% vs 25.4%, +2% longer, 3,027 decisions (session 1470); goals still read 'keep' and 'retain'"
+  },
+  {
+    "id": "no_rule_glosses",
+    "note": "A cut of three rules said in every day prompt that the night already knows (session 1470): minion upkeep's 'unpaid, the newest leaves...; each costs a fifth more...', 'At home you eat and drink from your home...: carry food only for the road' and 'Join them at the same skill (a drill too): more done, and each of you learns more.' The day prompt's median is 12.3k, YOU 1,488 chars. Does the day act as well with what is so, without how it works?",
+    "replace": [
+      ["; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep.", "."],
+      [" At home you eat and drink from your home, chest and people's stockpile by yourself: carry food only for the road.", ""],
+      [" Join them at the same skill (a drill too): more done, and each of you learns more.", ""]
+    ],
+    "born": 1470
   },
   {
     "id": "dare",

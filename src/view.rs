@@ -2337,6 +2337,18 @@ fn moved_today(world: &World, c: &Character) -> String {
     if moved.is_empty() { String::new() } else { format!("Goods you moved today (done already): {}\n", moved.join("; ")) }
 }
 
+/// A debt by day only while one carries what it owes or the creditor stands here: Beard sold the
+/// two wheels he owed Mikey at Bloodbriar's market, no debt in his day view (chat note 260.1).
+fn debts_due(world: &World, content: &Content, c: &Character) -> String {
+    let lines: Vec<String> = world.contracts.iter().filter(|k| k.debtor == c.id && matches!(k.status, Deal::Open | Deal::Broken)).filter(|k| {
+        world.characters.get(&k.creditor).is_some_and(|o| o.place == c.place) || k.owed.keys().any(|i| i != "coins" && c.inventory.get(i).copied().unwrap_or(0) > 0)
+    }).map(|k| {
+        let by = if k.status == Deal::Broken { format!("BROKEN, made good by {}", clock(k.due + LATE_HOURS)) } else { format!("by {}", clock(k.due)) };
+        format!("{} to {} ({by})", bag_text_coins(content, &k.owed), world.true_name(&k.creditor))
+    }).collect();
+    if lines.is_empty() { String::new() } else { format!("You OWE {}: give it to them to repay.\n", lines.join("; ")) }
+}
+
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
     if crate::wyrm::is(c) {
         return crate::wyrm::day_prompt(world, content, c, choices);
@@ -2373,6 +2385,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&danger_lines(world, content, c));
     // Goods moved today stay: one line, and withdraw is the most failed store verb.
     s.push_str(&moved_today(world, c));
+    s.push_str(&debts_due(world, content, c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, false));
     // What decides the next step sits right above the options: models weigh
     // the end of a prompt most.
@@ -3713,6 +3726,25 @@ mod tests {
         w.factions.get_mut(&c.faction).unwrap().stockpile = Bag::from([("cooked_fish".to_string(), 15)]);
         let line = store_line(&w, &content, &c, &c.faction);
         assert!(line.contains("15 cooked fish") && !line.contains("no fish"), "{line}");
+    }
+
+    // Bug: debts left the day view, and Beard sold at market the two wheels he carried for Mikey
+    // (chat note 260.1); a debt shows by day while its goods are carried, and not otherwise.
+    #[test]
+    fn a_debtor_carrying_the_owed_goods_sees_the_debt_by_day() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut c = w.characters["edda"].clone();
+        w.characters.get_mut("edda").unwrap().place = "nowhere".into();
+        let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        w.characters.get_mut(&other).unwrap().place = "elsewhere".into();
+        w.contracts.push(crate::state::Contract { id: 1, debtor: "edda".into(), creditor: other, owed: Bag::from([("plank".to_string(), 2)]), due: w.tick + 10, status: Deal::Open });
+        c.place = "nowhere".into();
+        c.inventory.remove("plank");
+        assert_eq!(debts_due(&w, &content, &c), "");
+        c.inventory.insert("plank".into(), 2);
+        assert!(debts_due(&w, &content, &c).starts_with("You OWE 2 plank"), "{}", debts_due(&w, &content, &c));
     }
 
     // Bug: beeswax also melts from candle ends, so dipping candles from beeswax was dropped as a loop
