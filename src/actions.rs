@@ -2867,6 +2867,12 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
     // Petra walked to the East Road Verge four times to lay her own oven beside the Wardens'
     // common one, told to use it or upgrade it (session 486): one's own goes up beside others'.
     let theirs = |x: &Building| own.is_none_or(|o| x.owner.as_deref() == Some(o));
+    // Stellari laid a second harbour for herself beside Artefici's finished one at Isola Ardente, and
+    // Rufus one beside Alban's at the Pearl Shoals (chat notes 245.1-2): a quay serves its whole people.
+    if b.harbour && let Some(x) = place.buildings.iter().find(|x| x.kind == bid && mine(x)) {
+        let whose = x.owner.as_deref().map_or("your people's".to_string(), |o| format!("{}'s", world.char_name(o)));
+        return Some(format!("{} already has {whose} {} #{}, and its quay serves all your people: fish its deep water from a ship, or lay a shipyard beside it", place.name, b.name, x.id));
+    }
     if !b.stacks() && world.has_building(at, bid, content) && let Some(x) = place.buildings.iter().find(|x| x.kind == bid && mine(x) && theirs(x) && x.level < MAX_LEVEL) {
         // Mordekai gathered stone for "the shrine's next elevation" all session 192, told to
         // upgrade a bone shrine, which has no levels: say so, and where another may go.
@@ -17184,6 +17190,17 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Build { building: "oven".into(), owner: "you".into() }, "", &mut log).unwrap();
         assert_eq!(w.places[&here].sites.iter().filter(|s| s.kind == "oven").count(), 1);
         assert!(build_blocker(&w, &c, &w.characters["edda"], &here, "oven").is_some_and(|e| e.contains("unfinished")));
+    }
+
+    // Bug: Stellari laid a second harbour for herself beside Artefici's finished one (chat note 245.1-2).
+    #[test]
+    fn no_second_harbour_beside_ones_peoples() {
+        let (mut w, c) = world();
+        let here = w.characters["edda"].place.clone();
+        let fid = w.characters["edda"].faction.clone();
+        w.characters.get_mut("edda").unwrap().skills.insert("building".into(), 100.0);
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 995, kind: "harbour".into(), faction: Some(fid), owner: Some("brann".into()), ..Default::default() });
+        assert!(build_blocker(&w, &c, &w.characters["edda"], &here, "harbour").is_some_and(|e| e.contains("#995")));
     }
 
     // Bug: Father Cain's chapel "for the_crimson_pact", his own people, was refused (session 636).
