@@ -1094,11 +1094,18 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let dist = world.distances(&c.place, &c.id);
         let usable = actions::usable_bag(world, c);
         let nearest_where = |ok: &dyn Fn(&String, &crate::state::Place) -> bool| world.places.iter().filter(|(pid, p)| ok(pid, p)).filter_map(|(pid, _)| dist.get(pid).copied()).min().unwrap_or(99);
+        // Vittoria, 3 hours to live at Ashford Fields, saw bread first, "4 wheat (here, 10 left)",
+        // gathered wild wheat at 1 per 4h worn out and starved with honeycomb 2h off (session 1458):
+        // an input counts the hours its gathering takes, at one's pace now, beside the road there.
+        let land = actions::pace(world, content, c);
+        let fetch = |k: &String, m: u32| world.places.iter().filter(|(pid, _)| known_left(world, c, pid, k).is_none_or(|(n, _)| n >= m))
+            .filter_map(|(pid, p)| Some(dist.get(pid)? + p.resources.iter().filter(|x| &x.def.item == k).filter_map(|x| (1..=24).find(|&h| actions::gather_yield(c, content, x, h, land) >= m)).min()? as u64))
+            .min().unwrap_or(99);
         let hours = |w: &str| -> u64 {
             if let Some(r) = w.strip_prefix("craft ").and_then(|w| content.recipes.get(w.split(' ').next()?)) {
                 let st = r.station.as_deref().map_or(0, |s| nearest_where(&|_, p| p.buildings.iter().any(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(s))));
                 return r.inputs.iter().filter_map(|(k, n)| n.checked_sub(usable.get(k).copied().unwrap_or(0)).filter(|m| *m > 0).map(|m| (k, m)))
-                    .map(|(k, m)| nearest_where(&|pid, p| p.resources.iter().any(|x| &x.def.item == k) && known_left(world, c, pid, k).is_none_or(|(n, _)| n >= m)))
+                    .map(|(k, m)| fetch(k, m))
                     .fold(st, u64::max);
             }
             match w.find("h away") {
@@ -3721,6 +3728,27 @@ mod tests {
         let s = status_block(&w, &content, &c, false);
         let ways: Vec<&str> = s.lines().skip_while(|l| !l.starts_with("HUNGRY AND NO FOOD")).skip(1).take_while(|l| l.starts_with("  - ")).collect();
         assert!(!ways.is_empty() && !ways[0].contains(": hunt ") && !ways[0].contains("explore "), "{s}");
+    }
+
+    // Bug: Vittoria, 3 hours to live at Ashford Fields, saw bread from "4 wheat (here)" first, gathered
+    // wild wheat at 1 per 4h and starved with honeycomb 2h off (session 1458): gathering takes hours.
+    #[test]
+    fn a_starving_one_is_not_shown_a_slow_harvest_first() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        for r in w.places.get_mut("fields").unwrap().resources.iter_mut().filter(|r| r.def.item == "wheat") {
+            (r.def.stock, r.def.hours_per_unit) = (10.0, 8.0);
+        }
+        let c = w.characters.get_mut("edda").unwrap();
+        (c.place, c.hunger, c.thirst) = ("fields".into(), 95.0, 0.0);
+        c.inventory.clear();
+        c.inventory.insert("water".into(), 5);
+        c.inventory.insert("wood".into(), 2);
+        let c = c.clone();
+        let s = status_block(&w, &content, &c, false);
+        let ways: Vec<&str> = s.lines().skip_while(|l| !l.starts_with("HUNGRY AND NO FOOD")).skip(1).take_while(|l| l.starts_with("  - ")).collect();
+        assert!(!ways.is_empty() && !ways[0].contains("wheat"), "{s}");
     }
 
     // Bug: Jack was sent to explore four wild countries for eggs, which lie only in coops (session 1097).

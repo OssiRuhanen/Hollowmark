@@ -238,7 +238,14 @@
     "id": "dare",
     "note": "A line above the options: 0 raids in 20 sessions, 7 thefts in 1,350 decisions (session 1444), and no bounty, brand or band taken up while three Pact folk with 500-1,634 coins on their heads slept at Bloodbriar beside the others. Does naming the unwatched as a chance turn safe gathering into thefts, masks and bounties taken?",
     "add": "Someone here asleep, away or unwatched is a chance: a theft, a mask, a branding or a bounty taken may pay more than a day's gathering, if you dare it.",
-    "born": 1444
+    "born": 1444,
+    "ended": "even: failed 8.2% vs plain 8.8%, idle 13.4% vs 12.3%, deeds 48.3% vs 47.5%, with others 24.8% vs 24.1%, 2% shorter (not 5%), 3,146 decisions (session 1458)"
+  },
+  {
+    "id": "no_far_work",
+    "note": "A cut of two lines that point away from where one stands (session 1458): 'Your unfinished work elsewhere' named Vittoria's sites 26-30h off in every prompt while she starved at Ashford Fields, and 'A tool would speed your ...' names a tool to make, order or buy before the deed at hand; 50 travel bounces this session. Does the day act as well with only what lies here and its goals?",
+    "cut": ["Your unfinished work elsewhere: ", "A tool would speed your "],
+    "born": 1458
   },
   {
     "id": "rival",
