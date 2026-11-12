@@ -57,6 +57,8 @@
 #realm .meter i { position: absolute; top: 0; bottom: 0; }
 #realm .bad { color: #e08a72; } #realm .good { color: #9fcf7f; }
 #realm .picking { background: #3a2f1c; border: 1px dashed #d9a441; border-radius: 6px; padding: 4px 6px; }
+#realm .unit .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+#realm .unit ol.whisper-line { margin: 0 0 0 18px; padding: 0; }
 #realm .checks label { margin-right: 10px; white-space: nowrap; }
 #realm ul.plain { margin: 2px 0; padding-left: 16px; }
 .realm-head .waits { color: #d9a441; font-size: 12px; }

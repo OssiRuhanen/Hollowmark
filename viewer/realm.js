@@ -171,8 +171,10 @@ const realmMine = (id) => myIds.includes(id) || isKeeper;
 function realmPeople(fid) {
   const rows = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => `<div class="unit row" data-to="${esc(c.id)}">
       <div><a data-act="follow" data-arg="${esc(c.id)}"><b>${esc(c.name)}</b></a> <span class="muted">${esc(c.asleep ? "asleep" : c.activity?.label || "idle")} · ${esc(pname(c.place))}</span></div>
-      ${c.whisper ? `<div class="muted">carries: “${esc(c.whisper.text || c.whisper)}”</div>` : ""}
-      <div><input name="whisper" maxlength="500" placeholder="a whisper to them"> <button data-act="whisper">Whisper</button></div>
+      ${c.path ? `<div class="muted">🧭 path: “${esc(c.path.text)}”</div>` : ""}
+      ${c.whisper && !c.whisper.done ? `<div class="muted">🤫 carries: “${esc(c.whisper.text)}”${lineOf(c, "#realm-result").x(-1)}</div>${lineOf(c, "#realm-result").line}` : ""}
+      <textarea name="whisper" maxlength="400" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed), or their long path"></textarea>
+      <div class="buttons"><button data-act="whisper">🤫 Whisper</button><button data-act="whisper" data-arg="then" title="after the one they carry, up to four in line">➕ Then</button><button data-act="path" title="their long way: the nights set goals toward it">🧭 ${c.path ? "Change path" : "Set path"}</button>${c.path ? `<button data-act="path" data-arg="drop" title="set their path down">✕ Path</button>` : ""}</div>
       <div class="muted">What they bring home goes to <select name="share" data-change="share" data-to="${esc(c.id)}">${[["", "themselves"], ["half", "half to the people"], ["people", "the people"]].map(([v, t]) => `<option value="${v}"${(c.share || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></div></div>`).join("");
   return rows || `<p class="muted">None of this people's folk are yours to whisper to.</p>`;
 }
@@ -360,7 +362,12 @@ function realmClick(e) {
   if (act === "motion") { const [motion, faction] = arg.split(" "); if (motion !== "war" || confirm(`Put a declaration of war on ${state.factions[faction]?.name} to your council?`)) realmSend("motion", JSON.stringify({ motion, faction, why: "the voice's wish, set on the map", coins: 0, ask: 0, clauses: {} })); return; }
   if (act === "tab") { realm.tab = arg; return realmSync(true); }
   if (act === "spy-claim") return realmSend("spy", `${row.dataset.other}=claim ${val("place")}`);
-  if (act === "whisper") { const text = val("whisper").trim(); if (text) sendWhisper(row.dataset.to, text, false, realm.out).then(() => (row.querySelector("[name=whisper]").value = "")); return; }
+  if (act === "whisper" || act === "path") {
+    const text = arg === "drop" ? "" : val("whisper").trim(), clear = (ok) => ok && text && (row.querySelector("[name=whisper]").value = "");
+    if (act === "whisper" && text) sendWhisper(row.dataset.to, text, arg === "then", realm.out).then(clear);
+    if (act === "path" && (text || arg === "drop")) sendMessage({ kind: "path", to: row.dataset.to, text }, realm.out).then(clear);
+    return;
+  }
   if (act === "follow") return followPerson(arg);
   // A wagon's route is picked on the map: each place clicked is its next stop.
   if (act === "route-pick") { realm.pick = { wagon: +arg, stops: [] }; return realmSync(true); }
