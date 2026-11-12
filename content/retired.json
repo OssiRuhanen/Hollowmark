@@ -298,7 +298,7 @@
   "paternoster": "plain_altar",
   "string_paternoster": "join_plain_altar",
   "sing_requiem": "toll_knell",
-  "scarf_heartwood": "frame_hammerbeam",
+  "scarf_heartwood": "peg_frame",
   "built_beam": "oak_bole",
   "pin_built_beam": "season_oak",
   "spin_honey": "press_honey",
@@ -524,5 +524,11 @@
   "mastiff": "boarhound",
   "keep_mastiff": "train_boarhound",
   "sheepdog": "bloodhound",
-  "train_sheepdog": "train_bloodhound"
+  "train_sheepdog": "train_bloodhound",
+  "hammerbeam": "timber_frame",
+  "frame_hammerbeam": "peg_frame",
+  "road_litter": "litter",
+  "wheel_road_litter": "lash_litter",
+  "coach": "horse",
+  "build_coach": "break_horse"
 }

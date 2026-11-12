@@ -716,7 +716,9 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
     let trade = if trade.is_empty() { String::new() } else { format!(" They {trade}.") };
     let pace = world.fleet_pace(fid);
     let sea = if pace > 1.0 { format!(" With the ship in your store they cross the sea lanes at {pace:.1} times the pace.") } else { String::new() };
-    Some(format!("Your people's wagons (the engine drives them): {}.{trade}{sea}", ws.join("; ")))
+    // No tilt wagon was made in 14 days while three peoples ran one wagon each (session 1456): say a second may be had.
+    let more = if f.wagons.len() < WAGONS_MAX && !f.stockpile.contains_key(WAGON_ITEM) { format!(" A carpenter's tilt wagon (cart shed, carpentry 20) laid in the store at home puts one more on the roads, up to {WAGONS_MAX}.") } else { String::new() };
+    Some(format!("Your people's wagons (the engine drives them): {}.{trade}{sea}{more}", ws.join("; ")))
 }
 
 /// The voice's levers on wagons and trade, from the mailbox: "trade" ("iron_ore=buy 40", "wood=sell 100",

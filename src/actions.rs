@@ -20730,9 +20730,10 @@ mod tests {
         assert!(w.characters[&v].follows.is_empty());
     }
 
-    // Rule: a road litter carried by a companion on the same road mends the hurt one on arrival (Ted's idea, session 1054).
+    // Rule: a litter carried by a companion on the same road mends the hurt one on arrival (Ted's idea, session 1054;
+    // the wheeled road litter folded into the casualty litter, session 1456).
     #[test]
-    fn a_road_litter_mends_the_hurt_on_the_way() {
+    fn a_litter_mends_the_hurt_on_the_way() {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.tick = 24 * 5 + 9;
@@ -20744,7 +20745,7 @@ mod tests {
             (x.place, x.asleep, x.activity, x.fettered, x.health) = (place.clone(), false, None, None, 100.0);
         }
         w.characters.get_mut(&v).unwrap().health = 40.0;
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "road_litter", 1);
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "litter", 1);
         begin(&mut w, &c, &v, Action::Follow { target: "edda".into() }, "", &mut log).unwrap();
         let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
         begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
@@ -20752,7 +20753,7 @@ mod tests {
         w.tick = a.ends;
         complete(&mut w, &c, "edda", &mut log);
         complete(&mut w, &c, &v, &mut log);
-        let borne = (40.0 + 4.0 * (a.ends - a.started) as f32).min(100.0);
+        let borne = (40.0 + 3.0 * (a.ends - a.started) as f32).min(100.0);
         assert!((w.characters[&v].health - borne).abs() < 0.01, "{} vs {borne}", w.characters[&v].health);
     }
 
