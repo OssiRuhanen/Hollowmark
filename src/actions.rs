@@ -5135,6 +5135,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // gullies between, and tried six times to go home to "no road" (session 831).
             let Some((hours, path)) = world.route(&here, &to, &c.id) else {
                 let guides: Vec<&str> = world.characters.values().filter(|o| o.id != c.id && o.alive && world.route(&here, &to, &o.id).is_some()).take(4).map(|o| o.name.as_str()).collect();
+                if world.route_at(&here, &to, &c.id, 2.0).is_some() {
+                    return Err(format!("the way to {} lies over the sea: carry a ship you can sail (a skiff, build_skiff: 12 plank, 2 rope, 2 pitch), or go in the company of one who does (follow them)", world.place_name(&to)));
+                }
                 if guides.is_empty() {
                     return Err("no road leads there".into());
                 }
@@ -5211,10 +5214,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 start(world, o, Action::Move { to: to.clone(), carry: Bag::new() }, label, hours, "", Bag::new());
             }
             world.characters.get_mut(cid).unwrap().follows.clear();
-            start(world, cid, Action::Move { to: to.clone(), carry: Bag::new() }, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
+            // Over a sea lane the road is sailed, and the map shows a ship (the user, Nov 12 2026).
+            let by_sea = std::iter::once(&here).chain(&path).collect::<Vec<_>>().windows(2).any(|w| world.is_lane(w[0], w[1]));
+            let (going, ship) = match world.ship_of(cid).filter(|_| by_sea) {
+                Some(k) => ("sailing", format!(" on a {}", content.item_name(&k))),
+                None => ("travelling", String::new()),
+            };
+            start(world, cid, Action::Move { to: to.clone(), carry: Bag::new() }, format!("{going} to {}{ship}", world.place_name(&to)), hours, why, Bag::new());
             for o in &company {
                 interrupt(world, content, o, log);
-                let label = format!("travelling to {} with {me}", world.place_name(&to));
+                let label = format!("{going} to {} with {me}", world.place_name(&to));
                 start(world, o, Action::Move { to: to.clone(), carry: Bag::new() }, label, hours, "", Bag::new());
                 world.characters.get_mut(o).unwrap().steady = None;
                 // Who walks a hidden road beside its guide knows it after.
@@ -16478,22 +16487,27 @@ mod tests {
         begin(&mut w, &c, "edda", fish, "", &mut log).unwrap();
     }
 
-    // Rule (seafaring, Nov 11 2026): a ship one can sail crosses a sea lane at its pace, and one
-    // cannot sail does nothing; a wagon come in by sea is fallen on by a pirate there, war or none.
+    // Rule (seafaring, Nov 11 2026; Nov 12 a lane only by ship): a ship one can sail crosses a sea lane
+    // at its pace, and with none (or one too big to sail) there is no way over; a wagon come in by sea is
+    // fallen on by a pirate there, war or none.
     #[test]
     fn ships_cross_lanes_faster_and_pirates_fall_on_wagons_by_sea() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let (a, b) = ("ashford".to_string(), "saltmere".to_string());
+        w.routes.retain(|(x, y)| !((x == &a && y == &b) || (x == &b && y == &a)));
+        let walk = w.route(&a, &b, "edda").map(|r| r.0);
         w.routes.push((a.clone(), b.clone()));
         w.lanes.push((a.clone(), b.clone()));
         let e = w.characters.get_mut("edda").unwrap();
         (e.place, e.faction) = (a.clone(), "ashford".into());
-        let walk = w.route(&a, &b, "edda").unwrap().0;
         w.characters.get_mut("edda").unwrap().inventory.insert("cog".into(), 1);
-        assert_eq!(w.route(&a, &b, "edda").unwrap().0, walk);
+        assert_eq!(w.route(&a, &b, "edda").map(|r| r.0), walk, "a cog she cannot sail takes her nowhere by sea");
         w.characters.get_mut("edda").unwrap().inventory.insert("skiff".into(), 1);
-        assert!(w.route(&a, &b, "edda").unwrap().0 < walk);
+        assert!(w.route(&a, &b, "edda").unwrap().0 < walk.unwrap_or(u64::MAX));
+        assert!(begin(&mut w, &c, "edda", Action::Move { to: b.clone(), carry: Bag::new() }, "", &mut log).is_ok());
+        assert!(w.characters["edda"].activity.as_ref().unwrap().label.starts_with("sailing"), "the map draws her ship");
+        w.characters.get_mut("edda").unwrap().activity = None;
         // Edda of Ashford lies in wait at Saltmere for a sea people's wagon from Ashford, no war between them.
         let mut sea = w.factions["ashford"].clone();
         (sea.name, sea.home) = ("Sea Folk".into(), "tidewood".into());
@@ -16638,6 +16652,29 @@ mod tests {
         w.places.get_mut(&far).unwrap().owner = Some("vel".into());
         w.claim_lands();
         assert_eq!(w.factions["ashford"].expand, None);
+    }
+
+    // Rule (a player, Nov 12 2026: take an island, move the capital there): a people's seat moves to its
+    // own land with a roof of its people's, SEAT_DAYS after the lever is set; the old home stays its land.
+    #[test]
+    fn a_seat_moves_to_own_land_after_its_days() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let isle = w.places.keys().find(|p| **p != home && !w.factions.values().any(|f| &f.home == *p)).unwrap().clone();
+        assert!(crate::economy::lever(&mut w, &c, "ashford", "seat", &format!("{isle}=on"), &mut log).is_err(), "not our land");
+        w.places.get_mut(&isle).unwrap().owner = Some("ashford".into());
+        assert!(crate::economy::lever(&mut w, &c, "ashford", "seat", &format!("{isle}=on"), &mut log).is_err(), "no roof there");
+        let id = w.new_id();
+        let kind = c.buildings.iter().find(|(_, d)| d.housing > 0).unwrap().0.clone();
+        w.places.get_mut(&isle).unwrap().buildings.push(Building { id, kind, level: 1, condition: 1.0, faction: Some("ashford".into()), ..Default::default() });
+        crate::economy::lever(&mut w, &c, "ashford", "seat", &format!("{isle}=on"), &mut log).unwrap();
+        crate::economy::reseat(&mut w, &c, &mut log);
+        assert_eq!(w.factions["ashford"].home, home, "not before its day");
+        w.tick += crate::economy::SEAT_DAYS * 24;
+        crate::economy::reseat(&mut w, &c, &mut log);
+        assert_eq!(w.factions["ashford"].home, isle);
+        assert_eq!(w.places[&home].owner.as_deref(), Some("ashford"));
     }
 
     // Rule: land once owned is not built away (the user's wish, Oct 23: the map must not flip with

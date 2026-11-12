@@ -514,6 +514,10 @@ pub struct Faction {
     /// the player picks the direction and the place to make for).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expand: Option<String>,
+    /// Where its seat moves, and the tick it gets there (the "seat" lever; a player, Nov 12 2026:
+    /// sail out, take an island and move the capital there).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<(String, u64)>,
     /// Its first wagon has been given it (each people with a market begins with one).
     #[serde(default)]
     pub wagon_given: bool,
@@ -2035,6 +2039,7 @@ impl World {
                     trade: BTreeMap::new(),
                     wagon_given: false,
                     expand: None,
+                    seat: None,
                     asked: Bag::new(),
                     ledger: Default::default(),
                     drawn: Default::default(),
@@ -2190,6 +2195,12 @@ impl World {
     pub fn sail_pace(&self, who: &str) -> f32 {
         let Some(c) = self.characters.get(who) else { return 1.0 };
         c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| self.ships.get(k)).filter(|(_, h, sk)| crate::actions::skill_level(c, sk) >= *h).map(|s| s.0).fold(1.0, f32::max)
+    }
+
+    /// The best ship `who` carries and can sail.
+    pub fn ship_of(&self, who: &str) -> Option<String> {
+        let c = self.characters.get(who)?;
+        c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| self.ships.get(k).map(|s| (k, s))).filter(|(_, (_, h, sk))| crate::actions::skill_level(c, sk) >= *h).max_by(|a, b| a.1 .0.total_cmp(&b.1 .0)).map(|(k, _)| k.clone())
     }
 
     /// The pace of the best ship in a people's store at home that one of its living folk can sail:
@@ -2765,7 +2776,9 @@ impl World {
         while !open.is_empty() {
             open.sort_by_key(|p| std::cmp::Reverse(dist[p]));
             let cur = open.pop().unwrap();
-            for n in self.neighbors(&cur, who) {
+            // A sea lane is crossed only by ship (the user, Nov 12 2026: ships to sail and explore, wanted
+            // over walking the sea at a road's pace).
+            for n in self.neighbors(&cur, who).into_iter().filter(|n| pace > 1.0 || !self.is_lane(&cur, n)) {
                 let nd = dist[&cur] + self.leg_hours(&cur, &n, pace);
                 if dist.get(&n).map_or(true, |d| nd < *d) {
                     dist.insert(n.clone(), nd);
@@ -3464,6 +3477,7 @@ impl World {
                     trade: BTreeMap::new(),
                     wagon_given: false,
                     expand: None,
+                    seat: None,
                     asked: Bag::new(),
                     ledger: Default::default(),
                     drawn: Default::default(),

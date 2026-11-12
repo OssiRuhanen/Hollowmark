@@ -138,6 +138,9 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
     o.insert("places".into(), Value::Object(places));
     let routes: Vec<Value> = whole["routes"].as_array().into_iter().flatten().filter(|r| (0..2).all(|i| r[i].as_str().is_some_and(|p| eyes.known.contains(p)))).cloned().collect();
     o.insert("routes".into(), Value::Array(routes));
+    // A sea lane to an island no one of theirs has found names it, as a road would.
+    let lanes: Vec<Value> = whole["lanes"].as_array().into_iter().flatten().filter(|r| (0..2).all(|i| r[i].as_str().is_some_and(|p| eyes.known.contains(p)))).cloned().collect();
+    o.insert("lanes".into(), Value::Array(lanes));
 
     let mut chars = Map::new();
     for (id, c) in whole["characters"].as_object().into_iter().flatten() {

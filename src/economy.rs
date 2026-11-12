@@ -849,7 +849,7 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, by_se
     let by = if names.is_empty() { by } else { names.join(", ") };
     log.push_data(tick, "wagon_robbed", Some(&here), &folk.iter().map(String::as_str).collect::<Vec<_>>(), format!("{by} fall on {them}'s wagon {} at {} and take {text}{}.", w.id, world.place_name(&here), if coins > 0 { format!(" and {coins} coins") } else { String::new() }), serde_json::json!({"news_for": fid}));
     w.heading = Some(world.factions[fid].home.clone());
-    let (hours, way) = world.route(&here, &world.factions[fid].home, &guide(world, fid)).unwrap_or_default();
+    let (hours, way) = world.route_at(&here, &world.factions[fid].home, &guide(world, fid), world.fleet_pace(fid)).unwrap_or_default();
     (w.way, w.set_out) = (way, tick);
     w.busy_until = tick + hours.max(1);
     true
@@ -932,7 +932,7 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
 /// "wood=off"), "route" ("1=mirelake,smugglers", "1=" for the engine's own), "wagon" ("1=capacity").
 /// The levers of a realm, each written "what=how": the map's panel sends them by the mailbox, and a
 /// council sets them by motion. Says what was set, as "have its works make more wheat".
-pub const LEVERS: [&str; 7] = ["produce", "trade", "route", "wagon", "spy", "war_aim", "expand"];
+pub const LEVERS: [&str; 8] = ["produce", "trade", "route", "wagon", "spy", "war_aim", "expand", "seat"];
 pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: &str, log: &mut Log) -> Result<String, String> {
     let (a, b) = text.split_once('=').ok_or("write it as what=how")?;
     let (a, b) = (a.trim(), b.trim().to_lowercase());
@@ -1036,7 +1036,60 @@ pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: 
                 }
             }
         }
+        // Where its seat moves ("isle=on", "=off"): its own land with a roof of its people's, SEAT_DAYS hence.
+        "seat" => {
+            if b == "off" {
+                world.factions.get_mut(fid).unwrap().seat = None;
+                return Ok("keep its seat where it is".into());
+            }
+            let pid = actions::find_place(world, a);
+            if let Some(e) = seat_bar(world, content, fid, &pid) {
+                return Err(e);
+            }
+            let due = world.tick + SEAT_DAYS * 24;
+            world.factions.get_mut(fid).unwrap().seat = Some((pid.clone(), due));
+            format!("move its seat to {} in {SEAT_DAYS} days (Day {}): its store, council and market go there, and its old home stays its land", world.place_name(&pid), crate::state::day_of(due))
+        }
         _ => return Err("no such lever".into()),
     };
     Ok(said)
+}
+
+/// Days a people's seat takes to move once the lever is set.
+pub const SEAT_DAYS: u64 = 3;
+
+/// Why a people's seat cannot move to `pid`: it must be its own land, held by none other, with a
+/// roof of its people's standing there.
+pub fn seat_bar(world: &World, content: &Content, fid: &str, pid: &str) -> Option<String> {
+    let Some(p) = world.places.get(pid) else { return Some(format!("no place called {pid}")) };
+    if world.factions[fid].home == pid {
+        return Some(format!("{} is already your people's seat", p.name));
+    }
+    if p.owner.as_deref() != Some(fid) || p.occupier.as_ref().is_some_and(|o| o != fid) {
+        return Some(format!("{} is not your people's land: a watch post there (or a war won) makes it so first", p.name));
+    }
+    let roof = p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && b.condition > 0.0 && content.buildings.get(&b.kind).is_some_and(|d| d.housing > 0));
+    (!roof).then(|| format!("no roof of your people's stands at {}: build a house or hall there first", p.name))
+}
+
+/// Each dawn, a people's seat whose day has come moves, if the place is still fit for it: the council
+/// meets there and the store, market and wagons are there from now on. Its folk keep the way to the old
+/// home, hidden or not. Returns what the valley hears.
+pub fn reseat(world: &mut World, content: &Content, log: &mut Log) {
+    let due: Vec<(String, String)> = world.factions.iter().filter_map(|(fid, f)| f.seat.clone().filter(|s| s.1 <= world.tick).map(|s| (fid.clone(), s.0))).collect();
+    for (fid, to) in due {
+        world.factions.get_mut(&fid).unwrap().seat = None;
+        if let Some(e) = seat_bar(world, content, &fid, &to) {
+            log.push_data(world.tick, "council", None, &[], format!("{}'s seat does not move to {}: {e}.", world.people_name(&fid), world.place_name(&to)), serde_json::json!({"news_for": fid}));
+            continue;
+        }
+        let from = std::mem::replace(&mut world.factions.get_mut(&fid).unwrap().home, to.clone());
+        let folk: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid).map(|c| c.id.clone()).collect();
+        let old = world.places.get_mut(&from).unwrap();
+        old.owner = Some(fid.clone());
+        if old.hidden {
+            old.known.extend(folk.iter().filter(|c| !old.known.contains(c)).cloned().collect::<Vec<_>>());
+        }
+        log.push(world.tick, "council", Some(&to), &[], format!("{} move their seat from {} to {}: their council meets there now, and their store and market are there.", world.people_name(&fid), world.place_name(&from), world.place_name(&to)));
+    }
 }

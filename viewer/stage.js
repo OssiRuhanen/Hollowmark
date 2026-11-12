@@ -424,6 +424,8 @@ function drawValley(ctx, W, H, now, dt, season) {
     ctx.fillStyle = "#f0e2be"; ctx.font = "bold 12px Georgia, serif"; ctx.fillText(`👤${cs.length}`, x + w - 20, y + 13.5);
     stage.crowdBoxes.push([x, y, w, 26, pid]);
   }
+  // One sailing a sea lane rides a ship, its sail in their people's colour, and the faint wake behind.
+  for (const s of people) if (!s.hidden && /^sailing/.test(s.c.activity?.label || "")) boat(ctx, s.sx, s.sy + 14, factionColor[s.c.faction] || "#e8e0cc", now, near ? 1.6 : 1.1);
   for (const s of people) if (s.hidden) s.hidden = false; else if (s.c.species === "dragon") wyrm(ctx, s, s.sx, s.sy + 14, now, near ? 2.2 : 1.5); else if (near) person(ctx, s, s.sx, s.sy + 14, now, 1.1); else { s.feet = undefined; token(ctx, s, now, 12); }
   return () => {
     const boxes = [];
@@ -1441,6 +1443,18 @@ function wyrmSpot(c, proj, ring, now) {
     return { x, y, ox: Math.cos(a) * ring * 1.3, oy: Math.sin(a) * ring * 0.7 - ring * 0.4, c, circling: a };
   }
   return { x, y, ox: ring * 0.9, oy: -ring * 0.5, c };
+}
+
+// A ship under one who sails: a hull rocking on the swell, a mast and a square sail. (x, y) is the waterline.
+function boat(ctx, x, y, col, now, k) {
+  const rock = Math.sin(now / 500 + x) * 0.06;
+  ctx.save(); ctx.translate(x, y + Math.sin(now / 380 + x) * 1.5); ctx.rotate(rock); ctx.scale(k, k);
+  ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-26, 3); ctx.quadraticCurveTo(-34, 5, -42, 3); ctx.moveTo(-24, 6); ctx.quadraticCurveTo(-31, 9, -38, 8); ctx.stroke();
+  ctx.fillStyle = "#6b4a2c"; ctx.strokeStyle = "#3a2408"; ctx.lineWidth = 1.2 / k;
+  ctx.beginPath(); ctx.moveTo(-22, -4); ctx.lineTo(24, -4); ctx.quadraticCurveTo(20, 6, 10, 6); ctx.lineTo(-14, 6); ctx.quadraticCurveTo(-21, 4, -22, -4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-1, -4); ctx.lineTo(-1, -40); ctx.stroke();
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-1, -38); ctx.quadraticCurveTo(14, -27, -1, -12); ctx.lineTo(-17, -12); ctx.quadraticCurveTo(-8, -27, -17, -38); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
 }
 
 // The Old Wyrm, drawn large: gold scales, a crest of horns, wings that beat on the wing and fold

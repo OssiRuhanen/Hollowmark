@@ -1928,6 +1928,10 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             if world.places.values().any(|p| p.owner.is_none()) {
                 levers.push("the free place your land grows toward, a road at a time (expand, \"cairn_ridge=on\" or off)".to_string());
             }
+            // Only to a people with land of its own beyond home where a roof of theirs stands.
+            if let Some(p) = world.places.iter().find(|(pid, _)| crate::economy::seat_bar(world, content, &c.faction, pid).is_none()).map(|(pid, _)| pid) {
+                levers.push(format!("moving your people's seat, its home, to your own land where a roof of yours stands (seat, \"{p}=on\": council, store and market go there {} days later)", crate::economy::SEAT_DAYS));
+            }
             if !levers.is_empty() {
                 let _ = writeln!(s, "{} by motion at home, by day, written under rule as what=how: {}.", if f.governance == "despot" { "You set" } else { "Your council sets" }, levers.join("; "));
             }
@@ -3530,6 +3534,10 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         Some((to, Some(next))) => format!(" Your people's land grows toward {}: the next land to take on the way is {} ({}h from home), by a watch post there.", world.place_name(&to), world.place_name(&next), world.distances(&f.home, who).get(&next).copied().unwrap_or(0)),
         Some((to, None)) => format!(" Your people would grow toward {}, but other peoples' land shuts every road there.", world.place_name(&to)),
         None => String::new(),
+    };
+    let grow = match &f.seat {
+        Some((to, due)) => format!("{grow} Your people's seat moves to {} on Day {}: the council, store and market go there.", world.place_name(to), crate::state::day_of(*due)),
+        None => grow,
     };
     let free = if !free.is_empty() {
         format!("{grow} Land no people holds, nearest your home: {}.", free.join(", "))

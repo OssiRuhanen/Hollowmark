@@ -693,6 +693,7 @@ impl<'a> Sim<'a> {
             let text = if freed { format!("{them} take {place} back: they held it {} days with no enemy there.", crate::state::OCCUPY_DAYS) } else { format!("{them} occupy {place}: they held it {} days with none of its people there. It is theirs to rule till peace, and theirs to ask for in a treaty.", crate::state::OCCUPY_DAYS) };
             self.log.push(self.world.tick, "council", Some(&pid), &[], text);
         }
+        crate::economy::reseat(&mut self.world, self.content, &mut self.log);
         crate::war::dawn(&mut self.world, &mut self.log);
         crate::spy::dawn(&mut self.world, &mut self.log);
         // A lone ruler's people never go unruled: the Last Dawn's leader died while Brother Malachias

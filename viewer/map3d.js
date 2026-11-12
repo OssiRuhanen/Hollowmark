@@ -463,7 +463,7 @@ let landGood = null;
 
 function tokenTargets(now) {
   const t = state.tick + Math.min(2, clock.rate * (now - clock.at)), index = field.index, out = [], stand = {};
-  const walk = (s, from, to, f) => { const [x, y] = field.along(index[from], index[to], Math.min(1, Math.max(0, f))); s.at = [x + (hashOf(s.id) - 0.5) * 5, y + (hashOf(s.id + "y") - 0.5) * 5]; s.to = to; out.push(s); };
+  const walk = (s, from, to, f) => { const [x, y] = field.along(index[from], index[to], Math.min(1, Math.max(0, f))); s.at = [x + (hashOf(s.id) - 0.5) * 5, y + (hashOf(s.id + "y") - 0.5) * 5]; s.to = to; s.sea = (state.lanes || []).some(([a, b]) => (a === from && b === to) || (a === to && b === from)); out.push(s); };
   // A creature or wagon on its way walks from where it was to where it heads (half an hour a map unit).
   const roam = (s, m) => {
     if (!(m.place in index)) return;
@@ -525,6 +525,15 @@ function drawTokens(now, dt) {
     s.x = at.x; s.y = at.y; s.h = field.standAt(at.x, at.y);
     const big = (s.id === chosen ? 1.35 : 1) * size, people = s.c?.faction || s.m?.faction || s.fid, col = people ? factionColor[people] || "#888" : "#6a5a48";
     if (s.c) { put("cone", s.x, s.h, s.y, big, big, big, col); put("ball", s.x, s.h, s.y, big, big, big, s.id === chosen ? "#ffffff" : s.c.player ? "#f2c84b" : "#dcb893"); }
+    else if (s.w && s.sea) {
+      // A wagon's goods crossing a sea lane go in its people's ship: a hull, a mast, a sail in their colour.
+      const u = 0.95 * big, bob = Math.sin(now / 420 + hashOf(s.id) * 6) * 0.15;
+      turned.setFromAxisAngle(up, -(at.dir ?? hashOf(s.id) * 6));
+      part("box", s, u, 0, 0.3 + bob, 0, 4.2, 0.7, 1.5, "#6b4a2c");
+      part("box", s, u, 2.4, 0.45 + bob, 0, 0.9, 0.5, 0.9, "#6b4a2c");
+      part("box", s, u, 0, 2.2 + bob, 0, 0.12, 3.4, 0.12, "#4a3422");
+      part("box", s, u, 0, 2.6 + bob, 0, 0.08, 2.0, 2.2, col);
+    }
     else if (s.w) {
       // A wagon: a bed on four wheels under a hooped cover with a band in its people's colour, an ox in the shafts.
       const u = 0.95 * big, going = s.to ? Math.sin(now / 130 + hashOf(s.id) * 6) : 0;
@@ -836,6 +845,14 @@ function growOf(me) {
   }
   return { to };
 }
+// Moving one's seat here (the seat lever): one's own land with a roof of one's people's; the engine says no otherwise.
+function seatHtml(pl) {
+  const me = host && mine(), f = me && state.factions[me];
+  if (!f || !myPeoples.has(me) || f.home === pl.pid) return "";
+  if (f.seat?.[0] === pl.pid) return `<p class="good">🏰 Your seat moves here on Day ${Math.floor(f.seat[1] / 24) + 1} <button data-seat="${esc(pl.pid)}=off">Stay</button></p>`;
+  if (pl.p.owner !== me) return "";
+  return `<p><button data-seat="${esc(pl.pid)}=on" title="In 3 days the council, store and market move here; needs a house or hall of your people's here">🏰 Move our seat here</button></p>`;
+}
 function growHtml(pl) {
   const me = host && mine(), p = pl.p;
   if (!me || !myPeoples.has(me)) return "";
@@ -881,7 +898,7 @@ function drawCard() {
   const here = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid);
   card.innerHTML = `<button data-close="1" title="Close">×</button><h3>${placeIcon(p.kind)} ${esc(p.name)}</h3>
     ${host ? `<button class="m3-enter" data-enter="${esc(pl.pid)}" title="Or click the place twice">Step in ›</button>` : ""}
-    ${warHtml(pl, here)}${growHtml(pl)}
+    ${warHtml(pl, here)}${growHtml(pl)}${seatHtml(pl)}
     <div class="muted">${esc(p.kind)} · ${p.owner ? "land of " + name(p.owner) : "no one's land"}${p.occupier ? " · held by " + name(p.occupier) : ""}</div>
     <p>${esc((p.description || "").split(/(?<=[.;]) /)[0])}</p>
     ${p.resources?.length ? `<p><span class="muted">Yields</span> ${p.resources.map((r) => esc(r.item.replace(/_/g, " "))).join(", ")}</p>` : ""}
@@ -1139,7 +1156,7 @@ function start() {
     const pl = field.places.find((p) => p.pid === e.target.closest("[data-home]")?.dataset.home);
     if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
   };
-  $("#m3-card").onclick = (e) => { if (e.target.dataset.grow) { realmSend("expand", e.target.dataset.grow); e.target.disabled = true; e.target.textContent = "🧭 Sent: set the next hour played"; return; } if (e.target.dataset.claim) { realmSend("spy", e.target.dataset.claim); e.target.disabled = true; e.target.textContent = "⚑ Sent: forged the next hour played"; return; } if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); if (e.target.dataset.enter || e.target.dataset.close) pick(null); };
+  $("#m3-card").onclick = (e) => { if (e.target.dataset.grow) { realmSend("expand", e.target.dataset.grow); e.target.disabled = true; e.target.textContent = "🧭 Sent: set the next hour played"; return; } if (e.target.dataset.seat) { realmSend("seat", e.target.dataset.seat); e.target.disabled = true; e.target.textContent = "🏰 Sent: set the next hour played"; return; } if (e.target.dataset.claim) { realmSend("spy", e.target.dataset.claim); e.target.disabled = true; e.target.textContent = "⚑ Sent: forged the next hour played"; return; } if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); if (e.target.dataset.enter || e.target.dataset.close) pick(null); };
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   scene = new THREE.Scene();
   scene.background = new THREE.Color(...HAZE);
