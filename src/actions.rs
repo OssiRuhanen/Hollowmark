@@ -5142,6 +5142,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             let ridden = mount(world, &c).filter(|_| ride_hours(world, content, &c, hours) < journey(&c, content, hours));
             let hours = ride_hours(world, content, &c, hours);
+            // Artefici set off 29h from the Timber Hulk to Isola Ardente at hunger 48, thirst 45 with
+            // neither, past the warning, and died on the road (session 1455); the Stair sold fish 2h off.
+            // A road one cannot outlast is refused while a nearer place can be reached first.
+            if let Some((left, what)) = want_in(world, content, &c, hours as f32 - 4.0) {
+                let mut near: Vec<(u64, &String)> = world.places.keys().filter(|p| **p != here).filter_map(|p| world.route(&here, p, cid).filter(|r| (r.0 as f32) < left).map(|r| (r.0, p))).collect();
+                near.sort();
+                if !near.is_empty() {
+                    let list: Vec<String> = near.iter().take(3).map(|(h, p)| format!("{} {h}h", world.place_name(p))).collect();
+                    return Err(format!("the road is {hours}h and you carry no {what}: you would be wasting for want of it some {left:.0}h out; get {what} here or nearer first ({})", list.join(", ")));
+                }
+            }
             wear(world, content, cid, Some("travel"), log);
             // The mount goes the same road at the rider's pace and waits where they get down.
             let riding = ridden.map_or(String::new(), |(id, _)| {
@@ -20287,6 +20298,25 @@ mod tests {
         let to = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
         begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::from([("bread".to_string(), 4)]) }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory["bread"], 4, "{:?} {:?} {:?}", w.characters["edda"].chest, w.characters["edda"].inventory, log.events.iter().rev().take(4).map(|e| &e.text).collect::<Vec<_>>());
+    }
+
+    // Session 1455: Artefici set off 29h with no food or water at hunger 48 and died on the road.
+    #[test]
+    fn a_road_one_cannot_outlast_is_refused_while_a_nearer_place_can_be_reached() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let mut far: Vec<(u64, String)> = w.places.keys().filter(|p| **p != home && !w.places[*p].hidden).filter_map(|p| w.route(&home, p, "edda").map(|r| (r.0, p.clone()))).collect();
+        far.sort();
+        let (hours, to) = far.last().unwrap().clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.asleep, e.activity, e.chest, e.inventory) = (to.clone(), false, None, Bag::new(), Bag::new());
+        (e.hunger, e.thirst) = (100.0 - (hours as f32 - 6.0).max(1.0) * 2.5, 0.0);
+        e.inventory.insert("water".into(), 3);
+        let err = begin(&mut w, &c, "edda", Action::Move { to: home.clone(), carry: Bag::new() }, "", &mut log).unwrap_err();
+        assert!(err.contains("carry no food"), "{err}");
+        w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 3);
+        begin(&mut w, &c, "edda", Action::Move { to: home, carry: Bag::new() }, "", &mut log).unwrap();
     }
 
     // Session 1404: what was taken from the store went into one's own home on leaving (Archeon's
