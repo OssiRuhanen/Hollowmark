@@ -530,5 +530,11 @@
   "road_litter": "litter",
   "wheel_road_litter": "lash_litter",
   "coach": "horse",
-  "build_coach": "break_horse"
+  "build_coach": "break_horse",
+  "parched_grain": "bread",
+  "parch_wheat": "griddle_bread",
+  "straw_skep": "reed_smoker",
+  "plait_skep": "weave_reed_smoker",
+  "burn_corn_king": "quicken_furrows",
+  "walk_the_bounds": "quicken_furrows"
 }

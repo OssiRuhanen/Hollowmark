@@ -212,7 +212,8 @@
     "id": "no_need_lines",
     "note": "A cut: under 'What your goals still need' each missing input gets a '- need N more X: gather at ..., stockpile ..., order ...' line, 1,000-2,000 chars in most prompts of session 1446 (a tenth of the day), saying where every input lies though the night already planned the way; the recipe lines stay, and the options name places and makers. Does the day act as well with only what the goals need, not where each part lies?",
     "cut": ["    - need "],
-    "born": 1446
+    "born": 1446,
+    "ended": "won: with others 27.3% vs plain 24.3%, failed 9.7% vs 8.6%, idle 12.2% vs 12.0%, deeds 46.6% vs 47.8% (under 2 fewer), 9% shorter, 3,042 decisions (session 1459); the next fix wake writes it into the plain prompt"
   },
   {
     "id": "no_deals",
@@ -246,6 +247,12 @@
     "note": "A cut of two lines that point away from where one stands (session 1458): 'Your unfinished work elsewhere' named Vittoria's sites 26-30h off in every prompt while she starved at Ashford Fields, and 'A tool would speed your ...' names a tool to make, order or buy before the deed at hand; 50 travel bounces this session. Does the day act as well with only what lies here and its goals?",
     "cut": ["Your unfinished work elsewhere: ", "A tool would speed your "],
     "born": 1458
+  },
+  {
+    "id": "short_glosses",
+    "note": "A wording made shorter (session 1459): the longest options are the market (319 chars a prompt), travel (230) and drill (227); 'drill, 2h each, nothing made but practice:' and 'each sold lowers its price;' explain how the verb works, which belongs to the night's rules and the failure message (a lab with labels cut so failed less and traded more, Oct 25). Does the day act as well with the bare labels?",
+    "replace": [["drill, 2h each, nothing made but practice: ", "drill: "], ["; each sold lowers its price", ""]],
+    "born": 1459
   },
   {
     "id": "rival",

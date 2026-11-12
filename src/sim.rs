@@ -3836,12 +3836,12 @@ mod tests {
         let home = w.factions[&w.characters["edda"].faction].home.clone();
         let e = w.characters.get_mut("edda").unwrap();
         e.place = home;
-        e.chest.insert("parched_grain".into(), 3);
-        let action = Action::Deposit { items: [("parched_grain".to_string(), 3)].into() };
+        e.chest.insert("salt_fish".into(), 3);
+        let action = Action::Deposit { items: [("salt_fish".to_string(), 3)].into() };
         let before = held(&w, "edda", &action);
         begin(&mut w, &content, "edda", action.clone(), "", &mut log).unwrap();
         let text = moved("deposit items {}".into(), &action, &before, &held(&w, "edda", &action));
-        assert_eq!(text, r#"deposit items {"items":{"parched_grain":3}}"#);
+        assert_eq!(text, r#"deposit items {"items":{"salt_fish":3}}"#);
     }
 
     // Rule: a meeting agreed in talk is kept or broken; those who came trust each other more and

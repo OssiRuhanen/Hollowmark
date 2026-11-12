@@ -11726,6 +11726,12 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         }
         grown.retain(|_, n| *n > 0);
         told.push(format!("{} spring up green in the fields", content.bag_text(&grown)));
+        // No furrow was quickened in 14 days while the Marevanti League starved on its own land
+        // (session 1459): a quickening on another people's land is a gift they remember.
+        if let Some(f) = world.places[&c.place].owner.clone().filter(|f| *f != c.faction && !world.is_hostile(f, &c.faction)) {
+            world.relate(&c.faction, &f, 10);
+            told.push(format!("{} will remember it: the two peoples stand 10 warmer", world.factions.get(&f).map_or(f.clone(), |x| x.name.clone())));
+        }
     }
     // Adanneon lost the Pact's Bloodbriar wheat and flax to Brotherhood blights three times, and no field could be kept (session 1009).
     if rite.ward > 0 {
@@ -15827,6 +15833,31 @@ mod tests {
         assert!(w.places["fields"].lamplit >= w.tick + 6 * 24);
         let err = begin(&mut w, &c, "edda", Action::Craft { recipe: "sow_blight".into(), times: 1 }, "", &mut log).unwrap_err();
         assert!(err.contains("field-lamps"), "{err}");
+    }
+
+    // Rule: furrows quickened on another people's land warm the two peoples 10 (session 1459: no furrow
+    // was quickened in 14 days while the Marevanti League starved).
+    #[test]
+    fn quickening_anothers_fields_warms_their_people() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let a = w.characters["edda"].faction.clone();
+        let b = w.factions.keys().find(|f| **f != a && w.markets.contains_key(&w.factions[*f].home)).unwrap().clone();
+        w.peace(&a, &b, 0);
+        w.relations.clear();
+        let fields = w.places.get_mut("fields").unwrap();
+        fields.owner = Some(b.clone());
+        for r in fields.resources.iter_mut().filter(|r| r.def.skill == "farming") { r.def.stock = 0.0; }
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity, e.asleep) = ("fields".into(), None, false);
+        e.skills.insert("farming".into(), 4000.0);
+        e.inventory = Bag::from([("harvest_crown".into(), 1), ("bone_meal".into(), 2), ("wheat".into(), 20), ("holy_water".into(), 2), ("water".into(), 2)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "quicken_furrows".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 4;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.relation(&a, &b), 10);
+        assert!(w.places["fields"].lamplit >= w.tick + 29 * 24);
     }
 
     // Rule: fire-baskets are kept for the cold, and kindled in winter they lift it from the place a week (session 1015).
