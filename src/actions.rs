@@ -2415,12 +2415,15 @@ fn gone_from_pack(world: &World, content: &Content, c: &Character, items: &Bag) 
         let here = if m.place == c.place { " here" } else { "" };
         Some(format!("; {} of your people carries the {}{here} now: {LEFT_PACK} and is theirs to store, so that part of your plan is done: drop it, or ask them for it", m.name, content.item_name(k)))
     });
-    let deed = c.thoughts.iter().rev().filter(|t| t.tick + 24 >= tick && t.failed.is_none()).find_map(|t| {
+    // Beard gave Jack his iron mail at 14:00, tried to give it again 27 hours later and was told Bob
+    // (who held another) carried it (chat note 257.1, session 1464): a deed of the last two days counts.
+    let deed = c.thoughts.iter().rev().filter(|t| t.tick + 48 >= tick && t.failed.is_none()).find_map(|t| {
+        let when = ["", "yesterday ", "two days ago "][(day_of(tick) - day_of(t.tick)).min(2) as usize];
         let args = &t.action[t.action.find(" {\"")?..];
         let what: Vec<String> = gone.iter().filter(|k| args.contains(&format!("\"{k}\"")) || args.contains(&format!("\"{}\"", content.item_name(k)))).map(|k| content.item_name(k)).collect();
         let done = [("give", "gave away"), ("deposit", "stored"), ("put goods", "put away"), ("sell", "sold"), ("keep your one stall", "put on your stall")]
             .iter().find(|(p, _)| t.action.starts_with(p))?.1;
-        (!what.is_empty()).then(|| format!("; at {}:00 you {done} the {}: {LEFT_PACK}, so that part of your plan is done: drop it and do the next thing", hour_of(t.tick), what.join(", ")))
+        (!what.is_empty()).then(|| format!("; {when}at {}:00 you {done} the {}: {LEFT_PACK}, so that part of your plan is done: drop it and do the next thing", hour_of(t.tick), what.join(", ")))
     });
     deed.or_else(mate).unwrap_or_default()
 }
