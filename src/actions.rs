@@ -10992,7 +10992,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             };
             // The robbed are told what would have kept watch, as a pack's owner is told of coffers.
             let dog = match &bells {
-                None => content.items.values().filter(|d| d.alarm > 0.0 && d.wear > 0.0).min_by_key(|d| d.value).map_or(String::new(), |d| format!("; a {} chained at the store would have bayed", d.name)),
+                None => content.items.values().filter(|d| d.alarm > 0.0 && d.bane).min_by_key(|d| d.value).map_or(String::new(), |d| format!("; a {} chained at the store would have bayed", d.name)),
                 Some(_) => String::new(),
             };
             log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}{forced}{sign}{dog}.", bag_text_coins(content, items)), json!({"news_for": fid}));

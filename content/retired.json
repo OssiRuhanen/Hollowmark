@@ -197,8 +197,8 @@
   "boil_pottage": "boil_fish_pottage",
   "ratter": "boarhound",
   "train_ratter": "train_boarhound",
-  "watchdog": "mastiff",
-  "chain_watchdog": "keep_mastiff",
+  "watchdog": "boarhound",
+  "chain_watchdog": "train_boarhound",
   "backed_bow": "longbow",
   "back_bow": "carve_longbow",
   "fletch_arrows": "fletch_wax_arrows",
@@ -334,8 +334,8 @@
   "lace_muzzle": "braid_halter",
   "cheese_wheel": "cheese",
   "rind_cheese": "press_cheese",
-  "prize_boar": "sheepdog",
-  "breed_prize_boar": "train_sheepdog",
+  "prize_boar": "bloodhound",
+  "breed_prize_boar": "train_bloodhound",
   "fatten_hog": "butcher_pig",
   "metheglin": "berserker_mead",
   "brew_metheglin": "brew_berserker_mead",
@@ -520,5 +520,9 @@
   "carve_flute": "stretch_tabor",
   "beat_war_drums": "sing_battle_hymn",
   "cast_grave_pall": "wasting_curse",
-  "bind_phylactery": "cast_death_mask"
+  "bind_phylactery": "cast_death_mask",
+  "mastiff": "boarhound",
+  "keep_mastiff": "train_boarhound",
+  "sheepdog": "bloodhound",
+  "train_sheepdog": "train_bloodhound"
 }

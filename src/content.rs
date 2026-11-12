@@ -1975,7 +1975,8 @@ impl Content {
             }
             format!(" (+{} strength on top of your weapon while you carry a {}; a fight may spend one)", i.power, with.join(" or "))
         } else if i.bane && i.kind == "ward" {
-            format!(" (+{} strength; at your heel, rats, wolves, bears and other beasts hit you less often and you hit them harder, spending nothing; a fight may wear it out)", i.power)
+            let bays = if i.alarm > 0.0 { format!("; kept in a stockpile, home or pack it bays when a thief reaches in, +{:.0}% likelier caught", i.alarm * 100.0) } else { String::new() };
+            format!(" (+{} strength; at your heel, rats, wolves, bears and other beasts hit you less often and you hit them harder, spending nothing{bays}; a fight or a thief may wear it out)", i.power)
         } else if i.bane {
             " (carried, rats, wolves, bears and other beasts hit you less often and you hit them harder; a fight with beasts spends one)".into()
         } else if i.steels {
