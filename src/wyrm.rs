@@ -293,16 +293,28 @@ fn heading(world: &World, from: &str, to: &str) -> &'static str {
     WAYS[((a + 22.5) / 45.0) as usize % 8]
 }
 
+/// What the night tells of the chart and the waking wyrm.
+const SMELT: &str = "Waking, the Old Wyrm smells its chart: it circles first over the home of a people holding any piece, even one it fell on last, for a tenth of their treasury.";
+
+/// Whether a people holds a piece of the Wardens' Chart (store, packs, chests, homes).
+fn holds_chart(world: &World, fid: &str) -> bool {
+    let h = world.holdings(fid);
+    (1..=7).any(|n| h.get(&chart_item(n)).is_some_and(|k| *k > 0))
+}
+
 /// The peoples it may circle over now: those with gold enough, left alone longest, never the one
-/// it last fell on.
+/// it last fell on unless they hold its chart.
 fn targets(world: &World, c: &Character) -> Vec<String> {
     let last = world.wyrm.raided.iter().max_by_key(|(_, t)| **t).map(|(f, _)| f.clone());
-    let mut t: Vec<(String, u64)> = world.factions.iter()
-        .filter(|(fid, f)| **fid != c.faction && f.treasury >= MIN_TREASURY && last.as_ref() != Some(*fid) && world.characters.values().any(|o| o.alive && o.faction == **fid))
-        .map(|(fid, _)| (fid.clone(), world.wyrm.raided.get(fid).copied().unwrap_or(0)))
+    let mut t: Vec<(String, u64, bool)> = world.factions.iter()
+        .filter(|(fid, f)| **fid != c.faction && f.treasury >= MIN_TREASURY && world.characters.values().any(|o| o.alive && o.faction == **fid))
+        .map(|(fid, _)| (fid.clone(), world.wyrm.raided.get(fid).copied().unwrap_or(0), holds_chart(world, fid)))
+        .filter(|x| x.2 || last.as_ref() != Some(&x.0))
         .collect();
-    // A thief's people come first: the wyrm has their scent.
-    t.sort_by_key(|x| (world.wyrm.wronged.as_ref() != Some(&x.0), x.1));
+    // A thief's people come first: the wyrm has their scent. Then who holds its chart: the Pact kept
+    // all seven pieces in its store some 100 sessions while every people's aim asked "a willing
+    // bearer" and none went, and no raid was made in 20 sessions (session 1457).
+    t.sort_by_key(|x| (world.wyrm.wronged.as_ref() != Some(&x.0), !x.2, x.1));
     t.into_iter().take(OFFERED).map(|x| x.0).collect()
 }
 
@@ -726,7 +738,8 @@ fn view(world: &World, c: &Character) -> String {
             continue;
         }
         let last = world.wyrm.raided.get(fid).map_or("never fallen on".into(), |t| format!("last fallen on {}", clock(*t)));
-        let _ = writeln!(s, "- {} [{fid}] at {} [{}]: {folk} folk, treasury {}; {last}", f.name, world.place_name(&f.home), f.home, f.treasury);
+        let chart = if holds_chart(world, fid) { "; you smell your chart on them" } else { "" };
+        let _ = writeln!(s, "- {} [{fid}] at {} [{}]: {folk} folk, treasury {}; {last}{chart}", f.name, world.place_name(&f.home), f.home, f.treasury);
     }
     let known: Vec<String> = c.mind.relations.iter().filter(|(_, r)| !r.note.is_empty() || r.trust != 0).filter_map(|(id, r)| {
         let o = world.characters.get(id).filter(|o| o.alive)?;
@@ -1361,7 +1374,7 @@ fn seals_line(world: &World, c: &Character) -> String {
             if let (Some((place, lair, within)), Some(at)) = (lair_within(world), chart_lies(world, &chart_item(7))) {
                 let one = (1..=7).all(|n| chart_lies(world, &chart_item(n)).as_deref() == Some(at.as_str()));
                 let at = if one { format!("all seven lie {at}") } else { format!("they lie apart, the seventh {at}") };
-                let _ = writeln!(s, "All seven seals are broken, and the Wardens' Chart is whole in the valley: {at}. Who carries all seven knows the way into the Old Wyrm's lair, {place} [{lair}]; {within} A piece is had by trade, gift, theft or raid (name it in what you take).");
+                let _ = writeln!(s, "All seven seals are broken, and the Wardens' Chart is whole in the valley: {at}. Who carries all seven knows the way into the Old Wyrm's lair, {place} [{lair}]; {within} A piece is had by trade, gift, theft or raid (name it in what you take). {SMELT}");
             }
             return s;
         }
@@ -1379,6 +1392,9 @@ fn seals_line(world: &World, c: &Character) -> String {
         for r in world.wyrm.rites.iter().filter(|r| r.who == c.id && r.seal == x.n).rev().take(5) {
             let _ = writeln!(s, "  your rite {}: {} at {}: held{}", clock(r.tick), r.items.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", "), world.place_name(&r.place), if r.warm { ", the stones warm" } else { "" });
         }
+    }
+    if !held.is_empty() && world.characters.values().any(|o| is(o) && o.alive) {
+        let _ = writeln!(s, "{SMELT} Your people hold some: carry the whole chart into its lair, or let the pieces go by trade, gift or theft.");
     }
     for (x, holder) in held {
         let _ = writeln!(s, "The {} chart piece ({holder}): {}", ord(x.n), x.chart);
@@ -1528,6 +1544,9 @@ mod tests {
         assert!(!first.is_empty());
         w.wyrm.raided.insert(first[0].clone(), 50);
         assert!(!targets(&w, &c).contains(&first[0]));
+        // Rule: who holds a chart piece comes first, even fallen on last (session 1457).
+        w.factions.get_mut(&first[0]).unwrap().stockpile.insert(chart_item(3), 1);
+        assert_eq!(targets(&w, &c)[0], first[0]);
     }
 
     // Rule: a seal breaks only by its whole rite (place, things, hour, skill); a wrong rite spends

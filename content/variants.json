@@ -225,7 +225,14 @@
     "id": "no_flaw_text",
     "note": "A cut: the flaw and virtue glosses in YOU (some 400-600 chars for those who hold one; Vaelith's greed and generosity, session 1443) explain what the engine already does to them, and the night plans with them; the craving and fading lines that ask an answer now stay. Does the day act as well without the gloss?",
     "cut": ["Your virtue (", "Your flaw: "],
-    "born": 1443
+    "born": 1443,
+    "ended": "won: with others 26.6% vs plain 24.1%, failed 7.7% vs 8.7%, idle 13.6% vs 12.5%, deeds 46.0% vs 47.6% (under 2 fewer), 5% shorter, 3,168 decisions (session 1457); the next fix wake writes it into the plain prompt (craving and fading lines kept)"
+  },
+  {
+    "id": "use_kept",
+    "note": "A line above the options: the goals of session 1457 were nearly all 'retain', 'keep', 'reserve' (Nick's sword and mail, Ted's whetstones, Rufus's stiletto and picks, Jaquki's six greataxes, the Pact's seven chart pieces), while 0 raids and 2 buildings were finished. Does naming kept gear as idle turn hoarding into use: the fight, the job, the trip it was kept for?",
+    "add": "What you keep back does nothing until used: the blade kept for a fight, the picks kept for a job, the goods kept for a trip.",
+    "born": 1457
   },
   {
     "id": "dare",
