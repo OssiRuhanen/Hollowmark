@@ -213,7 +213,7 @@
     "note": "A cut: under 'What your goals still need' each missing input gets a '- need N more X: gather at ..., stockpile ..., order ...' line, 1,000-2,000 chars in most prompts of session 1446 (a tenth of the day), saying where every input lies though the night already planned the way; the recipe lines stay, and the options name places and makers. Does the day act as well with only what the goals need, not where each part lies?",
     "cut": ["    - need "],
     "born": 1446,
-    "ended": "won: with others 27.3% vs plain 24.3%, failed 9.7% vs 8.6%, idle 12.2% vs 12.0%, deeds 46.6% vs 47.8% (under 2 fewer), 9% shorter, 3,042 decisions (session 1459); the next fix wake writes it into the plain prompt"
+    "ended": "won: with others 27.3% vs plain 24.3%, failed 9.7% vs 8.6%, idle 12.2% vs 12.0%, deeds 46.6% vs 47.8% (under 2 fewer), 9% shorter, 3,042 decisions (session 1459); written into the plain prompt at wake 1473 (missing_lines gone; the goal and recipe lines stay)"
   },
   {
     "id": "no_deals",
@@ -227,7 +227,7 @@
     "note": "A cut: the flaw and virtue glosses in YOU (some 400-600 chars for those who hold one; Vaelith's greed and generosity, session 1443) explain what the engine already does to them, and the night plans with them; the craving and fading lines that ask an answer now stay. Does the day act as well without the gloss?",
     "cut": ["Your virtue (", "Your flaw: "],
     "born": 1443,
-    "ended": "won: with others 26.6% vs plain 24.1%, failed 7.7% vs 8.7%, idle 13.6% vs 12.5%, deeds 46.0% vs 47.6% (under 2 fewer), 5% shorter, 3,168 decisions (session 1457); the next fix wake writes it into the plain prompt (craving and fading lines kept)"
+    "ended": "won: with others 26.6% vs plain 24.1%, failed 7.7% vs 8.7%, idle 13.6% vs 12.5%, deeds 46.0% vs 47.6% (under 2 fewer), 5% shorter, 3,168 decisions (session 1457); written into the plain prompt at wake 1473 (by day only; the night and talk keep the flaw, craving and fading lines kept)"
   },
   {
     "id": "use_kept",
@@ -264,7 +264,14 @@
     "id": "short_glosses",
     "note": "A wording made shorter (session 1459): the longest options are the market (319 chars a prompt), travel (230) and drill (227); 'drill, 2h each, nothing made but practice:' and 'each sold lowers its price;' explain how the verb works, which belongs to the night's rules and the failure message (a lab with labels cut so failed less and traded more, Oct 25). Does the day act as well with the bare labels?",
     "replace": [["drill, 2h each, nothing made but practice: ", "drill: "], ["; each sold lowers its price", ""]],
-    "born": 1459
+    "born": 1459,
+    "ended": "even: failed 8.9% vs plain 8.1%, idle 11.8% vs 10.9%, deeds 47.7% vs 48.2%, with others 25.5% vs 24.9%, 0% shorter (not 5%), 3,073 decisions (session 1473)"
+  },
+  {
+    "id": "no_here_roll",
+    "note": "A cut of two lines in HERE that seldom decide a deed (Jaquki at Bloodbriar, session 1473): 'Creatures here:' names every minion of one's own people at home (19 at Bloodbriar) and every beast passing, though the attack, tame and command options name what can be fought or ordered, and 'Reputation: N' stands in every prompt with no deed that spends it. Does the day act as well without them?",
+    "cut": ["Creatures here: ", "Reputation: "],
+    "born": 1473
   },
   {
     "id": "master_work",
@@ -314,7 +321,7 @@
     "born": 1443,
     "note": "A cut of three long rolls (Garrick, session 1443): the 'Farther:' places past the near ones (2,380 chars), every fellow believer and where they stand (1,556) and every trade with one's level in it (1,512), some 7% of the night. Travel names any place by day, preaching finds its flock where it stands, and the professions answer rarely changes. Does the night plan as well without them?",
     "cut": ["Farther: ", "Fellow believers: ", "Trades: "],
-    "ended": "won: failed 9.2% vs plain 8.0%, idle 12.6% vs 12.3%, deeds 47.7% vs 48.1%, with others 24.8% vs 25.4%, as well within 2 points and 7% shorter, 614 nights, 5,850 decisions (session 1463); to be written into the night prompt on the next fix wake"
+    "ended": "won: failed 9.2% vs plain 8.0%, idle 12.6% vs 12.3%, deeds 47.7% vs 48.1%, with others 24.8% vs 25.4%, as well within 2 points and 7% shorter, 614 nights, 5,850 decisions (session 1463); written into the night prompt at wake 1473 (the trades roll kept for one choosing their trades)"
   },
   {
     "id": "no_rare_rolls",

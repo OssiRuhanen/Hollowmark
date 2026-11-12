@@ -533,57 +533,6 @@ pub fn rank_sources(c: &Character, src: &mut Vec<String>) {
     src.retain(|x| !x.starts_with("offer ") || !std::mem::replace(&mut asked, true));
 }
 
-fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, build: bool, out: &mut String) {
-    for (item, n) in missing {
-        let mut src = missing_sources(world, content, c, item);
-        // Four ways, those at hand first: Cerys's three wants ran to 1,900 characters of far
-        // fields, stalls and enemy stores (session 466); the night plans the rest. Ways to get it
-        // outright go before crafting it or asking for it: crafts and "ask X" lines that
-        // merely stood here pushed out every field and stall for 345 of 2,056 needs, and Corvin
-        // tried melt_glass 18 times with stone 2h off unnamed (sessions 475-479).
-        rank_sources(c, &mut src);
-        src.truncate(4);
-        // Hester's tower wanted 954 stone and 355 plank, told of saw_planks and far quarries, never of
-        // the shingles, frames, ashlar or rubble cores a building takes in their stead (session 394).
-        for (rid, r) in content.recipes.iter().filter(|(_, r)| build && skill_level(c, &r.skill) >= r.min_skill) {
-            if let Some((o, m)) = r.outputs.iter().find_map(|(o, m)| Some((o, m * content.items.get(o)?.stands_for.get(item)?))) {
-                let at = src.iter().position(|s| s.starts_with("your enemy")).unwrap_or(src.len());
-                // Grist tried bind_thatch twice with no farm at hand: name the station (session 580).
-                let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
-                src.insert(at, format!("craft {rid} from {}{st}: {} stands for {m} {}", content.bag_text(&r.inputs), content.item_name(o), content.item_name(item)));
-            }
-        }
-        // The Brotherhood's wall wanted 2,760 stone, its purse 336k, and none of them could hew
-        // what stands for most: name that and its best maker (session 1108).
-        let stands = |r: &crate::content::RecipeDef| r.outputs.keys().filter_map(|o| Some((o.clone(), *content.items.get(o)?.stands_for.get(item)?))).max_by_key(|x| x.1);
-        let own = content.recipes.values().filter(|r| skill_level(c, &r.skill) >= r.min_skill).filter_map(|r| stands(r)).map(|x| x.1).max().unwrap_or(0);
-        if let Some((r, (o, m))) = content.recipes.values().filter(|r| build && skill_level(c, &r.skill) < r.min_skill).filter_map(|r| Some((r, stands(r)?))).filter(|x| x.1.1 > own).max_by_key(|x| x.1.1) {
-            if let Some(w) = world.characters.values().filter(|w| w.alive && skill_level(w, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == w.faction)).max_by_key(|w| skill_level(w, &r.skill)) {
-                src.push(format!("order {} of {} [{}] ({} {}): each stands for {m} {}", content.item_name(&o), w.name, w.id, r.skill, skill_level(w, &r.skill), content.item_name(item)));
-            }
-        }
-        // The Brotherhood's wall stood at 76 of 90 for want of 162 plank, 267k coins in its
-        // treasury, told to bind thatch at a farm while the caravan sold 94 thatch at 8c (session
-        // 993): name what stands for it on sale.
-        let d = &content.caravan;
-        let (stock, now) = (if world.caravan.kept { &world.caravan.stock } else { &d.sells }, d.place_now(world.tick));
-        for (o, m) in content.items.iter().filter(|_| build && !c.lich && world.knows_way(&c.id, now)).filter_map(|(o, i)| Some((o, i.stands_for.get(item)?))) {
-            if let Some(k) = stock.get(o).filter(|k| **k > 0) {
-                let when = d.stay(world.tick).map_or(format!("from {}", clock(d.next(world.tick))), |h| format!("until {}", clock(world.tick + d.stays_hours - h)));
-                src.insert(0, format!("buy {} at the caravan at {} ({when}, {k} left, {}c): each stands for {m} {}", content.item_name(o), world.place_name(now), actions::caravan_asks(content, o), content.item_name(item)));
-            }
-        }
-        let src = if [": ", " ("].iter().any(|e| out.contains(&format!("more {}{e}", content.item_name(item)))) { "see above".to_string() }
-            else if src.is_empty() { "no known source".to_string() } else { src.join("; ") };
-        // Ilyra took a wax candle "the Library has in stock" from a store with none, and 38% of
-        // takes failed so in sessions 1090-1099 (21 for wax candle, 21 for stone): at home, say it.
-        let store = world.factions.get(&c.faction).filter(|f| f.home == c.place)
-            .map(|f| match f.stockpile.get(item).copied().unwrap_or(0) { 0 => " (your people's store holds none)".to_string(), k => format!(" (counting the {k} in your people's store)") })
-            .unwrap_or_default();
-        let _ = writeln!(out, "    - need {n} more {}{store}: {src}", content.item_name(item));
-    }
-}
-
 /// The plan for a goal to build `b`: where it stands or is begun, what it costs and where
 /// that is to be had. True when that is all this target needs said.
 fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usable: &Bag, hours: &BTreeMap<String, u64>, out: &mut String) -> bool {
@@ -634,12 +583,6 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         .collect();
     if !sites.is_empty() {
         let _ = writeln!(out, "  - {}: started as {}; work on it there.", def.name, sites.join(", "));
-        // Eight builders planned the quarters four nights, told only "still wanting 144 iron
-        // ingot, 2539 stone", while Mirelake's clay and the warcamp's 90 bars lay untouched (s168).
-        let need = world.places.values().flat_map(|p| &p.sites).find(|s| ours(s) && !s.needed.is_empty());
-        if let Some(s) = need {
-            missing_lines(world, content, c, &bag_missing(usable, &s.needed), true, out);
-        }
         return true;
     }
     // A second oven at one place is pointless; a second ossuary or house adds capacity.
@@ -674,7 +617,6 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         }
         let now = if missing.is_empty() { "; you have everything, UPGRADE IT NOW" } else { "" };
         let _ = writeln!(out, "  - {}: done, your people's #{} stands here; to strengthen it, upgrade it to level {} (costs {}){now}.", def.name, x.id, x.level + 1, content.bag_text(&cost));
-        missing_lines(world, content, c, &missing, true, out);
         return true;
     }
     // Brann was told "your people have a stone wall at Hartsfell Downs; use it"
@@ -739,8 +681,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         // Rufus planned the Stair storehouse two nights, gathering for it, and never
         // laid the foundations that cost nothing (session 432).
         let lay = if c.place == home && !world.places[&home].sites.iter().any(|s| ours(&s)) && actions::own_waiting_site(world, c, &home).is_none() { "; lay its foundations here now, free, and work the materials in as they come" } else { "" };
-        let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}{lay}){}:", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
-        missing_lines(world, content, c, &missing, true, out);
+        let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}{lay}){}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
     }
     false
 }
@@ -833,19 +774,14 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 }
                 // Father Cain's goal named ring_dusk_bell as "3 wax candle, 1 holy water -> nothing", never the
                 // sanctus bell it is played on, and no one in the valley held one (session 1365).
-                let mut need = r.inputs.clone();
                 if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| c.inventory.get(*k).copied().unwrap_or(0) == 0) {
                     let _ = write!(line, "; played on a {} carried in your pack", content.item_name(k));
-                    need.insert(k.clone(), 1);
                 }
                 let _ = writeln!(out, "{line}");
-                missing_lines(world, content, c, &bag_missing(&usable, &need), false, &mut out);
             }
             if let Some(have) = &t.have {
-                let missing = bag_missing(&usable, have);
-                if !missing.is_empty() {
-                    let _ = writeln!(out, "  - collect {}:", content.bag_text(have));
-                    missing_lines(world, content, c, &missing, false, &mut out);
+                if !bag_missing(&usable, have).is_empty() {
+                    let _ = writeln!(out, "  - collect {}.", content.bag_text(have));
                 }
             }
         }
@@ -862,8 +798,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     let mending = plans.iter().any(|t| ["repair", "mend", "mainten"].iter().any(|w| t.contains(w)));
     if mending && worn.first().is_some_and(|w| !w.2) {
         let (b, need, _) = &worn[0];
-        let _ = writeln!(out, "  - repairing: nothing worn here can be mended from what you and your store hold; an hour on the {} #{} takes {}:", content.building_name(&b.kind), b.id, content.bag_text(need));
-        missing_lines(world, content, c, &bag_missing(&actions::mend_stores(world, c, b), need), false, &mut out);
+        let _ = writeln!(out, "  - repairing: nothing worn here can be mended from what you and your store hold; an hour on the {} #{} takes {}.", content.building_name(&b.kind), b.id, content.bag_text(need));
     } else if mending {
         // Handyman Pete walked Bloodbriar-Ashford Fields four times (56h) in session 1032 to mend the Pact's
         // war shrine, told what an hour takes only once there, never at home where the store was.
@@ -879,7 +814,6 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
             let missing = bag_missing(&c.inventory, need);
             if worn.is_empty() || !missing.is_empty() {
                 let _ = writeln!(out, "  - repairing: the {} #{} at {} ({h}h away) is worn; an hour there takes {}: carry it from here", content.building_name(&b.kind), b.id, world.place_name(p), content.bag_text(need));
-                missing_lines(world, content, c, &missing, false, &mut out);
             }
         }
     }
@@ -2122,18 +2056,15 @@ fn faith_line(world: &World, content: &Content, c: &Character, day: bool) -> Str
         Some(f) if day && !f.work.is_empty() => format!("Your faith: {}; its common work: {}\n", c.faith, f.work),
         Some(_) if day => format!("Your faith: {}.\n", c.faith),
         Some(f) => {
-            // Believers see each other and the work they share, so they act as one.
+            // No roll of fellow believers: the night plans as well without it (variant no_far_lists
+            // won with "Farther" and "Trades", 7% shorter, 614 nights, session 1463).
             let elder = crate::state::faith_elder(world, content, &c.faith).unwrap_or_default();
-            let kin: Vec<String> = world.characters.values().filter(|o| o.alive && o.faith == c.faith && o.id != c.id)
-                // Every believer's aim ran to 2.7k characters a night (Nov 2 2026): those beside one.
-                .map(|o| format!("{}{} at {}{}", o.name, if o.id == elder { " (elder)" } else { "" }, world.place_name(&o.place), o.mind.goals.first().filter(|_| o.place == c.place).map(|g| format!(" (aim: {})", g.text.trim_end_matches('.'))).unwrap_or_default())).collect();
-            let kin = if kin.is_empty() { String::new() } else { format!("Fellow believers: {}.\n", kin.join("; ")) };
             let work = match (f.work.is_empty(), elder == c.id) {
                 (false, _) => format!("Its common work, set by its elder{}: {}. Advance it together, not each for their own good.\n", if elder == c.id { " (you; preach with words to change it)" } else { "" }, f.work),
                 (true, true) => "As its elder (most devotion), you may set its believers a common work by preaching it with words (teaching).\n".into(),
                 (true, false) => String::new(),
             };
-            format!("Your faith: {} (first preached by {}; {} believers): {}\n{kin}{work}", c.faith, world.char_name(&f.prophet), flock(&c.faith), f.teaching)
+            format!("Your faith: {} (first preached by {}; {} believers): {}\n{work}", c.faith, world.char_name(&f.prophet), flock(&c.faith), f.teaching)
         }
         None if day => String::new(),
         None => {
@@ -2386,7 +2317,10 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods moved today stay: one line, and withdraw is the most failed store verb.
     s.push_str(&moved_today(world, c));
     s.push_str(&debts_due(world, content, c));
-    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, false));
+    // The flaw and virtue are the night's and talk's; by day only how they hold one now (variant
+    // no_flaw_text won, with others 26.6% vs 24.1%, failed 7.7% vs 8.7%, 5% shorter, session 1457).
+    let you: String = status_block(world, content, c, false).lines().filter(|l| !l.starts_with("Your virtue (") && !l.starts_with("Your flaw: ")).map(|l| format!("{l}\n")).collect();
+    let _ = writeln!(s, "\n== YOU ==\n{you}");
     // What decides the next step sits right above the options: models weigh
     // the end of a prompt most.
     let _ = writeln!(s, "== NOW ==");
@@ -2400,6 +2334,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
     s.push_str(&meetings(world, c));
+    // No "need N more X: sources" under each goal: the night plans where goods come from (variant
+    // no_need_lines won, with others 27.3% vs 24.3%, deeds 46.6% vs 47.8%, 9% shorter, session 1459).
     let hints = goal_hints(world, content, c);
     if !hints.is_empty() {
         let _ = writeln!(s, "What your goals still need:\n{hints}");
@@ -2484,8 +2420,8 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     // 288 of 331 places a plan named lay within 6h (sessions 475-479): farther ones are named
     // in full only when one's goals or plan name them.
     let aims = actions::aims(c);
-    let (near, far): (Vec<_>, Vec<_>) = places.into_iter().partition(|(pid, p)| reach[*pid] <= 6 || aims.contains(&p.name.to_lowercase()) || aims.contains(pid.as_str()));
-    for (pid, p) in near {
+    // The rest go unnamed (variant no_far_lists won, session 1463).
+    for (pid, p) in places.into_iter().filter(|(pid, p)| reach[*pid] <= 6 || aims.contains(&p.name.to_lowercase()) || aims.contains(pid.as_str())) {
         // One entry an item: Ashford listed water eight times and honeycomb six. What is spent
         // is left out: a quarter of 43 places' entries were "(0)" (session 471).
         let kinds: BTreeSet<&str> = p.resources.iter().map(|r| r.def.item.as_str()).collect();
@@ -2505,9 +2441,6 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             n => format!(" ; {n} hidden finds to explore{relic}"),
         };
         let _ = writeln!(s, "- {} [{pid}] {}, {}h: {}{finds}", p.name, p.kind, reach[pid], if res.is_empty() { "-".into() } else { res.join(", ") });
-    }
-    if !far.is_empty() {
-        let _ = writeln!(s, "Farther: {} (the day tells what grows there when you are near).", far.iter().map(|(pid, p)| format!("{} [{pid}] {}h", p.name, reach[*pid])).collect::<Vec<_>>().join(", "));
     }
     // A people's own buildings and crafts are told to them alone.
     let ours = |f: &[String]| f.is_empty() || f.contains(&c.faction);
@@ -3209,7 +3142,10 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
             _ => format!("{k} ({skills})"),
         }
     }).collect();
-    let _ = writeln!(s, "Trades: {}", line.join("; "));
+    // The roll of trades only to one choosing (variant no_far_lists cut it, session 1463).
+    if choosing {
+        let _ = writeln!(s, "Trades: {}", line.join("; "));
+    }
     // Edda (a crypt) and Cerys (a storehouse), bakers both, planned foundations four nights
     // running; only the day view told them a builder must lay them (session 330).
     let build = c.mind.goals.iter().flat_map(|g| &g.targets).filter_map(|t| t.build.as_deref()).find(|b| content.buildings.contains_key(*b));
