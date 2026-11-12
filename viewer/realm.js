@@ -69,17 +69,18 @@ function realmTrade(fid, f) {
       <div class="row">Fit out (from the store at home): <button data-act="wagon" data-arg="${w.id}=capacity" title="a handcart">load ${w.capacity || 0}</button> <button data-act="wagon" data-arg="${w.id}=speed" title="a horse">speed ${w.speed || 0}</button> <button data-act="wagon" data-arg="${w.id}=guards" title="a sword and leather armor">guards ${w.guards || 0}</button></div></div>`;
   }).join("");
   const rules = Object.entries(f.trade || {}).map(([k, n]) => `<li>${esc(gname(k))}: ${n > 0 ? `bring home until the store holds ${n}` : `keep ${-n} at home, sell the rest`} <a data-act="trade" data-arg="${esc(k)}=off" title="drop this rule">✕</a></li>`).join("");
-  // The goods a rule may name: materials, and made things only where more than 5 are to be had (in the markets or
-  // one's own store); nothing broken (the user, Nov 10 2026). A good already under a rule stays.
-  const held = {};
-  for (const bag of [f.stockpile, ...Object.values(state.markets || {}).map((m) => m.stock)]) for (const [k, n] of Object.entries(bag || {})) held[k] = Math.max(held[k] || 0, n);
-  const raw = (k) => ["material", "raw_food"].includes(wiki?.items?.[k]?.kind);
-  const goods = Object.keys(held).filter((k) => !k.startsWith("broken_") && (raw(k) || held[k] > 5 || k in (f.trade || {}))).sort((a, b) => gname(a).localeCompare(gname(b)));
+  // The goods a rule may name: raw goods (gathered somewhere), the only ones peoples ever bought by rule;
+  // the engine sells the unused and carries other peoples' wants itself (the user, Nov 12 2026).
+  const tv = f.trade_view || {};
+  const goods = [...new Set([...(tv.raw || []), ...Object.keys(f.trade || {})])].sort((a, b) => gname(a).localeCompare(gname(b)));
   // Typed letters narrow both lists of goods.
   const find = (realm.find || "").trim().toLowerCase(), all = goods.length;
   if (find) goods.splice(0, all, ...goods.filter((k) => gname(k).toLowerCase().includes(find)));
   const opts = goods.map((k) => `<option value="${esc(k)}"${k === realm.good ? " selected" : ""}>${esc(gname(k))}</option>`).join("");
   const good = goods.includes(realm.good) ? realm.good : goods[0];
+  const wantList = Object.entries(tv.wants || {}).sort((a, b) => (b[1][0] - b[1][1]) - (a[1][0] - a[1][1])).slice(0, 12).map(([k, [n, have]]) => `${esc(gname(k))} ${have}/${n}`).join(", ");
+  const othersList = Object.entries(tv.others || {}).map(([o, bag]) => `<li><b>${esc(state.factions[o]?.name || o)}</b>: ${bagText(bag, 8)}</li>`).join("");
+  const selling = (tv.selling || []).slice(0, 12).map(([k, n]) => `${n} ${esc(gname(k))}`).join(", ") + ((tv.selling || []).length > 12 ? ` <span class="muted">and ${(tv.selling.length - 12)} more</span>` : "");
   const finder = `<div class="row"><input name="find" data-input="find" placeholder="Find a good…" value="${esc(realm.find || "")}" autocomplete="off"> <span class="muted">${find ? `${goods.length} of ${all}` : `${all} goods`}</span></div>`;
   const markets = Object.entries(state.markets || {}).map(([pid, m]) => {
     const owner = Object.keys(state.factions).find((o) => state.factions[o].home === pid), shut = owner !== fid && (f.hostile?.includes(owner) || standing(fid, owner) < -40);
@@ -87,10 +88,16 @@ function realmTrade(fid, f) {
   }).join("");
   return `<h4>Wagons <span class="muted">a tilt wagon laid in your store becomes one (three at most); the engine drives them</span></h4>
     ${wagons || `<p class="muted">Your people has no wagon, and without one the rules below do nothing: nothing of the store is sold. A linen-tilted wagon laid in the store at home becomes one.</p>`}
+    <h4>What your people wants <span class="muted">its building sites, and what its folk asked the store for in vain; the wagons buy it</span></h4>
+    ${wantList || `<p class="muted">Nothing wanted now.</p>`}
+    <h4>What others want of you <span class="muted">the wagons carry what your store can spare to them, and they pay from their treasury</span></h4>
+    ${othersList ? `<ul class="plain">${othersList}</ul>` : `<p class="muted">No other people wants what your store can spare.</p>`}
+    <h4>What the wagons sell <span class="muted">made goods no one has touched in 10 days (ten of each arm kept), raw goods past 300; only at markets of peoples as rich as yours or richer</span></h4>
+    ${selling ? `<p>${selling}</p>` : `<p class="muted">Nothing lies unused.</p>`}
+    <h4>Bring home raw goods <span class="muted">a rule the wagons keep to beside the rest</span></h4>
+    ${rules ? `<ul class="plain">${rules}</ul>` : ""}
     ${finder}
-    <h4>What they buy and sell</h4>
-    ${rules ? `<ul class="plain">${rules}</ul>` : `<p class="muted">No rules set, so the wagons decide: they sell what the store holds past 300 of a good where it pays best, and buy what your building sites lack. A rule changes that for one good; with any rule set, only the goods under a rule are traded.</p>`}
-    <div class="row"><select name="item">${opts}</select> <select name="how"><option value="buy">bring home until the store holds</option><option value="sell">sell all but</option></select> <input type="number" name="n" min="0" value="40"> <button data-act="trade-add">Add rule</button></div>
+    <div class="row"><select name="item">${opts}</select> <input type="hidden" name="how" value="buy">until the store holds <input type="number" name="n" min="0" value="40"> <button data-act="trade-add">Add rule</button></div>
     <h4>Markets <span class="muted">what each pays and asks for</span> <select name="good" data-change="good">${opts}</select></h4>
     <table class="grid"><tr><th></th><th>purse</th><th>holds</th><th>pays</th><th>asks</th></tr>${markets}</table>`;
 }

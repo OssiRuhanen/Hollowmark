@@ -396,6 +396,8 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
     // Renown is the valley's to know, whoever looks: the worth of the treasures in each store.
     for fid in world.factions.keys() {
         v["factions"][fid]["renown"] = json!(world.renown(fid, content));
+        // What it wants, what others want of it, what its wagons sell: its own voice's Trade panel (fog keeps it from others).
+        v["factions"][fid]["trade_view"] = crate::economy::trade_view(&world, content, fid);
         v["factions"][fid]["renown_from"] = json!(world.renown_parts(fid, content));
     }
     for (id, c) in world.characters.iter().filter(|(_, c)| c.alive) {

@@ -517,6 +517,9 @@ pub struct Faction {
     /// The day's book: what came into and went out of its treasury and store (for the map's Economy).
     #[serde(default)]
     pub ledger: Ledger,
+    /// The day each good in the store last fell (used, taken, sold) or first came in (economy::selling).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub drawn: BTreeMap<String, u64>,
     /// Treaties it broke: every people sees its word by them (diplomacy went unused after peace
     /// was made in Oct 2026, nothing it agreed to running on or able to be broken).
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -712,11 +715,12 @@ impl Faction {
         }
     }
     /// At dawn the day's book is closed and a new one begun.
-    pub fn close_day(&mut self) {
+    pub fn close_day(&mut self, today: u64) {
         let l = &mut self.ledger;
         // The first dawn has no day before it to tell of.
         if l.coins == 0 && l.goods.is_empty() && l.today.is_empty() {
             (l.coins, l.goods) = (self.treasury, self.stockpile.clone());
+            self.mark_drawn(today);
             return;
         }
         let mut day = std::mem::take(&mut l.today);
@@ -727,6 +731,21 @@ impl Faction {
         let kinds: std::collections::BTreeSet<&String> = self.stockpile.keys().chain(l.goods.keys()).collect();
         l.stock = kinds.into_iter().map(|k| (k.clone(), self.stockpile.get(k).copied().unwrap_or(0) as i64 - l.goods.get(k).copied().unwrap_or(0) as i64)).filter(|(_, n)| *n != 0).collect();
         (l.day, l.coins, l.goods) = (day, self.treasury, self.stockpile.clone());
+        self.mark_drawn(today);
+    }
+
+    /// The day each good last fell in the store (the day's book just closed), or first came in.
+    fn mark_drawn(&mut self, today: u64) {
+        for (k, n) in &self.ledger.stock {
+            if *n < 0 {
+                self.drawn.insert(k.clone(), today);
+            }
+        }
+        for k in self.stockpile.keys() {
+            self.drawn.entry(k.clone()).or_insert(today);
+        }
+        let held = &self.stockpile;
+        self.drawn.retain(|k, _| held.contains_key(k));
     }
 }
 
@@ -2015,6 +2034,7 @@ impl World {
                     expand: None,
                     asked: Bag::new(),
                     ledger: Default::default(),
+                    drawn: Default::default(),
                         broken: 0,
                         truces: BTreeMap::new(),
                         besieged: false,
@@ -3441,6 +3461,7 @@ impl World {
                     expand: None,
                     asked: Bag::new(),
                     ledger: Default::default(),
+                    drawn: Default::default(),
                     broken: 0,
                     truces: BTreeMap::new(),
                     besieged: false,

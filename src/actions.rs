@@ -15433,6 +15433,30 @@ mod tests {
         assert!(w.factions[&o].treasury < 500 && w.factions[&f].treasury > before, "they paid, and the coin came home");
     }
 
+    // Rule: a people's wagons sell made goods left untouched in its store 10 days (arms past 10), not
+    // what was used lately, food or one of a kind: Ashford held ~48,000 coins of goods with 1 coin in
+    // its treasury while its wagon sold only flax, the one good past 300 (Day 5683 of w1).
+    #[test]
+    fn wagons_sell_goods_left_unused_in_the_store() {
+        let (mut w, c) = world();
+        let f = w.characters["edda"].faction.clone();
+        for p in w.places.values_mut() {
+            p.sites.clear();
+        }
+        let fac = w.factions.get_mut(&f).unwrap();
+        (fac.trade, fac.asked, fac.stockpile) = (Default::default(), Default::default(), Bag::from([("padlock".to_string(), 5), ("lantern".to_string(), 5), ("shield".to_string(), 15), ("bread".to_string(), 50)]));
+        fac.close_day(0);
+        w.tick = 24 * 11;
+        let fac = w.factions.get_mut(&f).unwrap();
+        fac.stockpile.insert("lantern".into(), 4);
+        fac.close_day(11);
+        let sell: BTreeMap<String, u32> = crate::economy::selling(&w, &c, &f).into_iter().collect();
+        assert_eq!(sell.get("padlock"), Some(&0), "untouched 11 days: all sold");
+        assert_eq!(sell.get("shield"), Some(&10), "arms: ten kept");
+        assert!(!sell.contains_key("lantern"), "taken from today");
+        assert!(!sell.contains_key("bread"), "food is eaten, not sold");
+    }
+
     // Rule: a people's treasury pays its townsfolk to keep its common buildings: the coins go to its home
     // market's purse (none made, none lost), a kept building does not wear, one it cannot pay for does.
     #[test]
