@@ -302,6 +302,11 @@ fn holds_chart(world: &World, fid: &str) -> bool {
     (1..=7).any(|n| h.get(&chart_item(n)).is_some_and(|k| *k > 0))
 }
 
+/// Whether it has fallen on or spared a people this waking.
+fn fed(world: &World) -> bool {
+    world.wyrm.raided.values().any(|t| *t + AWAKE >= world.wyrm.awake_until)
+}
+
 /// The peoples it may circle over now: those with gold enough, left alone longest, never the one
 /// it last fell on unless they hold its chart.
 fn targets(world: &World, c: &Character) -> Vec<String> {
@@ -373,6 +378,10 @@ pub fn choices(world: &World, _content: &Content, cid: &str) -> Vec<Choice> {
         }
         None => {
             let t = targets(world, c);
+            // The hunger that woke it is not fed by sleep: in 7 of its last 10 wakings it took "sleep
+            // on your hoard" or waited out its waking at the lair, fell on no one, and the Pact kept
+            // the chart it smells untouched (session 1460).
+            let hungry = !t.is_empty() && !fed(world);
             if !t.is_empty() {
                 let list: Vec<String> = t.iter().map(|fid| {
                     let f = &world.factions[fid];
@@ -385,8 +394,10 @@ pub fn choices(world: &World, _content: &Content, cid: &str) -> Vec<Choice> {
                 });
             }
             out.push(Choice { label: format!("fly to any place, roads or none ({FLIGHT}h)"), template: json!({"verb": "fly", "to": ""}), args: "to (a place id)" });
-            out.push(Choice { label: format!("wait here (up to {WAIT}h)"), template: json!({"verb": "rest", "hours": 1}), args: "hours" });
-            out.push(Choice { label: "fly home and sleep on your hoard until the hunger for gold wakes you".into(), template: json!({"verb": "slumber"}), args: "" });
+            if !hungry {
+                out.push(Choice { label: format!("wait here (up to {WAIT}h)"), template: json!({"verb": "rest", "hours": 1}), args: "hours" });
+                out.push(Choice { label: "fly home and sleep on your hoard until the hunger for gold wakes you".into(), template: json!({"verb": "slumber"}), args: "" });
+            }
         }
     }
     out
@@ -532,6 +543,9 @@ pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, l
         Action::Slumber => {
             if world.wyrm.strike.is_some() {
                 return Err("you circle over a treasury: fall on it or relent first".into());
+            }
+            if tick < world.wyrm.awake_until && !fed(world) && !targets(world, &c).is_empty() {
+                return Err("the hunger for gold that woke you is not fed: circle over a people's home first".into());
             }
             slumber(world, cid, log);
         }
@@ -1547,6 +1561,25 @@ mod tests {
         // Rule: who holds a chart piece comes first, even fallen on last (session 1457).
         w.factions.get_mut(&first[0]).unwrap().stockpile.insert(chart_item(3), 1);
         assert_eq!(targets(&w, &c)[0], first[0]);
+    }
+
+    // Bug: woken, it chose sleep or waited out its waking at the lair in 7 of 10 wakings and fell
+    // on no one (session 1460); it sleeps only once it has circled a people this waking.
+    #[test]
+    fn a_woken_wyrm_circles_before_it_sleeps() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        for f in w.factions.values_mut() {
+            f.treasury = 1_000;
+        }
+        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
+        (w.wyrm.awake_until, w.wyrm.sleeps_until) = (w.tick + AWAKE, 0);
+        let verbs: Vec<String> = choices(&w, &content, &id).iter().map(|o| o.template["verb"].as_str().unwrap().to_string()).collect();
+        assert!(verbs.contains(&"circle".to_string()) && !verbs.contains(&"slumber".to_string()) && !verbs.contains(&"rest".to_string()), "{verbs:?}");
+        assert!(begin(&mut w, &content, &id, Action::Slumber, &mut log).is_err());
+        w.wyrm.raided.insert("ashford".into(), w.tick);
+        assert!(choices(&w, &content, &id).iter().any(|o| o.template["verb"] == "slumber"));
+        begin(&mut w, &content, &id, Action::Slumber, &mut log).unwrap();
     }
 
     // Rule: a seal breaks only by its whole rite (place, things, hour, skill); a wrong rite spends
