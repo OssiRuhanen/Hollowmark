@@ -474,7 +474,7 @@
   "chronicle_copy": "ruin_fair_copy",
   "copy_starwatch_chronicle": "copy_ruin_transcript",
   "wash_charter_palimpsest": "seethe_flax_paper",
-  "open_table": "give_alms_supper",
+  "open_table": "sing_vespers",
   "light_paschal_fire": "toll_knell",
   "render_lampblack": "smoke_tallow_lampblack",
   "nightjar_cowl": "moth_hood",
@@ -540,5 +540,9 @@
   "silver_blade": "silver_medal",
   "edge_silver_blade": "strike_silver_medals",
   "war_axe": "hand_axe",
-  "forge_war_axe": "forge_hand_axe"
+  "forge_war_axe": "forge_hand_axe",
+  "give_alms_supper": "sing_vespers",
+  "carry_plague_censer": "ring_dusk_bell",
+  "pilgrim_reliquary": "saints_shrine",
+  "fold_pilgrim_reliquary": "raise_saints_shrine"
 }

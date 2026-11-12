@@ -6544,9 +6544,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 world.characters.get_mut(cid).unwrap().coins += alms;
                 let heard = if flock.is_empty() { String::new() } else { format!(" {} believers are heartened (tire at half pace for 12h) and give {alms} coins.", flock.len()) };
-                // In a church a sermon wins souls; a faith's own prophet keeps to it. A wayside reliquary
+                // In a church a sermon wins souls; a faith's own prophet keeps to it. A saints' shrine
                 // carried wins them anywhere at half the odds: Father Cain wanted a saint's knucklebone
-                // carried light across the mountain roads (session 907).
+                // carried across the mountain roads (session 907).
                 let mut won = vec![];
                 let kirk = church(world, content, &here);
                 let wayside = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside));
@@ -17421,7 +17421,7 @@ mod tests {
             sermon(&mut w);
         }
         assert!(w.characters["brann"].faith.is_empty());
-        w.characters.get_mut("edda").unwrap().inventory.insert("pilgrim_reliquary".into(), 1);
+        w.characters.get_mut("edda").unwrap().inventory.insert("saints_shrine".into(), 1);
         for _ in 0..60 {
             sermon(&mut w);
         }

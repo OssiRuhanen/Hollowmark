@@ -294,7 +294,7 @@ pub struct Place {
     /// Until this tick winter slows nothing here: fire-baskets burn in the fields.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub thawed: u64,
-    /// Until this tick a sickening lord's breath passes over this place: a plague censer was carried or a fever broth ladled.
+    /// Until this tick a sickening lord's breath passes over this place: a fever broth was ladled.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub cleansed: u64,
     /// Follows the world file's `lawless`: thefts and poisonings here leave no clue.
