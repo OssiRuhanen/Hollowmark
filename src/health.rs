@@ -444,7 +444,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let coins: u64 = buys.iter().filter_map(|e| e.data["coins"].as_u64()).sum();
     let caravan = events.iter().filter(|e| e.kind == "market" && e.actors.len() == 1).count();
     let _ = writeln!(s, "- Finished: {} gathers, {} crafts, {} buildings, {} trades between people ({} buys at stalls and packs, {} offers taken), {} debts repaid, {} raids.", done("gathered"), done("crafted"), done("built"), buys.len() + done("trade") as usize, buys.len(), done("trade"), done("debt_paid"), done("raid"));
-    let _ = writeln!(s, "- Market: {} buys from others' stalls and packs ({across} across peoples{}), {caravan} with the caravan; {} offers made, {} declined.", buys.len(), if coins > 0 { format!(", {coins} coins") } else { String::new() }, done("offer"), done("decline"));
+    let _ = writeln!(s, "- Market: {} buys from others' stalls and packs ({across} across peoples{}), {caravan} with the caravan; {} offers made, {} declined; {} wagon deliveries of wanted goods to other peoples ({} coins).", buys.len(), if coins > 0 { format!(", {coins} coins") } else { String::new() }, done("offer"), done("decline"), done("delivery") / 2, events.iter().filter(|e| e.kind == "delivery").filter_map(|e| e.data["coins"].as_u64()).sum::<u64>() / 2);
     // A building planned night after night and never finished (crafts recur by nature).
     let mut carried: BTreeMap<(String, String), u32> = BTreeMap::new();
     for n in &nights {

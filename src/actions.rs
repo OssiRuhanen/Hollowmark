@@ -15397,6 +15397,42 @@ mod tests {
         assert!(w.factions[&f].asked.is_empty());
     }
 
+    // Rule: a wagon takes what another people wants and its own store can spare to their home, and they
+    // buy it into their store from their treasury: the Pact held 4,162 wood while every other people
+    // asked for wood, and no wagon carried any across (Day 5683 of w1).
+    #[test]
+    fn wagons_bring_other_peoples_what_they_want() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let o = w.factions.iter().find(|(k, of)| **k != f && w.markets.contains_key(&of.home)).unwrap().0.clone();
+        for x in w.factions.values_mut() {
+            x.hostile.clear();
+            x.wagons.clear();
+            x.trade.clear();
+        }
+        for p in w.places.values_mut() {
+            p.sites.clear();
+        }
+        let wood = w.factions[&f].stockpile.get("wood").copied().unwrap_or(0);
+        w.factions.get_mut(&f).unwrap().stockpile.insert("wood".into(), wood + 100);
+        w.factions.get_mut(&f).unwrap().asked.clear();
+        w.factions.get_mut(&o).unwrap().stockpile.remove("wood");
+        w.factions.get_mut(&o).unwrap().asked = Bag::from([("wood".to_string(), 30)]);
+        w.factions.get_mut(&o).unwrap().treasury = 500;
+        w.factions.get_mut(&f).unwrap().wagons.push(crate::state::Wagon { id: 1, place: home.clone(), ..Default::default() });
+        let before = w.factions[&f].treasury;
+        for _ in 0..200 {
+            w.tick += 1;
+            crate::economy::step(&mut w, &c, &mut log);
+        }
+        assert_eq!(w.factions[&o].stockpile.get("wood"), Some(&30), "they got the wood they asked for");
+        assert!(w.factions[&o].asked.is_empty());
+        assert!(w.factions[&o].treasury < 500 && w.factions[&f].treasury > before, "they paid, and the coin came home");
+    }
+
     // Rule: a people's treasury pays its townsfolk to keep its common buildings: the coins go to its home
     // market's purse (none made, none lost), a kept building does not wear, one it cannot pay for does.
     #[test]

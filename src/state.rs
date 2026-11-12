@@ -779,6 +779,11 @@ pub struct Wagon {
     pub cargo: Bag,
     #[serde(default, skip_serializing_if = "Bag::is_empty")]
     pub wares: Bag,
+    /// Goods another people (`sent_to`) wants, sold into its store at their worth.
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub sent: Bag,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent_to: Option<String>,
     #[serde(default)]
     pub purse: u32,
     #[serde(default)]

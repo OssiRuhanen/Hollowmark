@@ -364,7 +364,94 @@ pub fn load_of(w: &Wagon) -> u32 {
 }
 
 fn held(w: &Wagon) -> u32 {
-    w.cargo.values().sum::<u32>() + w.wares.values().sum::<u32>()
+    w.cargo.values().sum::<u32>() + w.wares.values().sum::<u32>() + w.sent.values().sum::<u32>()
+}
+
+/// What a people wants: what its works under way at home still need, and what its folk asked its
+/// store for in vain ("the stockpile holds no plank" 204 times in 30 sessions of w1).
+pub fn wants(world: &World, fid: &str) -> Bag {
+    let f = &world.factions[fid];
+    let mut need = Bag::new();
+    for s in world.places.get(&f.home).map(|p| p.sites.as_slice()).unwrap_or_default().iter().filter(|s| s.faction.as_deref() == Some(fid)) {
+        for (k, n) in &s.needed {
+            bag_add(&mut need, k, *n);
+        }
+    }
+    for (k, n) in &f.asked {
+        let e = need.entry(k.clone()).or_insert(0);
+        *e = (*e).max(*n);
+    }
+    need.remove(COINS);
+    need
+}
+
+/// Of each good another people wants, a people keeps this many past its own wants before sending it;
+/// and a load worth less than SENT_MIN coins is no journey (a copy of w1 sent Ashford 1 wheat for 1 coin).
+const SENT_KEEP: u32 = 20;
+const SENT_MIN: u32 = 20;
+
+/// What a wagon at home takes to the people that wants most of what its store can spare, sold into
+/// their store at its worth from their treasury: on Day 5683 of w1 the Pact held 4,162 wood while
+/// every other people asked for wood, the Library 925 wheat while Ashford asked for it, and the
+/// Brotherhood 111 iron ingots while the Pact bought iron, and no wagon carried any of it across.
+fn sending(world: &World, content: &Content, fid: &str, room: u32) -> Option<(String, Bag)> {
+    let f = &world.factions[fid];
+    let mine = wants(world, fid);
+    let spare = |k: &str| f.stockpile.get(k).copied().unwrap_or(0).saturating_sub(mine.get(k).copied().unwrap_or(0) + SENT_KEEP);
+    world.factions.iter()
+        .filter(|(o, of)| *o != fid && of.treasury > 0 && world.markets.contains_key(&of.home) && open_to(world, fid, &of.home))
+        .filter_map(|(o, of)| {
+            let mut want: Vec<(u32, String, u32)> = wants(world, o).into_iter().filter(|(k, _)| !actions::unique(content, k)).filter_map(|(k, n)| {
+                let v = content.items.get(&k)?.value.max(1);
+                let m = n.saturating_sub(of.stockpile.get(&k).copied().unwrap_or(0)).min(spare(&k));
+                (m > 0).then_some((v, k, m))
+            }).collect();
+            want.sort_by(|a, b| b.0.cmp(&a.0));
+            let (mut bag, mut left, mut cost) = (Bag::new(), room, 0u32);
+            for (v, k, m) in want {
+                let m = m.min(left).min((of.treasury - cost) / v);
+                if m > 0 {
+                    bag_add(&mut bag, &k, m);
+                    (left, cost) = (left - m, cost + m * v);
+                }
+            }
+            (cost >= SENT_MIN).then(|| (cost, o.clone(), bag))
+        })
+        .max_by_key(|(cost, _, _)| *cost)
+        .map(|(_, o, bag)| (o, bag))
+}
+
+/// A wagon come to the home of the people it carries goods for: they buy what their treasury pays
+/// for at its worth into their store; the rest it sells at their market.
+fn deliver(world: &mut World, content: &Content, fid: &str, to: &str, w: &mut Wagon, log: &mut Log) {
+    let (mut got, mut paid) = (Bag::new(), 0u32);
+    let of = world.factions.get_mut(to).unwrap();
+    for (k, n) in std::mem::take(&mut w.sent) {
+        let v = content.items.get(&k).map_or(1, |d| d.value.max(1));
+        let m = n.min(of.treasury / v);
+        if m > 0 {
+            of.treasury -= m * v;
+            paid += m * v;
+            bag_add(&mut of.stockpile, &k, m);
+            bag_add(&mut got, &k, m);
+        }
+        if n > m {
+            bag_add(&mut w.wares, &k, n - m);
+        }
+    }
+    w.sent_to = None;
+    if got.is_empty() {
+        return;
+    }
+    of.flow("wagons", -(paid as i64));
+    let stock = of.stockpile.clone();
+    of.asked.retain(|k, n| stock.get(k).copied().unwrap_or(0) < *n);
+    w.purse += paid;
+    let (seller, buyer, text) = (world.factions[fid].name.clone(), world.factions[to].name.clone(), content.bag_text(&got));
+    let here = world.factions[to].home.clone();
+    for news in [fid, to] {
+        log.push_data(world.tick, "delivery", Some(&here), &[], format!("{seller}'s wagon {} brings {buyer} {text} they wanted, for {paid} coins from their treasury.", w.id), serde_json::json!({"news_for": news, "coins": paid}));
+    }
 }
 
 /// What a people would sell (item, keep at home) and buy (item, want at home), by its voice's trade
@@ -376,20 +463,8 @@ fn rules(world: &World, content: &Content, fid: &str) -> (Vec<(String, u32)>, Ve
     let mut buy = buy;
     if f.trade.is_empty() {
         sell = f.stockpile.iter().filter(|(k, n)| **n > SURPLUS && content.items.get(*k).is_some_and(|d| d.value > 0) && !actions::unique(content, k)).map(|(k, _)| (k.clone(), SURPLUS)).collect();
-        // What its works under way at home still want, up to what they want.
-        let mut need = Bag::new();
-        for s in world.places.get(&f.home).map(|p| p.sites.as_slice()).unwrap_or_default().iter().filter(|s| s.faction.as_deref() == Some(fid)) {
-            for (k, n) in &s.needed {
-                bag_add(&mut need, k, *n);
-            }
-        }
-        // And what its folk asked the store for in vain: "the stockpile holds no plank" 204 times in 30
-        // sessions of w1, while wagons with no rule set only sold (39 sales, 0 buys in 20 days of its copy).
-        for (k, n) in &f.asked {
-            let e = need.entry(k.clone()).or_insert(0);
-            *e = (*e).max(*n);
-        }
-        buy = need.into_iter().filter(|(k, _)| k != COINS).collect();
+        // What it wants: wagons with no rule set once only sold (39 sales, 0 buys in 20 days of a copy of w1).
+        buy = wants(world, fid).into_iter().collect();
     }
     (sell, buy)
 }
@@ -402,7 +477,10 @@ fn next_stop(world: &World, content: &Content, fid: &str, w: &Wagon) -> String {
         return w.route[w.next % w.route.len()].clone();
     }
     let far = world.distances(&w.place, &guide(world, fid));
-    let near = |pids: Vec<String>| pids.into_iter().filter(|p| far.contains_key(p) || *p == w.place).min_by_key(|p| far.get(p).copied().unwrap_or(0));
+    if let Some(to) = w.sent_to.as_ref().and_then(|o| world.factions.get(o)).map(|o| o.home.clone()).filter(|h| !w.sent.is_empty() && far.contains_key(h)) {
+        return to;
+    }
+    let near =|pids: Vec<String>| pids.into_iter().filter(|p| far.contains_key(p) || *p == w.place).min_by_key(|p| far.get(p).copied().unwrap_or(0));
     if held(w) < load_of(w) {
         let works: Vec<String> = world.places.iter().filter(|(pid, p)| **pid != f.home && **pid != w.place && p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && b.stash.values().sum::<u32>() >= 10)).map(|(k, _)| k.clone()).collect();
         if let Some(p) = near(works) {
@@ -497,10 +575,10 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
     if here == home {
         let f = world.factions.get_mut(fid).unwrap();
         let brought = std::mem::take(&mut w.cargo);
-        for (k, n) in brought.iter().chain(w.wares.iter()) {
+        for (k, n) in brought.iter().chain(w.wares.iter()).chain(w.sent.iter()) {
             bag_add(&mut f.stockpile, k, *n);
         }
-        w.wares.clear();
+        (w.wares, w.sent, w.sent_to) = (Bag::new(), Bag::new(), None);
         f.asked.retain(|k, n| f.stockpile.get(k).copied().unwrap_or(0) < *n);
         f.flow("wagons", w.purse as i64);
         f.treasury += std::mem::take(&mut w.purse);
@@ -510,9 +588,20 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         }
         // Wares to sell, and coins to buy with, when some market is open to them.
         if world.markets.keys().any(|p| *p != home && open_to(world, fid, p)) {
+            let mut room = load_of(w);
+            // First what another people wants, unless the voice set it a route.
+            if w.route.is_empty() {
+                if let Some((to, bag)) = sending(world, content, fid, room) {
+                    let f = world.factions.get_mut(fid).unwrap();
+                    for (k, n) in &bag {
+                        bag_take(&mut f.stockpile, k, *n);
+                        room -= n;
+                    }
+                    (w.sent, w.sent_to) = (bag, Some(to));
+                }
+            }
             let (sell, buy) = rules(world, content, fid);
             let f = world.factions.get_mut(fid).unwrap();
-            let mut room = load_of(w);
             for (k, keep) in sell {
                 let n = f.stockpile.get(&k).copied().unwrap_or(0).saturating_sub(keep).min(room);
                 if n > 0 {
@@ -532,6 +621,9 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
     }
     if !world.markets.contains_key(&here) || !open_to(world, fid, &here) {
         return;
+    }
+    if let Some(to) = w.sent_to.clone().filter(|o| world.factions.get(o).is_some_and(|of| of.home == here)) {
+        deliver(world, content, fid, &to, w, log);
     }
     // A wagon calling at another people's market warms the two to each other.
     if let Some(owner) = world.factions.iter().find(|(o, f)| f.home == here && o.as_str() != fid).map(|(k, _)| k.clone()) {
@@ -622,9 +714,10 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, by_se
         world.relate(&who, fid, -10);
     }
     let mut loot = std::mem::take(&mut w.cargo);
-    for (k, n) in std::mem::take(&mut w.wares) {
+    for (k, n) in std::mem::take(&mut w.wares).into_iter().chain(std::mem::take(&mut w.sent)) {
         bag_add(&mut loot, &k, n);
     }
+    w.sent_to = None;
     let coins = std::mem::take(&mut w.purse);
     let text = content.bag_text(&loot);
     if let Some(m) = foes.first().and_then(|id| world.creatures.iter_mut().find(|m| m.id == *id)) {
@@ -702,7 +795,8 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
     let (sell, buy) = rules(world, content, fid);
     let ws: Vec<String> = f.wagons.iter().map(|w| {
         let at = match &w.heading { Some(h) => format!("on the road to {}", world.place_name(h)), None => format!("at {}", world.place_name(&w.place)) };
-        let load = [(!w.cargo.is_empty()).then(|| content.bag_text(&w.cargo)), (!w.wares.is_empty()).then(|| format!("{} to sell", content.bag_text(&w.wares)))].into_iter().flatten().collect::<Vec<_>>().join(", ");
+        let sent = w.sent_to.as_ref().and_then(|o| world.factions.get(o)).filter(|_| !w.sent.is_empty()).map(|o| format!("{} wanted by {}", content.bag_text(&w.sent), o.name));
+        let load = [(!w.cargo.is_empty()).then(|| content.bag_text(&w.cargo)), sent, (!w.wares.is_empty()).then(|| format!("{} to sell", content.bag_text(&w.wares)))].into_iter().flatten().collect::<Vec<_>>().join(", ");
         let load = if load.is_empty() { String::new() } else { format!(", carrying {load}") };
         format!("wagon {} {at}{load} (load {}, speed {}, guards {})", w.id, load_of(w), w.speed, w.guards)
     }).collect();

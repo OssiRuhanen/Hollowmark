@@ -64,7 +64,7 @@ function realmTrade(fid, f) {
     const pickRow = picking?.wagon === w.id
       ? `<div class="picking">Click places on the map in turn: <b>${picking.stops.map(pname).map(esc).join(" → ") || "…"}</b> <button data-act="route-done">Done</button> <button data-act="route-cancel">Cancel</button></div>`
       : `<button data-act="route-pick" data-arg="${w.id}">Set route on the map</button> ${w.route?.length ? `<button data-act="route" data-arg="${w.id}=">Its own way</button>` : ""}`;
-    return `<div class="unit"><b>Wagon ${w.id}</b> ${w.heading ? `on the road to ${esc(pname(w.heading))}` : `at ${esc(pname(w.place))}`}${bagText(w.cargo) ? ` · bound home: ${bagText(w.cargo)}` : ""}${bagText(w.wares) ? ` · wares: ${bagText(w.wares)}` : ""}${w.purse ? ` · ${w.purse}c` : ""}
+    return `<div class="unit"><b>Wagon ${w.id}</b> ${w.heading ? `on the road to ${esc(pname(w.heading))}` : `at ${esc(pname(w.place))}`}${bagText(w.cargo) ? ` · bound home: ${bagText(w.cargo)}` : ""}${bagText(w.sent) ? ` · wanted by ${esc(state.factions[w.sent_to]?.name || w.sent_to)}: ${bagText(w.sent)}` : ""}${bagText(w.wares) ? ` · wares: ${bagText(w.wares)}` : ""}${w.purse ? ` · ${w.purse}c` : ""}
       <div class="muted">Route: ${route}</div><div class="row">${pickRow}</div>
       <div class="row">Fit out (from the store at home): <button data-act="wagon" data-arg="${w.id}=capacity" title="a handcart">load ${w.capacity || 0}</button> <button data-act="wagon" data-arg="${w.id}=speed" title="a horse">speed ${w.speed || 0}</button> <button data-act="wagon" data-arg="${w.id}=guards" title="a sword and leather armor">guards ${w.guards || 0}</button></div></div>`;
   }).join("");
