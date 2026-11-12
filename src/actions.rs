@@ -3236,7 +3236,8 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
         }
     }
     // Velora made and beat 13 tabors in a day at the Stair (session 1050): each beat only reset the same 12h on the same minions.
-    if let Some(x) = r.rite.as_ref().filter(|x| x.empower > 0 && !r.feast) {
+    // A battle hymn also heartens one's folk, so it is sung where no minion stands.
+    if let Some(x) = r.rite.as_ref().filter(|x| x.empower > 0 && x.hearten == 0 && !r.feast) {
         let mine: Vec<_> = world.creatures.iter().filter(|m| m.place == c.place && m.heading.is_none() && m.faction.as_deref() == Some(&c.faction)).collect();
         if mine.is_empty() {
             return Some(format!("no minion of your people stands here for {rid} to embolden; work it where your guards or minions are"));

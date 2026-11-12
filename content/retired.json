@@ -515,5 +515,8 @@
   "silvered_plate": "plate_harness",
   "silver_plate": "forge_plate_harness",
   "silver_arrows": "silver_medal",
-  "tip_silver_arrows": "strike_silver_medals"
+  "tip_silver_arrows": "strike_silver_medals",
+  "flute": "tabor",
+  "carve_flute": "stretch_tabor",
+  "beat_war_drums": "sing_battle_hymn"
 }
