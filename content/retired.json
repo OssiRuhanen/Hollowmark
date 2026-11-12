@@ -129,7 +129,7 @@
   "swarm_box": "rot_box",
   "deadfall_box": "rot_box",
   "hang_deadfall_box": "rig_rot_box",
-  "rig_swarm_box": "rouse_hive_box",
+  "rig_swarm_box": "loose_war_swarm",
   "amber_skep": "honey_cask",
   "seal_amber_skep": "seal_honey_cask",
   "hide_tent": "bedroll",
@@ -548,5 +548,7 @@
   "goblet": "rose_window",
   "cut_crystal_goblet": "lead_rose_window",
   "shard_sill": "spring_trap",
-  "set_shard_sill": "forge_spring_trap"
+  "set_shard_sill": "forge_spring_trap",
+  "roll_ear_stoppers": "dip_candles",
+  "rouse_hive_box": "loose_war_swarm"
 }

@@ -257,13 +257,20 @@
     "id": "no_far_work",
     "note": "A cut of two lines that point away from where one stands (session 1458): 'Your unfinished work elsewhere' named Vittoria's sites 26-30h off in every prompt while she starved at Ashford Fields, and 'A tool would speed your ...' names a tool to make, order or buy before the deed at hand; 50 travel bounces this session. Does the day act as well with only what lies here and its goals?",
     "cut": ["Your unfinished work elsewhere: ", "A tool would speed your "],
-    "born": 1458
+    "born": 1458,
+    "ended": "even: failed 8.0% vs plain 8.5%, idle 11.6% vs 10.7%, deeds 46.0% vs 47.9% (under 2 fewer), with others 25.4% vs 25.6%, 1% shorter (not 5%), 3,074 decisions (session 1471); travel bounces 64 this session either way"
   },
   {
     "id": "short_glosses",
     "note": "A wording made shorter (session 1459): the longest options are the market (319 chars a prompt), travel (230) and drill (227); 'drill, 2h each, nothing made but practice:' and 'each sold lowers its price;' explain how the verb works, which belongs to the night's rules and the failure message (a lab with labels cut so failed less and traded more, Oct 25). Does the day act as well with the bare labels?",
     "replace": [["drill, 2h each, nothing made but practice: ", "drill: "], ["; each sold lowers its price", ""]],
     "born": 1459
+  },
+  {
+    "id": "master_work",
+    "note": "Masters at novice work (session 1471): Aki (beekeeping 98, performing 95, best in the valley at both) baked bread 106 times and pressed honey 100 times since tick 134000, Jaquki (beekeeping 95) drilled axes 162 times, while queen's mead, the saga night and the honey-cask went unmade 45 days; 367 of 463 recipes unmade in 14 days. Does naming one's best trade as the dearest work turn a master's hours into a master's goods?",
+    "add": "Your best skill is your dearest work: what only you can make sells for more and does more than what anyone can.",
+    "born": 1471
   },
   {
     "id": "rival",

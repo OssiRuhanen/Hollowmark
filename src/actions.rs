@@ -16071,7 +16071,7 @@ mod tests {
         }
         let e = w.characters.get_mut("edda").unwrap();
         e.skills.insert("beekeeping".into(), 100000.0);
-        e.inventory = Bag::from([("hive_frame".into(), 3), ("honey".into(), 3), ("linen".into(), 1)]);
+        e.inventory = Bag::from([("hive_frame".into(), 3), ("honeycomb".into(), 3), ("linen".into(), 1)]);
         w.characters.get_mut("grist").unwrap().inventory = Bag::from([("reed_smoker".into(), 1)]);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "loose_war_swarm".into(), times: 1 }, "", &mut log).unwrap();
         w.tick += 1;
