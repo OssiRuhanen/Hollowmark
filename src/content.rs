@@ -486,6 +486,9 @@ pub struct ItemDef {
     /// Carried as one preaches away from a church, the sermon may still win over hearers, at half a church's odds.
     #[serde(default)]
     pub wayside: bool,
+    /// Kept in the store of a people whose home holds a church, a sermon there wins this share more.
+    #[serde(default)]
+    pub nave: f64,
     /// Carried as one sings a ballad of someone: one is spent, and the ballad sways their name
     /// this much further, beside a great hall's pull.
     #[serde(default)]

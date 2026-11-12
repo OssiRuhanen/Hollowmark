@@ -544,5 +544,9 @@
   "give_alms_supper": "sing_vespers",
   "carry_plague_censer": "ring_dusk_bell",
   "pilgrim_reliquary": "saints_shrine",
-  "fold_pilgrim_reliquary": "raise_saints_shrine"
+  "fold_pilgrim_reliquary": "raise_saints_shrine",
+  "goblet": "rose_window",
+  "cut_crystal_goblet": "lead_rose_window",
+  "shard_sill": "spring_trap",
+  "set_shard_sill": "forge_spring_trap"
 }

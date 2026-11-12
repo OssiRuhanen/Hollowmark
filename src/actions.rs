@@ -6563,7 +6563,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let kirk = church(world, content, &here);
                 let wayside = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside));
                 if kirk.is_some() || wayside {
-                    let pull = if kirk.is_some() { sway(world, content, &here) } else { 0.5 };
+                    // A rose window in the store of the people whose home this is lights its church: none of
+                    // eight glazing recipes was made in 14 days (session 1468) while the Pact preached in three cathedrals.
+                    let nave = world.factions.values().filter(|f| f.home == here).flat_map(|f| f.stockpile.iter()).filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k)).map(|d| d.nave).fold(0.0, f64::max);
+                    let pull = if kirk.is_some() { sway(world, content, &here) * (1.0 + nave) } else { 0.5 };
                     let mut rng = rand::thread_rng();
                     let open: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith != name && !world.faiths.values().any(|f| f.prophet == **o)).cloned().collect();
                     for o in &open {
