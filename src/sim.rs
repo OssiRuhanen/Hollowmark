@@ -1459,6 +1459,43 @@ impl<'a> Sim<'a> {
         true
     }
 
+    /// A gathered band against one person goes after them without asking while it would win 60 in
+    /// 100 where they stand: bands against the Brotherhood's outlaws (600-1,634 coins a head) were
+    /// raised some 60 times in sessions 1414-1454, gathered at Bloodbriar and broke up, none struck;
+    /// Iven's of three stood "about 100%" against Rufus alone at Gullcliff Mine (session 1454).
+    fn hunt(&mut self, id: &str) -> bool {
+        let (world, content, tick) = (&self.world, self.content, self.world.tick);
+        let c = &world.characters[id];
+        let Some(b) = world.bands.iter().find(|b| b.leader == id && tick < b.march && world.characters.get(&b.target).is_some_and(|f| f.alive)) else { return false };
+        if (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 || actions::hunt_odds(world, content, b, &[]) < actions::PATROL_ODDS {
+            return false;
+        }
+        let (bid, foe) = (b.id, &world.characters[&b.target]);
+        let (action, label, road) = if foe.place != c.place {
+            let Some(r) = world.route(&c.place, &foe.place, &c.id) else { return false };
+            (Action::Move { to: foe.place.clone(), carry: Bag::new() }, format!("with the band, goes after {} to {}", foe.name, world.place_name(&foe.place)), r.0)
+        } else if actions::travelling(foe) || actions::in_sanctuary(foe) {
+            return false;
+        } else {
+            let mercy = if actions::bounty_on(world, &foe.id) >= actions::OUTLAW { "kill" } else { "rob" };
+            (Action::Attack { target: foe.id.clone(), stance: "steady".into(), mercy: mercy.into(), spell: String::new() }, format!("with the band, falls on {}", foe.name), 0)
+        };
+        let why = "(the band hunts)";
+        if begin(&mut self.world, self.content, id, action.clone(), why, &mut self.log).is_err() {
+            return false;
+        }
+        if let Some(b) = self.world.bands.iter_mut().find(|b| b.id == bid) {
+            b.march = b.march.max(tick + road + 2);
+        }
+        let c = self.world.characters.get_mut(id).unwrap();
+        c.thoughts.push_back(Thought { tick, action: label, why: why.into(), failed: None });
+        while c.thoughts.len() > 40 {
+            c.thoughts.pop_front();
+        }
+        self.trace.push(json!({"tick": tick, "who": id, "verb": "hunt", "kept": serde_json::to_value(&action).unwrap_or_default()}));
+        true
+    }
+
     /// Who is asked this hour: the free, once steady work that goes on without asking has gone on.
     pub fn askers(&mut self) -> Vec<String> {
         let mut idle: Vec<String> = self
@@ -1469,7 +1506,7 @@ impl<'a> Sim<'a> {
             .map(|c| c.id.clone())
             .collect();
         // A patrol first: an enemy come or a building to burn goes before the work one kept at.
-        idle.retain(|id| !self.patrol(id) && !self.keep_steady(id));
+        idle.retain(|id| !self.patrol(id) && !self.hunt(id) && !self.keep_steady(id));
         idle.shuffle(&mut rand::thread_rng());
         idle
     }
@@ -3928,6 +3965,39 @@ mod tests {
         (sim.world.bands[0].rally, sim.world.bands[0].at) = (true, place.clone());
         sim.bands();
         assert!(!sim.world.bands[0].rally);
+    }
+
+    // Rule: a gathered band goes after its foe and falls on them by itself while it would win (no band
+    // struck in 40 sessions; Iven's stood "about 100%" against Rufus alone, session 1454), not when it would lose.
+    #[test]
+    fn a_gathered_band_hunts_its_foe_by_itself() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let fid = w.characters["edda"].faction.clone();
+        let foe = w.characters.values().find(|o| o.faction != fid).unwrap().id.clone();
+        let place = w.characters["edda"].place.clone();
+        let far = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
+        for (id, at) in [("edda", &place), (foe.as_str(), &far)] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.asleep, c.activity, c.alive, c.hunger, c.thirst, c.tired) = (at.clone(), false, None, true, 0.0, 0.0, 0.0);
+        }
+        let tick = w.tick;
+        w.bands.push(crate::state::Band { id: 1, leader: "edda".into(), target: foe.clone(), members: vec![], rally: false, at: String::new(), since: tick, march: tick + 24 });
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.world.characters.get_mut(&foe).unwrap().health = 100.0;
+        sim.world.characters.get_mut("edda").unwrap().health = 50.0;
+        if actions::hunt_odds(&sim.world, &content, &sim.world.bands[0], &[]) < actions::PATROL_ODDS {
+            assert!(!sim.hunt("edda"));
+        }
+        sim.world.characters.get_mut(&foe).unwrap().health = 1.0;
+        sim.world.characters.get_mut("edda").unwrap().health = 100.0;
+        assert!(sim.hunt("edda"));
+        assert!(matches!(&sim.world.characters["edda"].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
+        let c = sim.world.characters.get_mut("edda").unwrap();
+        (c.place, c.activity) = (far.clone(), None);
+        assert!(sim.hunt("edda"));
+        assert!(sim.world.ambushes.iter().any(|a| a.victim == foe && a.attacker == "edda"));
     }
 
     // Rule: a band may be raised against an enemy people's store, and its leader's view and the

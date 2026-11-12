@@ -2810,13 +2810,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let foe = &world.characters[&b.target];
             let (here, away): (Vec<&String>, Vec<&String>) = b.members.iter().partition(|m| world.characters[*m].place == c.place && !actions::travelling(&world.characters[*m]));
             let coming: Vec<String> = away.iter().map(|m| { let x = &world.characters[*m]; if actions::travelling(x) { format!("{m} on the road") } else if x.asleep { format!("{m} asleep at {}", world.place_name(&x.place)) } else { format!("{m} at {}", world.place_name(&x.place)) } }).collect();
-            let odds = |more: &[&Character]| {
-                let mut fs: Vec<crate::combat::Fighter> = std::iter::once(c).chain(b.members.iter().map(|m| &world.characters[m])).chain(more.iter().copied()).map(|x| crate::combat::person(x, content, 0, "steady", "")).collect();
-                fs.push(crate::combat::person(foe, content, 1, "steady", ""));
-                fs.extend(world.characters.values().filter(|x| x.alive && x.id != foe.id && x.faction == foe.faction && x.place == foe.place && !actions::travelling(x)).map(|x| crate::combat::person(x, content, 1, "steady", "")));
-                fs.extend(crate::combat::guards(world, content, &foe.faction, &foe.place, 1));
-                crate::combat::percent(crate::combat::chance(&fs))
-            };
+            let odds = |more: &[&Character]| crate::combat::percent(actions::hunt_odds(world, content, b, more));
             let p = odds(&[]);
             // Jaquki raised a band against Rufus, saw only "win about 35%" with no one in it, and
             // remembered "nobody joined me, not a reason to march alone" (session 1283), though
@@ -2830,9 +2824,9 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             // far the foe is and when the march ends.
             let march = if world.tick < b.march {
                 let road = world.route(&c.place, &foe.place, &c.id).map_or(String::new(), |r| format!(", {}h from here", r.0));
-                format!(" Gathered, they go where you set off until {} ({}h left); {} is at {}{road}.", clock(b.march), b.march - world.tick, foe.name, world.place_name(&foe.place))
+                format!(" Gathered, they go where you set off until {} ({}h left); {} is at {}{road}. While you would win 60 in 100 there, the band goes after them by itself and falls on them where it finds them.", clock(b.march), b.march - world.tick, foe.name, world.place_name(&foe.place))
             } else {
-                " Rallied and gathered, they go where you set off for a day.".to_string()
+                " Rallied and gathered, the band goes after them by itself while it would win 60 in 100 where they stand, and falls on them.".to_string()
             };
             let _ = writeln!(s, "You lead band #{} against {} [{}], now at {}: {with}{rest}. All of you against them there win {p}. You alone decide.{march}{fed}", b.id, foe.name, foe.id, world.place_name(&foe.place));
         }

@@ -2701,6 +2701,17 @@ pub fn patrol_goal(world: &World, c: &Character) -> Option<(String, u64)> {
         .min_by_key(|(_, h)| *h)
 }
 
+/// The odds of a band against one person, all of it (and `more`) against them where they stand,
+/// with their people awake there and their guards.
+pub fn hunt_odds(world: &World, content: &Content, b: &crate::state::Band, more: &[&Character]) -> f32 {
+    let foe = &world.characters[&b.target];
+    let mut fs: Vec<crate::combat::Fighter> = std::iter::once(&b.leader).chain(&b.members).map(|m| &world.characters[m]).chain(more.iter().copied()).map(|x| crate::combat::person(x, content, 0, "steady", "")).collect();
+    fs.push(crate::combat::person(foe, content, 1, "steady", ""));
+    fs.extend(world.characters.values().filter(|x| x.alive && x.id != foe.id && x.faction == foe.faction && x.place == foe.place && !travelling(x)).map(|x| crate::combat::person(x, content, 1, "steady", "")));
+    fs.extend(crate::combat::guards(world, content, &foe.faction, &foe.place, 1));
+    crate::combat::chance(&fs)
+}
+
 /// Peoples' names for their ids ("the Brotherhood of Thieves").
 pub fn peoples(world: &World, ids: &[String]) -> String {
     ids.iter().map(|f| world.factions.get(f).map_or(f.clone(), |x| x.name.clone())).collect::<Vec<_>>().join(", ")
