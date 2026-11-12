@@ -388,6 +388,7 @@ function drawPeople() {
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
       ${last?.why ? `<div class="why">“${esc(last.why)}”</div>` : ""}
+      ${c.alive && c.path ? `<div class="whisper path" title="${esc(c.path.text)}">🧭 ${esc(c.path.text.length > 70 ? c.path.text.slice(0, 68) + "…" : c.path.text)}</div>` : ""}
       ${hearing(c) || c.whisper?.answer && state.tick - c.whisper.tick < 48 ? `<div class="whisper" title="${esc(c.whisper.text)}">🤫 ${esc(c.whisper.text.length > 70 ? c.whisper.text.slice(0, 68) + "…" : c.whisper.text)}${c.whisper.answer ? `<div class="answer">💬 “${esc(c.whisper.answer)}”</div>` : `<div class="muted">acted on by day; answered when they next sleep</div>`}</div>` : ""}
     </div>`;
   };
@@ -487,7 +488,8 @@ function drawPerson() {
     <p>${esc(c.persona)}</p>
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
     ${lifeOf(c)}
-    ${(() => { const w = whispersOf(c); return w ? fold(`Whispers and what came of them${heedText(c)}`, w, true) : ""; })()}
+    ${c.path ? `<p>🧭 <b>Path:</b> “${esc(c.path.text)}” <span class="muted">since ${clock(c.path.tick)}; their nights set goals toward it</span></p>` : ""}
+    ${(() => { const w = whispersOf(c) + pathsOf(c); return w ? fold(`Whispers, paths and what came of them${heedText(c)}`, w, true) : ""; })()}
     <div class="cols">
       <div>
         <h3>Now</h3>

@@ -79,8 +79,11 @@ main { position: relative; }
 .stage-card tr.skill-info div + div { margin-top: 3px; }
 .stage-hint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: calc(100% - 24px); background: rgba(33,28,22,.94); border: 1px solid var(--gold); color: var(--ink); border-radius: 10px; padding: 7px 12px; font-size: 13px; }
 .stage-hint button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; margin-left: 6px; }
-.stage-card .card-whisper textarea { width: 100%; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px; font: inherit; resize: vertical; }
-.stage-card .card-whisper button { margin-top: 4px; background: var(--panel2); border: 1px solid #9b7fd6; color: var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.stage-card .card-whisper { margin-top: 6px; }
+.stage-card .card-whisper .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.stage-card .card-whisper input { width: 100%; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px; font: inherit; }
+.stage-card .card-whisper textarea { display: block; width: 100%; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px; font: inherit; resize: vertical; }
+.stage-card .card-whisper button { background: var(--panel2); border: 1px solid #9b7fd6; color: var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 /* One's own people and a search, low on the left of the map. */
 .stage-hud { position: absolute; left: 12px; bottom: 36px; width: 240px; display: flex; flex-direction: column-reverse; gap: 6px; }
 #stage-find { width: 100%; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(33,28,22,.92); color: var(--ink); font-size: 13px; }
@@ -211,6 +214,7 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .realm .fold > div { display: flex; flex-wrap: wrap; gap: 2px; }
 
 .card .whisper { margin-top: 6px; font-size: 13px; color: #c9b8ea; font-style: italic; }
+.card .whisper.path { color: var(--gold); font-style: normal; }
 .whisper-block { border-left: 2px solid #9b7fd6; padding: 4px 10px; margin: 8px 0; }
 .answer { margin: 4px 0; color: #e6dcc4; font-style: normal; }
 #my-voices .came { margin: 4px 0 0 10px; border-left: 2px solid #9b7fd6; padding-left: 8px; }
