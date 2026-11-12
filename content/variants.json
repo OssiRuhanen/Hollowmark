@@ -210,7 +210,14 @@
     "id": "no_deals",
     "note": "A bolder cut: one-line cuts end even at 1-4% shorter (no_wanted, no_self_lines, bare_sites), never the 5% a win needs; this leaves out the whole DEALS AND YOUR PEOPLE section (882 chars a prompt, session 1428, the fourth longest: wanted boards, aims, minions, the altar's spirit, debts), whose deeds stay in the options below and whose aims the night already plans by. Does the day deal as well without it?",
     "drop": ["DEALS AND YOUR PEOPLE"],
-    "born": 1428
+    "born": 1428,
+    "ended": "won: deeds 47.4% vs plain 44.6%, failed 8.4% vs 8.4%, idle 13.5% vs 13.7%, with others 23.7% vs 25.4% (under 2 fewer), 7% shorter, 3,274 decisions (session 1443); written into the plain prompt at 1443 (the war, land-loss and gone-from-store lines kept by day: what must be answered now, seldom met in the trial)"
+  },
+  {
+    "id": "no_flaw_text",
+    "note": "A cut: the flaw and virtue glosses in YOU (some 400-600 chars for those who hold one; Vaelith's greed and generosity, session 1443) explain what the engine already does to them, and the night plans with them; the craving and fading lines that ask an answer now stay. Does the day act as well without the gloss?",
+    "cut": ["Your virtue (", "Your flaw: "],
+    "born": 1443
   },
   {
     "id": "rival",
@@ -244,6 +251,14 @@
     "note": "A cut: leaves out the renown line, the night's longest after the deeds (3,499 chars for Garrick, session 1423): how renown is reckoned and every relic of the valley with its people and worth. Some 5% of the night. Does the night plan as well without the roll?",
     "cut": [
       "Renown, the worth of the treasures"
-    ]
+    ],
+    "ended": "won: deeds 46.5% vs plain 44.9%, failed 8.1% vs 8.8%, idle 13.3% vs 14.0%, with others 25.2% vs 24.0%, 5% shorter, 638 nights, 5,689 decisions (session 1443); written into the night prompt at 1443"
+  },
+  {
+    "id": "no_far_lists",
+    "night": true,
+    "born": 1443,
+    "note": "A cut of three long rolls (Garrick, session 1443): the 'Farther:' places past the near ones (2,380 chars), every fellow believer and where they stand (1,556) and every trade with one's level in it (1,512), some 7% of the night. Travel names any place by day, preaching finds its flock where it stands, and the professions answer rarely changes. Does the night plan as well without them?",
+    "cut": ["Farther: ", "Fellow believers: ", "Trades: "]
   }
 ]

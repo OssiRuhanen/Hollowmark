@@ -1379,54 +1379,6 @@ fn watch_line(world: &World, c: &Character) -> String {
     format!("Your people's watch posts and troops see: {}.\n", list.join("; "))
 }
 
-/// The peoples' renown, at night: masterworks with no use but the caravan's price were made by no
-/// master (0 of 214 crafts past skill 20, w1 sessions 740-749); kept or given, treasures now count.
-fn renown_line(world: &World, content: &Content, c: &Character) -> String {
-    use crate::state::{LICH_GLORY, RENOWN_BANNER, RENOWN_TRADE_MAX, TREASURE_TRUST};
-    let mut known: Vec<(u32, &str)> = world.factions.iter().filter(|(fid, _)| crate::wyrm::of_people(world, fid).is_none()).map(|(fid, f)| (world.renown(fid, content), f.name.as_str())).filter(|(r, _)| *r > 0).collect();
-    known.sort_by(|a, b| b.cmp(a));
-    let standing = if known.is_empty() { "no people keeps any yet".to_string() } else { known.iter().map(|(r, n)| format!("{n} {r}")).collect::<Vec<_>>().join(", ") };
-    // Where each relic is, so a people knows whom to take one from: a lord of the wild keeps
-    // some until a band kills it (the user, Oct 29 2026).
-    let has = |b: &Bag, k: &str| b.get(k).is_some_and(|n| *n > 0);
-    let held: Vec<(&str, Bag)> = world.factions.iter().map(|(fid, f)| (f.name.as_str(), world.holdings(fid))).collect();
-    // A lord keeping many is told of once: the Drowned Reeve's drag of 18 goods was written out
-    // with each of its 8 relics, some 6k characters of every night (Nov 5 2026 review).
-    let mut kept: Vec<(u64, Vec<String>)> = vec![];
-    let mut relics: Vec<String> = content.items.iter().filter(|(_, d)| d.renown > 0).filter_map(|(k, d)| {
-        if let Some((f, _)) = held.iter().find(|(_, b)| has(b, k)) {
-            return Some(format!("{} {} ({f})", d.name, d.renown));
-        }
-        if has(&world.caravan.stock, k) {
-            return Some(format!("{} {} (the caravan sells it)", d.name, d.renown));
-        }
-        let m = world.creatures.iter().find(|m| m.faction.is_none() && has(&m.carrying, k))?;
-        content.wild.get(&m.kind)?;
-        match kept.iter_mut().find(|(id, _)| *id == m.id) {
-            Some((_, v)) => v.push(format!("{} {}", d.name, d.renown)),
-            None => kept.push((m.id, vec![format!("{} {}", d.name, d.renown)])),
-        }
-        None
-    }).collect();
-    for (id, names) in kept {
-        let m = world.creatures.iter().find(|m| m.id == id).unwrap();
-        let w = &content.wild[&m.kind];
-        let tithe = m.carrying.get(COINS).filter(|n| **n > 0).map_or(String::new(), |n| format!(" and takes coins from its treasury, {n} lying in the pit for its killer"));
-        let breath = if w.sickens > 0.0 { format!(", whose breath brings fever over a people's home{tithe} until it falls") } else if w.drags > 0.0 { format!(", whose drowned drag the best thing in a people's store down to it until it falls, {} lying there for its killer or a thief who lifts it unseen", content.bag_text(&m.carrying)) } else if w.covets > 0.0 { format!(", who carries coins off the fattest treasury's home until she falls, {} in her nest for her killer or a thief who lifts them unseen", m.carrying.get(COINS).copied().unwrap_or(0)) } else { String::new() };
-        relics.push(format!("{} (kept by the {} at {}{breath}: a band's work)", names.join(", "), w.name, world.place_name(&m.place)));
-    }
-    let relics = if relics.is_empty() { String::new() } else { format!(", and relics a people's folk carry, stall or stash or its store keeps ({})", relics.join(", ")) };
-    let mine = world.renown(&c.faction, content);
-    // A master is told which treasures are in their hands: in a lab none was made, the recipes
-    // in no one's catalog and their inputs (dye, grave gold, a cask) in no one's pack.
-    let yours: Vec<String> = content.recipes.iter()
-        .filter(|(_, r)| r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.treasure)) && r.min_skill > 0 && actions::skill_level(c, &r.skill) >= r.min_skill)
-        .map(|(rid, r)| format!("{rid} ({} -> {}; {})", content.bag_text(&r.inputs), content.bag_text(&r.outputs), r.station.as_deref().unwrap_or("anywhere")))
-        .take(3).collect();
-    let yours = if yours.is_empty() { String::new() } else { format!(" Your hands can make: {}.", yours.join("; ")) };
-    format!("Renown, the worth of the treasures in a people's store (a recipe says which it makes; each more of a kind counts half the one before){relics}, the square root of its treasury, and glory kept for good: a lich slain wins every people in the fight {LICH_GLORY}, a lord of the wild up to 100: {standing}. Yours is {mine}. For each {RENOWN_BANNER} its home is defended +1 stronger (an ally's renown counts half: a famed people is an ally worth having), the caravan pays its folk 1% more for their wares (at most {RENOWN_TRADE_MAX}%) and their words win +1 charisma; a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n")
-}
-
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
@@ -1756,7 +1708,42 @@ fn land_laws(world: &World, c: &Character, short: bool) -> String {
         .map(|f| format!("This is the land of {}, under their laws: {}\n", f.name, law_list(&f.laws, short))).collect()
 }
 
-fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> String {
+/// What a war or a thief takes from one's people, said by day: 20 sessions with no band or raid while the
+/// Brotherhood held the Pact's Crossroads and was 4 days into taking its Sunk Meadow (session 1232).
+fn danger_lines(world: &World, content: &Content, c: &Character) -> String {
+    let mut s = String::new();
+    if let Some(line) = crate::war::line(world, &c.faction, true) {
+        let _ = writeln!(s, "{line}");
+    }
+    for (pid, p) in world.places.iter().filter(|(_, p)| p.owner.as_ref() == Some(&c.faction)) {
+        let (by, what) = match (&p.occupier, &p.taking) {
+            (None, Some((t, d))) if *t != c.faction => (t, format!("are taking {} from you, day {d} of {}", world.place_name(pid), crate::state::OCCUPY_DAYS)),
+            (Some(o), _) => (o, format!("occupy {}, your land", world.place_name(pid))),
+            _ => continue,
+        };
+        let posts: BTreeSet<String> = p.buildings.iter().filter(|b| b.condition > 0.0 && b.faction.as_ref() == Some(by) && world.sights.contains(&b.kind)).map(|b| content.building_name(&b.kind)).collect();
+        let burn = if posts.is_empty() { "" } else { "burn what holds it, " };
+        let posts = if posts.is_empty() { String::new() } else { format!(" (their {} there holds it)", posts.into_iter().collect::<Vec<_>>().join(", ")) };
+        let undo = if p.occupier.is_some() { format!("{burn}stand there {} days to take it back", crate::state::OCCUPY_DAYS) } else { format!("{burn}one of yours or a minion standing there stops it") };
+        let _ = writeln!(s, "{} {what}{posts}: {undo}.", world.people_name(by));
+    }
+    s + &gone_from_store(world, content, c)
+}
+
+/// At home one sees what is gone from the store: a treasure taken out that the people no longer hold.
+fn gone_from_store(world: &World, content: &Content, c: &Character) -> String {
+    let mut s = String::new();
+    let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place) else { return s };
+    let held = world.holdings(&c.faction);
+    for t in f.taken.iter().filter(|t| world.tick < t.tick + TAKEN_DAYS * 24 && held.get(&t.item).copied().unwrap_or(0) == 0) {
+        let who = if t.by.is_empty() { "no one saw who took it".to_string() } else { format!("{} saw {} take it", world.char_name(&t.seen_by), world.char_name(&t.by)) };
+        let now = world.factions.iter().find(|(fid, _)| **fid != c.faction && world.holdings(fid).get(&t.item).is_some_and(|n| *n > 0)).map_or(String::new(), |(_, o)| format!("; {} holds it now", o.name));
+        let _ = writeln!(s, "Gone from your store: {}, taken out {} ({who}){now}.", content.item_name(&t.item), clock(t.tick));
+    }
+    s
+}
+
+fn social_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     // Ashford waited 90 days for dead Cerys, and people told her heir to "ask Hester",
     // while only those close to the dead saw who had died (test world, sessions 77 and 79).
@@ -1770,8 +1757,7 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
     if !dead.is_empty() {
         let _ = writeln!(s, "Dead: {}.", dead.join(", "));
     }
-    // Prices on heads: the night sees every one, the day only the one on one's own.
-    let mut heads: Vec<(u32, &Character)> = world.characters.values().filter(|o| o.alive && (!day || o.id == c.id)).map(|o| (actions::bounty_on(world, &o.id), o)).filter(|(n, _)| *n > 0).collect();
+    let mut heads: Vec<(u32, &Character)> = world.characters.values().filter(|o| o.alive).map(|o| (actions::bounty_on(world, &o.id), o)).filter(|(n, _)| *n > 0).collect();
     heads.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
     if !heads.is_empty() {
         let list: Vec<String> = heads.iter().take(5).map(|(n, o)| if o.id == c.id { format!("{n} coins on YOUR head") } else { format!("{n} coins on {} [{}]", o.name, o.id) }).collect();
@@ -1883,14 +1869,14 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         }
     }
     // Others' hideouts one knows the way to: a secret to keep, sell or betray.
-    for p in world.secret_ways(&c.id).iter().filter(|_| !day).filter(|p| world.factions.get(&c.faction).map_or(true, |f| &f.home != *p)) {
+    for p in world.secret_ways(&c.id).iter().filter(|p| world.factions.get(&c.faction).map_or(true, |f| &f.home != *p)) {
         let people = world.factions.values().find(|f| &f.home == p).map_or(String::new(), |f| format!(", the hidden home of {}", f.name));
         let _ = writeln!(s, "You know the hidden way to {}{people}; few do.", world.place_name(p));
     }
     if let Some(f) = world.factions.get(&c.faction) {
         // Who decides was written into every people and told to no one: Vel's members never read
         // that only their Lord tears down and decides (session 472).
-        if !day && !f.governance_note.is_empty() {
+        if !f.governance_note.is_empty() {
             let ruler = world.characters.values().find(|o| o.alive && o.faction == c.faction && o.leader);
             let led = match ruler {
                 Some(o) if o.id == c.id => " You lead them.".to_string(),
@@ -1900,58 +1886,28 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             };
             let _ = writeln!(s, "How your people decide: {}{led}", f.governance_note);
         }
-        if !day && world.places[&f.home].hidden {
+        if world.places[&f.home].hidden {
             let _ = writeln!(s, "Your home {} is hidden: only your people and those shown the way know the road there, and whoever you tell may tell others.", world.place_name(&f.home));
         }
-        if !day && !f.laws.is_empty() {
-            let laws = law_list(&f.laws, day);
+        if !f.laws.is_empty() {
+            let laws = law_list(&f.laws, false);
             let _ = writeln!(s, "Your people's laws, for them and their land: {laws}{}", if laws.ends_with("...") { "" } else { "." });
         }
-        if day && !f.aims.is_empty() {
-            let _ = writeln!(s, "Your people's aims: {}", law_list(&f.aims, true));
+        // How the people stands with the others: what moves it and what it opens.
+        let stands: Vec<String> = world.factions.keys().filter(|o| **o != c.faction).filter_map(|o| Some((o, world.relation(&c.faction, o))).filter(|(_, r)| *r != 0)).map(|(o, r)| format!("{} {r:+}", world.people_name(o))).collect();
+        if !stands.is_empty() {
+            let _ = writeln!(s, "How your people stands with others (-100 to 100): {}. Killing, burning and robbing theirs lowers it, war most; trade at their market, gifts, peace and alliance raise it; it fades with time. Below {} their market is shut to you and yours to them; from {} neither asks the other a toll.", stands.join(", "), crate::state::SHUT, crate::state::WARM);
         }
-        // How the people stands with the others, by night: what moves it and what it opens.
-        if !day {
-            let stands: Vec<String> = world.factions.keys().filter(|o| **o != c.faction).filter_map(|o| Some((o, world.relation(&c.faction, o))).filter(|(_, r)| *r != 0)).map(|(o, r)| format!("{} {r:+}", world.people_name(o))).collect();
-            if !stands.is_empty() {
-                let _ = writeln!(s, "How your people stands with others (-100 to 100): {}. Killing, burning and robbing theirs lowers it, war most; trade at their market, gifts, peace and alliance raise it; it fades with time. Below {} their market is shut to you and yours to them; from {} neither asks the other a toll.", stands.join(", "), crate::state::SHUT, crate::state::WARM);
-            }
-        }
-        if let Some(line) = Some(()).filter(|_| !day).and_then(|_| crate::spy::line(world, content, &c.faction)) {
+        if let Some(line) = crate::spy::line(world, content, &c.faction) {
             let _ = writeln!(s, "{line}");
         }
-        if let Some(line) = crate::war::line(world, &c.faction, day) {
+        if let Some(line) = crate::war::line(world, &c.faction, false) {
             let _ = writeln!(s, "{line}");
         }
-        // 20 sessions with no band or raid while the Brotherhood held the Pact's Crossroads and was 4
-        // days into taking its Sunk Meadow (session 1232): the day never said so, the night only deep
-        // in its land rules. Land being lost is what a people must react to now, so the day says it.
-        if day {
-            for (pid, p) in world.places.iter().filter(|(_, p)| p.owner.as_ref() == Some(&c.faction)) {
-                let (by, what) = match (&p.occupier, &p.taking) {
-                    (None, Some((t, d))) if *t != c.faction => (t, format!("are taking {} from you, day {d} of {}", world.place_name(pid), crate::state::OCCUPY_DAYS)),
-                    (Some(o), _) => (o, format!("occupy {}, your land", world.place_name(pid))),
-                    _ => continue,
-                };
-                let posts: BTreeSet<String> = p.buildings.iter().filter(|b| b.condition > 0.0 && b.faction.as_ref() == Some(by) && world.sights.contains(&b.kind)).map(|b| content.building_name(&b.kind)).collect();
-                let burn = if posts.is_empty() { "" } else { "burn what holds it, " };
-                let posts = if posts.is_empty() { String::new() } else { format!(" (their {} there holds it)", posts.into_iter().collect::<Vec<_>>().join(", ")) };
-                let undo = if p.occupier.is_some() { format!("{burn}stand there {} days to take it back", crate::state::OCCUPY_DAYS) } else { format!("{burn}one of yours or a minion standing there stops it") };
-                let _ = writeln!(s, "{} {what}{posts}: {undo}.", world.people_name(by));
-            }
-        }
-        // At home one sees what is gone from the store: a treasure taken out that the people no longer hold.
-        if f.home == c.place {
-            let held = world.holdings(&c.faction);
-            for t in f.taken.iter().filter(|t| world.tick < t.tick + TAKEN_DAYS * 24 && held.get(&t.item).copied().unwrap_or(0) == 0) {
-                let who = if t.by.is_empty() { "no one saw who took it".to_string() } else { format!("{} saw {} take it", world.char_name(&t.seen_by), world.char_name(&t.by)) };
-                let now = world.factions.iter().find(|(fid, _)| **fid != c.faction && world.holdings(fid).get(&t.item).is_some_and(|n| *n > 0)).map_or(String::new(), |(_, o)| format!("; {} holds it now", o.name));
-                let _ = writeln!(s, "Gone from your store: {}, taken out {} ({who}){now}.", content.item_name(&t.item), clock(t.tick));
-            }
-        }
+        s.push_str(&gone_from_store(world, content, c));
         // The realm's levers, each named only to a people that has what it moves (grand strategy, Nov 10
         // 2026: the peoples no player guides set none, and their works, wagons and wars ran unsteered).
-        if !day && (f.governance != "despot" || c.leader) {
+        if f.governance != "despot" || c.leader {
             let mut levers = vec![];
             if f.produce.len() > 0 || world.places.values().any(|p| p.buildings.iter().any(|b| b.faction.as_deref() == Some(c.faction.as_str()) && p.resources.iter().any(|r| r.building == Some(b.id)))) {
                 levers.push("what your works make (motion produce, rule \"iron_ore=more\", less or normal)".to_string());
@@ -1975,17 +1931,15 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         if f.governance != "despot" {
             // The propose option names the meeting; say it here only when a motion waits.
             let council = if f.proposals.is_empty() { String::new() } else { format!("Your council votes at {} at {}. ", actions::next_council(world), world.place_name(&f.home)) };
-            if !day || !council.is_empty() { let _ = writeln!(s, "{council}Building and upgrading need nobody's leave."); }
-            if !day {
-                let _ = writeln!(s, "Any of you may propose at home, by day, a motion the council votes on: tear a building down; pay from the treasury to a person or into a construction's purse; hire guards for home; set the tax on sales at home or the toll each outsider pays on coming into your home or onto your land where your watch post stands; set a common building's terms or sell it to one of you; make, rewrite or repeal a law for your people and land ({LAWS} at most); set or rewrite an aim your people work toward together ({AIMS} at most, a new one past them dropping the oldest); write your people's creed; declare war, offer peace or an alliance (their council answers), or break an alliance.", LAWS = crate::state::LAWS, AIMS = crate::state::AIMS);
-            }
+            let _ = writeln!(s, "{council}Building and upgrading need nobody's leave.");
+            let _ = writeln!(s, "Any of you may propose at home, by day, a motion the council votes on: tear a building down; pay from the treasury to a person or into a construction's purse; hire guards for home; set the tax on sales at home or the toll each outsider pays on coming into your home or onto your land where your watch post stands; set a common building's terms or sell it to one of you; make, rewrite or repeal a law for your people and land ({LAWS} at most); set or rewrite an aim your people work toward together ({AIMS} at most, a new one past them dropping the oldest); write your people's creed; declare war, offer peace or an alliance (their council answers), or break an alliance.", LAWS = crate::state::LAWS, AIMS = crate::state::AIMS);
             for p in &f.proposals {
                 let _ = writeln!(s, "  Motion #{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
             }
         }
         // The Brotherhood of Thieves was scattered over three places, never knew where
         // a brother was, and so never planned a job together (w1, session 173).
-        if !day && content.creeds.get(&c.faction).is_some_and(|d| d.kin_known) {
+        if content.creeds.get(&c.faction).is_some_and(|d| d.kin_known) {
             let kin: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction && o.place != c.place).map(|o| {
                 let doing = if o.asleep { "asleep".to_string() } else { o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone()) };
                 format!("{} [{}] at {} ({doing})", o.name, o.id, world.place_name(&o.place))
@@ -2387,10 +2341,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     let _ = writeln!(s, "\n== HERE ==\n{}{}", place_block(world, content, c), bonds(world, c, Some(&c.place)));
     s.push_str(&glass_line(world, content, c));
-    let social = social_block(world, content, c, true);
-    if !social.is_empty() {
-        let _ = writeln!(s, "== DEALS AND YOUR PEOPLE ==\n{social}");
-    }
+    // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
+    // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
+    s.push_str(&danger_lines(world, content, c));
     // Goods moved today stay: one line, and withdraw is the most failed store verb.
     s.push_str(&moved_today(world, c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, false));
@@ -3032,7 +2985,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));
     s.push_str(&wyrm_hoard(world, c));
-    s.push_str(&renown_line(world, content, c));
+    // No renown roll at night (variant no_renown_roll won, deeds 46.5% vs 44.9%, failed 8.1% vs
+    // 8.8%, 5% shorter, 638 nights, session 1443).
     s.push_str(&watch_line(world, c));
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {
@@ -3109,7 +3063,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         s.push_str(&crate::lore::look(content, &c.mind.look));
     }
     s.push_str(&gone_line(world, c));
-    let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
+    let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
     if let Some(f) = world.factions.get(&c.faction) {
         let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide, and only peoples at war fight: nobody attacks another people's folk or joins a band against them without a war, though stealing needs none; peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep, and a union, by which two peoples become one, the smaller folding into the larger with its folk, store, lands and home; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction, &c.id), if f.governance == "despot" { "ruler" } else { "council" });
         s.push_str(&standing(world, content, c));
