@@ -10028,12 +10028,15 @@ pub const STEAL_IN_ROAD: u64 = 18;
 /// the Stair is 14h from Bloodbriar: none of them ever stood there, and no raid came (session 1370).
 /// Masked, any people's home: no raid was made in 20 sessions (to 1433), the Pact and the Brotherhood
 /// at truce, and a mask held 8h while the Stair lies 14h from Bloodbriar, so a masked raid was never
-/// once offered; a masked company's masks now hold till it comes.
+/// once offered; a masked company's masks now hold till it comes. Then 8 masks were worn in session
+/// 1439 and the steal-in was offered in one prompt: the road had to end by dark, so a company
+/// masked by day never saw it; one setting out by day now lies off the walls till dusk.
 pub fn steal_in_targets(world: &World, c: &Character) -> Vec<(String, u64)> {
     world.factions.iter()
         .filter(|(fid, f)| f.home != c.place && (world.is_hostile(fid, &c.faction) || masked_raid(world, c, fid)) && crate::wyrm::of_people(world, fid).is_none())
         .filter_map(|(_, f)| world.route(&c.place, &f.home, &c.id).map(|r| (f.home.clone(), r.0.max(1))))
-        .filter(|(_, h)| *h <= STEAL_IN_ROAD && crate::sim::is_night(world.tick + h))
+        .filter(|(_, h)| *h <= STEAL_IN_ROAD)
+        .map(|(home, h)| (home, (h..h + 24).find(|t| crate::sim::is_night(world.tick + t)).unwrap_or(h)))
         .collect()
 }
 
@@ -10050,7 +10053,7 @@ pub fn raid_by_dark(world: &World, content: &Content, c: &Character, home: &str)
 fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Bag, why: &str, log: &mut Log) -> Result<(), String> {
     let c = &world.characters[cid];
     let Some((_, road)) = steal_in_targets(world, c).into_iter().find(|t| t.0 == on) else {
-        return Err(format!("you can steal in on an enemy home only if you come by dark (22:00-6:00), setting out at most {STEAL_IN_ROAD}h away; {} is not one from here now", world.place_name(on)));
+        return Err(format!("you can steal in only on an enemy home (or, masked, any people's) at most {STEAL_IN_ROAD}h away; {} is not one from here now", world.place_name(on)));
     };
     if world.tick < steal_again(content, c) {
         return Err("you stole or raided too lately; your nerve has not come back".into());
@@ -13552,7 +13555,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         out.push(Choice {
-            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h, past its guards' toll; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, a twentieth of their {} coins into each raider's own purse; a loss costs each raider {RAID_LOSS} health", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), world.factions[&fid].treasury),
+            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk, past its guards' toll; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, a twentieth of their {} coins into each raider's own purse; a loss costs each raider {RAID_LOSS} health", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), world.factions[&fid].treasury),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -17704,10 +17707,11 @@ mod tests {
     }
 
     // Sessions 1367-1370: the Brotherhood readied a sleeping-store raid on Bloodbriar, 14h from the
-    // Stair, and never went, nor stood one road off by dark; a company sets out to come by dark,
-    // never by day, and strikes as it comes.
+    // Stair, and never went, nor stood one road off by dark; a company sets out to come by dark and
+    // strikes as it comes. Session 1439: 8 masks worn by day, the steal-in offered once, as the road
+    // had to end by dark; setting out by day, it waits for dusk.
     #[test]
-    fn a_company_sets_out_to_steal_in_by_dark() {
+    fn a_company_sets_out_by_day_and_steals_in_at_dusk() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let road = w.roads_from("ashford")[0].clone();
@@ -17715,13 +17719,11 @@ mod tests {
         (g.place, g.activity, g.stole) = (road.clone(), None, 0);
         let h = w.route(&road, "ashford", "grist").unwrap().0.max(1);
         w.tick = w.tick / 24 * 24 + 24 + 12 - h;
-        let raid = Action::Raid { want: Bag::new(), on: "ashford".into() };
-        assert!(begin(&mut w, &c, "grist", raid.clone(), "", &mut log).is_err());
-        w.tick += 11;
-        assert_eq!(steal_in_targets(&w, &w.characters["grist"]).first().map(|t| t.0.as_str()), Some("ashford"));
-        begin(&mut w, &c, "grist", raid, "", &mut log).unwrap();
+        assert_eq!(steal_in_targets(&w, &w.characters["grist"]).first(), Some(&("ashford".to_string(), h + 10)));
+        begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on: "ashford".into() }, "", &mut log).unwrap();
         assert_eq!(w.characters["grist"].place, road);
-        w.tick += h;
+        w.tick += h + 10;
+        assert!(crate::sim::is_night(w.tick));
         complete(&mut w, &c, "grist", &mut log);
         assert_eq!(w.characters["grist"].place, "ashford");
     }
