@@ -205,7 +205,14 @@
       [" You eat and drink from your pack by yourself once either reaches 50: no deed needed.", ""],
       [" (the best carried of each kind is worn; carry it to wear it)", ""]
     ],
-    "born": 1431
+    "born": 1431,
+    "ended": "won: failed 8.3% vs plain 8.5%, idle 14.8% vs 14.2%, deeds 46.5% vs 45.2%, with others 23.2% vs 24.5% (all within 2), 5% shorter, 3,167 decisions (session 1446); to be written into the plain prompt at the next fix wake, with site_goods"
+  },
+  {
+    "id": "no_need_lines",
+    "note": "A cut: under 'What your goals still need' each missing input gets a '- need N more X: gather at ..., stockpile ..., order ...' line, 1,000-2,000 chars in most prompts of session 1446 (a tenth of the day), saying where every input lies though the night already planned the way; the recipe lines stay, and the options name places and makers. Does the day act as well with only what the goals need, not where each part lies?",
+    "cut": ["    - need "],
+    "born": 1446
   },
   {
     "id": "no_deals",

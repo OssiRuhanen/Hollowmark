@@ -3346,6 +3346,10 @@ pub fn pack_room_for(content: &Content, c: &Character, item: &str) -> u32 {
     // beside 20 berries his view told him to gather but his options did not offer (session 468).
     match d.filter(|d| d.hunger > 0 && c.hunger >= 50.0 && (d.kind == "food" || c.hunger >= 85.0)) {
         Some(d) => room.max((c.hunger / d.hunger as f32).ceil() as u32),
+        // And the makings of one: Velori Albavento, weight 103 of 100 with 67 wheat and no food, cut
+        // wood at the Blackthorn to bake and starved there as it went to the League's store 30h away
+        // (w1, Day 5668).
+        None if c.hunger >= 50.0 && !c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.hunger > 0)) => room.max(4),
         None => room,
     }
 }
@@ -14269,6 +14273,8 @@ mod tests {
         assert_eq!(pack_room_for(&content, &c, "berries"), 0);
         c.hunger = 90.0;
         assert_eq!(pack_room_for(&content, &c, "berries"), 9);
+        // Bug: Velori, over full with wheat and no food, starved as the wood to bake it went home (session 1446).
+        assert_eq!(pack_room_for(&content, &c, "wood"), 4);
     }
 
     // Bug: a night's sleep gave back only what a day costs, so 16 of 27 carried a debt past 36h
