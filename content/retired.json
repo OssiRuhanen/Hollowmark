@@ -53,7 +53,7 @@
   "raised_pie": "festival_cake",
   "broadheads": "bodkins",
   "fishhooks": "fishing_rod",
-  "coracle": "eel_trap",
+  "coracle": "seine",
   "longline": "pearl_net",
   "belle_drops": "night_musk",
   "marionettes": "lute",
@@ -68,7 +68,7 @@
   "weave_cope": "hang_lantern",
   "brew_stout": "mull_wassail",
   "brew_barleywine": "brew_berserker_mead",
-  "stretch_coracle": "weave_eel_trap",
+  "stretch_coracle": "knot_seine",
   "bait_longline": "knot_pearl_net",
   "carve_fishhooks": "carve_rod",
   "carve_ward_charm": "hang_lantern",
@@ -554,5 +554,10 @@
   "custard_tart": "meat_pie",
   "bake_custard_tart": "bake_pie",
   "subtlety": "festival_cake",
-  "raise_subtlety": "bake_truce_cake"
+  "raise_subtlety": "bake_truce_cake",
+  "eel_trap": "seine",
+  "weave_eel_trap": "knot_seine",
+  "train_oil": "field_lamp_oil",
+  "render_train_oil": "render_field_lamp_oil",
+  "rear_weir_fry": "hang_stockfish"
 }

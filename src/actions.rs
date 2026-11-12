@@ -21454,11 +21454,11 @@ mod tests {
     fn a_trap_left_fills_with_food() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        let (pid, before) = w.places.iter().filter(|(_, p)| p.resources.iter().filter(|r| r.def.skill == "fishing").count() == 1).find_map(|(pid, p)| p.resources.iter().find(|r| r.def.item == "fish" && r.building.is_none() && r.def.stock >= 3.0).map(|r| (pid.clone(), r.def.stock))).unwrap();
-        w.places.get_mut(&pid).unwrap().ground = Bag::from([("eel_trap".to_string(), 1)]);
+        let (pid, before) = w.places.iter().filter(|(_, p)| p.resources.iter().filter(|r| r.def.skill == "fishing").count() == 1).find_map(|(pid, p)| p.resources.iter().find(|r| r.def.item == "fish" && r.building.is_none() && r.def.stock >= 8.0).map(|r| (pid.clone(), r.def.stock))).unwrap();
+        w.places.get_mut(&pid).unwrap().ground = Bag::from([("seine".to_string(), 1)]);
         fill_traps(&mut w, &c, &mut log);
-        assert_eq!(w.places[&pid].ground.get("fish"), Some(&3));
-        assert!(w.places[&pid].resources.iter().any(|r| r.def.item == "fish" && r.def.stock == before - 3.0));
+        assert_eq!(w.places[&pid].ground.get("fish"), Some(&8));
+        assert!(w.places[&pid].resources.iter().any(|r| r.def.item == "fish" && r.def.stock == before - 8.0));
     }
 
     // Bug (session 231): Rufus starved after giving away, the same hour, the loaf he was handed.
