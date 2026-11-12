@@ -103,7 +103,7 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
 /// plan (`key`; "plain" for the plain prompt): how many, failed, idle (move, sleep, rest), successful
 /// deeds that change the world, deeds with or against others, and the prompt's characters.
 fn arms(decisions: &[Value], physical: &[&str], key: &str) -> BTreeMap<String, BTreeMap<String, u64>> {
-    let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "spy", "steal", "attack", "raid", "lend", "persuade", "meet", "command", "backstab", "poison"];
+    let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "spy", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison"];
     let mut arms: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
     // Asked ones only: a "then" or patrol carried on is no prompt's.
     for d in decisions.iter().filter(|d| d["prompt_chars"].is_u64()) {
@@ -203,7 +203,7 @@ fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String 
 /// did this session: the Pact's course asked raids for 20 sessions and saw none, the Brotherhood's
 /// to take everything of value and saw 20 thefts to 784 performances (sessions 1207-1228).
 const DEEDS: &[(&str, &[&str], &[&str])] = &[
-    ("raid", &["raid", "heist", "plunder", "sack "], &["raid", "band"]),
+    ("raid", &["raid", "heist", "plunder", "sack ", "waylay", "wagon"], &["raid", "band", "waylay"]),
     ("steal", &["steal", "theft", "thiev", "rob ", "take everything"], &["steal", "backstab"]),
     ("burn", &["burn", "raze", "arson", "sabotage"], &["raze"]),
     ("spy", &["spy", "scout", "secret", "intel"], &["spy", "pry"]),

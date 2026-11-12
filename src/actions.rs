@@ -90,6 +90,8 @@ pub enum Action {
     Coat { #[serde(default)] item: String },
     /// Raid the enemy store here, or, by dark from a road away, the one `on` names.
     Raid { #[serde(default)] want: Bag, #[serde(default, skip_serializing_if = "String::is_empty")] on: String },
+    /// Fall on another people's wagon on the road here: its purse to the company, its goods to the road.
+    Waylay { wagon: String },
     /// Take a handful from someone or a stockpile here, hoping nobody sees.
     Steal { from: String, items: Bag },
     /// Slip a dose of poison (or a sleeping draught) into the food of someone here.
@@ -4731,6 +4733,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
         Action::Coat { item } => Action::Coat { item: find_item(content, &item) },
         Action::Raid { want, on } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect(), on: if on.is_empty() { on } else { find_place(world, &on) } },
+        Action::Waylay { wagon } => Action::Waylay { wagon: find_faction(world, &wagon) },
         Action::Steal { from, items } => {
             let f = find_faction(world, &from);
             let from = if world.factions.contains_key(&f) { f } else if keeper(content, &norm(&from)) { norm(&from) } else { find_char(world, &from) };
@@ -6713,6 +6716,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             } else {
                 steal_in(world, content, cid, &on, &want, why, log)?;
             }
+        }
+        Action::Waylay { wagon } => {
+            waylay(world, content, cid, &wagon, log)?;
+            start(world, cid, Action::Waylay { wagon }, "waylaying a wagon".into(), 1, why, Bag::new());
         }
         Action::Steal { from, items } => {
             // A home is named by its #id, so its owner's people are looked up too.
@@ -10121,6 +10128,81 @@ fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Ba
         let why = if r == cid { why } else { &with };
         start(world, &r, Action::Raid { want: want.clone(), on: on.to_string() }, label.clone(), road, why, Bag::new());
     }
+    Ok(())
+}
+
+/// Other peoples' wagons (no ally's) on the road where `c` stands now, with goods or coins: whose,
+/// and which. The steal-in was offered 16 times in session 1448 and never taken: the Pact's store,
+/// the one worth it, stood "100 or 0 in 100" with its folk awake through the night, the others held
+/// 0-7 coins, and no raid was made in 20 sessions; while the peoples' wagons rolled unguarded with
+/// 600-911 coins each, and only a people at war could touch one by land.
+pub fn wagons_passing(world: &World, c: &Character) -> Vec<(String, usize)> {
+    let tick = world.tick;
+    let on_road = |w: &crate::state::Wagon| {
+        let (n, span) = (w.way.len() as u64, w.busy_until.saturating_sub(w.set_out).max(1));
+        w.heading.is_some() && w.busy_until > tick && (w.purse > 0 || !w.cargo.is_empty() || !w.wares.is_empty())
+            && w.way[..w.way.len().saturating_sub(1)].get((tick.saturating_sub(w.set_out) * n / span) as usize).is_some_and(|p| *p == c.place)
+    };
+    // On the road, not at the market it makes for: there its people's trade is done.
+    world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction))
+        .filter_map(|(fid, f)| f.wagons.iter().position(on_road).map(|i| (fid.clone(), i)))
+        .collect()
+}
+
+/// Who falls on a wagon with me (my people awake here), our strength, and its drivers' and guards'.
+pub fn waylay_sides(world: &World, content: &Content, c: &Character, fid: &str, i: usize) -> (Vec<String>, i32, i32) {
+    let mut company = crew(world, c, &c.place);
+    company.push(c.id.clone());
+    let atk = company.iter().map(|r| strength(&world.characters[r], content)).sum();
+    (company, atk, crate::economy::DRIVERS + crate::economy::GUARD * world.factions[fid].wagons[i].guards as i32)
+}
+
+/// In how many of 100 a waylaying wins: the attack rolls three quarters to five quarters of itself.
+pub fn waylay_chance(atk: i32, def: i32) -> u32 {
+    (((1.25 - def as f32 / atk.max(1) as f32) / 0.5).clamp(0.0, 1.0) * 100.0) as u32
+}
+
+fn waylay(world: &mut World, content: &Content, cid: &str, fid: &str, log: &mut Log) -> Result<(), String> {
+    let c = &world.characters[cid];
+    let Some(i) = wagons_passing(world, c).into_iter().find(|(f, _)| f == fid).map(|t| t.1) else {
+        return Err(format!("no wagon of {} is on the road here now (not your own people's, nor an ally's)", world.char_name(fid)));
+    };
+    if world.tick < steal_again(content, c) {
+        return Err("you stole or raided too lately; your nerve has not come back".into());
+    }
+    let (company, atk, def) = waylay_sides(world, content, c, fid, i);
+    // All masked, the blame falls on the people the leader's mask names; else on their own.
+    let blamed = if company.iter().all(|r| world.guise(&world.characters[r]).is_some()) { world.guise(c).map(|g| g.faction.clone()).unwrap_or_default() } else { c.faction.clone() };
+    let (tick, here, name, them) = (world.tick, c.place.clone(), world.char_name(cid), world.char_name(fid));
+    let with = if company.len() > 1 { format!(" and {} of their people", company.len() - 1) } else { String::new() };
+    for r in &company {
+        world.characters.get_mut(r).unwrap().stole = tick;
+    }
+    if atk as f32 * (rand::random::<f32>() * 0.5 + 0.75) <= def as f32 {
+        log.push(tick, "wagon", Some(&here), &[cid], format!("{name}{with} fall on {them}'s wagon on the road at {} and are beaten off by its drivers.", world.place_name(&here)));
+        for r in &company {
+            hurt(world, content, r, RAID_LOSS as f32, &format!("{them}'s wagon drivers"), log);
+        }
+        return Ok(());
+    }
+    if !blamed.is_empty() && blamed != fid {
+        if world.is_hostile(&blamed, fid) { crate::war::points(world, &blamed, fid, crate::war::WAGON) } else { world.relate(&blamed, fid, -10) }
+    }
+    let w = &mut world.factions.get_mut(fid).unwrap().wagons[i];
+    let (wid, coins, mut loot) = (w.id, std::mem::take(&mut w.purse), std::mem::take(&mut w.cargo));
+    for (k, n) in std::mem::take(&mut w.wares) {
+        bag_add(&mut loot, &k, n);
+    }
+    for (k, n) in &loot {
+        bag_add(&mut world.places.get_mut(&here).unwrap().ground, k, *n);
+    }
+    let share = coins / company.len() as u32;
+    for r in &company {
+        world.characters.get_mut(r).unwrap().coins += share + if r == cid { coins % company.len() as u32 } else { 0 };
+    }
+    let goods = if loot.is_empty() { String::new() } else { format!("; {} lie on the road there", content.bag_text(&loot)) };
+    let ids: Vec<&str> = company.iter().map(String::as_str).collect();
+    log.push_data(tick, "wagon_robbed", Some(&here), &ids, format!("{name}{with} fall on {them}'s wagon {wid} on the road at {} and share its purse of {coins} coins{goods}.", world.place_name(&here)), json!({"news_for": fid}));
     Ok(())
 }
 
@@ -13596,6 +13678,17 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if world.tick < steal_again(content, c) {
         return;
     }
+    for (fid, i) in wagons_passing(world, c) {
+        let (company, atk, def) = waylay_sides(world, content, c, &fid, i);
+        let w = &world.factions[&fid].wagons[i];
+        let goods: u32 = w.cargo.values().chain(w.wares.values()).sum();
+        let side = if company.len() > 1 { "you and your people here" } else { "you" };
+        out.push(Choice {
+            label: format!("waylay {}'s wagon on the road here ({} coins, {goods} goods; {side} {atk} vs its drivers and guards {def}: you win {} in 100): its purse shared among you, its goods left on the road; a loss costs each {RAID_LOSS} health; they learn whose people (or mask's) did it", world.factions[&fid].name, w.purse, waylay_chance(atk, def)),
+            template: json!({"verb":"waylay","wagon":fid}),
+            args: "",
+        });
+    }
     let kit: Vec<String> = store_siege_kit(world, content, c).iter().map(|k| content.item_name(k)).collect();
     let kit = if kit.is_empty() { String::new() } else { format!(", your store's {} over its walls", kit.join(" and ")) };
     for (home, road) in steal_in_targets(world, c) {
@@ -15145,6 +15238,32 @@ mod tests {
         edda.inventory.insert("sword".into(), 1);
         begin(&mut w, &c, "edda", Action::Market { sell: Bag::from([("sword".into(), 1)]), buy: Bag::from([("bread".into(), 50)]) }, "", &mut log).unwrap();
         assert!(w.characters["edda"].coins < sword);
+    }
+
+    // Rule (session 1448: no raid in 20 sessions while wagons rolled with 600-911 coins and no guard):
+    // anyone may waylay another people's wagon on the road where they stand, war or none, but not at
+    // the market it makes for; won, the purse is theirs and the goods lie on the road.
+    #[test]
+    fn a_wagon_on_the_road_is_waylaid_not_at_its_market() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let me = w.characters["edda"].clone();
+        let foe = w.factions.keys().find(|k| **k != me.faction).unwrap().clone();
+        let mut wares = Bag::new();
+        wares.insert("stone".into(), 30);
+        let (tick, here) = (w.tick, me.place.clone());
+        let wagon = crate::state::Wagon { id: 1, place: "far".into(), heading: Some("mart".into()), busy_until: tick + 2, set_out: tick, way: vec![here.clone(), "mart".into()], purse: 700, wares, ..Default::default() };
+        w.factions.get_mut(&foe).unwrap().wagons.push(wagon);
+        assert_eq!(wagons_passing(&w, &me), vec![(foe.clone(), 0)]);
+        w.factions.get_mut(&foe).unwrap().wagons[0].way = vec![here.clone()];
+        assert!(wagons_passing(&w, &me).is_empty(), "not at the market it makes for");
+        w.factions.get_mut(&foe).unwrap().wagons[0].way = vec![here.clone(), "mart".into()];
+        w.characters.get_mut("edda").unwrap().skills.insert("blades".into(), 10000.0);
+        let coins = me.coins;
+        begin(&mut w, &c, "edda", Action::Waylay { wagon: foe.clone() }, "", &mut log).unwrap();
+        assert!(w.characters["edda"].coins >= coins + 100, "the purse is shared among the company: {} {:?}", w.characters["edda"].coins - coins, log.events.last().map(|e| &e.text));
+        assert_eq!(w.factions[&foe].wagons[0].purse, 0);
+        assert_eq!(w.places[&here].ground.get("stone"), Some(&30));
     }
 
     // Rule (regions): a labourer at a remote work leaves its load there when its people has a wagon,

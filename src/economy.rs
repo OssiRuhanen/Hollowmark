@@ -16,7 +16,7 @@ pub const WAGONS_MAX: usize = 3;
 const MARKET_EATS: f32 = 0.05;
 /// Strength each guard upgrade gives a wagon, and its drivers' own.
 pub const GUARD: i32 = 12;
-const DRIVERS: i32 = 6;
+pub const DRIVERS: i32 = 6;
 /// With no trade set, a people's wagons sell what its store holds past this.
 pub const SURPLUS: u32 = 300;
 /// Coins a wagon takes from the treasury to buy with, at most.
