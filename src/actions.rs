@@ -7270,7 +7270,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if world.places[&here].lawless {
                     return Err(format!("no law reaches {}: what is stolen or slipped into a cup here leaves no trail; guard your pack, or settle it yourself", world.place_name(&here)));
                 }
-                return Err("no theft here this week is left for you to unravel (a poisoning's dregs want an assay case)".into());
+                return Err("no theft here this week is left for you to unravel (a poisoning's dregs want a tracing glass)".into());
             };
             let k = world.clues[i].clone();
             let thief = world.characters[&k.thief].clone();
@@ -12142,7 +12142,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         }
         return Ok(());
     }
-    // Unseen, it leaves dregs in the food that an assay case can read within a week.
+    // Unseen, it leaves dregs in the food that a tracing glass can read within a week.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless {
         world.clues.push(Clue { tick, place: here.clone(), thief: cid.to_string(), victim: victim.clone(), items: Bag::from([(dose.clone(), 1)]), poison: true, solved_by: vec![] });
@@ -14205,7 +14205,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         });
     }
     if open > 0 {
-        let unread = if dregs > 0 { format!("; {dregs} poisoning{} here left dregs only a poisoner's assay case (fit_assay_case, investigation 30) reads", if dregs > 1 { "s" } else { "" }) } else { String::new() };
+        let unread = if dregs > 0 { format!("; {dregs} poisoning{} here left dregs only a thief-taker's tracing glass (grind_tracing_glass, investigation 30) reads", if dregs > 1 { "s" } else { "" }) } else { String::new() };
         // Mara, robbed twice, was offered "the 1 unseen theft" 119 times in 20 w1 sessions and never
         // took it: a bare count named nothing of hers. The latest few name what went from whom.
         let named: Vec<String> = world.clues.iter().rev().filter(|k| traceable(world, case, far, c, k)).take(2)
@@ -17928,7 +17928,8 @@ mod tests {
         assert!(w.clues.is_empty());
     }
 
-    // Rule: an unseen poisoning's dregs are read only by someone carrying an assay case (session 382).
+    // Rule: an unseen poisoning's dregs are read only by someone carrying an assay tool (session 382;
+    // the assay case folded into the tracing glass, craft wake 1495).
     #[test]
     fn a_poisoning_is_traced_only_with_an_assay_case() {
         let (mut w, c) = world();
@@ -17941,7 +17942,7 @@ mod tests {
         s.asleep = false;
         s.skills.insert("investigation".into(), 10000.0);
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
-        w.characters.get_mut(&sleuth).unwrap().inventory.insert("assay_case".into(), 1);
+        w.characters.get_mut(&sleuth).unwrap().inventory.insert("tracing_glass".into(), 1);
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_ok());
     }
 

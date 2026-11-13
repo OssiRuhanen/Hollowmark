@@ -1113,7 +1113,7 @@ pub struct Clue {
     pub thief: String,
     pub victim: String,
     pub items: Bag,
-    /// Dregs of a dose slipped into the victim's food, not a theft: only an assay case reads them.
+    /// Dregs of a dose slipped into the victim's food, not a theft: only a tracing glass reads them.
     #[serde(default)]
     pub poison: bool,
     /// Those who have worked out who did it.

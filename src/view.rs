@@ -2858,7 +2858,7 @@ fn blood_lines(world: &World, c: &Character) -> String {
     for g in &c.grudges {
         let v = if g.victim == c.id { "you".to_string() } else { world.true_name(&g.victim) };
         if g.unknown {
-            let trail = world.clues.iter().find(|k| k.poison && k.thief == g.against && k.place == g.place).map_or("the trail is cold".to_string(), |k| format!("an assay case at {} reads the dregs until Day {} (investigate)", world.place_name(&k.place), day_of(k.tick + actions::CLUE_DAYS * 24)));
+            let trail = world.clues.iter().find(|k| k.poison && k.thief == g.against && k.place == g.place).map_or("the trail is cold".to_string(), |k| format!("a tracing glass at {} reads the dregs until Day {} (investigate)", world.place_name(&k.place), day_of(k.tick + actions::CLUE_DAYS * 24)));
             held.push(format!("someone unknown poisoned {v} at {} (Day {}): {trail}", world.place_name(&g.place), day_of(g.tick)));
         } else {
             held.push(format!("{} [{}] killed {v} (Day {}, fades Day {})", world.true_name(&g.against), g.against, day_of(g.tick), fades(g)));

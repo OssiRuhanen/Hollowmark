@@ -586,5 +586,7 @@
   "headsman_axe": "silver_headsman",
   "bit_headsman_axe": "chase_silver_headsman",
   "awl_pike": "halberd",
-  "forge_awl_pike": "forge_halberd"
+  "forge_awl_pike": "forge_halberd",
+  "assay_case": "tracing_glass",
+  "fit_assay_case": "grind_tracing_glass"
 }
