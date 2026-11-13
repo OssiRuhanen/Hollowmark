@@ -376,7 +376,8 @@
     "night": true,
     "born": 1484,
     "note": "Days that open on the road (session 1484): 31 travel bounces (A->B->A) and 40 moves in 1,160 decisions, idle 13%; the Pact walked five of its folk toward the Hollow Altar while its treasury pays the dead's price itself a week after the death, and plans open with a journey before any deed. Does a night told to open the day where one wakes turn the first hours into crafts, gathers and trades?",
-    "system": "Open the day where you wake: plan its first deed as one you can do there (a craft, a gather, a trade, a fight), and set out only for a deed that waits at the end of the road."
+    "system": "Open the day where you wake: plan its first deed as one you can do there (a craft, a gather, a trade, a fight), and set out only for a deed that waits at the end of the road.",
+    "ended": "lost: with others 25.4% vs plain 27.7%, failed 9.1% vs 9.4%, idle 12.8% vs 12.1%, deeds 45.8% vs 45.5%, +0% longer, 616 nights, 5,720 decisions (session 1504)"
   },
   {
     "id": "quiet_clock",
@@ -402,5 +403,12 @@
     "born": 1503,
     "note": "A cut of three night lines the day already offers where they matter (Beard, session 1503): the caravan's line ('Caravan at a hidden place...', ~1,580 chars, its wares named by day at its stop), 'Best hands in the valley' (~650) and 'Other lines of work' (~780, one's lesser skills' recipe counts), some 4% of a 70k night. Built on no_rare_rolls (won, 5% shorter, written in). Does the night plan as well without them?",
     "cut": ["Caravan at ", "Best hands in the valley", "Other lines of work"]
+  },
+  {
+    "id": "buyer_first",
+    "night": true,
+    "born": 1504,
+    "note": "Goods made for no one (session 1504): 226 crafts and 236 gathers against 81 trades between people and 101 caravan buys; the Brotherhood sits on 215 nightshade drops and 233 mirewort, Archeon's goal is to sell the linen he wove, and 30 of 137 lessons are about selling. start_here (open the day where one wakes) lost on with others. Does a night that names its buyer before it plans the making trade more with other folk?",
+    "system": "Before you plan to make or gather anything, name who will take it off your hands (an order on a board, a people short of it, someone you will meet) and plan that sale or delivery into the same day."
   }
 ]

@@ -592,5 +592,9 @@
   "star_greatsword": "masters_sword",
   "forge_star_greatsword": "forge_masters_sword",
   "book_of_hours": "charter",
-  "bind_book_of_hours": "engross_charter"
+  "bind_book_of_hours": "engross_charter",
+  "braid_sling": "knap_ore_shot",
+  "bone_press": "plug_feathers",
+  "cut_bone_press": "forge_plug_feathers",
+  "press_bone_black": "boil_bone_black"
 }
