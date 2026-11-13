@@ -1389,6 +1389,18 @@ fn untooled(content: &Content, c: &Character, r: &Resource) -> Option<String> {
     Some(format!("the {} here ({}) is worked only with one of these in your pack, at your {} level or above: {}", content.item_name(&r.def.item), r.def.source, r.def.skill, kinds.join(", ")))
 }
 
+/// The League went hungry at Isola Ardente, its shore fished out, beside its harbour's 120 deep-water
+/// fish untouched for 450 hours: the deep is worked only from a ship, the gather option was hidden and
+/// nothing said so, though its own market sold a skiff (session 1481). Such a source is named in HERE.
+pub fn untooled_line(world: &World, content: &Content, c: &Character) -> String {
+    let Some(r) = world.places[&c.place].resources.iter().filter(|r| r.def.stock >= 1.0 && untooled(content, c, r).is_some()).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock)) else { return String::new() };
+    let mut kinds: Vec<(&String, &crate::content::ItemDef)> = content.items.iter().filter(|(_, d)| d.work > 0.0 && d.skills.contains(&r.def.skill) && skill_level(c, &r.def.skill) >= d.handles).collect();
+    kinds.sort_by_key(|(_, d)| d.handles);
+    let mut ways: Vec<String> = kinds.iter().filter_map(|(k, d)| Some(crate::economy::asks(world, content, &c.place, k)).filter(|p| *p > 0).map(|p| format!("the market here sells a {} for {p}c", d.name))).take(1).collect();
+    ways.extend(content.recipes.iter().filter(|(_, rd)| rd.min_skill <= skill_level(c, &rd.skill) && kinds.iter().any(|(k, _)| rd.outputs.contains_key(*k))).take(1).map(|(id, rd)| format!("craft {id} ({}{})", content.bag_text(&rd.inputs), rd.station.as_ref().map_or(String::new(), |s| format!(", at a {s}")))));
+    format!("{} {} lie in {} here, which you cannot work without a {} in your pack{}.\n", r.def.stock.floor(), content.item_name(&r.def.item), r.def.source, kinds.first().map_or("tool", |(_, d)| d.name.as_str()), if ways.is_empty() { String::new() } else { format!(": {}", ways.join(", or ")) })
+}
+
 /// An explorer's kit, chart or needle counts as levels of exploring: work 1.3 is +3.
 /// A ruin-reader's lens adds its levels where old writing lies (Seraphine's idea, session 901).
 /// "ruins" is the Black Library's Ashen Ruins, made a region with that word: its scribes searched
@@ -16640,6 +16652,21 @@ mod tests {
 
     // Rule (seafaring, Nov 11 2026): exploring from a harbour with a ship one can sail goes to sea,
     // where an island is found once in the world: a hidden place a sea lane out, known to its finder.
+    #[test]
+    // Bug (session 1481): the League went hungry beside its harbour's 120 deep-water fish, for the
+    // deep is fished only from a ship and the shipless saw no word of it.
+    fn the_shipless_hear_of_the_deep_water_and_where_a_ship_is_had() {
+        let (mut w, c) = world();
+        let here = w.characters["edda"].place.clone();
+        let mut def = c.buildings["harbour"].resource.clone().unwrap();
+        def.stock = 120.0;
+        w.places.get_mut(&here).unwrap().resources.push(Resource { def, building: Some(1), found: false, used: 0, sown: 0 });
+        let line = untooled_line(&w, &c, &w.characters["edda"]);
+        assert!(line.contains("120 fish") && line.contains("fishing skiff") && line.contains("build_skiff"), "{line}");
+        w.characters.get_mut("edda").unwrap().inventory.insert("skiff".into(), 1);
+        assert!(untooled_line(&w, &c, &w.characters["edda"]).is_empty());
+    }
+
     #[test]
     fn a_voyage_finds_an_island_a_lane_away() {
         let (mut w, mut c) = world();

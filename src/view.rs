@@ -1386,6 +1386,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         s.push_str(&store_line(world, content, c, fid));
     }
     s.push_str(&walls_line(world, content, c));
+    s.push_str(&actions::untooled_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, true));
     let others = actions::present(world, &c.id);
     if others.is_empty() {
