@@ -13739,6 +13739,31 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
 }
 
+/// What a won raid carries off, as its option tells it: 8 goods a raider, dearest first, and a
+/// twentieth of the treasury each. With every treasury near 0 the options named only "a twentieth
+/// of their 1 coins" while the stores held tens of thousands in goods, and 1 raid was made in a
+/// session (w1, session 1517).
+pub fn raid_prize(world: &World, content: &Content, fid: &str) -> String {
+    let f = &world.factions[fid];
+    let value = |k: &str| content.items.get(k).map_or(0, |d| d.value);
+    let mut goods: Vec<(&String, u32)> = f.stockpile.iter().filter(|(k, n)| **n > 0 && value(k) > 0).map(|(k, n)| (k, *n)).collect();
+    goods.sort_by_key(|(k, n)| (std::cmp::Reverse(value(k)), std::cmp::Reverse(*n)));
+    let (mut worth, mut left) = (0, 8);
+    for (k, n) in &goods {
+        let t = (*n).min(left);
+        worth += t * value(k);
+        left -= t;
+    }
+    let top: Vec<String> = goods.iter().take(3).map(|(k, n)| format!("{n} {} {}c", content.item_name(k), value(k))).collect();
+    let share = f.treasury / 20;
+    match (top.is_empty(), share) {
+        (true, 0) => "their store and treasury bare, nothing to take".into(),
+        (true, s) => format!("their store bare, each raider takes {s} coins of their treasury"),
+        (false, 0) => format!("each raider carries off 8 goods, dearest first (their {}: some {worth} coins' worth)", top.join(", ")),
+        (false, s) => format!("each raider carries off 8 goods, dearest first (their {}: some {worth} coins' worth), and {s} coins of their treasury", top.join(", ")),
+    }
+}
+
 /// Stealing, poisoning and raiding here.
 fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let others = present(world, &c.id);
@@ -13916,7 +13941,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             over += " (masked, no war needed: only your masked people here join; the blame falls on your mask's people unless one awake sees through)";
         }
         out.push(Choice {
-            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods a raider{treasures}, a twentieth of their treasury into each raider's own purse, and one of their people's secrets; a loss costs each raider {RAID_LOSS} health; then no theft for a while", raid_chance(atk, def)),
+            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, {}{treasures}, and one of their people's secrets; a loss costs each raider {RAID_LOSS} health; then no theft for a while", raid_chance(atk, def), raid_prize(world, content, &fid)),
             template: json!({"verb":"raid","want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -13946,7 +13971,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         out.push(Choice {
-            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, a twentieth of their {} coins into each raider's own purse; a loss costs each raider {RAID_LOSS} health", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), world.factions[&fid].treasury),
+            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, {}; a loss costs each raider {RAID_LOSS} health", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), raid_prize(world, content, &fid)),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });

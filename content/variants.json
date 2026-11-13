@@ -409,7 +409,14 @@
     "id": "fair_offer",
     "born": 1503,
     "note": "Offers that fall flat (session 1503): 26 offers made, 18 declined, 8 taken; 55 trades between people against 160 sales to the caravan; with others 25.1% in plain. Does telling the day what makes the other side say yes turn offers into deals?",
-    "system": "An offer the other side gains nothing by is turned down (18 of 26 were): offer a bargain, a little above the going price for what you want, a little below it for what you sell, to whoever needs it most."
+    "system": "An offer the other side gains nothing by is turned down (18 of 26 were): offer a bargain, a little above the going price for what you want, a little below it for what you sell, to whoever needs it most.",
+    "ended": "even (close): with others 33.7% vs plain 30.9%, failed 8.5% vs 9.4%, idle 11.5% vs 13.2%, deeds 41.6% vs 40.7%, +1% longer (needs 3 points: with others +2.8), 3,248 decisions (session 1517); the fifth arm to pull folk toward each other by about 3 points, this one at fewer failures"
+  },
+  {
+    "id": "plunder",
+    "born": 1517,
+    "note": "Raids fell away: 1 in session 1517, while the Pact's day showed steal-in raids on the Brotherhood and Ashford at 100 in 100. Session 1517's change names each raid's prize in goods (8 a raider, dearest first) where it named only 'a twentieth of their 1 coins'. raid_odds (a line on the odds) ended even when no people was hostile. Does a system line that another people's store is a prize like any other turn winnable raids and thefts into deeds?",
+    "system": "Another people's store is a prize like any other: a raid or theft your odds favour is a deed, and what it carries off is yours or your people's to use, sell or bargain with."
   },
   {
     "id": "lean_night_lists",
