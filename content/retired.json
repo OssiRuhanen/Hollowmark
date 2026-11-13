@@ -588,5 +588,7 @@
   "awl_pike": "halberd",
   "forge_awl_pike": "forge_halberd",
   "assay_case": "tracing_glass",
-  "fit_assay_case": "grind_tracing_glass"
+  "fit_assay_case": "grind_tracing_glass",
+  "star_greatsword": "masters_sword",
+  "forge_star_greatsword": "forge_masters_sword"
 }
