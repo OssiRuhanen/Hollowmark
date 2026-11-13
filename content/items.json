@@ -414,7 +414,6 @@
   "harbor_abacus": {"name": "harbor abacus", "kind": "tool", "value": 18, "haggle": 5},
   "road_harp": {"name": "drovers' road harp", "kind": "tool", "value": 320, "work": 4.0, "skills": ["performing"], "wear": 0.01, "drovers": 8},
   "blank_codex": {"weight": 2, "name": "blank parchment codex", "kind": "material", "value": 45},
-  "book_of_hours": {"weight": 2, "name": "gilded book of hours", "kind": "material", "value": 240, "treasure": true},
   "copying_cradle": {"weight": 2, "name": "lens copying cradle", "kind": "tool", "value": 60, "work": 1.4, "skills": ["forgery", "investigation"], "wear": 0.03, "reads_ruins": 15, "copies": 3},
   "ruin_transcript": {"name": "ruin transcript", "kind": "material", "value": 20},
   "ruin_fair_copy": {"weight": 1, "name": "fair copy of a ruin transcript", "kind": "material", "value": 35, "teaches": 25, "skills": ["exploring"], "wear": 0.04},

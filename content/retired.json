@@ -149,8 +149,8 @@
   "enshrine_saint": "raise_saints_shrine",
   "forged_writ": "warrant",
   "forge_writ": "seal_warrant",
-  "illuminated_chronicle": "book_of_hours",
-  "illuminate_chronicle": "bind_book_of_hours",
+  "illuminated_chronicle": "charter",
+  "illuminate_chronicle": "engross_charter",
   "wash_annal_palimpsest": "seethe_flax_paper",
   "steep_iron_gall": "boil_bone_black",
   "madder": "dye",
@@ -451,9 +451,9 @@
   "glue": "bones",
   "boil_glue": "bark_tan_hides",
   "shell_gold": "grave_gold",
-  "grind_shell_gold": "bind_book_of_hours",
+  "grind_shell_gold": "engross_charter",
   "illuminated_leaf": "parchment",
-  "illuminate_leaf": "bind_book_of_hours",
+  "illuminate_leaf": "engross_charter",
   "char_bone_black": "boil_bone_black",
   "propolis": "beeswax",
   "scrape_propolis": "press_honey",
@@ -590,5 +590,7 @@
   "assay_case": "tracing_glass",
   "fit_assay_case": "grind_tracing_glass",
   "star_greatsword": "masters_sword",
-  "forge_star_greatsword": "forge_masters_sword"
+  "forge_star_greatsword": "forge_masters_sword",
+  "book_of_hours": "charter",
+  "bind_book_of_hours": "engross_charter"
 }
