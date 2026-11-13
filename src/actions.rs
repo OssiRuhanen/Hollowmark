@@ -4566,6 +4566,17 @@ pub fn find_place(world: &World, s: &str) -> String {
         .unwrap_or(n)
 }
 
+/// A prayer or a calling-back means the spirit its id names, not the living heir find_char
+/// turns a dead id to: Alban laid coins for Seraphine Vex [seraphine] 10 times in session 1493
+/// and each went to her living namesake [seraphine_] and failed.
+fn find_spirit(world: &World, s: &str) -> String {
+    let n = norm(s);
+    if world.characters.get(&n).is_some_and(|d| d.spirit) {
+        return n;
+    }
+    find_char(world, s)
+}
+
 pub fn find_char(world: &World, s: &str) -> String {
     if s.starts_with("creature:") {
         return s.to_string();
@@ -4830,8 +4841,8 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
                 if world.factions.contains_key(&f) && !world.characters.contains_key(&norm(&maker)) { f } else { find_char(world, &maker) }
             } }
         }
-        Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
-        Action::Pray { who, coins } => Action::Pray { who: find_char(world, &who), coins },
+        Action::Recall { who } => Action::Recall { who: find_spirit(world, &who) },
+        Action::Pray { who, coins } => Action::Pray { who: find_spirit(world, &who), coins },
         Action::Bounty { target, coins } => Action::Bounty { target: find_char(world, &target), coins },
         Action::Defect { to, oath } => Action::Defect { to: find_faction(world, &to), oath },
         Action::Command { order, place, item, count, kind } => {
@@ -18751,6 +18762,11 @@ mod tests {
         (edda.place, edda.coins) = (altar.clone(), 1000);
         begin(&mut w, &c, "edda", Action::Pray { who: "brann".into(), coins: 1000 }, "", &mut log).unwrap();
         assert!(!w.characters["brann"].alive && w.characters["brann"].offered == 1000);
+        // Bug (session 1493): a prayer for a spirit whose id a living heir [brann_] extends went to the heir and failed.
+        let mut heir = w.characters["edda"].clone();
+        heir.id = "brann_".into();
+        w.characters.insert("brann_".into(), heir);
+        assert!(matches!(normalize(&w, &c, Action::Pray { who: "brann".into(), coins: 1 }), Action::Pray { ref who, .. } if who == "brann"));
         let mordekai = w.characters.get_mut("mordekai").unwrap();
         (mordekai.place, mordekai.coins, mordekai.activity) = (altar.clone(), 3000, None);
         begin(&mut w, &c, "mordekai", Action::Pray { who: "brann".into(), coins: 3000 }, "", &mut log).unwrap();
