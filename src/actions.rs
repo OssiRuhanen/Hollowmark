@@ -1289,8 +1289,8 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
     // Rufus and Corvin spent ten ideas in session 700 on a casket whose lid poisons whoever opens
     // it, not a thief who reaches in: a gift springs on the one handed it. Rufus wanted a catch
-    // so a casket could pass between brothers unsprung (four ideas, session 745).
-    let caught = items.keys().any(|k| content.items.get(k).is_some_and(|d| d.catches));
+    // so a casket could pass between brothers unsprung (four ideas, session 745): the giver warns their own.
+    let caught = mine == theirs;
     if let Some((k, harm)) = items.keys().find_map(|k| content.items.get(k).filter(|d| d.opens > 0.0).map(|d| (k.clone(), d.opens))).filter(|_| !caught) {
         opened(world, content, to, &k, harm, from, log);
     }
@@ -14967,15 +14967,16 @@ mod tests {
         assert_eq!(w.characters["edda"].chest.get("cutpurse_dummy").copied().unwrap_or(0), 0);
     }
 
-    // Rule: a casket handed over with its safety catch springs on nobody (Rufus's idea, session 745).
+    // Rule: a casket handed to one of one's own people springs on nobody (Rufus's idea, session 745).
     #[test]
-    fn a_caught_casket_does_not_spring() {
+    fn a_casket_passed_among_ones_own_does_not_spring() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        w.characters.get_mut("brann").unwrap().place = w.characters["edda"].place.clone();
+        let (place, faction) = (w.characters["edda"].place.clone(), w.characters["edda"].faction.clone());
+        let b = w.characters.get_mut("brann").unwrap();
+        (b.place, b.faction) = (place, faction);
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "lid_casket", 1);
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "casket_catch", 1);
-        let gift = Bag::from([("lid_casket".to_string(), 1), ("casket_catch".to_string(), 1)]);
+        let gift = Bag::from([("lid_casket".to_string(), 1)]);
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: gift }, "", &mut log).unwrap();
         assert_eq!(w.characters["brann"].inventory.get("lid_casket").copied(), Some(1));
     }
@@ -20108,7 +20109,7 @@ mod tests {
     // item is made from is mended in turn.
     fn mending_spends_no_whole_gear() {
         let (_, c) = world();
-        let (_, need) = c.mend("black_stiletto", &Bag::new()).unwrap();
+        let (_, need) = c.mend("needle_stiletto", &Bag::new()).unwrap();
         assert!(!need.contains_key("stiletto") && need.contains_key("nightshade"));
     }
 

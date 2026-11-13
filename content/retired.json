@@ -436,8 +436,8 @@
   "steep_thieves_vinegar": "boil_soap",
   "vinegar": "ale",
   "sour_vinegar": "mull_wassail",
-  "rot_dagger": "black_stiletto",
-  "steep_rot_dagger": "blacken_stiletto",
+  "rot_dagger": "needle_stiletto",
+  "steep_rot_dagger": "bore_needle_stiletto",
   "curse_box": "rot_box",
   "curse_rot_box": "rig_rot_box",
   "sailors_dream": "mead",
@@ -601,5 +601,9 @@
   "rive_shingles": "hew_heart_baulks",
   "shingles": "plank",
   "string_warbow": "carve_longbow",
-  "warbow": "longbow"
+  "warbow": "longbow",
+  "file_casket_catch": "rig_lid_casket",
+  "casket_catch": "lid_casket",
+  "blacken_stiletto": "bore_needle_stiletto",
+  "black_stiletto": "needle_stiletto"
 }
