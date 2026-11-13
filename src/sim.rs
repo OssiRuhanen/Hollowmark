@@ -603,14 +603,18 @@ impl<'a> Sim<'a> {
                 self.log.push(tick, "fetter", Some(&place), &[&id, &by], text);
             }
             // The fever passes between sleepers: a poisoner's label promised it, and nothing did it.
+            // Awake beside the sick it passes less often; an infirmary keeps the sick apart (session 1520).
             let c = &self.world.characters[&id];
-            if has_needs && c.asleep && c.fever.is_none()
-                && self.world.characters.values().any(|o| o.alive && o.asleep && o.id != id && o.place == c.place && o.fever.is_some())
-                && rand::Rng::gen_bool(&mut rand::thread_rng(), CONTAGION)
+            let chance = if c.asleep { CONTAGION } else { self.content.fever.spread };
+            if has_needs && c.fever.is_none() && chance > 0.0 && !actions::travelling(c)
+                && self.world.characters.values().any(|o| o.alive && (o.asleep || !c.asleep) && o.id != id && o.place == c.place && o.fever.is_some() && !actions::travelling(o))
+                && self.world.station_level(&c.place, "infirmary", self.content) == 0
+                && rand::Rng::gen_bool(&mut rand::thread_rng(), chance)
                 && actions::fall_ill(&mut self.world, self.content, &id, &mut self.log)
             {
                 let c = &self.world.characters[&id];
-                let (place, text) = (c.place.clone(), format!("{} wakes hot and shivering: the fever of those sleeping beside them has taken hold.", c.name));
+                let how = if c.asleep { "wakes hot and shivering: the fever of those sleeping beside them" } else { "turns hot and shivering: the fever of the sick beside them" };
+                let (place, text) = (c.place.clone(), format!("{} {how} has taken hold.", c.name));
                 self.log.push(tick, "fever", Some(&place), &[&id], text);
             }
             let c = &self.world.characters[&id];

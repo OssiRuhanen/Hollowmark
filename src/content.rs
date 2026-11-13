@@ -1501,6 +1501,13 @@ pub struct FeverDef {
     /// Health lost each hour while it lasts; rest and sleep do not heal the sick.
     pub harm: f32,
     pub skill: String,
+    /// Chance a dawn that a sickness breaks out by itself at one peopled home: nobody fell ill by
+    /// chance, and the Marevanti League asked for plagues that healers and infirmaries answer (session 1520).
+    #[serde(default)]
+    pub outbreak: f64,
+    /// Chance an hour that someone awake beside the fevered catches it, where no infirmary keeps the sick apart.
+    #[serde(default)]
+    pub spread: f64,
 }
 
 /// Traders from beyond the valley who come and go on a fixed round.

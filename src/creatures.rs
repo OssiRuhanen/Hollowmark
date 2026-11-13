@@ -637,6 +637,23 @@ fn wild_bound(world: &World, place: &str) -> usize {
 
 /// Dawn in the wilds: beasts breed where there are few. Raiders come as a
 /// band of three, while the valley holds few of them.
+/// A fever comes for these at their people's home: a ward in the store holds for one who carries
+/// none, and is spent (the Brotherhood kept 43 thieves' vinegar and 23 fever veils in its store,
+/// carried none, and five took the fever, w1 session 1165). Returns who fell ill and wards spent.
+fn sicken_home(world: &mut World, content: &Content, fid: &str, here: Vec<String>, log: &mut Log) -> (Vec<String>, u32) {
+    let ward = |d: Option<&crate::content::ItemDef>| d.is_some_and(|d| d.wards_fever);
+    let (mut sick, mut stored) = (Vec::new(), 0);
+    for id in here {
+        let carries = world.characters[&id].inventory.iter().any(|(k, n)| *n > 0 && ward(content.items.get(k)));
+        let store = &mut world.factions.get_mut(fid).unwrap().stockpile;
+        match store.iter().find(|(k, n)| **n > 0 && ward(content.items.get(*k))).map(|(k, _)| k.clone()) {
+            Some(w) if !carries => { bag_take(store, &w, 1); stored += 1; }
+            _ => if actions::fall_ill(world, content, &id, log) { sick.push(id) },
+        }
+    }
+    (sick, stored)
+}
+
 pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
     // Minions past what their faction can keep crumble, the idle first.
     for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
@@ -696,19 +713,7 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         let here: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c) && c.fever.is_none()).map(|c| c.id.clone()).collect();
-        // A ward in the store at home holds for one at home who carries none, and is spent: the
-        // Brotherhood kept 43 thieves' vinegar and 23 fever veils in its store, carried none, and five
-        // took the fever with 7,500 coins (w1, session 1165).
-        let ward = |d: Option<&crate::content::ItemDef>| d.is_some_and(|d| d.wards_fever);
-        let (mut sick, mut stored) = (Vec::new(), 0);
-        for id in here {
-            let carries = world.characters[&id].inventory.iter().any(|(k, n)| *n > 0 && ward(content.items.get(k)));
-            let store = &mut world.factions.get_mut(&fid).unwrap().stockpile;
-            match store.iter().find(|(k, n)| **n > 0 && ward(content.items.get(*k))).map(|(k, _)| k.clone()) {
-                Some(w) if !carries => { bag_take(store, &w, 1); stored += 1; }
-                _ => if actions::fall_ill(world, content, &id, log) { sick.push(id) },
-            }
-        }
+        let (sick, stored) = sicken_home(world, content, &fid, here, log);
         let taken = if sick.is_empty() { "the fever finds no one unwarded".to_string() } else { format!("a fever takes {}", sick.iter().map(|id| world.char_name(id)).collect::<Vec<_>>().join(", ")) };
         let taken = if stored > 0 { format!("{taken}; {stored} kept off by wards from the store") } else { taken };
         // The fever's tithe: coins blow from the treasury to the lair, the killer's to take. The
@@ -719,6 +724,25 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let hoard = world.creatures.iter_mut().find(|m| m.id == mid).map(|m| { bag_add(&mut m.carrying, COINS, toll); m.carrying.get(COINS).copied().unwrap_or(0) }).unwrap_or(0);
         let toll = if toll > 0 { format!(" {toll} coins blow out of their treasury with it, down into the pit, where {hoard} now lie for whoever kills it.") } else { String::new() };
         let text = format!("A sick yellow wind blows out of {} over {}: {taken}.{toll} The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried, or one each in the store at home, keeps it off, a cook's fever broth (ladle_fever_broth, cooking 45: bones, herbs, honey at a hearth) breaks every fever there and turns it 3 days.", world.place_name(&lair), world.place_name(&home));
+        log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
+    }
+    // A sickness breaks out by itself now and then among a few at one home, and spreads from them
+    // (sim.rs): the valley was "too healthy", and healers and infirmaries had nothing to answer (session 1520).
+    let homes: Vec<(String, String)> = world.factions.iter().filter(|(fid, f)| world.characters.values().any(|c| c.alive && &c.faction == *fid && c.place == f.home && world.has_needs(c))).map(|(fid, f)| (fid.clone(), f.home.clone())).collect();
+    if let Some((fid, home)) = homes.choose(&mut rng).cloned().filter(|_| rng.gen_bool(content.fever.outbreak.clamp(0.0, 1.0))) {
+        let what = ["A sweating sickness", "A spotted fever", "A bloody flux", "A lung-rot cough"].choose(&mut rng).copied().unwrap_or("A fever");
+        let level = world.station_level(&home, "infirmary", content);
+        let text = if rng.gen_bool((0.4 * level as f64).min(0.8)) {
+            format!("{what} stirs at {}, but the infirmary's sickbeds take the first sick in, and it goes no further.", world.place_name(&home))
+        } else {
+            let mut here: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c) && c.fever.is_none()).map(|c| c.id.clone()).collect();
+            here.shuffle(&mut rng);
+            here.truncate(3);
+            let (sick, stored) = sicken_home(world, content, &fid, here, log);
+            let names = if sick.is_empty() { "it finds no one unwarded".to_string() } else { format!("it takes {}", sick.iter().map(|id| world.char_name(id)).collect::<Vec<_>>().join(", ")) };
+            let stored = if stored > 0 { format!(" ({stored} kept off by wards from the store)") } else { String::new() };
+            format!("{} breaks out at {}: {names}{stored}. It passes to anyone beside the sick, awake or asleep, wherever no infirmary keeps them apart; a healing item tended by a herbalist breaks it, surer in an infirmary, and a fever ward carried keeps it off.", what, world.place_name(&home))
+        };
         log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
     // A lord whose dead drag a people's best thing down to its lair, its killer's to take: the

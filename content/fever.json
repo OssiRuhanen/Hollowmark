@@ -1,5 +1,7 @@
 {
   "hours": 48,
   "harm": 2,
-  "skill": "herbalism"
+  "skill": "herbalism",
+  "outbreak": 0.25,
+  "spread": 0.01
 }
