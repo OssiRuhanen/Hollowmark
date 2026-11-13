@@ -505,10 +505,14 @@ pub fn missing_sources(world: &World, content: &Content, c: &Character, item: &s
 /// Which ways to an item are named first when only a few fit.
 fn source_rank(x: &str) -> u8 {
     let here = x.contains("(here");
+    let farthest = x.split("h away").map(|s| s.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u32>().ok()).unwrap_or(0)).max().unwrap_or(0);
     match () {
         _ if x.starts_with("your order") || x.starts_with("your own") || x.starts_with("your home") || x.starts_with("take it") => 0,
         _ if here && (x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("pick up") || x.starts_with("buy at")) => 1,
-        _ if x.starts_with("craft") && (x.ends_with("all at hand here)") || x.contains("your trade, the ")) => 1,
+        _ if x.starts_with("craft") && (x.ends_with("all at hand here)") || x.contains("your trade, the ") && farthest <= 4) => 1,
+        // Alban, Corvin and Adanneon asked the empty store for stone 7 times, told first to fire bricks
+        // of clay 12h off since the oven was theirs, Gullcliff Mine's 87 stone 2h off cut (session 1482).
+        _ if x.starts_with("craft") && x.contains("your trade, the ") => 4,
         _ if x.starts_with("craft") => 6,
         _ if here && x.contains("stockpile") => 2,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
@@ -528,7 +532,8 @@ fn source_rank(x: &str) -> u8 {
 /// 140 hide her people held (session 496).
 pub fn rank_sources(c: &Character, src: &mut Vec<String>) {
     let thief = c.professions.iter().any(|p| p == "thief");
-    src.sort_by_key(|x| if thief && x.starts_with("your enemy") { 3 } else { source_rank(x) });
+    // Not a store too strong to raid: it named no way at all to the thieves of the Stair (session 1482).
+    src.sort_by_key(|x| if thief && x.starts_with("your enemy") && !x.contains("too strong") { 3 } else { source_rank(x) });
     let mut asked = false;
     src.retain(|x| !x.starts_with("offer ") || !std::mem::replace(&mut asked, true));
 }
@@ -3656,6 +3661,18 @@ mod tests {
         let v = crate::content::VariantDef { id: "x".into(), drop: vec!["YOU REMEMBER".into(), "WHAT YOU CAN DO NOW".into()], add: "Think twice.".into(), ..Default::default() };
         let (_, p) = with_variant(Some(&v), "", "== YOU REMEMBER ==\n- a lesson\n== NOW ==\nplan\n\n== WHAT YOU CAN DO NOW ==\n1. rest\n".into());
         assert_eq!(p, "== NOW ==\nplan\n\nThink twice.\n== WHAT YOU CAN DO NOW ==\n1. rest\n");
+    }
+
+    // Bug: fire_bricks of clay 12h off ranked first as "your trade", Gullcliff's stone 2h off was cut (session 1482).
+    #[test]
+    fn a_trade_craft_from_far_inputs_ranks_after_near_gathering() {
+        let mut src = vec!["gather at Gullcliff Mine (2h away; about 87 by now)".to_string(),
+            "craft fire_bricks from 3 blue clay at a oven (nearest blue clay at Mirelake (12h away; 80 left), your trade, the oven is here)".to_string()];
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        rank_sources(&w.characters["edda"], &mut src);
+        assert!(src[0].starts_with("gather at"), "{src:?}");
     }
 
     // Bug: the store line said "It holds no fish" beside 15 cooked fish it held but did not name,
