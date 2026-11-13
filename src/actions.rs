@@ -13953,15 +13953,20 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
         }
         let now: Vec<String> = now.iter().map(|(k, n)| format!("{n} {k}")).collect();
         let kinds: Vec<_> = world.creatures.iter().filter(|m| commands(world, c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).collect();
-        let wits: Vec<String> = kinds.iter().filter_map(|k| k.gathers.as_ref().filter(|g| !g.is_empty()).map(|g| format!("{} {}", k.name, g.join(", ")))).collect::<BTreeSet<_>>().into_iter().collect();
         // Old Dirty Bastard sent a tamed boar and bear to gather wheat three times (session 726)
         // under "gather (...the wits for: tamed boar )": beasts gather nothing, so gather is not offered.
+        // 392 orders failed in sessions 1446-1494, 95 for goods the store held 30 of already and
+        // 55 for goods beyond the minions' wits, the option naming their wits but never a target:
+        // name the place+item pairs they can gather and the store lacks, as the failure did.
         let gather = if kinds.iter().all(|k| k.gathers.as_ref().is_some_and(|g| g.is_empty())) {
             String::new()
-        } else if wits.is_empty() {
-            "gather (place+item), ".into()
         } else {
-            format!("gather (place+item; each only what it has the wits for: {}), ", wits.join("; "))
+            let wants = minion_wants(world, content, c, "");
+            if wants.is_empty() {
+                "gather (place+item; your stores hold enough of all they can gather near), ".into()
+            } else {
+                format!("gather (place+item; your stores lack {}), ", wants.join(", "))
+            }
         };
         out.push(Choice {
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
