@@ -300,7 +300,7 @@
   "sing_requiem": "toll_knell",
   "scarf_heartwood": "peg_frame",
   "built_beam": "oak_bole",
-  "pin_built_beam": "season_oak",
+  "pin_built_beam": "hew_heart_baulks",
   "spin_honey": "press_honey",
   "queen_hive": "reed_smoker",
   "rear_queen_hive": "weave_reed_smoker",
@@ -596,5 +596,10 @@
   "braid_sling": "knap_ore_shot",
   "bone_press": "plug_feathers",
   "cut_bone_press": "forge_plug_feathers",
-  "press_bone_black": "boil_bone_black"
+  "press_bone_black": "boil_bone_black",
+  "season_oak": "hew_heart_baulks",
+  "rive_shingles": "hew_heart_baulks",
+  "shingles": "plank",
+  "string_warbow": "carve_longbow",
+  "warbow": "longbow"
 }
