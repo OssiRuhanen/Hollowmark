@@ -1126,9 +1126,10 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
 /// Goods priced in a pack, sold as from a stall to anyone where its owner stands awake.
 /// Roadman George hauled 26 planks 14h for Alban's order #44418 (525 coins), and on arrival Corvin
 /// bought them out of his pack at 6 each (session 912): what an open order of oneself or one's
-/// people wants is not cried.
+/// people wants is not cried. Nor is what the armoury lent: Raivo bought the greataxe lent Ted
+/// out of Ted's pack for 30 coins (chat note 302.1).
 pub fn tray(world: &World, o: &Character) -> Stall {
-    let owed = |k: &str| world.orders.iter().filter(|w| !w.ready && w.item == k && w.by != o.id && (w.maker == o.id || w.maker == o.faction)).map(|w| w.count).sum::<u32>();
+    let owed = |k: &str| world.orders.iter().filter(|w| !w.ready && w.item == k && w.by != o.id && (w.maker == o.id || w.maker == o.faction)).map(|w| w.count).sum::<u32>() + o.lent.get(k).copied().unwrap_or(0);
     let goods: Bag = o.wares.keys().filter_map(|k| o.inventory.get(k).map(|n| n.saturating_sub(owed(k))).filter(|n| *n > 0).map(|n| (k.clone(), n))).collect();
     Stall { place: o.place.clone(), name: format!("{}'s pack", o.name), goods, prices: o.wares.clone(), till: 0 }
 }
@@ -7768,7 +7769,8 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     // for goods not yet on the stall (keepers restate what is out to change a price).
     let store = world.factions.get(&c.faction).filter(|f| f.home == here && tick >= c.barred)
         .map(|f| f.stockpile.iter().filter(|(k, _)| !st.goods.contains_key(*k)).map(|(k, n)| (k.clone(), *n)).collect::<Bag>());
-    let mut have = c.inventory.clone();
+    // What the armoury lent is the people's: it goes on no stall (chat note 302.1).
+    let mut have: Bag = c.inventory.iter().map(|(k, n)| (k.clone(), n.saturating_sub(c.lent.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
     for (k, n) in home.iter().flat_map(|(_, s)| s).chain(store.iter().flatten()) {
         bag_add(&mut have, k, *n);
     }
@@ -19095,6 +19097,17 @@ mod tests {
         let (place, faction) = (brann.place.clone(), brann.faction.clone());
         w.orders.push(WorkOrder { id: 1, by: "someone".into(), maker: faction, place, item: "wood".into(), count: 3, pay: 30, tick: 0, ready: false, due: 0 });
         assert_eq!(tray(&w, &w.characters["brann"]).goods, Bag::from([("wood".into(), 2)]));
+    }
+
+    // Bug: Raivo bought the greataxe the Pact's armoury lent Ted out of Ted's pack for 30 coins (chat note 302.1).
+    #[test]
+    fn a_pack_does_not_cry_what_the_armoury_lent() {
+        let (mut w, _) = world();
+        let brann = w.characters.get_mut("brann").unwrap();
+        brann.inventory.insert("wood".into(), 3);
+        brann.lent.insert("wood".into(), 2);
+        brann.wares = Bag::from([("wood".into(), 2)]);
+        assert_eq!(tray(&w, &w.characters["brann"]).goods, Bag::from([("wood".into(), 1)]));
     }
 
     // Bug: Bob, Corvin and Velora cried what stood on their stalls where they stood, and failed
