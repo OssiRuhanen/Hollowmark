@@ -6339,9 +6339,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // An order runs to 50 at most: 439 planks for 2,499 coins is 50 for its share of the pay
             // (orders for 121 to 545 failed whole, session 176).
             let (count, pay) = if count > 50 { (50, (pay as u64 * 50 / count as u64).max(1) as u32) } else { (count, pay) };
-            if count == 0 || pay == 0 {
-                return Err("an order names 1-50 of an item and a pay of at least 1 coin".into());
+            if count == 0 {
+                return Err("an order names 1-50 of an item".into());
             }
+            // 33 orders failed in sessions 1484-1503 on "pay":0 (Adanneon three times for 8 planks, Vaelith
+            // for 2 cows): a pay left at 0 is the going price of what is ordered.
+            let pay = if pay == 0 { (going_price(world, content, &item) * count).max(count) } else { pay };
             // Aki posted three orders for the same 3 planks within two hours, then called them off one by one (lab).
             // A new order for an item already on order replaces it: Ansel asked Enna for the 6 iron ingots
             // he had ordered from Tobias, and 14 such re-orders failed in session 240.
@@ -16283,6 +16286,17 @@ mod tests {
         w.characters.get_mut("edda").unwrap().place = home;
         settle_orders(&mut w, &c, &mut log);
         assert!(w.orders.is_empty() && w.characters["edda"].inventory["sword"] == 1);
+    }
+
+    // Bug seen in sessions 1484-1503: 33 orders sent with "pay":0 failed; a pay of 0 is the going price.
+    #[test]
+    fn an_order_with_no_pay_offers_the_going_price() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().coins = 500;
+        begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 10, pay: 0, maker: String::new() }, "", &mut log).unwrap();
+        let want = (going_price(&w, &c, "stone") * 10).max(10);
+        assert_eq!((w.orders[0].pay, w.characters["edda"].coins), (want, 500 - want));
     }
 
     // Bug seen in session 960: Garrick's pack held 30 of Ted's 50 stone and he could never deliver;

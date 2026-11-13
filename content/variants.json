@@ -251,7 +251,8 @@
     "id": "no_home_roll",
     "note": "A cut of the line naming what one's own house holds (Beard at Bloodbriar, session 1486: 'Your home, house #43190 at Bloodbriar, holds 4 bones, 22 charcoal, 12 blue clay, 8 iron-bound coffer... and 10 other kinds', some 200-300 chars), while the craft options already count what one can reach from home, chest and store, and the stockpile line names what the people lack. Does the day act as well without the roll of the house?",
     "cut": ["Your home, "],
-    "born": 1486
+    "born": 1486,
+    "ended": "even (mixed): with others 28.3% vs plain 25.1%, failed 8.9% vs 9.2%, idle 12.7% vs 13.2%, but deeds 43.8% vs 46.6%, 0% shorter, 3,722 decisions (session 1503)"
   },
   {
     "id": "dare",
@@ -285,7 +286,8 @@
     "id": "no_nudges",
     "note": "A cut of two lines that tell how rather than what (Jaquki at Bloodbriar, session 1489): 'Dearest you carry, each at the going price: ...; ask as much for them.' stands in every prompt that carries goods, though the stall and price options name the prices, and 'A site your people laid here is finished by the goods carried into it: work on it with what you hold...' repeats under NOW what the site's own line and its take-from-stores option already say. Does the day act as well without them?",
     "cut": ["Dearest you carry, ", "A site your people laid here is finished"],
-    "born": 1489
+    "born": 1489,
+    "ended": "lost: deeds 42.9% vs plain 46.6%, failed 10.5% vs 9.2%, idle 12.8% vs 13.2%, with others 26.7% vs 25.1% (under 2 more), 2% shorter, 3,116 decisions (session 1503)"
   },
   {
     "id": "master_work",
@@ -298,7 +300,8 @@
     "id": "seize_hour",
     "note": "Plans followed past their chance (session 1487): Artefici's day opened on 'buy soot powder, offer Marelli payment for planks' while the caravan's boats sat in his cove with a 30,216-coin purse; 0 raids, 2 deals across peoples, with others 22.6%, idle 14%, 33 travel bounces. The night's plan stands at the head of every day prompt and is followed to the letter. Does telling the day the plan may be broken for a better chance where one stands turn hours into deals, thefts and fights?",
     "system": "The night's plan is a guide, not an oath: when this hour offers better where you stand (a buyer, a seller, a weak foe, an open store, a rival asleep), take it.",
-    "born": 1487
+    "born": 1487,
+    "ended": "even (mixed): idle 10.8% vs plain 13.2%, with others 26.7% vs 25.1%, failed 9.4% vs 9.2%, deeds 45.3% vs 46.6%, 0% shorter, 3,645 decisions (session 1503)"
   },
   {
     "id": "rival",
@@ -350,14 +353,15 @@
     "born": 1463,
     "note": "A cut of three rolls for deeds seldom done (session 1463): beasts to tame and where (1,041 chars in Velora's night; tame 3 times in 20 sessions), what one saw lying on the ground (1,344; pickup 3 this session) and how crews work (1,239), some 5% of the night. The day offers taming, pickup and crew work where they can be done. Does the night plan as well without them?",
     "cut": ["Beasts to tame, ", "What you saw lying on the ground", "Crews: "],
-    "ended": "won: failed 8.6% vs plain 8.2%, idle 12.6% vs 13.1%, deeds 47.1% vs 47.4%, with others 24.6% vs 22.8%, as well within 2 points and 5% shorter, 613 nights, 5,520 decisions (session 1483); to be written into the night prompt on the next fix wake"
+    "ended": "won: failed 8.6% vs plain 8.2%, idle 12.6% vs 13.1%, deeds 47.1% vs 47.4%, with others 24.6% vs 22.8%, as well within 2 points and 5% shorter, 613 nights, 5,520 decisions (session 1483); written into the night prompt after session 1503"
   },
   {
     "id": "no_roll_call",
     "night": true,
     "born": 1483,
     "note": "A cut of two rolls that name what the night already knows elsewhere (Garrick, session 1483): 'People of the valley:' names all 30 living with their people (1,750 chars), though 'Others you know' names each one met with trust and feeling, and a line a place for every hidden way one knows (12 lines, ~650 chars), though travel by day finds them. Some 3% of the night. Does the night plan as well without them?",
-    "cut": ["People of the valley: ", "You know the hidden way to "]
+    "cut": ["People of the valley: ", "You know the hidden way to "],
+    "ended": "even: failed 9.4% vs plain 9.4%, idle 12.8% vs 12.1%, deeds 45.3% vs 45.9%, with others 26.7% vs 27.2%, 3% shorter (not 5%), 612 nights, 5,710 decisions (session 1503)"
   },
   {
     "id": "spend_purse",
@@ -373,5 +377,30 @@
     "born": 1484,
     "note": "Days that open on the road (session 1484): 31 travel bounces (A->B->A) and 40 moves in 1,160 decisions, idle 13%; the Pact walked five of its folk toward the Hollow Altar while its treasury pays the dead's price itself a week after the death, and plans open with a journey before any deed. Does a night told to open the day where one wakes turn the first hours into crafts, gathers and trades?",
     "system": "Open the day where you wake: plan its first deed as one you can do there (a craft, a gather, a trade, a fight), and set out only for a deed that waits at the end of the road."
+  },
+  {
+    "id": "quiet_clock",
+    "born": 1503,
+    "note": "A cut, tried again in a changed valley: the caravan's line under the clock (its first wares, 'and 368 other wares', what it buys of yours; ~400 chars, the (clock) section 405 a prompt) while the market and caravan options keep their prices. In session 1367 no_caravan_line ended even (mixed): with others 40.5% vs 36.0% at a point more failed. In session 1503 the caravan made 160 sales to folk against 47 buys between people. Does the day trade more with each other without the wagons' roll at its head?",
+    "cut": ["Caravan at "]
+  },
+  {
+    "id": "wait_lost",
+    "born": 1503,
+    "note": "A shorter, bolder wording of the wait option (idle 13.2% in plain, session 1503): 'wait: does no work; only sleep eases tiredness' becomes 'wait (an hour lost)'. The option stays and says no less of what it does. Do fewer hours go idle?",
+    "replace": [["wait: does no work; only sleep eases tiredness", "wait (an hour lost)"]]
+  },
+  {
+    "id": "fair_offer",
+    "born": 1503,
+    "note": "Offers that fall flat (session 1503): 26 offers made, 18 declined, 8 taken; 55 trades between people against 160 sales to the caravan; with others 25.1% in plain. Does telling the day what makes the other side say yes turn offers into deals?",
+    "system": "An offer the other side gains nothing by is turned down (18 of 26 were): offer a bargain, a little above the going price for what you want, a little below it for what you sell, to whoever needs it most."
+  },
+  {
+    "id": "lean_night_lists",
+    "night": true,
+    "born": 1503,
+    "note": "A cut of three night lines the day already offers where they matter (Beard, session 1503): the caravan's line ('Caravan at a hidden place...', ~1,580 chars, its wares named by day at its stop), 'Best hands in the valley' (~650) and 'Other lines of work' (~780, one's lesser skills' recipe counts), some 4% of a 70k night. Built on no_rare_rolls (won, 5% shorter, written in). Does the night plan as well without them?",
+    "cut": ["Caravan at ", "Best hands in the valley", "Other lines of work"]
   }
 ]

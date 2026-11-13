@@ -1551,19 +1551,8 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "Your people's livestock in the store at home: {}. Each dawn the penned lay, give milk or grow fleece in their pens to gather by husbandry and breed while there is room; hens and pigs eat wheat from the store; wolves and bears next door take them where nobody guards home.", herds.join(", "));
         }
     }
-    // Where one stands now, not where its kind may haunt: the only honey bear was at the Bee-Oaks,
-    // but "wilds" sent Old Dirty Bastard to bearless Hartsfell Downs four times (session 753).
-    let beasts: Vec<String> = content.wild.iter().filter_map(|(k, d)| Some((k, d, d.tame.as_ref()?))).filter_map(|(k, d, t)| {
-        let mut at: Vec<(u64, &str)> = world.places.iter().filter(|(id, _)| world.creatures.iter().any(|m| &m.kind == k && m.faction.is_none() && &m.place == *id))
-            .filter_map(|(id, p)| Some((world.route(&c.place, id, &c.id)?.0, p.name.as_str()))).collect();
-        at.sort();
-        let at: Vec<&str> = at.into_iter().take(3).map(|(_, n)| n).collect();
-        let into = content.items.get(&t.into).map(|i| if i.herd.is_some() { format!("a {} for your pens", i.name) } else { format!("a {} in your pack{}", i.name, actions::ride_text(i)) }).or_else(|| world.creature_kinds.get(&t.into).map(|k| format!("a {} that fights for you{}", k.name, if k.rides > 1.0 { format!(" and, with a {} in your pack, carries you {}x as fast as you walk", content.item_name(&k.saddle), k.rides) } else { String::new() })))?;
-        (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), t.bait_text(content), 100.0 * actions::tame_odds(c, content, t.skill)))
-    }).collect();
-    if !beasts.is_empty() {
-        let _ = writeln!(s, "Beasts to tame, where one is now, nearest first (bait in your pack; each try teaches husbandry, the more the harder the beast, and so does feeding one you tamed; a failed one mauls you; tamer's gear carried makes it likelier: a rope halter anyone braids of rope and hide, +15%; a beast-ward's chain and goad, +30%): {}.", beasts.join("; "));
-    }
+    // The roll of beasts to tame, the ground seen and the crews' rule left the night with the won
+    // variant no_rare_rolls (613 nights, session 1483): the day offers taming where a beast stands.
     s
 }
 
@@ -2572,9 +2561,6 @@ pub fn rules(content: &Content) -> String {
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry, and at home from their own home or chest and then their people's stockpile, so a meal need be carried only on the road; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon; a cerecloth carried slows your pack's to a quarter, and {} kept in your people's store keep that much of its food each from rotting.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0), content.items.values().filter(|d| d.stores > 0).map(|d| format!("a {} ({})", d.name, d.stores)).collect::<Vec<_>>().join(", "));
     let haul: Vec<String> = content.items.iter().filter(|(_, d)| d.carry > 0).map(|(k, d)| format!("{} [{k}] adds {}", d.name, d.carry)).collect();
-    let mut finds: Vec<String> = content.items.values().filter_map(|d| d.found.as_ref().map(|f| format!("{} among {} ({}+{})", d.name, f.with.iter().map(|w| content.item_name(w)).collect::<Vec<_>>().join(" or "), f.min_skill, if f.tool.is_empty() { String::new() } else { format!(", carrying a {}", content.item_name(&f.tool)) }))).collect();
-    finds.sort();
-    let _ = writeln!(s, "Crews: work at the same skill beside another here (gathering, crafting, building or drilling at a training yard): who joins gets a quarter more done, and each learns a quarter more for every other at the work, up to three (alone ×1, four together ×1.75); beside one with twice your level and five more, you learn twice as much (a master trains others best by working beside them). Help raise another's building: when it stands its owner trusts you more, a people trusts the helpers of other peoples on its common works, and every hand's name grows. Drills at a training yard take nothing but time (archery takes arrows, throwing stones). A master's eye turns up rare things now and then while gathering, at that gathering's skill: {}.", finds.join(", "));
     // The day's attack option once carried this; the night plans fights, the day names the target.
     let _ = writeln!(s, "Fights: a bold stance hits more and is hit more; a fallen foe you spare, rob, kill or capture as you choose. Killing one not your enemy makes you a murderer; a captive is bound and led with you, for your people's gaol and a ransom, or any gaol if you worked out a theft of theirs.");
     let _ = writeln!(s, "Sleep when you choose: waking hours tire you (past {}h you work and fight at three quarters, past {}h at half and lose health, at {}h you drop asleep where you stand). An hour asleep rests 3h of it in your own home, 2h under a roof of your people's, in their hideout or at an inn, 1.5h on the bare ground, by night; by day the living sleep shallow and rest half as much, so most sleep at night. Sleepers see nothing, answer no one and are easy to rob. Night runs {}:00-{}:00: the living gather at half pace in the dark, and it hides thieves.", actions::TIRED, actions::SPENT, actions::COLLAPSE, crate::sim::DUSK_HOUR, crate::sim::DAWN_HOUR);
@@ -3100,10 +3086,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let reach = world.distances(&c.place, &c.id);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
-    let seen = seen_lines(world, content, c, 5);
-    if !seen.is_empty() {
-        let _ = writeln!(s, "What you saw lying on the ground, or were told of (others may have taken it since): {}.", seen.join("; "));
-    }
     // A hold no one can break alone: the night is when people plan to go together.
     let holds: Vec<(String, String)> = world.places.keys().flat_map(|pid| world.factions.keys().filter(|f| world.is_hostile(f, &c.faction)).map(move |f| (f.clone(), pid.clone()))).filter(|(f, pid)| !crate::creatures::holders(world, f, pid).is_empty()).collect();
     if !holds.is_empty() {
