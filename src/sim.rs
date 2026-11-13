@@ -2198,8 +2198,10 @@ fn storm(world: &mut World, content: &Content, log: &mut Log) {
             b.condition = (b.condition - if flimsy { w.harm } else { w.harm / 3.0 }).max(0.0);
             let Some(f) = b.faction.clone() else { continue };
             hit.entry(f.clone()).or_default().0 += 1;
-            // What holds minions, beasts, goods, captives or plots stands on, battered.
-            let kept = d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.storage > 0;
+            // What holds minions, beasts, goods, captives or plots stands on, battered; so does a home
+            // with goods in it: a cloudburst blew down a League house and its 673 coins went to the
+            // first passer-by, its owner never told (chat note 309.2, tick 141504).
+            let kept = d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.storage > 0 || !b.stash.is_empty();
             if flimsy && b.condition <= 0.0 && d.work <= w.blows_down && !kept {
                 down.push((b.id, f));
             }
