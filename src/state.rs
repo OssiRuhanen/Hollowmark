@@ -1810,6 +1810,9 @@ pub struct Steady {
     /// A deed named as the next ("then"), done once when the one before ends.
     #[serde(default)]
     pub once: bool,
+    /// Where the next deed was to begin: one who fled elsewhere meanwhile is asked again.
+    #[serde(default)]
+    pub at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

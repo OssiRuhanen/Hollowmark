@@ -1388,6 +1388,9 @@ impl<'a> Sim<'a> {
             _ => 0,
         };
         let go = go && actions::want_in(world, content, c, road as f32 + 2.0).is_none();
+        // Velori, queued to walk home from the Grey Moor, was driven by a highwayman to Rustwater Gully,
+        // set off on its 30h road as planned and starved on it (session 1509): one who fled is asked again.
+        let go = go && (st.at.is_empty() || st.at == c.place);
         // The Crimson Pact asked that one gathering iron where only 40 lie go on to the stone their
         // people need (session 681): a dry source turns steady work to the richest other one here
         // that one's people's store holds under 30 of, or one's plan or goals name.
@@ -1656,7 +1659,12 @@ impl<'a> Sim<'a> {
                             let c = &self.world.characters[&id];
                             let (health, met) = (c.health, goals_met(&self.world, c));
                             let steady = (r.is_ok() && matches!(action, Action::Craft { .. } | Action::Gather { .. } | Action::Rest { .. }))
-                                .then(|| Steady { action: action.clone(), label: label.clone(), why: d.why.clone(), since: tick, health, met, once: false });
+                                .then(|| Steady { action: action.clone(), label: label.clone(), why: d.why.clone(), since: tick, health, met, once: false, at: c.place.clone() });
+                            // The next deed begins where this one leaves them: at the road's end, else here.
+                            let at = match &action {
+                                Action::Move { to, .. } if self.world.places.contains_key(to) => to.clone(),
+                                _ => c.place.clone(),
+                            };
                             // 85% of day choices were already offered the hour before (session 802): a deed
                             // named as the next goes on without asking, as steady work does (keep_steady).
                             let then = d.then.as_ref().filter(|_| r.is_ok()).and_then(|(i, a)| {
@@ -1669,7 +1677,7 @@ impl<'a> Sim<'a> {
                                 // for the Crimson Pact (session 879).
                                 // Nor is the wardens' rite: Archeon named it as the next deed on setting off, and it was
                                 // worked on arrival at 15:00 and at 09:00, outside the seal's 04-08, spending the offering twice (Nov 2026).
-                                (!matches!(next, Action::Talk { .. } | Action::Defect { .. } | Action::Rite { .. })).then(|| Steady { action: next, label: format!("{} {a}", ch.label), why: d.why.clone(), since: tick, health, met, once: true })
+                                (!matches!(next, Action::Talk { .. } | Action::Defect { .. } | Action::Rite { .. })).then(|| Steady { action: next, label: format!("{} {a}", ch.label), why: d.why.clone(), since: tick, health, met, once: true, at: at.clone() })
                             });
                             let steady = then.or(steady);
                             self.world.characters.get_mut(&id).unwrap().steady = steady;
@@ -3612,7 +3620,7 @@ mod tests {
         c.mind.goals.clear();
         let item = world.places[&c.place].resources.iter().find(|r| r.def.stock >= 10.0).unwrap().def.item.clone();
         let c = world.characters.get_mut("edda").unwrap();
-        c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: false });
+        c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: false, at: String::new() });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda"));
         let offer = crate::events::Event { tick: 9, kind: "offer".into(), place: None, actors: vec!["brann".into(), "edda".into()], text: String::new(), data: Value::Null };
@@ -3638,9 +3646,14 @@ mod tests {
         c.mind.goals.clear();
         let item = world.places[&c.place].resources.iter().find(|r| r.def.stock >= 10.0).unwrap().def.item.clone();
         let c = world.characters.get_mut("edda").unwrap();
-        c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true });
+        let st = Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true, at: c.place.clone() };
+        c.steady = Some(st.clone());
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda") && sim.world.characters["edda"].steady.is_none());
+        // Bug (session 1509): Velori, driven off to another place by a highwayman, walked the queued road from there and starved.
+        let c = sim.world.characters.get_mut("edda").unwrap();
+        (c.activity, c.steady) = (None, Some(Steady { at: "elsewhere".into(), ..st }));
+        assert!(!sim.keep_steady("edda"));
     }
 
     // Bug (session 914): Vaelith, with no food or water, set off 22h as queued and died of thirst on the road.
@@ -3657,7 +3670,7 @@ mod tests {
         c.inventory.retain(|k, _| !content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0));
         c.thirst = 100.0 - 3.0 * (hours as f32 - 1.0);
         assert!(c.thirst < 80.0, "a road too short to test past the thirst-80 check");
-        c.steady = Some(Steady { action: Action::Move { to, carry: Bag::new() }, label: "travel".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true });
+        c.steady = Some(Steady { action: Action::Move { to, carry: Bag::new() }, label: "travel".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true, at: String::new() });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(!sim.keep_steady("edda"));
     }
@@ -3693,7 +3706,7 @@ mod tests {
         res.iter_mut().filter(|r| r.def.item == dry).for_each(|r| r.def.stock = 0.0);
         world.factions.get_mut(&c.faction).unwrap().stockpile.remove(&other);
         world.characters.get_mut("edda").unwrap().mind.goals.clear();
-        world.characters.get_mut("edda").unwrap().steady = Some(Steady { action: Action::Gather { item: dry, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: false });
+        world.characters.get_mut("edda").unwrap().steady = Some(Steady { action: Action::Gather { item: dry, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: false, at: String::new() });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda"));
         assert!(matches!(&sim.world.characters["edda"].steady.as_ref().unwrap().action, Action::Gather { item, .. } if *item != open[0]));
