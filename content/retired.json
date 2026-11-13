@@ -605,5 +605,7 @@
   "file_casket_catch": "rig_lid_casket",
   "casket_catch": "lid_casket",
   "blacken_stiletto": "bore_needle_stiletto",
-  "black_stiletto": "needle_stiletto"
+  "black_stiletto": "needle_stiletto",
+  "roll_pine_incense": "blend_temple_incense",
+  "pine_incense": "temple_incense"
 }
