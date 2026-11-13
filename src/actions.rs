@@ -4003,7 +4003,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if !invented_today {
     out.push(Choice {
-        label: "invent something the valley lacks, a tool, good, building or rite (the makers may add it)".into(),
+        label: "invent something the valley lacks, a tool, good, building or rite (not a message, order or plan; the makers may add it)".into(),
         template: json!({"verb":"invent","text":""}),
         args: "text",
     });
@@ -4118,6 +4118,13 @@ pub fn can_cast(content: &Content, c: &Character, d: &crate::content::SpellDef) 
 pub fn resists(content: &Content, caster: &Character, t: &Character, d: &crate::content::SpellDef) -> bool {
     let dev = skill_level(t, "devotion") as f64;
     crate::combat::hallowed(t, content).is_some() || rand::thread_rng().gen_bool(dev / (dev + skill_level(caster, &d.skill).max(1) as f64))
+}
+
+/// An idea that names a recipe the valley already has ("pit_saw", "Craft saw_planks from 2 wood",
+/// sessions 1440-1479) is a plan to craft, not an invention: it cost two hours and made nothing.
+pub fn known_recipe<'a>(content: &'a Content, text: &str) -> Option<&'a str> {
+    text.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')).filter(|w| w.contains('_'))
+        .find_map(|w| content.recipes.get_key_value(w).map(|(k, _)| k.as_str()))
 }
 
 /// A spell at someone anywhere in the valley, unseen: their mind read, a thought planted in it, or
@@ -7500,6 +7507,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let text: String = text.trim().chars().take(400).collect();
             if text.is_empty() {
                 return Err("describe what you try to invent".into());
+            }
+            if let Some(r) = known_recipe(content, &text) {
+                return Err(format!("{r} is already known in the valley: craft it if you can; invent only what does not exist yet"));
             }
             log.push(tick, "invent", Some(&here), &[cid], format!("{me} tinkers with an idea: \"{text}\""));
             start(world, cid, action, "thinking up something new".into(), 2, why, Bag::new());
@@ -14475,6 +14485,14 @@ mod tests {
         }
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    #[test]
+    fn invent_naming_a_known_recipe_is_turned_away() {
+        // Chat note 270.1: "pit_saw" and "Craft saw_planks from 2 wood" were logged as inventions.
+        let (_, content) = world();
+        assert_eq!(known_recipe(&content, "Craft saw_planks from 2 wood."), Some("saw_planks"));
+        assert_eq!(known_recipe(&content, "A tidal bilge pump with leather flap valves"), None);
     }
 
     // Rule: goods are listed "a, b, c", so a name with a comma reads as two goods: Seraphine Voss sold

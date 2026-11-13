@@ -2075,6 +2075,9 @@ impl<'a> Sim<'a> {
     fn idea(&mut self, tick: u64, id: &str, v: &Value) {
         let Some(text) = v.get("invent").and_then(|t| t.as_str()).map(str::trim).filter(|t| !t.is_empty()) else { return };
         let text: String = text.chars().take(400).collect();
+        if crate::actions::known_recipe(&self.content, &text).is_some() {
+            return;
+        }
         let c = &self.world.characters[id];
         let (line, place) = (format!("{} tinkers with an idea: \"{text}\"", c.name), c.place.clone());
         self.log.push(tick, "invent", Some(&place), &[id], line);
