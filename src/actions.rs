@@ -3976,7 +3976,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if let Some(b) = world.fires.iter().find(|b| b.place == c.place) {
         let wet = if c.inventory.get("water").copied().unwrap_or(0) >= 2 { "; your 2 water make it count twice" } else { "" };
-        out.push(Choice {
+        // First, not 43rd of 44 where no one took it (session 1478).
+        out.insert(0, Choice {
             label: format!("douse the fire burning {}'s home (1h{wet}): {} of {} hours of hands so far; unquenched it burns until {}", world.people_name(&b.faction), b.hands, world.weather.fire.hands, crate::state::clock(b.until)),
             template: json!({"verb":"douse"}),
             args: "",

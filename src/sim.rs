@@ -4452,6 +4452,10 @@ mod tests {
         let c = w.characters.get_mut(&cid).unwrap();
         c.place = home.clone();
         c.inventory.insert("water".into(), 100);
+        // Session 1478: the Library's folk stood at home through 28 hours of fire, told of it only by the 43rd option.
+        let ch = actions::choices(&w, &content, &cid);
+        assert_eq!(ch[0].template["verb"], "douse");
+        assert!(crate::view::day_prompt(&w, &content, &w.characters[&cid], &ch).contains("FIRE: "));
         for _ in 0..5 {
             w.characters.get_mut(&cid).unwrap().activity = None;
             actions::begin(&mut w, &content, &cid, actions::Action::Douse, "", &mut log).unwrap();

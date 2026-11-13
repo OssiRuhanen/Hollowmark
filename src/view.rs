@@ -1345,6 +1345,13 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let lawless = if p.lawless { " No law reaches here: a theft or a poisoning leaves no trail anyone can follow." } else { "" };
     let _ = writeln!(s, "You are at {}{}.{lawless}", p.name, land_of(world, c, &c.place));
+    // Two fires burned the Library's store 18h and 10h while five of its folk stood at home repairing
+    // and trading; the douse option sat 43rd of 44 and nothing else said the roofs were alight (session 1478).
+    if let Some(b) = world.fires.iter().find(|b| b.place == c.place) {
+        let whose = if b.faction == c.faction { "YOUR PEOPLE'S HOME".to_string() } else { format!("{}'s home", world.people_name(&b.faction)) };
+        let took = if b.lost.is_empty() { String::new() } else { format!("; it has burned {} of the store so far", content.bag_text(&b.lost)) };
+        let _ = writeln!(s, "FIRE: {whose} is burning here{took}, and burns more each hour until {} unless {} more hours of hands douse it.", crate::state::clock(b.until), world.weather.fire.hands.saturating_sub(b.hands));
+    }
     s.push_str(&rumours(world, c));
     // The buildings here are the night's to know: by day the options name what one may use,
     // mend or upgrade (the list ran 100-1,200 characters a prompt; lab min-new, Oct 25).
