@@ -2646,7 +2646,9 @@ pub fn ruins(world: &World, content: &Content) -> Vec<(String, u64)> {
         let home = |b: &Building| b.faction.as_ref().and_then(|f| world.factions.get(f)).is_some_and(|f| &f.home == pid);
         for b in p.buildings.iter().filter(|b| b.condition <= 0.0) {
             let Some(d) = content.buildings.get(&b.kind) else { continue };
-            if d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || (d.storage > 0 || d.housing > 0) && (home(b) || b.owner.is_some()) {
+            // A harbour is used by the ships that sail its lanes and the caravan's boats, not by hands
+            // at it: all six the valley built fell to ruin, the League's with its shipyard beside it (session 1514).
+            if d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.harbour || (d.storage > 0 || d.housing > 0) && (home(b) || b.owner.is_some()) {
                 continue;
             }
             let used = p.resources.iter().filter(|r| r.building == Some(b.id)).map(|r| r.used).fold(b.used, u64::max);
@@ -20138,16 +20140,17 @@ mod tests {
 
     #[test]
     // Rule: only a building worn to nothing and unused for RUIN_DAYS falls; work or mending keeps it,
-    // and a storehouse at its people's home stands regardless.
+    // and a storehouse at its people's home stands regardless; so does a harbour, which ships use
+    // (all six harbours in w1 fell by session 1514).
     fn a_worn_unused_building_falls_to_ruin() {
         let (mut w, c) = world();
         w.tick = RUIN_DAYS * 24 + 100;
         let home = w.factions["ashford"].home.clone();
         let b = |id, kind: &str, used| Building { id, kind: kind.into(), faction: Some("ashford".into()), condition: 0.0, used, ..Default::default() };
         let site = w.places.get_mut(&home).unwrap();
-        site.buildings.extend([b(990, "oven", 50), b(991, "oven", w.tick - 24), b(992, "storehouse", 50)]);
+        site.buildings.extend([b(990, "oven", 50), b(991, "oven", w.tick - 24), b(992, "storehouse", 50), b(993, "harbour", 50)]);
         let fell: Vec<u64> = ruins(&w, &c).into_iter().map(|(_, id)| id).collect();
-        assert!(fell.contains(&990) && !fell.contains(&991) && !fell.contains(&992));
+        assert!(fell.contains(&990) && !fell.contains(&991) && !fell.contains(&992) && !fell.contains(&993));
     }
 
     #[test]
