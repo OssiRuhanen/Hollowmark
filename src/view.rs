@@ -2003,6 +2003,11 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
         let glut = if day { String::new() } else { actions::caravan_glut(world, content, c.inventory.keys()) };
         return format!("A caravan is here until {} with {} coins to buy: trade with it below{glut}.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
     }
+    // Away, the day says nothing of it: quiet_clock won (with others 34.0% vs 30.9%, failed
+    // 8.2% vs 9.5%, 3% shorter, 3,027 decisions, session 1516); the night keeps the line.
+    if day {
+        return String::new();
+    }
     let mut pays: Vec<(u32, String)> = c.inventory.keys()
         .map(|k| (actions::caravan_pays(world, content, k), content.item_name(k)))
         .filter(|(p, _)| *p > 0)
@@ -2027,12 +2032,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     // What it carries from its last stops grows: name what is of use to one, and how many others.
     let (aims, top) = (actions::aims(c), actions::top_skills(c));
     let stock = if world.caravan.kept { &world.caravan.stock } else { &d.sells };
-    // By day, away, only what is of use to one, six at most: all its wares ran to 1.2k characters
-    // in 21 of 28 day prompts (Nov 2 2026); the night names them all.
-    let (mut shown, mut rest): (Vec<&String>, Vec<&String>) = stock.keys().partition(|k| (!day && d.sells.contains_key(*k)) || actions::wanted(content, &aims, &top, k));
-    if day {
-        rest.extend(shown.split_off(shown.len().min(6)));
-    }
+    let (shown, rest): (Vec<&String>, Vec<&String>) = stock.keys().partition(|k| d.sells.contains_key(*k) || actions::wanted(content, &aims, &top, k));
     let mut wares: Vec<String> = shown.iter().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
     if !rest.is_empty() {
         wares.push(format!("and {} other wares", rest.len()));
@@ -2044,10 +2044,10 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
         // Their sailors pay for shows and dice: told to performers and dice-throwers.
         let pay = if stay.is_some() { world.caravan.ashore } else { d.crew * d.shore_pay };
         let tars = if pay > 0 && (actions::skill_level(c, "performing") >= 10 || actions::dice(c, content).is_some()) { format!(", and {} sailors come ashore with {pay} coins to spend on shows and dice", d.crew) } else { String::new() };
-        let wares = if day { "goods from overseas".to_string() } else { actions::caravan_wares(content, stock) };
+        let wares = actions::caravan_wares(content, stock);
         format!(" Its boats at {} meanwhile sell {wares}{tars}.", world.place_name(&d.port))
     };
-    let glut = if day { String::new() } else { actions::caravan_glut(world, content, c.inventory.keys()) };
+    let glut = actions::caravan_glut(world, content, c.inventory.keys());
     format!("{when}: {sells}{pays}{glut}.{boats}\n")
 }
 

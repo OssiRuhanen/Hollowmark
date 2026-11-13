@@ -384,7 +384,7 @@
     "born": 1503,
     "note": "A cut, tried again in a changed valley: the caravan's line under the clock (its first wares, 'and 368 other wares', what it buys of yours; ~400 chars, the (clock) section 405 a prompt) while the market and caravan options keep their prices. In session 1367 no_caravan_line ended even (mixed): with others 40.5% vs 36.0% at a point more failed. In session 1503 the caravan made 160 sales to folk against 47 buys between people. Does the day trade more with each other without the wagons' roll at its head?",
     "cut": ["Caravan at "],
-    "ended": "won: with others 34.0% vs plain 30.9%, failed 8.2% vs 9.5%, idle 12.7% vs 13.2%, deeds 40.3% vs 41.0% (under 2 fewer), 3% shorter, 3,027 decisions (session 1516); the fourth arm to pull folk toward each other and the first to do it with fewer failures; the next fix wake writes it into the plain day prompt (the night keeps the caravan's line)"
+    "ended": "won: with others 34.0% vs plain 30.9%, failed 8.2% vs 9.5%, idle 12.7% vs 13.2%, deeds 40.3% vs 41.0% (under 2 fewer), 3% shorter, 3,027 decisions (session 1516); the fourth arm to pull folk toward each other and the first to do it with fewer failures; written into the plain day prompt at wake 1518 (away, the day says nothing of the caravan; at its stop the 'A caravan is here' line stays; the night keeps the full line)"
   },
   {
     "id": "wait_lost",
