@@ -8886,7 +8886,7 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
             stored_done(world, content, cid, &Bag::new());
             return Err(format!("you carry none of it and put it away lately: your {word} holds {stored} coins; storing is done, do the next thing"));
         }
-        return Err(format!("you carry {} coins; your {word} holds {stored}", c.coins));
+        return Err(format!("you carry {} coins; your {word} holds {stored} already: they are put away, do the next thing", c.coins));
     }
     // Session 378: Enna carried 444 coins out and back 14 times: what went in or out within six hours stays put.
     if (put > 0 && lately(false, 6)) || (take > 0 && lately(true, 6)) {
@@ -13019,12 +13019,15 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // `c.coins` here counts the home's coins too (see `choices`): Beard, purse empty, read "you carry
     // 33155 coins, 33155 in it" and tried to put all 33155 away (session 1299, as Jaquki and Garrick).
     let purse = world.characters[cid].coins;
+    // Roadman, purse empty and 258 coins in his chest, chose "put coins away" 5 times in session 1515
+    // (24 such failures in sessions 1501-1515): offer only the way the coins can go.
     if let Some((word, stored)) = keep.filter(|(_, n)| *n > 0 || purse > KEEP_COINS) {
-        out.push(Choice {
-            label: format!("put coins away in your {word} or take them out (you carry {purse} coins, {stored} in it; at home they are spent as if carried)"),
-            template: json!({"verb":"stash","put":{},"take":{}}),
-            args: "put {\"coins\": n}, take {\"coins\": n}",
-        });
+        let (label, args) = match (purse, stored) {
+            (0, _) => (format!("take coins out of your {word} ({stored} in it; at home they are spent as if carried, so take only what you carry away)"), "take {\"coins\": n}"),
+            (_, 0) => (format!("put coins away in your {word} (you carry {purse} coins; at home they are spent as if carried)"), "put {\"coins\": n}"),
+            _ => (format!("put coins away in your {word} or take them out (you carry {purse} coins, {stored} in it; at home they are spent as if carried)"), "put {\"coins\": n}, take {\"coins\": n}"),
+        };
+        out.push(Choice { label, template: json!({"verb":"stash","put":{},"take":{}}), args });
     }
     match home_of(world, content, cid) {
         Some(_) => {}
