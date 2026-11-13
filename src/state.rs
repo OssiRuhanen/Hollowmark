@@ -55,9 +55,6 @@ pub struct World {
     pub tick: u64,
     pub session: u64,
     pub next_id: u64,
-    /// How many retired goods (content/retired.json) this world's state has been carried past.
-    #[serde(default)]
-    pub retired: usize,
     /// The tick each recipe was last carried out, for the report of crafts nobody takes up.
     #[serde(default)]
     pub made: BTreeMap<String, u64>,
@@ -2111,7 +2108,6 @@ impl World {
             tick: def.start_hour,
             session: 0,
             next_id,
-            retired: content.retired.len(),
             made: BTreeMap::new(),
             made_since: def.start_hour,
             places,
@@ -2257,12 +2253,11 @@ impl World {
     }
 
     pub fn sync_rules(&mut self, def: &WorldDef, content: &crate::content::Content) {
-        if self.retired != content.retired.len() {
-            let mut v = serde_json::to_value(&*self).expect("world serialises");
-            retire(&mut v, &content.retired, &|i| content.items.contains_key(i));
-            *self = serde_json::from_value(v).expect("retired goods keep the world's shape");
-            self.retired = content.retired.len();
-        }
+        // On every load, not only when retired.json grows: a recipe that came to make two harpoons
+        // took away the broken harpoon, and the caravan's "broken_harpoon" panicked it (Nov 13, 2026).
+        let mut v = serde_json::to_value(&*self).expect("world serialises");
+        retire(&mut v, &content.retired, &|i| content.items.contains_key(i));
+        *self = serde_json::from_value(v).expect("retired goods keep the world's shape");
         if self.made_since == 0 {
             self.made_since = self.tick;
         }
@@ -3778,6 +3773,21 @@ mod tests {
         let mut v = serde_json::json!({"stock": {"broken_riveted_coat": 1, "riveted_coat": 14, "broken_sword": 2}});
         retire(&mut v, &to, &|i| ["riveted_coat", "sword", "broken_sword"].contains(&i));
         assert_eq!(v, serde_json::json!({"stock": {"riveted_coat": 14, "broken_sword": 2}}));
+    }
+
+    // Bug: forge_harpoon came to make two harpoons, so no broken harpoon is known, but retired.json
+    // did not grow and the load skipped its sweep; "broken_harpoon" in the caravan's wagons panicked
+    // it on arriving (session 1497, Nov 13, 2026).
+    #[test]
+    fn a_broken_good_no_longer_made_is_gone_on_load_without_a_new_fold() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut w = World::from_def(&def, &content);
+        assert!(!content.items.contains_key("broken_harpoon"));
+        w.caravan.stock.insert("broken_harpoon".into(), 3);
+        w.sync_rules(&def, &content);
+        assert!(!w.caravan.stock.contains_key("broken_harpoon"));
     }
 
     // Bug: a region's spring copied the abbey's cistern (8 water a day), and Velori of the
