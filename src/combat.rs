@@ -836,6 +836,10 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     let dead_won = win.is_some_and(|s| fight.fighters.iter().any(|o| o.side == s && o.undead));
     if dead_won && fight.fighters.iter().any(|f| f.person && !f.undead && !f.hallowed && Some(f.side) != win) {
         let wards = easiest(content, |d| (d.hallows || d.blesses) && !["weapon", "ammo"].contains(&d.kind.as_str()));
+        // A ward made by no one is named with where it is found: the red coral the League fished up
+        // off Isola Ardente lay unused (session 1490), as no beaten traveller was ever told of it.
+        let found: Vec<String> = content.items.values().filter(|d| d.hallows).filter_map(|d| d.found.as_ref().map(|f| format!("{} (turned up gathering {} by {} {})", d.name, f.with.iter().map(|w| content.item_name(w)).collect::<Vec<_>>().join("/"), if f.skill.is_empty() { "skill" } else { f.skill.as_str() }, f.min_skill))).collect();
+        let wards = [wards].into_iter().chain(found).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" or ");
         if !wards.is_empty() {
             fates.push(format!("{wards} would have kept the dead off, and a priest's knell tolled here (toll_knell) lays such dead for 30 days"));
         }
