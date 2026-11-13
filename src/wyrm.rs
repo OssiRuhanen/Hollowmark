@@ -184,6 +184,9 @@ pub struct Strike {
     /// Beard paid 298 more for a peace already bought (chat 138.1).
     #[serde(default, alias = "fed")]
     pub paid: u32,
+    /// Worth of the dear goods in their store when it began to circle: a tenth of it is in its tenth.
+    #[serde(default)]
+    pub goods: u32,
 }
 
 /// A living beast paid in tribute counts so many times its worth: it hungers for flesh more than gold.
@@ -307,12 +310,27 @@ fn fed(world: &World) -> bool {
     world.wyrm.raided.values().any(|t| *t + AWAKE >= world.wyrm.awake_until)
 }
 
-/// The peoples it may circle over now: those with gold enough, left alone longest, never the one
-/// it last fell on unless they hold its chart.
-fn targets(world: &World, c: &Character) -> Vec<String> {
+/// A store good this dear or dearer glitters for it, relics and fool's gold aside: every people's
+/// treasury stood at 0 but the Brotherhood's 429 (session 1508), while the Pact's store held 106
+/// tumbler locks and ten valley-steel greataxes, so it could fall on none but the Stair, for 43 coins.
+const GLITTER: u32 = 10;
+
+/// The worth of the dear goods in a people's store, and those goods.
+fn dear_goods(world: &World, content: &Content, fid: &str) -> Vec<(String, u32, u32)> {
+    world.factions.get(fid).map_or(vec![], |f| f.stockpile.iter().filter(|(_, n)| **n > 0)
+        .filter_map(|(k, n)| content.items.get(k).filter(|d| d.value >= GLITTER && d.gulls == 0 && !actions::unique(content, k)).map(|d| (k.clone(), *n, d.value))).collect())
+}
+
+fn glitter(world: &World, content: &Content, fid: &str) -> u32 {
+    dear_goods(world, content, fid).iter().map(|(_, n, v)| n * v).sum()
+}
+
+/// The peoples it may circle over now: those with gold or dear goods enough, left alone longest,
+/// never the one it last fell on unless they hold its chart.
+fn targets(world: &World, content: &Content, c: &Character) -> Vec<String> {
     let last = world.wyrm.raided.iter().max_by_key(|(_, t)| **t).map(|(f, _)| f.clone());
     let mut t: Vec<(String, u64, bool)> = world.factions.iter()
-        .filter(|(fid, f)| **fid != c.faction && f.treasury >= MIN_TREASURY && world.characters.values().any(|o| o.alive && o.faction == **fid))
+        .filter(|(fid, f)| **fid != c.faction && f.treasury + glitter(world, content, fid) >= MIN_TREASURY && world.characters.values().any(|o| o.alive && o.faction == **fid))
         .map(|(fid, _)| (fid.clone(), world.wyrm.raided.get(fid).copied().unwrap_or(0), holds_chart(world, fid)))
         .filter(|x| x.2 || last.as_ref() != Some(&x.0))
         .collect();
@@ -333,9 +351,9 @@ pub fn received(world: &mut World, to: &str, items: &Bag) {
     }
 }
 
-/// Tribute paid it since it began to circle, and the tenth of the treasury it came for.
+/// Tribute paid it since it began to circle, and the tenth of the treasury and dear goods it came for.
 fn tribute(world: &World, s: &Strike) -> (u32, u32) {
-    let tenth = world.factions.get(&s.people).map_or(0, |f| (f.treasury as f32 * TAKE).round() as u32);
+    let tenth = world.factions.get(&s.people).map_or(0, |f| ((f.treasury + s.goods) as f32 * TAKE).round() as u32);
     (s.paid, tenth)
 }
 
@@ -343,7 +361,7 @@ fn people(world: &World, fid: &str) -> String {
     world.factions.get(fid).map_or(fid.to_string(), |f| f.name.clone())
 }
 
-pub fn choices(world: &World, _content: &Content, cid: &str) -> Vec<Choice> {
+pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let c = &world.characters[cid];
     let mut out = vec![];
     let others = actions::present(world, cid);
@@ -377,7 +395,7 @@ pub fn choices(world: &World, _content: &Content, cid: &str) -> Vec<Choice> {
             out.push(Choice { label: "fly home and sleep on your hoard: your waking is spent".into(), template: json!({"verb": "slumber"}), args: "" });
         }
         None => {
-            let t = targets(world, c);
+            let t = targets(world, content, c);
             // The hunger that woke it is not fed by sleep: in 7 of its last 10 wakings it took "sleep
             // on your hoard" or waited out its waking at the lair, fell on no one, and the Pact kept
             // the chart it smells untouched (session 1460).
@@ -385,10 +403,10 @@ pub fn choices(world: &World, _content: &Content, cid: &str) -> Vec<Choice> {
             if !t.is_empty() {
                 let list: Vec<String> = t.iter().map(|fid| {
                     let f = &world.factions[fid];
-                    format!("{} [{fid}] at {}, treasury {}", f.name, world.place_name(&f.home), f.treasury)
+                    format!("{} [{fid}] at {}, treasury {}, dear goods worth {}", f.name, world.place_name(&f.home), f.treasury, glitter(world, content, fid))
                 }).collect();
                 out.push(Choice {
-                    label: format!("circle over a people's home: they see you, and at this hour tomorrow you fall on its treasury: {}", list.join("; ")),
+                    label: format!("circle over a people's home: they see you, and at this hour tomorrow you fall on its treasury and store: {}", list.join("; ")),
                     template: json!({"verb": "circle", "people": t[0]}),
                     args: "people",
                 });
@@ -484,7 +502,7 @@ pub fn beyond(world: &World, action: &Action) -> Option<String> {
     Some(format!("{} is beyond your blades and tricks: drive it off when it falls on a treasury (all who stand there strike at it), or deal with it in talk", w.name))
 }
 
-pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, log: &mut Log) -> Result<(), String> {
+pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
     if !is(&c) {
         return Err("only the Old Wyrm flies so".into());
@@ -509,7 +527,7 @@ pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, l
         }
         Action::Circle { people } => {
             let n = actions::norm(&people);
-            let t = targets(world, &c);
+            let t = targets(world, content, &c);
             let Some(fid) = t.iter().find(|f| **f == n || actions::norm(&world.factions[*f].name) == n).cloned() else {
                 return Err(format!("you may fall now only on {}", t.iter().map(|f| format!("{} [{f}]", world.factions[f].name)).collect::<Vec<_>>().join(", ")));
             };
@@ -523,8 +541,8 @@ pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, l
                 let label = format!("on the wing to circle over {}", world.place_name(&home));
                 actions::start(world, cid, Action::Move { to: home.clone(), carry: Bag::new() }, label, FLIGHT, "", Bag::new());
             }
-            world.wyrm.strike = Some(Strike { people: fid.clone(), at: tick + WARNING, paid: 0 });
-            let text = format!("A great shadow circles over {}: {} has smelt {}'s treasury and will fall on it at {}. All who stand there then may strike at it; the more harm, the less it carries off.", world.place_name(&home), c.name, world.factions[&fid].name, clock(tick + WARNING));
+            world.wyrm.strike = Some(Strike { people: fid.clone(), at: tick + WARNING, paid: 0, goods: glitter(world, content, &fid) });
+            let text = format!("A great shadow circles over {}: {} has smelt {}'s gold and dear goods and will fall on their treasury and store at {}. All who stand there then may strike at it; the more harm, the less it carries off.", world.place_name(&home), c.name, world.factions[&fid].name, clock(tick + WARNING));
             log.push(tick, "wyrm", Some(&home), &[cid], text);
             for o in world.characters.values_mut().filter(|o| o.alive && o.faction == fid) {
                 o.stirred = true;
@@ -544,7 +562,7 @@ pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, l
             if world.wyrm.strike.is_some() {
                 return Err("you circle over a treasury: fall on it or relent first".into());
             }
-            if tick < world.wyrm.awake_until && !fed(world) && !targets(world, &c).is_empty() {
+            if tick < world.wyrm.awake_until && !fed(world) && !targets(world, content, &c).is_empty() {
                 return Err("the hunger for gold that woke you is not fed: circle over a people's home first".into());
             }
             slumber(world, cid, log);
@@ -600,6 +618,26 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     taken -= gulled;
     world.factions.get_mut(&s.people).unwrap().treasury -= taken;
     heap(world, id, taken);
+    // The dearest goods of the store too, a tenth of their worth less for blows, into its lair's store.
+    let mut left = (glitter(world, content, &s.people) as f32 * TAKE * (1.0 - share)).round() as u32;
+    let mut dear = dear_goods(world, content, &s.people);
+    dear.sort_by_key(|x| std::cmp::Reverse(x.2));
+    let (lair, mut tore) = (world.characters[id].faction.clone(), Bag::new());
+    for (k, n, v) in dear {
+        let take = left.div_ceil(v).min(n);
+        if take == 0 {
+            break;
+        }
+        left = left.saturating_sub(take * v);
+        bag_take(&mut world.factions.get_mut(&s.people).unwrap().stockpile, &k, take);
+        bag_add(&mut tore, &k, take);
+    }
+    if let Some(f) = world.factions.get_mut(&lair) {
+        for (k, n) in &tore {
+            bag_add(&mut f.stockpile, k, *n);
+        }
+    }
+    let tore = if tore.is_empty() { String::new() } else { format!(" and tears {} from their store", content.bag_text(&tore)) };
     world.wyrm.raided.insert(s.people.clone(), tick);
     if world.wyrm.wronged.as_ref() == Some(&s.people) {
         world.wyrm.wronged = None;
@@ -608,13 +646,13 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     let foes = if names.is_empty() { "none stand against it".to_string() } else { format!("{} strike at it ({harm:.0} harm)", names.join(", ")) };
     let felled = if felled.is_empty() { String::new() } else { format!(", and it bowls over {}", felled.join(", ")) };
     let end = if !fooled.is_empty() {
-        format!("it seizes {fooled} for its hoard, taken for {gulled} coins, carries off {taken} coins besides, and rises again")
-    } else if taken == 0 {
+        format!("it seizes {fooled} for its hoard, taken for {gulled} coins, carries off {taken} coins besides{tore}, and rises again")
+    } else if taken == 0 && tore.is_empty() {
         "driven off empty-clawed and bleeding, it flees into the sky".to_string()
     } else if share > 0.0 {
-        format!("it carries off {taken} coins, {:.0}% fewer for their blows, and rises again", share * 100.0)
+        format!("it carries off {taken} coins{tore}, {:.0}% fewer for their blows, and rises again", share * 100.0)
     } else {
-        format!("it carries off {taken} coins and rises again")
+        format!("it carries off {taken} coins{tore} and rises again")
     };
     let name = world.characters[id].name.clone();
     let mut actors: Vec<&str> = vec![id];
@@ -682,7 +720,7 @@ pub fn line(world: &World, content: &Content, c: &Character, day: bool) -> Strin
     if let Some(st) = &world.wyrm.strike {
         let f = &world.factions[&st.people];
         if c.faction == st.people {
-            let _ = writeln!(s, "THE OLD WYRM circles over your home {}: at {} {} [{}] falls on your people's treasury ({} coins) and carries off a tenth, less for every blow struck at it by those there then, your guards too; enough harm drives it off with nothing, and it kills no one. Be there armed, bring friends, or bargain with it in talk.", world.place_name(&f.home), clock(st.at), w.name, w.id, f.treasury);
+            let _ = writeln!(s, "THE OLD WYRM circles over your home {}: at {} {} [{}] falls on your people's treasury ({} coins) and store and carries off a tenth of the coins and of the dear goods' worth ({}), dearest first, less for every blow struck at it by those there then, your guards too; enough harm drives it off with nothing, and it kills no one. Be there armed, bring friends, or bargain with it in talk.", world.place_name(&f.home), clock(st.at), w.name, w.id, f.treasury, glitter(world, content, &st.people));
             // No one could pay: the treasury opens only at the weekly council, and no purse held half a tenth (Nov 3 2026).
             let (paid, tenth) = tribute(world, st);
             let _ = writeln!(s, "Tribute of half its tenth ({} coins' worth; paid so far {paid}) may buy your peace if it keeps faith: any of you at home may pay it from the treasury, or in living beasts from your people's pens, each counted {FLESH} times its worth.", tenth / 2);
@@ -717,7 +755,7 @@ fn view(world: &World, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "You are {} [{}]. {}", c.name, c.id, c.persona);
     let _ = writeln!(s, "Your ambition: {}", c.seed_goal);
-    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair one hidden way leads to, from the Kings' Barrow, behind the wardens' sealed door; one who carries all seven pieces of their chart may pass it and lift your gold while you sleep, and may wake you. You wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury, less for every blow (enough harm drives you off with nothing), and rise again. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute (coins, or living beasts from their pens at twice their worth, which you devour) may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
+    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair one hidden way leads to, from the Kings' Barrow, behind the wardens' sealed door; one who carries all seven pieces of their chart may pass it and lift your gold while you sleep, and may wake you. You wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury and of the store's dear goods (dearest first, to your lair), less for every blow (enough harm drives you off with nothing), and rise again. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute (coins, or living beasts from their pens at twice their worth, which you devour) may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
     let _ = writeln!(s, "\n== NOW ==\nIt is {}. You are at {}.", clock(world.tick), world.place_name(&c.place));
     if world.wyrm.awake_until > 0 {
         let _ = writeln!(s, "You are awake until {}, then you fly home to sleep.", clock(world.wyrm.awake_until));
@@ -730,7 +768,7 @@ fn view(world: &World, c: &Character) -> String {
     }
     if let Some(st) = &world.wyrm.strike {
         let (paid, tenth) = tribute(world, st);
-        let _ = writeln!(s, "You circle over {}'s home: you fall on their treasury at {}, its tenth {tenth} coins less what blows cost you. Tribute paid you since you began to circle: {paid} coins' worth; at {} or more given you may spare them, and a promise of more is not gold.", people(world, &st.people), clock(st.at), tenth / 2);
+        let _ = writeln!(s, "You circle over {}'s home: you fall on their treasury and store at {}, its tenth {tenth} coins' worth less what blows cost you. Tribute paid you since you began to circle: {paid} coins' worth; at {} or more given you may spare them, and a promise of more is not gold.", people(world, &st.people), clock(st.at), tenth / 2);
     }
     if !c.mind.goals.is_empty() {
         let _ = writeln!(s, "Your goals: {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" | "));
@@ -1044,6 +1082,12 @@ fn slain(world: &mut World, content: &Content, id: &str, band: &[String], log: &
     peoples.dedup();
     let own = world.characters[id].faction.clone();
     let hoard = world.factions.get_mut(&own).map_or(0, |f| std::mem::take(&mut f.treasury));
+    let goods = world.factions.get_mut(&own).map(|f| std::mem::take(&mut f.stockpile)).unwrap_or_default();
+    if let Some(f) = peoples.first().and_then(|p| world.factions.get_mut(p)) {
+        for (k, n) in &goods {
+            bag_add(&mut f.stockpile, k, *n);
+        }
+    }
     let share = hoard / peoples.len().max(1) as u32;
     for (i, fid) in peoples.iter().enumerate() {
         if let Some(f) = world.factions.get_mut(fid) {
@@ -1057,7 +1101,7 @@ fn slain(world: &mut World, content: &Content, id: &str, band: &[String], log: &
     let who: Vec<String> = band.iter().map(|d| world.char_name(d)).collect();
     let folk: Vec<String> = peoples.iter().map(|f| people(world, f)).collect();
     actions::hurt(world, content, id, 1.0e6, &who.join(" and "), log);
-    let text = format!("The Old Wyrm is slain! In its lair {} bring {name} down at last, as the kings' wardens could not. Its hoard of {hoard} coins goes to {}, {share} each, and {SLAYER_GLORY} renown for good; among the bones and gold lies {}, warm.", who.join(", "), folk.join(" and "), content.item_name(EGG));
+    let text = format!("The Old Wyrm is slain! In its lair {} bring {name} down at last, as the kings' wardens could not. Its hoard of {hoard} coins goes to {}, {share} each{}, and {SLAYER_GLORY} renown for good; among the bones and gold lies {}, warm.", who.join(", "), folk.join(" and "), if goods.is_empty() { String::new() } else { format!(", and the goods it tore from stores ({}) to {}", content.bag_text(&goods), folk[0]) }, content.item_name(EGG));
     log.push(tick, "world_event", Some(&here), &[], text);
 }
 
@@ -1457,7 +1501,7 @@ mod tests {
         for c in w.characters.values_mut().filter(|c| !is(c) && c.place == home) {
             c.place = "greenwood".into();
         }
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0 }, &mut log);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0, goods: 0 }, &mut log);
         assert_eq!(w.factions[&fid].treasury, 9_000);
         assert_eq!(w.factions[&w.characters[&id].faction].treasury, 1_000);
         // Now with fighters at home: some harm, less taken, all alive.
@@ -1466,7 +1510,7 @@ mod tests {
             c.place = home.clone();
             c.skills.insert("blades".into(), 2500.0);
         }
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0 }, &mut log);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0, goods: 0 }, &mut log);
         assert!(w.factions[&fid].treasury > 9_000, "{}", w.factions[&fid].treasury);
         assert!(w.characters.values().all(|c| c.alive));
     }
@@ -1486,7 +1530,7 @@ mod tests {
         let f = w.factions.get_mut(&fid).unwrap();
         f.treasury = 40_000;
         f.stockpile.insert("fools_hoard".into(), 3);
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0 }, &mut log);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0, goods: 0 }, &mut log);
         assert_eq!((w.factions[&fid].treasury, w.factions[&fid].stockpile.get("fools_hoard").copied()), (40_000, Some(1)));
         assert_eq!(w.factions[&w.characters[&id].faction].treasury, 0);
     }
@@ -1509,7 +1553,7 @@ mod tests {
         f.treasury = 10_000;
         f.stockpile.insert("bolts".into(), 20);
         f.stockpile.insert("wyrm_quarrels".into(), 5);
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0 }, &mut log);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0, goods: 0 }, &mut log);
         let f = &w.factions[&fid];
         assert_eq!(f.stockpile.get("wyrm_quarrels"), None);
         assert_eq!(f.stockpile.get("bolts"), Some(&13));
@@ -1538,7 +1582,7 @@ mod tests {
         let mut log = Log::default();
         let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
         w.factions.get_mut("ashford").unwrap().treasury = 10_000;
-        w.wyrm.strike = Some(Strike { people: "ashford".into(), at: w.tick + 5, paid: 0 });
+        w.wyrm.strike = Some(Strike { people: "ashford".into(), at: w.tick + 5, paid: 0, goods: 0 });
         w.wyrm.strike.as_mut().unwrap().paid = 100;
         assert!(begin(&mut w, &content, &id, Action::Relent, &mut log).is_err());
         w.wyrm.strike.as_mut().unwrap().paid = 500;
@@ -1549,18 +1593,42 @@ mod tests {
     // Rule: the turn comes round: the people last fallen on is not offered again next.
     #[test]
     fn the_last_people_fallen_on_is_not_offered_next() {
-        let (mut w, _) = world();
+        let (mut w, content) = world();
         for f in w.factions.values_mut() {
             f.treasury = 1_000;
         }
         let c = w.characters.values().find(|c| is(c)).unwrap().clone();
-        let first = targets(&w, &c);
+        let first = targets(&w, &content, &c);
         assert!(!first.is_empty());
         w.wyrm.raided.insert(first[0].clone(), 50);
-        assert!(!targets(&w, &c).contains(&first[0]));
+        assert!(!targets(&w, &content, &c).contains(&first[0]));
         // Rule: who holds a chart piece comes first, even fallen on last (session 1457).
         w.factions.get_mut(&first[0]).unwrap().stockpile.insert(chart_item(3), 1);
-        assert_eq!(targets(&w, &c)[0], first[0]);
+        assert_eq!(targets(&w, &content, &c)[0], first[0]);
+    }
+
+    // Bug: every treasury but one stood near 0 while stores were full (session 1508), so the woken
+    // wyrm had no one to fall on; an empty treasury with dear goods draws it, and it tears a tenth
+    // of their worth, dearest first, into its lair's store.
+    #[test]
+    fn a_poor_people_with_dear_goods_draws_the_wyrm() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        let c = w.characters.values().find(|c| is(c)).unwrap().clone();
+        for f in w.factions.values_mut() {
+            (f.treasury, f.stockpile) = (0, Bag::new());
+        }
+        assert!(targets(&w, &content, &c).is_empty());
+        let fid = "ashford".to_string();
+        w.factions.get_mut(&fid).unwrap().stockpile.insert("sword".into(), 100);
+        assert_eq!(targets(&w, &content, &c), vec![fid.clone()]);
+        let home = w.factions[&fid].home.clone();
+        for o in w.characters.values_mut().filter(|o| !is(o) && o.place == home) {
+            o.place = "greenwood".into();
+        }
+        strike(&mut w, &content, &c.id, &Strike { people: fid.clone(), at: 0, paid: 0, goods: 0 }, &mut log);
+        assert_eq!(w.factions[&fid].stockpile.get("sword").copied(), Some(90));
+        assert_eq!(w.factions[&c.faction].stockpile.get("sword").copied(), Some(10));
     }
 
     // Bug: woken, it chose sleep or waited out its waking at the lair in 7 of 10 wakings and fell
@@ -1614,7 +1682,7 @@ mod tests {
         w.characters.get_mut("edda").unwrap().place = home.clone();
         let f = w.factions.get_mut(&fid).unwrap();
         (f.treasury, f.stockpile) = (10_000, Bag::from([("cow".to_string(), 3)]));
-        w.wyrm.strike = Some(Strike { people: fid.clone(), at: w.tick + 20, paid: 0 });
+        w.wyrm.strike = Some(Strike { people: fid.clone(), at: w.tick + 20, paid: 0, goods: 0 });
         let cows = Bag::from([("cow".to_string(), 3)]);
         pay(&mut w, &content, "edda", 0, &cows, &mut log).unwrap();
         let worth = 3 * content.items["cow"].value * FLESH;
