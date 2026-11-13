@@ -570,5 +570,9 @@
   "alembic": "pot_still",
   "fire_alembic": "forge_pot_still",
   "urn": "jar",
-  "glaze_urn": "glaze_jar"
+  "glaze_urn": "glaze_jar",
+  "candle_cap": "spade",
+  "rig_candle_cap": "fit_spade",
+  "sap_gallery": "ladder",
+  "shore_sap": "lash_ladder"
 }

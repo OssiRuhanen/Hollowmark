@@ -244,7 +244,14 @@
       [" At home you eat and drink from your home, chest and people's stockpile by yourself: carry food only for the road.", ""],
       [" Join them at the same skill (a drill too): more done, and each of you learns more.", ""]
     ],
-    "born": 1470
+    "born": 1470,
+    "ended": "even (mixed): with others 24.9% vs plain 22.5%, idle 13.0% vs 14.1%, but failed 8.5% vs 7.6%, deeds 47.7% vs 48.0%, 2% shorter (not 5%), 3,089 decisions (session 1486)"
+  },
+  {
+    "id": "no_home_roll",
+    "note": "A cut of the line naming what one's own house holds (Beard at Bloodbriar, session 1486: 'Your home, house #43190 at Bloodbriar, holds 4 bones, 22 charcoal, 12 blue clay, 8 iron-bound coffer... and 10 other kinds', some 200-300 chars), while the craft options already count what one can reach from home, chest and store, and the stockpile line names what the people lack. Does the day act as well without the roll of the house?",
+    "cut": ["Your home, "],
+    "born": 1486
   },
   {
     "id": "dare",
