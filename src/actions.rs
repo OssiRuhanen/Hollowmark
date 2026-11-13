@@ -15675,6 +15675,14 @@ mod tests {
         assert_eq!(sell.get("shield"), Some(&10), "arms: ten kept");
         assert!(!sell.contains_key("lantern"), "taken from today");
         assert!(!sell.contains_key("bread"), "food is eaten, not sold");
+        // ...nor the bolts its scorpions shoot at the wyrm (chat note 296.1: 62 of 72 quarrels).
+        let fac = w.factions.get_mut(&f).unwrap();
+        fac.stockpile.insert("wyrm_quarrels".into(), 72);
+        fac.drawn.insert("wyrm_quarrels".into(), 0);
+        let home = fac.home.clone();
+        let b: Building = serde_json::from_value(serde_json::json!({"id": 9_999_999, "kind": "scorpion", "faction": f, "level": 3})).unwrap();
+        w.places.get_mut(&home).unwrap().buildings.push(b);
+        assert!(!crate::economy::selling(&w, &c, &f).iter().any(|(k, _)| k == "wyrm_quarrels"), "scorpions keep their bolts");
     }
 
     // Rule: a people's treasury pays its townsfolk to keep its common buildings: the coins go to its home

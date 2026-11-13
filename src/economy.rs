@@ -534,9 +534,12 @@ pub fn selling(world: &World, content: &Content, fid: &str) -> Vec<(String, u32)
     // "material" too, and stone is fired from clay as well as quarried.
     let made: std::collections::BTreeSet<&String> = content.recipes.values().flat_map(|r| r.outputs.keys()).collect();
     let gathered = gathered(world, content);
+    // A people whose scorpions stand at home keeps every crossbow bolt for them: the Pact's wagon took
+    // 62 of its 72 wyrm-scale quarrels to sell (chat note 296.1), as the swoop's shots are no draw.
+    let scorpions = world.places.get(&f.home).is_some_and(|p| p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && content.buildings.get(&b.kind).is_some_and(|d| d.skyward > 0)));
     let mut sell: std::collections::BTreeMap<String, u32> = f.stockpile.iter().filter_map(|(k, n)| {
         let d = content.items.get(k)?;
-        if d.value == 0 || actions::unique(content, k) || k.starts_with("broken_") || want.contains_key(k) {
+        if d.value == 0 || actions::unique(content, k) || k.starts_with("broken_") || want.contains_key(k) || (scorpions && d.kind == "ammo" && d.with.iter().any(|w| w == "crossbow")) {
             return None;
         }
         let keep = match d.kind.as_str() {
