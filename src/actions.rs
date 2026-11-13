@@ -4484,9 +4484,10 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 obj.insert(k.clone(), num.filter(|_| numeric).map(Value::from).or(word).unwrap_or(val));
             }
         }
-        // A band's number sent as "band" or "id" is the one to join: {"id":"#66831"} failed 3 joins in session 1331.
+        // A band's number sent as "band" or "id" is the one to join: {"id":"#66831"} failed 3 joins in session 1331,
+        // and {"to":75008} or {"":"#74486"} 6 more by session 1484 (chat note 183.1).
         if obj["verb"] == "band" && obj.get("join").and_then(Value::as_u64).unwrap_or(0) == 0 {
-            let n = ["band", "id"].iter().filter_map(|k| obj.get(*k)).find_map(|v| v.as_u64().or_else(|| v.as_str()?.trim().trim_start_matches('#').parse().ok()));
+            let n = ["band", "id", "to", ""].iter().filter_map(|k| obj.get(*k)).find_map(|v| v.as_u64().or_else(|| v.as_str()?.trim().trim_start_matches('#').parse().ok()));
             if let Some(n) = n {
                 obj.insert("join".into(), Value::from(n));
             }
@@ -4789,8 +4790,10 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Tame { target } => Action::Tame { target: find_char(world, &target) },
         Action::Follow { target } => Action::Follow { target: if target.is_empty() || target == "none" { String::new() } else { find_char(world, &target) } },
         // A band named by its number as the target, {"target":"#66831"}, is joined (session 1331: Ted and Archeon).
-        Action::Band { target, join: 0, rally, leave } if world.bands.iter().any(|b| target.trim().trim_start_matches('#').parse() == Ok(b.id)) => {
-            Action::Band { target: String::new(), join: target.trim().trim_start_matches('#').parse().unwrap(), rally, leave }
+        // So is one named by the option's words, "father's against rufus_" (sessions 1453, 1484: Ted and Roadman).
+        Action::Band { target, join: 0, rally, leave } if world.bands.iter().any(|b| target.trim().trim_start_matches('#').parse() == Ok(b.id) || target.contains(&format!("{}'s against {}", b.leader, b.target))) => {
+            let b = world.bands.iter().find(|b| target.trim().trim_start_matches('#').parse() == Ok(b.id) || target.contains(&format!("{}'s against {}", b.leader, b.target))).unwrap();
+            Action::Band { target: String::new(), join: b.id, rally, leave }
         }
         Action::Band { target, join, rally, leave } => Action::Band { target: if target.is_empty() || world.factions.contains_key(&target) { target } else { find_char(world, &target) }, join, rally, leave },
         // A masked prisoner is offered as "stranger999": freeing that name found nobody (review of Oct 23).
@@ -13526,7 +13529,7 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             // Bob's band of two stood at the Stair at 52 in 100 for all seven chart pieces and a twentieth
             // of 114,746 coins each, while Nick, Jack and Jaquki at home saw only "(2 strong)" and none
             // joined (session 1265; no raid in 20 sessions): the join names the odds with them and the prize.
-            let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && band_foe(world, &b.target, &c.faction)).map(|b| {
+            let open: Vec<(u64, String)> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && band_foe(world, &b.target, &c.faction)).map(|b| {
                 let side = strength(c, content) + crate::creatures::band_strength(world, content, &[&[b.leader.clone()][..], &b.members].concat());
                 let stake = match world.factions.get(&b.target) {
                     Some(f) => {
@@ -13555,11 +13558,14 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                     }
                     None => format!("with you {side} vs their {}{}", strength(&world.characters[&b.target], content), match bounty_on(world, &b.target) { 0 => String::new(), n => format!(", {n} coins on their head shared alike") }),
                 };
-                format!("#{} {}'s against {} ({} strong; {stake})", b.id, b.leader, b.target, b.members.len() + 1)
+                (b.id, format!("#{} {}'s against {} ({} strong; {stake})", b.id, b.leader, b.target, b.members.len() + 1))
             }).collect();
             if !open.is_empty() {
                 // What a band does is the night's to tell (107 characters a prompt, 0.2% picked, w1 sessions 740-746).
-                out.push(Choice { label: format!("join a band, wherever its leader is: {}", open.join(", ")), template: json!({"verb":"band","join":0}), args: "join (its #)" });
+                // One band open is joined with no args: 5 joins sent {} and failed, sessions 1453-1478 (chat note 183.1).
+                let one = if open.len() == 1 { open[0].0 } else { 0 };
+                let open: Vec<&str> = open.iter().map(|(_, s)| s.as_str()).collect();
+                out.push(Choice { label: format!("join a band, wherever its leader is: {}", open.join(", ")), template: json!({"verb":"band","join":one}), args: "join (its #)" });
             }
             let (named, peoples) = named_foes_and_peoples(world, content, c);
             let stores = peoples.into_iter().filter(|f| crate::wyrm::of_people(world, f).is_none());
@@ -20877,6 +20883,11 @@ mod tests {
         assert_eq!(join, 66831);
         let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"band":66831})) else { panic!() };
         assert_eq!(join, 66831);
+        // Sessions 1453-1484 (chat note 183.1): the band's number came as "to" and as "".
+        let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"to":75008})) else { panic!() };
+        assert_eq!(join, 75008);
+        let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"":"#74486"})) else { panic!() };
+        assert_eq!(join, 74486);
         // Sessions 1347-1350: {"kind": 0} failed 6 minion orders; {"put": 2743} and {"back": {"coins": 1}} failed Beard.
         let ch = Choice { label: String::new(), template: json!({"verb":"command","order":"","place":"","item":"","count":0}), args: "order" };
         let Ok(Action::Command { kind, .. }) = resolve(&ch, &json!({"order":"gather","item":"stone","count":0,"kind":0})) else { panic!() };
