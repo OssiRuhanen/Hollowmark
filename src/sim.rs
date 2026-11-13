@@ -2466,7 +2466,8 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
         // deal struck" in words alone, which binds nothing. The open deal is put before them.
         let open = lines.iter().rev().find_map(|(w, _, _, _, o, _)| Some((w, o.as_ref()?)))
             .filter(|(w, o)| *w != who && matches!(o, Vow::Deal { .. }))
-            .map(|(w, o)| format!("{}'s deal stands open: {}. Words alone bind nothing: take it with \"deal\": true, or put back your own.", world.char_name(w), deal_text(world, content, w, who, o)));
+            .map(|(w, o)| format!("{}'s deal stands open: {}. Words alone bind nothing: take it with \"deal\": true, or put back your own.", world.char_name(w), deal_text(world, content, w, who, o)))
+            .or_else(|| bare_gift(world, content, &lines, who));
         let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0, &rolls[turn % 2], open);
         let (line, end, give, oath, tell) = match brain.say(c, TALK_SYSTEM, &prompt) {
             Ok(v) => {
@@ -2499,6 +2500,31 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
         }
     }
     Ok((lines, turns, swayed))
+}
+
+/// Goods handed over in a talk where no deal was put or taken: a gift, and both are told so while
+/// a deal may still hold it. Nick paid Ted 200 coins for a valley steel, Archeon Jack 450 for 10
+/// linen and Rufus Adanneon 200 for a sail with "give" alone (sessions 1497-1500), and Nick's
+/// prepaid mail was sold three times (chat note 254.1): nothing was owed, so no one saw it owed.
+fn bare_gift(world: &World, content: &Content, lines: &[Line], who: &str) -> Option<String> {
+    if lines.iter().any(|l| matches!(l.4, Some(Vow::Deal { .. } | Vow::Accept))) {
+        return None;
+    }
+    let sum = |mine: bool| lines.iter().filter(|l| (l.0 == who) == mine).filter_map(|l| l.3.as_ref()).fold(Bag::new(), |mut b, g| {
+        g.iter().for_each(|(k, n)| crate::state::bag_add(&mut b, k, *n));
+        b
+    });
+    let (gave, got) = (sum(true), sum(false));
+    let other = lines.iter().find_map(|l| Some(if l.0 == who { &l.1 } else { &l.0 }))?;
+    let on = world.char_name(other);
+    let mut say = vec![];
+    if !gave.is_empty() {
+        say.push(format!("You handed {on} {} and no deal holds anything back for it: as it stands it is a gift. If it pays for goods or work, put a deal (\"you_give\": what you are owed; what you handed over pays your part).", actions::bag_text_coins(content, &gave)));
+    }
+    if !got.is_empty() {
+        say.push(format!("{on} handed you {} and no deal holds you to anything for it: as it stands it is a gift to you.", actions::bag_text_coins(content, &got)));
+    }
+    (!say.is_empty()).then(|| say.join(" "))
 }
 
 /// `by` takes what `to` put forward: goods and coins each owes the other become debts due within
@@ -3118,7 +3144,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     }
     // Nobody told anyone in three sessions while it was offered only beside the piles (sessions 490-492).
     s += "What lies where, what stalls sell and how much is left to gather is known only by going there or being told. With \"tell\": \"<place>\" you tell them all you saw at a place you have been (ground, stalls, what is left to gather); they learn it. Ask them where something you need is to be had, or sell what you know for a price.\n";
-    s += "Agree on concrete things (who brings what, where, by when, for what price) and strike them as a deal, which the valley holds you both to: \"deal\": {\"i_give\": {\"<item>\": n, \"coins\": n}, \"you_give\": {...}, \"within\": hours (24 if not said)}; they take it with \"deal\": true, or put back their own. Add a part only when you mean it: \"meet\": {\"place\": \"<place>\" or \"here\", \"for\": \"what you will do\", \"then\": \"<place>\" (optional)} to do something together, not to trade; \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} only for what binds you over many days, never for a single trade. Goods and coins promised in a deal are owed as debts, shown to both every day and paid by giving them; one unpaid by its hour is broken before all, and costs the breaker trust and name. A meeting has each set out as soon as free; who comes first waits working, and once met the other goes with its maker for 4 hours, or with \"then\" all set off there together. An oath binds you for many days (a split of every take, an alliance against someone, a circle with a hidden aim): its words stand before you both every night, only its members know it, and nothing but your word holds you to it. {\"join\": <id>} brings them into an oath or meeting of yours, and \"deal\": true with nothing put forward is to go together from here, now. What you carry you may hand over at once with \"give\" (to get something back, they must give it). To ask someone to marry you, say \"wed\": true (or \"secret\": only your two peoples know); asked back, you are wed for life: a spouse beside you when you fall keeps your pack, and once none of either's people lives, the other's inherits all it held, its fallen to rise as theirs. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"deal\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price) and strike them as a deal, which the valley holds you both to: \"deal\": {\"i_give\": {\"<item>\": n, \"coins\": n}, \"you_give\": {...}, \"within\": hours (24 if not said)}; they take it with \"deal\": true, or put back their own. Add a part only when you mean it: \"meet\": {\"place\": \"<place>\" or \"here\", \"for\": \"what you will do\", \"then\": \"<place>\" (optional)} to do something together, not to trade; \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} only for what binds you over many days, never for a single trade. Goods and coins promised in a deal are owed as debts, shown to both every day and paid by giving them; one unpaid by its hour is broken before all, and costs the breaker trust and name. A meeting has each set out as soon as free; who comes first waits working, and once met the other goes with its maker for 4 hours, or with \"then\" all set off there together. An oath binds you for many days (a split of every take, an alliance against someone, a circle with a hidden aim): its words stand before you both every night, only its members know it, and nothing but your word holds you to it. {\"join\": <id>} brings them into an oath or meeting of yours, and \"deal\": true with nothing put forward is to go together from here, now. What you carry you may hand over at once with \"give\"; alone it is a gift, so if it pays for something, put a deal with it in the same reply (what you hand over in the talk pays your part). To ask someone to marry you, say \"wed\": true (or \"secret\": only your two peoples know); asked back, you are wed for life: a spouse beside you when you fall keeps your pack, and once none of either's people lives, the other's inherits all it held, its fallen to rise as theirs. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"deal\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
     if let Some(o) = open {
         s += &format!("\n{o}");
     }
@@ -4262,6 +4288,21 @@ mod tests {
         assert!(w.characters["edda"].mind.today.back().is_some_and(|l| l.contains("lets go of your oath")));
         apply_reflection(&mut w, &content, "wren", &json!({"forsake": [id]}));
         assert!(w.oaths.is_empty());
+    }
+
+    // Bug: Nick paid Ted 200 coins for a valley steel with "give" alone and nothing was owed (session
+    // 1500, chat note 254.1): a bare hand-over in talk is named a gift to both while a deal may hold it.
+    #[test]
+    fn a_bare_hand_over_in_talk_is_named_a_gift() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (a, b) = ("edda".to_string(), "wren".to_string());
+        let mut lines: Vec<Line> = vec![(a.clone(), b.clone(), "Here, for the wood.".into(), Some([(COINS.to_string(), 90)].into()), None, None)];
+        assert!(bare_gift(&w, &content, &lines, &a).is_some_and(|s| s.contains("You handed") && s.contains("you_give")));
+        assert!(bare_gift(&w, &content, &lines, &b).is_some_and(|s| s.contains("handed you")));
+        lines.push((b.clone(), a.clone(), String::new(), None, vow(&json!({"deal": {"i_give": {"wood": 6}}})), None));
+        assert!(bare_gift(&w, &content, &lines, &a).is_none(), "a deal put holds it");
     }
 
     // Rule: a deal struck in talk is held by the engine: each side's goods become a debt due within
