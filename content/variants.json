@@ -343,6 +343,14 @@
     "night": true,
     "born": 1450,
     "note": "Coins lie idle (session 1450): 12 of 33 folk hold 300 coins or more, 18,696 in purses, two treasuries 274k and 87k, while 0 buildings were finished, 8 sites planned night after night lacked goods, 17 offers were declined and no bounty was taken. Does naming the purse as something to spend turn plans into orders, wages, purchases and bounties?",
-    "system": "Coins held do nothing: plan to spend what you hold past a few days' needs on what moves your goals: an order, a wage, a builder's purse, a purchase, a bribe or a price on someone's head."
+    "system": "Coins held do nothing: plan to spend what you hold past a few days' needs on what moves your goals: an order, a wage, a builder's purse, a purchase, a bribe or a price on someone's head.",
+    "ended": "even: failed 9.2% vs plain 8.2%, idle 12.6% vs 13.3%, deeds 47.3% vs 47.8%, with others 24.8% vs 23.0%, +0% longer, 601 nights, 5,534 decisions (session 1484)"
+  },
+  {
+    "id": "start_here",
+    "night": true,
+    "born": 1484,
+    "note": "Days that open on the road (session 1484): 31 travel bounces (A->B->A) and 40 moves in 1,160 decisions, idle 13%; the Pact walked five of its folk toward the Hollow Altar while its treasury pays the dead's price itself a week after the death, and plans open with a journey before any deed. Does a night told to open the day where one wakes turn the first hours into crafts, gathers and trades?",
+    "system": "Open the day where you wake: plan its first deed as one you can do there (a craft, a gather, a trade, a fight), and set out only for a deed that waits at the end of the road."
   }
 ]

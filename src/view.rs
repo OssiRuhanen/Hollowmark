@@ -181,7 +181,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         let Some(&dist) = hours.get(pid) else { continue };
         // Only what one may gather: Grist was told "gather at Grey Quarry (here, 120 left)" of
         // Severine's own stone pit, and tried gather_stone and mine_stone as recipes (session 476).
-        let open = |r: &&crate::state::Resource| r.building.is_none_or(|id| p.buildings.iter().any(|b| b.id == id && b.open_to(c) && b.fee_for(c) <= c.coins));
+        // Nor the deep water a ship works, to one with none: "Smugglers' Stair (here, 120 left)" sent the
+        // shipless after the cove's fish there, and they tried gather_fish as a recipe (session 1484).
+        let open = |r: &&crate::state::Resource| r.building.is_none_or(|id| p.buildings.iter().any(|b| b.id == id && b.open_to(c) && b.fee_for(c) <= c.coins)) && actions::untooled(content, c, r).is_none();
         let left: f32 = p.resources.iter().filter(|r| r.def.item == item).filter(open).map(|r| r.def.stock.floor()).sum();
         let grows = p.resources.iter().filter(|r| r.def.item == item).any(|r| open(&r));
         // Mordekai sent skeletons to "gather at Ashford (0 left)" five times in a session.
@@ -193,7 +195,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             // Jack, the Pact's hens' nests at Bloodbriar gathered bare, was sent to explore four wild
             // countries for eggs 30 times and stored the same eggs again and again (sessions 1097-1098).
             let when = if p.resources.iter().any(|r| r.def.item == item && r.building.is_some()) { "at dawn" } else { "day by day" };
-            gather.push((dist, format!("gather at {} (here, none left now: {} refills {when})", p.name, p.resources.iter().find(|r| r.def.item == item).map_or("it", |r| r.def.source.as_str()))));
+            gather.push((dist, format!("gather at {} (here, none left now: {} refills {when})", p.name, p.resources.iter().filter(open).find(|r| r.def.item == item).map_or("it", |r| r.def.source.as_str()))));
         } else if *pid != c.place && grows {
             match known_left(world, c, pid, item) {
                 Some((0, _)) => {}

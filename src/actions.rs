@@ -1379,14 +1379,14 @@ pub fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
 }
 
 /// Why `c` cannot gather a source worked only with a tool in hand (fish of the deep sea, from a ship).
-fn untooled(content: &Content, c: &Character, r: &Resource) -> Option<String> {
+pub(crate) fn untooled(content: &Content, c: &Character, r: &Resource) -> Option<String> {
     if !r.def.tool || tool(c, content, &r.def.skill).is_some() {
         return None;
     }
     let mut kinds: Vec<(&String, &crate::content::ItemDef)> = content.items.iter().filter(|(_, d)| d.work > 0.0 && d.skills.contains(&r.def.skill)).collect();
     kinds.sort_by_key(|(_, d)| d.handles);
     let kinds: Vec<String> = kinds.iter().map(|(k, d)| format!("{} ({k}, {} {})", d.name, r.def.skill, d.handles)).collect();
-    Some(format!("the {} here ({}) is worked only with one of these in your pack, at your {} level or above: {}", content.item_name(&r.def.item), r.def.source, r.def.skill, kinds.join(", ")))
+    Some(format!("{}, worked only with one of these in your pack, at your {} level or above: {}", r.def.source, r.def.skill, kinds.join(", ")))
 }
 
 /// The League went hungry at Isola Ardente, its shore fished out, beside its harbour's 120 deep-water
@@ -5309,6 +5309,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let Some(i) = place.resources.iter().position(|r| mine(r) && r.building == at)
                 .or_else(|| place.resources.iter().enumerate().filter(|(_, r)| mine(r)).max_by(|a, b| a.1.def.stock.total_cmp(&b.1.def.stock)).map(|(i, _)| i))
             else {
+                // Five of the Pact fished the Stair's cove bare in one hour, and the rest were told only of the
+                // deep water a ship works, then sent "here, 120 left" by the hints and tried gather_fish as a
+                // recipe some 20 times (session 1484): an emptied source of one's own is named first.
+                if let Some(r) = place.resources.iter().find(|r| r.def.item == item && keeps(r).is_none()) {
+                    let when = if r.building.is_some() { "at dawn" } else { "day by day" };
+                    let src = if r.def.source.is_empty() { "its source".to_string() } else { r.def.source.clone() };
+                    return Err(format!("no {} is left here now: {src} refills {when}; gather elsewhere or buy", content.item_name(&item)));
+                }
                 return Err(match place.resources.iter().find_map(|r| (r.def.item == item).then(|| keeps(r)).flatten()) {
                     Some(t) => format!("the {item} here is {t}"),
                     None => format!("there is no {item} to gather here"),
@@ -16665,6 +16673,25 @@ mod tests {
         assert!(line.contains("120 fish") && line.contains("fishing skiff") && line.contains("build_skiff"), "{line}");
         w.characters.get_mut("edda").unwrap().inventory.insert("skiff".into(), 1);
         assert!(untooled_line(&w, &c, &w.characters["edda"]).is_empty());
+    }
+
+    // Bug (session 1484): the Stair's cove fished bare, the shipless were told only of the deep water
+    // and sent "here, 120 left" by the hints, and tried gather_fish as a recipe some 20 times.
+    #[test]
+    fn a_bare_shore_is_named_not_the_deep_a_ship_works() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        let deep = c.buildings["harbour"].resource.clone().unwrap();
+        let shore = crate::content::ResourceDef { item: "fish".into(), stock: 0.0, regen_per_day: 6.0, source: "the hidden cove".into(), tool: false, ..deep.clone() };
+        w.places.get_mut(&here).unwrap().resources = vec![
+            Resource { def: shore, building: None, found: false, used: 0, sown: 0 },
+            Resource { def: crate::content::ResourceDef { stock: 120.0, ..deep }, building: None, found: false, used: 0, sown: 0 },
+        ];
+        let err = begin(&mut w, &c, "edda", Action::Gather { item: "fish".into(), hours: 2, at: None }, "", &mut log).unwrap_err();
+        assert!(err.contains("no fish is left here") && err.contains("the hidden cove"), "{err}");
+        let hints = crate::view::sources(&w, &c, &w.characters["edda"], "fish").join("; ");
+        assert!(!hints.contains("120 left") && hints.contains("the hidden cove refills"), "{hints}");
     }
 
     #[test]
