@@ -16918,6 +16918,13 @@ mod tests {
         crate::economy::reseat(&mut w, &c, &mut log);
         assert_eq!(w.factions["ashford"].home, isle);
         assert_eq!(w.places[&home].owner.as_deref(), Some("ashford"));
+        // Bug (session 1505): the Brotherhood's hideout on Spice Isle, whose plots it filled, was no roof.
+        let cove = w.places.keys().find(|p| **p != home && **p != isle && !w.factions.values().any(|f| &f.home == *p)).unwrap().clone();
+        w.places.get_mut(&cove).unwrap().owner = Some("ashford".into());
+        let kind = w.hiding.iter().next().unwrap().clone();
+        let id = w.new_id();
+        w.places.get_mut(&cove).unwrap().buildings.push(Building { id, kind, level: 1, condition: 1.0, faction: Some("ashford".into()), ..Default::default() });
+        assert!(crate::economy::seat_bar(&w, &c, "ashford", &cove).is_none(), "a hideout is a roof");
     }
 
     // Rule: land once owned is not built away (the user's wish, Oct 23: the map must not flip with

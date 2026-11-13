@@ -1068,8 +1068,10 @@ pub fn seat_bar(world: &World, content: &Content, fid: &str, pid: &str) -> Optio
     if p.owner.as_deref() != Some(fid) || p.occupier.as_ref().is_some_and(|o| o != fid) {
         return Some(format!("{} is not your people's land: a watch post there (or a war won) makes it so first", p.name));
     }
-    let roof = p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && b.condition > 0.0 && content.buildings.get(&b.kind).is_some_and(|d| d.housing > 0));
-    (!roof).then(|| format!("no roof of your people's stands at {}: build a house or hall there first", p.name))
+    // A hideout is a roof to the folk who keep no homes (Spice Isle had no plot left for a house beside
+    // the Brotherhood's, session 1505).
+    let roof = world.hideout(fid, pid) || p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && b.condition > 0.0 && content.buildings.get(&b.kind).is_some_and(|d| d.housing > 0));
+    (!roof).then(|| format!("no roof of your people's stands at {}: build a house (or, for those who keep one, a hideout) there first", p.name))
 }
 
 /// Each dawn, a people's seat whose day has come moves, if the place is still fit for it: the council
