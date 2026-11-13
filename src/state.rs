@@ -2366,6 +2366,15 @@ impl World {
                     place.resources.push(Resource { def: d, building: None, found: false, used: 0, sown: 0 });
                 }
             }
+            // A sighted isle takes up what explore.json has since given it: the Brotherhood
+            // moved its seat to Spice Isle, palm fruit and pepper alone, and starved (session 1511).
+            if let Some(d) = content.explore.sea.isles.iter().find(|d| d.name == place.name && place.kind == d.kind) {
+                place.description = d.description.clone();
+                let new: Vec<&ResourceDef> = d.resources.iter().filter(|r| !place.resources.iter().any(|x| x.building.is_none() && x.def.item == r.item)).collect();
+                for r in new {
+                    place.resources.push(Resource { def: ResourceDef { stock: r.max, ..r.clone() }, building: None, found: true, used: tick, sown: 0 });
+                }
+            }
         }
     }
 
@@ -3795,6 +3804,22 @@ mod tests {
 
     // Bug: a region's spring copied the abbey's cistern (8 water a day), and Velori of the
     // Marevanti League died of thirst with five others drinking from it (session 1430).
+    // Rule: an isle sighted before explore.json gave it more takes it up on load (Spice Isle's
+    // reef and spring, after the Brotherhood moved its seat there and starved, session 1511).
+    #[test]
+    fn a_sighted_isle_takes_up_what_its_content_has_since_given_it() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut w = World::from_def(&def, &content);
+        let from = w.places.keys().next().unwrap().clone();
+        let mut old = content.explore.sea.isles.iter().find(|d| d.name == "Spice Isle").unwrap().clone();
+        old.resources.retain(|r| r.item != "fish");
+        let id = w.add_isle(&from, &old, "someone");
+        w.sync_rules(&def, &content);
+        assert!(w.places[&id].resources.iter().any(|r| r.def.item == "fish" && r.found && r.def.stock > 0.0));
+    }
+
     #[test]
     fn a_regions_spring_gives_as_a_peoples_home_does() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
