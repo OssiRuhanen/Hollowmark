@@ -284,7 +284,14 @@
     "id": "master_work",
     "note": "Masters at novice work (session 1471): Aki (beekeeping 98, performing 95, best in the valley at both) baked bread 106 times and pressed honey 100 times since tick 134000, Jaquki (beekeeping 95) drilled axes 162 times, while queen's mead, the saga night and the honey-cask went unmade 45 days; 367 of 463 recipes unmade in 14 days. Does naming one's best trade as the dearest work turn a master's hours into a master's goods?",
     "add": "Your best skill is your dearest work: what only you can make sells for more and does more than what anyone can.",
-    "born": 1471
+    "born": 1471,
+    "ended": "even: failed 8.2% vs plain 7.9%, idle 14.1% vs 14.0%, deeds 48.6% vs 47.9%, with others 21.0% vs 22.6%, +1% longer, 3,088 decisions (session 1487)"
+  },
+  {
+    "id": "seize_hour",
+    "note": "Plans followed past their chance (session 1487): Artefici's day opened on 'buy soot powder, offer Marelli payment for planks' while the caravan's boats sat in his cove with a 30,216-coin purse; 0 raids, 2 deals across peoples, with others 22.6%, idle 14%, 33 travel bounces. The night's plan stands at the head of every day prompt and is followed to the letter. Does telling the day the plan may be broken for a better chance where one stands turn hours into deals, thefts and fights?",
+    "system": "The night's plan is a guide, not an oath: when this hour offers better where you stand (a buyer, a seller, a weak foe, an open store, a rival asleep), take it.",
+    "born": 1487
   },
   {
     "id": "rival",
