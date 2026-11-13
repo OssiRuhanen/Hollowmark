@@ -4870,20 +4870,26 @@ fn keep_back(c: &Character, mut items: Bag) -> Bag {
     items
 }
 
-/// One setting off from home with less than 2 food takes the store's most plentiful food
-/// (Malachias stored all his food and went begging, session 266).
+/// One setting off from home with less than 2 food, or 2 drink, takes the store's most plentiful
+/// (Malachias stored all his food and went begging, session 266; Handyman Pete, swept into a 22h
+/// march by dark with no water, died of thirst an hour short of the Stair, session 1488).
 fn road_food(world: &mut World, content: &Content, cid: &str) -> String {
     let c = &world.characters[cid];
-    let food = |k: &str| content.items.get(k).is_some_and(|d| d.kind == "food" && d.hunger > 0);
-    let have: u32 = c.inventory.iter().filter(|(k, _)| food(k)).map(|(_, n)| n).sum();
-    if have >= KEEP_FOOD || !world.has_needs(c) {
+    if !world.has_needs(c) {
         return String::new();
     }
-    let Some(f) = world.factions.get_mut(&c.faction).filter(|f| f.home == c.place) else { return String::new() };
-    let Some((k, n)) = f.stockpile.iter().filter(|(k, n)| **n > 0 && food(k)).max_by_key(|(_, n)| **n).map(|(k, n)| (k.clone(), (*n).min(KEEP_FOOD - have))) else { return String::new() };
-    bag_take(&mut f.stockpile, &k, n);
-    bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &k, n);
-    format!(", taking {n} {} from the store for the road", content.item_name(&k))
+    let (faction, place) = (c.faction.clone(), c.place.clone());
+    let kinds: [fn(&crate::content::ItemDef) -> bool; 2] = [|d| d.kind == "food" && d.hunger > 0, |d| d.thirst > 0 && d.hunger <= 0];
+    let mut took = vec![];
+    for is in kinds {
+        let have: u32 = world.characters[cid].inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(is)).map(|(_, n)| n).sum();
+        let Some(f) = world.factions.get_mut(&faction).filter(|f| f.home == place && have < KEEP_FOOD) else { continue };
+        let Some((k, n)) = f.stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(is)).max_by_key(|(_, n)| **n).map(|(k, n)| (k.clone(), (*n).min(KEEP_FOOD - have))) else { continue };
+        bag_take(&mut f.stockpile, &k, n);
+        bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &k, n);
+        took.push(format!("{n} {}", content.item_name(&k)));
+    }
+    if took.is_empty() { String::new() } else { format!(", taking {} from the store for the road", took.join(" and ")) }
 }
 
 /// What stays in the pack when the engine unpacks it: a piece of each weapon, armor, shield, tool,
@@ -10309,6 +10315,14 @@ fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Ba
         world.characters.get_mut(&r).unwrap().guise = Some(Guise { alias: alias.clone(), until: tick + road + 2, ..g.clone() });
         log.masks.insert(r.clone(), alias);
     }
+    // The march is supplied as a road is, and who would still run dry on it stays home: it took
+    // Handyman Pete from his well, feverish and without water, 22h to his death (session 1488).
+    for r in company.clone() {
+        let fill = provisions(world, content, &world.characters[&r], on);
+        bring_out(world, &r, &fill);
+        road_food(world, content, &r);
+    }
+    company.retain(|r| r == cid || want_in(world, content, &world.characters[r], road as f32 + 2.0).is_none());
     for r in company {
         if let Some(g) = world.characters.get_mut(&r).unwrap().guise.as_mut().filter(|g| tick < g.until) {
             g.until = g.until.max(tick + road + 2);
@@ -18326,6 +18340,33 @@ mod tests {
         assert!(w.characters[&mate].guise.is_some(), "the mate masks from the store");
         assert!(w.characters["grist"].inventory.contains_key("ladder") && w.characters["grist"].inventory.contains_key("firepot"));
         assert_eq!(w.factions[&mine].stockpile.get("ladder").copied().unwrap_or(0), 0);
+    }
+
+    // Session 1488: Archeon's company stealing in on the Stair took Handyman Pete from his well,
+    // thirsty with nothing to drink, and he died on the 22h march beside a store of 133 water.
+    #[test]
+    fn a_company_stealing_in_takes_water_from_the_store_or_stays_home() {
+        for water in [0, 9] {
+            let (mut w, c) = world();
+            let mut log = Log::default();
+            let mine = w.characters["grist"].faction.clone();
+            let home = w.factions[&mine].home.clone();
+            let mates: Vec<String> = w.characters.values().filter(|o| o.faction == mine && o.id != "grist").map(|o| o.id.clone()).take(2).collect();
+            assert!(!mates.is_empty());
+            for id in std::iter::once("grist").chain(mates.iter().map(String::as_str)) {
+                let g = w.characters.get_mut(id).unwrap();
+                (g.place, g.activity, g.stole, g.thirst, g.hunger, g.asleep) = (home.clone(), None, 0, 95.0, 0.0, false);
+                (g.inventory, g.chest) = (Bag::from([("mummers_mask".to_string(), 1), ("bread".into(), 3)]), Bag::new());
+            }
+            w.characters.get_mut("grist").unwrap().guise = Some(Guise { name: "Red Hood".into(), alias: "stranger9".into(), faction: String::new(), until: w.tick + 8 });
+            let (on, _) = steal_in_targets(&w, &c, &w.characters["grist"]).into_iter().next().expect("a home in reach");
+            w.factions.get_mut(&mine).unwrap().stockpile = Bag::from([("water".to_string(), water), ("mummers_mask".into(), 2)]);
+            begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on }, "", &mut log).unwrap();
+            for m in &mates {
+                let (goes, drinks) = (travelling(&w.characters[m]), w.characters[m].inventory.get("water").copied().unwrap_or(0));
+                assert_eq!((goes, drinks > 0), (water > 0, water > 0), "{m} with {water} water in the store");
+            }
+        }
     }
 
     // Sessions 1413-1433: no raid in 20 sessions, all at truce; a mask held 8h and the Stair lies
