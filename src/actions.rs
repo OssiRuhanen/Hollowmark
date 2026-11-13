@@ -13996,28 +13996,33 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         // The Kings' Reckoner sat on 3650 coins an hour from Ashford, told to every people, and nobody
         // went (sessions 530-532): too strong for one, it was not listed, and its hoard was never named.
         let hoarder = |m: &Creature| m.faction.is_none() && content.wild.get(&m.kind).is_some_and(|d| d.hoards && d.aggressive);
+        // Keyed (your kind, game to hunt, what): six grey whales calved unhunted 2h from the League,
+        // whose Vittoria lives to hunt one, as the line named only what fights (sessions 1496-1502).
         let beasts = |p: &str| {
-            let mut b: BTreeMap<(bool, String), u32> = BTreeMap::new();
+            let mut b: BTreeMap<(bool, bool, String), u32> = BTreeMap::new();
             for m in world.creatures.iter().filter(|m| m.place == p && m.faction.is_none()) {
                 let risky = |d: &crate::content::WildDef| crate::creatures::odds(mine, d.strength) == "risky";
-                if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && (d.hoards || d.drags > 0.0 || !risky(d))) {
+                if let Some(d) = content.wild.get(&m.kind).filter(|d| d.game && !d.aggressive && d.strength >= 15) {
+                    let band = if risky(d) { ", too strong for one: hunt it with others" } else { "" };
+                    *b.entry((false, true, format!("{}{band}", d.name))).or_default() += 1;
+                } else if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && (d.hoards || d.drags > 0.0 || !risky(d))) {
                     let band = if risky(d) { ", too strong for one: go with others, who share its coins alike" } else { "" };
                     let hoard = if d.drags > 0.0 { format!(" keeping {} dragged from the homes{band} (or a thief's to lift unseen)", content.bag_text(&m.carrying)) } else { m.carrying.get(COINS).filter(|_| d.hoards).map_or(String::new(), |n| format!(" hoarding {n} coins{band}{}", if d.keeps { ", or a thief's to lift," } else { "" })) };
                     let sick = if m.sickened_until > world.tick { format!(" (sick with bane until {})", clock(m.sickened_until)) } else { String::new() };
-                    *b.entry((d.species == c.species, format!("{}{sick}{hoard}", d.name))).or_default() += 1;
+                    *b.entry((d.species == c.species, false, format!("{}{sick}{hoard}", d.name))).or_default() += 1;
                 }
             }
             b
         };
         let fight = |p: &str| {
-            let (theirs, foes): (Vec<_>, Vec<_>) = beasts(p).into_iter().map(|((kin, k), n)| (kin, format!("{n} {k}"))).partition(|x| x.0);
-            let list = |v: Vec<(bool, String)>| v.into_iter().map(|x| x.1).collect::<Vec<_>>().join(", ");
-            match (foes.is_empty(), theirs.is_empty()) {
-                (true, true) => String::new(),
-                (false, true) => format!(" ({} to fight)", list(foes)),
-                (true, false) => format!(" ({}: your kind, they leave you be)", list(theirs)),
-                (false, false) => format!(" ({} to fight; {}: your kind)", list(foes), list(theirs)),
-            }
+            let all = beasts(p);
+            let list = |kin: bool, game: bool| all.iter().filter(|((k, g, _), _)| *k == kin && *g == game).map(|((_, _, w), n)| format!("{n} {w}")).collect::<Vec<_>>().join(", ");
+            let parts: Vec<String> = [(list(false, false), " to fight"), (list(false, true), " to hunt"), (list(true, false), ": your kind, they leave you be")]
+                .into_iter()
+                .filter(|(l, _)| !l.is_empty())
+                .map(|(l, t)| format!("{l}{t}"))
+                .collect();
+            if parts.is_empty() { String::new() } else { format!(" ({})", parts.join("; ")) }
         };
         let hunts: Vec<&String> = dests.iter().map(|(_, p)| p).filter(|p| !beasts(p).is_empty()).take(3).collect();
         // Eight nearest ran the line to 420 characters (Nov 2 2026): five, and the way home.
