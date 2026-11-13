@@ -778,6 +778,10 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 }
                 if let Some((k, n)) = r.outputs.iter().find(|(k, o)| held(k) >= **o).map(|(k, _)| (k, held(k))) {
                     let _ = write!(line, "; you hold {n} {} already: if that is what the goal wanted, it is done", content.item_name(k));
+                } else if let Some((f, k, n)) = world.factions.get(&c.faction).and_then(|f| r.outputs.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.wear > 0.0)).map(|(k, o)| (k, f.stockpile.get(k).copied().unwrap_or(0), o)).find(|(_, n, o)| n >= *o).map(|(k, n, _)| (f, k, n))) {
+                    // Adanneon cut wood, sawed planks and rendered pitch for build_skiff (session 1496) while
+                    // the Brotherhood's store held 9 skiffs, this line never saying so (chat note 288.1).
+                    let _ = write!(line, "; {} stockpile holds {n} {} already: if the goal wanted one, take it from there", f.name, content.item_name(k));
                 }
                 // Father Cain's goal named ring_dusk_bell as "3 wax candle, 1 holy water -> nothing", never the
                 // sanctus bell it is played on, and no one in the valley held one (session 1365).
