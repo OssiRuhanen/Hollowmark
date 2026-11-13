@@ -82,13 +82,20 @@ fn held(world: &World, id: &str, action: &Action) -> Bag {
     if matches!(action, Action::Deposit { .. }) { actions::own_goods(world, c) } else { c.inventory.clone() }
 }
 
+/// A take from the store too: Adanneon asked charcoal, linen and a herb smudge the store had not,
+/// his day read "took from the store {..herb smudge..}" and he crafted with it 4 times (session 1491).
 fn moved(text: String, action: &Action, before: &Bag, after: &Bag) -> String {
-    if !matches!(action, Action::Stash { .. } | Action::Deposit { .. }) {
+    if !matches!(action, Action::Stash { .. } | Action::Deposit { .. } | Action::Withdraw { .. }) {
         return text;
     }
     let less = |a: &Bag, b: &Bag| -> Bag { a.iter().filter(|(k, n)| **n > b.get(*k).copied().unwrap_or(0)).map(|(k, n)| (k.clone(), n - b.get(k).copied().unwrap_or(0))).collect() };
-    let put = if matches!(action, Action::Deposit { .. }) { "items" } else { "put" };
-    let args: serde_json::Map<String, Value> = [(put, less(before, after)), ("take", less(after, before))].into_iter().filter(|(_, b)| !b.is_empty()).map(|(k, b)| (k.to_string(), json!(b))).collect();
+    let (lost, got) = (less(before, after), less(after, before));
+    let parts = match action {
+        Action::Deposit { .. } => vec![("items", lost)],
+        Action::Withdraw { .. } => vec![("items", got)],
+        _ => vec![("put", lost), ("take", got)],
+    };
+    let args: serde_json::Map<String, Value> = parts.into_iter().filter(|(_, b)| !b.is_empty()).map(|(k, b)| (k.to_string(), json!(b))).collect();
     // Nothing moved (it was in the store already): keep what was named, or the next try is not
     // known for the same and "finds it already stored" spends another hour (chat note 47.1).
     if args.is_empty() {
@@ -3366,6 +3373,10 @@ mod tests {
         let deposit = Action::Deposit { items: Bag::from([("star_iron".to_string(), 1)]) };
         let text = moved("deposit items {\"items\":{\"star iron\":1}}".into(), &deposit, &Bag::new(), &Bag::new());
         assert_eq!(text, "deposit items {\"items\":{\"star iron\":1}}");
+        // Bug: Adanneon's take of a herb smudge the store had not read as taken (session 1491).
+        let take = Action::Withdraw { items: Bag::from([("charcoal".to_string(), 1), ("herb_smudge".to_string(), 1)]) };
+        let text = moved("take items from {\"items\":{\"charcoal\":1,\"herb smudge\":1}}".into(), &take, &Bag::new(), &Bag::from([("charcoal".to_string(), 1)]));
+        assert_eq!(text, "take items from {\"items\":{\"charcoal\":1}}");
     }
 
     #[test]
