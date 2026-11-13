@@ -2025,7 +2025,7 @@ fn lamp<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
 
 /// Where one would sleep here and how much tiredness an hour of it gives back: one's own home
 /// best, a roof of one's people's or an inn open to one well, the bare ground poorly. An inn
-/// that charges is named, to be paid. Bedding one carries (a bedroll, a tent) beats a poorer one.
+/// that charges is named, to be paid. Bedding one carries (a woollen blanket) beats a poorer one.
 pub fn bed<'a>(world: &'a World, content: &Content, c: &Character) -> (f32, String, Option<&'a Building>) {
     let (rate, at, inn) = shelter(world, content, c);
     let own = bedding(c, content).filter(|b| b.1 > rate);

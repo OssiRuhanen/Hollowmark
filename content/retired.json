@@ -132,8 +132,8 @@
   "rig_swarm_box": "loose_war_swarm",
   "amber_skep": "honey_cask",
   "seal_amber_skep": "seal_honey_cask",
-  "hide_tent": "bedroll",
-  "stitch_hide_tent": "roll_bedroll",
+  "hide_tent": "wool_blanket",
+  "stitch_hide_tent": "weave_wool_blanket",
   "cuirass": "riveted_coat",
   "wax_cuirass": "mould_jerkin",
   "dub_leather": "bark_tan_hides",
@@ -222,8 +222,8 @@
   "boil_hide_glue": "bark_tan_hides",
   "money_belt": "smugglers_girdle",
   "sew_money_belt": "quilt_smugglers_girdle",
-  "sleeping_furs": "bedroll",
-  "sew_sleeping_furs": "roll_bedroll",
+  "sleeping_furs": "wool_blanket",
+  "sew_sleeping_furs": "weave_wool_blanket",
   "boil_isinglass": "bark_tan_hides",
   "boil_fish_frames": "hang_stockfish",
   "tan_fish_skins": "lime_hides",
@@ -574,5 +574,9 @@
   "candle_cap": "spade",
   "rig_candle_cap": "fit_spade",
   "sap_gallery": "ladder",
-  "shore_sap": "lash_ladder"
+  "shore_sap": "lash_ladder",
+  "bedroll": "wool_blanket",
+  "roll_bedroll": "weave_wool_blanket",
+  "gleaners_creel": "trug",
+  "weave_gleaners_creel": "carve_trug"
 }

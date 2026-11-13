@@ -278,7 +278,14 @@
     "id": "no_here_roll",
     "note": "A cut of two lines in HERE that seldom decide a deed (Jaquki at Bloodbriar, session 1473): 'Creatures here:' names every minion of one's own people at home (19 at Bloodbriar) and every beast passing, though the attack, tame and command options name what can be fought or ordered, and 'Reputation: N' stands in every prompt with no deed that spends it. Does the day act as well without them?",
     "cut": ["Creatures here: ", "Reputation: "],
-    "born": 1473
+    "born": 1473,
+    "ended": "even (mixed): with others 24.2% vs plain 22.2%, deeds 48.6% vs 47.9%, idle 13.8% vs 14.1%, but failed 8.8% vs 8.1%, 0% shorter (not 5%), 3,158 decisions (session 1489)"
+  },
+  {
+    "id": "no_nudges",
+    "note": "A cut of two lines that tell how rather than what (Jaquki at Bloodbriar, session 1489): 'Dearest you carry, each at the going price: ...; ask as much for them.' stands in every prompt that carries goods, though the stall and price options name the prices, and 'A site your people laid here is finished by the goods carried into it: work on it with what you hold...' repeats under NOW what the site's own line and its take-from-stores option already say. Does the day act as well without them?",
+    "cut": ["Dearest you carry, ", "A site your people laid here is finished"],
+    "born": 1489
   },
   {
     "id": "master_work",
