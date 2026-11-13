@@ -324,8 +324,8 @@
   "carve_bow": "carve_longbow",
   "buckler": "shield",
   "pin_buckler": "boss_shield",
-  "ash_pike": "awl_pike",
-  "shape_ash_pike": "forge_awl_pike",
+  "ash_pike": "halberd",
+  "shape_ash_pike": "forge_halberd",
   "silk_harp": "harp",
   "string_silk_harp": "string_harp",
   "fair_ballad_roll": "ballad_sheet",
@@ -578,5 +578,13 @@
   "bedroll": "wool_blanket",
   "roll_bedroll": "weave_wool_blanket",
   "gleaners_creel": "trug",
-  "weave_gleaners_creel": "carve_trug"
+  "weave_gleaners_creel": "carve_trug",
+  "jawbone_axe": "hand_axe",
+  "bit_jawbone_axe": "forge_hand_axe",
+  "pollaxe": "greataxe",
+  "forge_pollaxe": "forge_greataxe",
+  "headsman_axe": "silver_headsman",
+  "bit_headsman_axe": "chase_silver_headsman",
+  "awl_pike": "halberd",
+  "forge_awl_pike": "forge_halberd"
 }
