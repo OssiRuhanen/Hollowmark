@@ -380,8 +380,8 @@
   "smoke_ham": "cure_meat",
   "brawn": "salt_meat",
   "press_brawn": "cure_meat",
-  "boars_head": "roast",
-  "dress_boars_head": "glaze_roast",
+  "boars_head": "cooked_meat",
+  "dress_boars_head": "cook_meat",
   "ironstone": "ashlar",
   "lay_ironstone": "dress_ashlar",
   "ironstone_maul": "star_pick",
@@ -559,5 +559,10 @@
   "weave_eel_trap": "knot_seine",
   "train_oil": "field_lamp_oil",
   "render_train_oil": "render_field_lamp_oil",
-  "rear_weir_fry": "hang_stockfish"
+  "rear_weir_fry": "hang_stockfish",
+  "lay_feast": "lay_war_supper",
+  "porridge": "broth",
+  "stir_porridge": "boil_broth",
+  "roast": "cooked_meat",
+  "glaze_roast": "cook_meat"
 }

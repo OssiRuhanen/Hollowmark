@@ -4400,17 +4400,17 @@ mod tests {
         let content = Content::load(&dir).unwrap();
         let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
         let c = w.characters.get_mut("edda").unwrap();
-        (c.hunger, c.inventory) = (60.0, Bag::from([("bread".into(), 2), ("porridge".into(), 1)]));
+        (c.hunger, c.inventory) = (60.0, Bag::from([("bread".into(), 2), ("pepperpot".into(), 1)]));
         auto_consume(c, &content);
-        assert_eq!((c.inventory.get("porridge"), &c.boons), (None, &content.items["porridge"].boons));
+        assert_eq!((c.inventory.get("pepperpot"), &c.boons), (None, &content.items["pepperpot"].boons));
         // The same for a brewer's drink before water.
         (c.thirst, c.boons, c.inventory) = (60.0, Bag::new(), Bag::from([("water".into(), 2), ("wassail".into(), 1)]));
         auto_consume(c, &content);
         assert_eq!((c.inventory.get("wassail"), &c.boons), (None, &content.items["wassail"].boons));
         // Kinds stack, the same kind does not: one already working faster eats the dish of another kind first.
-        (c.hunger, c.boons, c.inventory) = (60.0, Bag::from([("work".into(), 5)]), Bag::from([("festival_cake".into(), 1), ("roast".into(), 1)]));
+        (c.hunger, c.boons, c.inventory) = (60.0, Bag::from([("work".into(), 5)]), Bag::from([("festival_cake".into(), 1), ("ration".into(), 1)]));
         auto_consume(c, &content);
-        assert_eq!((c.inventory.get("roast"), c.inventory.get("festival_cake")), (None, Some(&1)));
+        assert_eq!((c.inventory.get("ration"), c.inventory.get("festival_cake")), (None, Some(&1)));
         // Bug: the hungry drank their stout (hearty, but no food) and stayed hungry beside bread.
         (c.hunger, c.thirst, c.inventory) = (60.0, 0.0, Bag::from([("bread".into(), 1), ("wassail".into(), 1)]));
         auto_consume(c, &content);
