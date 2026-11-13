@@ -383,13 +383,27 @@
     "id": "quiet_clock",
     "born": 1503,
     "note": "A cut, tried again in a changed valley: the caravan's line under the clock (its first wares, 'and 368 other wares', what it buys of yours; ~400 chars, the (clock) section 405 a prompt) while the market and caravan options keep their prices. In session 1367 no_caravan_line ended even (mixed): with others 40.5% vs 36.0% at a point more failed. In session 1503 the caravan made 160 sales to folk against 47 buys between people. Does the day trade more with each other without the wagons' roll at its head?",
-    "cut": ["Caravan at "]
+    "cut": ["Caravan at "],
+    "ended": "won: with others 34.0% vs plain 30.9%, failed 8.2% vs 9.5%, idle 12.7% vs 13.2%, deeds 40.3% vs 41.0% (under 2 fewer), 3% shorter, 3,027 decisions (session 1516); the fourth arm to pull folk toward each other and the first to do it with fewer failures; the next fix wake writes it into the plain day prompt (the night keeps the caravan's line)"
   },
   {
     "id": "wait_lost",
     "born": 1503,
     "note": "A shorter, bolder wording of the wait option (idle 13.2% in plain, session 1503): 'wait: does no work; only sleep eases tiredness' becomes 'wait (an hour lost)'. The option stays and says no less of what it does. Do fewer hours go idle?",
-    "replace": [["wait: does no work; only sleep eases tiredness", "wait (an hour lost)"]]
+    "replace": [["wait: does no work; only sleep eases tiredness", "wait (an hour lost)"]],
+    "ended": "even: deeds 43.3% vs plain 41.0%, failed 9.0% vs 9.5%, but idle 13.9% vs 13.2% (the hours it meant to save), with others 30.6% vs 30.9%, +1% longer (needs 3 points: deeds +2.3), 3,032 decisions (session 1516)"
+  },
+  {
+    "id": "no_word_round",
+    "born": 1516,
+    "note": "A cut by day: the rumours heard where one stands ('Word going round here: ...', some 150 chars each, and the same rumour told twice reads twice: Archeon at Bloodbriar, session 1516). Spreading a rumour stays an option and the night still hears the valley's talk. Does the day trade and work as well without the square's chatter at its head?",
+    "cut": ["Word going round here: "]
+  },
+  {
+    "id": "then_chain",
+    "born": 1516,
+    "note": "Idle hours (13.2% in plain, session 1516) while 'then', the next deed done without asking, rode on 375 of 1,255 decisions. wait_lost (rewording the wait) ended even with idle up. Does a line in the system text that a then keeps the hours busy fill them with deeds?",
+    "system": "Give a then with most deeds: the next deed from the list, done when this one ends, so no hour is lost waiting for you."
   },
   {
     "id": "fair_offer",
