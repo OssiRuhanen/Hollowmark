@@ -328,7 +328,15 @@
     "night": true,
     "born": 1463,
     "note": "A cut of three rolls for deeds seldom done (session 1463): beasts to tame and where (1,041 chars in Velora's night; tame 3 times in 20 sessions), what one saw lying on the ground (1,344; pickup 3 this session) and how crews work (1,239), some 5% of the night. The day offers taming, pickup and crew work where they can be done. Does the night plan as well without them?",
-    "cut": ["Beasts to tame, ", "What you saw lying on the ground", "Crews: "]
+    "cut": ["Beasts to tame, ", "What you saw lying on the ground", "Crews: "],
+    "ended": "won: failed 8.6% vs plain 8.2%, idle 12.6% vs 13.1%, deeds 47.1% vs 47.4%, with others 24.6% vs 22.8%, as well within 2 points and 5% shorter, 613 nights, 5,520 decisions (session 1483); to be written into the night prompt on the next fix wake"
+  },
+  {
+    "id": "no_roll_call",
+    "night": true,
+    "born": 1483,
+    "note": "A cut of two rolls that name what the night already knows elsewhere (Garrick, session 1483): 'People of the valley:' names all 30 living with their people (1,750 chars), though 'Others you know' names each one met with trust and feeling, and a line a place for every hidden way one knows (12 lines, ~650 chars), though travel by day finds them. Some 3% of the night. Does the night plan as well without them?",
+    "cut": ["People of the valley: ", "You know the hidden way to "]
   },
   {
     "id": "spend_purse",

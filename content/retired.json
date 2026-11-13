@@ -564,5 +564,11 @@
   "porridge": "broth",
   "stir_porridge": "boil_broth",
   "roast": "cooked_meat",
-  "glaze_roast": "cook_meat"
+  "glaze_roast": "cook_meat",
+  "brew_crock": "crock",
+  "turn_brew_crock": "throw_crock",
+  "alembic": "pot_still",
+  "fire_alembic": "forge_pot_still",
+  "urn": "jar",
+  "glaze_urn": "glaze_jar"
 }
