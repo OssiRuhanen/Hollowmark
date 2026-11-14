@@ -6366,6 +6366,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // 33 orders failed in sessions 1484-1503 on "pay":0 (Adanneon three times for 8 planks, Vaelith
             // for 2 cows): a pay left at 0 is the going price of what is ordered.
             let pay = if pay == 0 { (going_price(world, content, &item) * count).max(count) } else { pay };
+            // Corvin and Velora named "none" and themselves as maker (sessions 1530-1536): that is the board.
+            let maker = if maker == cid || matches!(maker.as_str(), "none" | "any" | "anyone" | "board" | "nobody") { String::new() } else { maker };
             // Aki posted three orders for the same 3 planks within two hours, then called them off one by one (lab).
             // A new order for an item already on order replaces it: Ansel asked Enna for the 6 iron ingots
             // he had ordered from Tobias, and 14 such re-orders failed in session 240.
@@ -6380,6 +6382,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     world.characters.get_mut(cid).unwrap().mind.today.push_back(format!("{:02}:00 You wait an hour on your order #{id}; it stands as it was.", hour_of(tick)));
                     start(world, cid, action, "waiting on an order".into(), 1, why, Bag::new());
                     return Ok(());
+                }
+                // Corvin posted 2 sleeping draughts on the board 25 times in sessions 1533-1536 at 0 to 266
+                // coins, Rufus a glass bottle 18 times, an hour each (chat note 309.1): a new price on the
+                // board draws no one who does not come by. A named maker or another board still takes it.
+                if o.maker.is_empty() && maker.is_empty() && o.place == here && tick < o.tick + 24 {
+                    let mut src = crate::view::missing_sources(world, content, &c, &item);
+                    src.retain(|s| !s.starts_with("your order"));
+                    crate::view::rank_sources(&c, &mut src);
+                    let ways = if src.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(&item), src.into_iter().take(3).collect::<Vec<_>>().join(", ")) };
+                    return Err(format!("your order #{} for {} {} has stood on the board here since {} at {} coins: posting it again at another price draws no one who does not come by; leave it standing and do other work, name a maker, or get it another way{ways}", o.id, o.count, content.item_name(&item), clock(o.tick), o.pay));
                 }
             }
             let purse = c.coins + old.as_ref().map_or(0, |o| o.pay);
@@ -16414,6 +16426,21 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 45, maker: String::new() }, "", &mut log).unwrap();
         assert_eq!((w.orders.len(), w.orders[0].pay, w.characters["edda"].coins), (1, 45, 5));
+    }
+
+    // Bug seen in sessions 1533-1536 (chat note 309.1): Corvin re-posted the same board order 25 times
+    // at new prices, an hour each; within a day it stands, and a named maker still takes it over.
+    #[test]
+    fn a_board_order_is_not_reposted_at_a_new_price_the_same_day() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().coins = 100;
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "none".into() }, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap_err();
+        assert!(e.contains("has stood on the board"), "{e}");
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: "brann".into() }, "", &mut log).unwrap();
+        assert_eq!((w.orders.len(), w.orders[0].maker.as_str(), w.characters["edda"].coins), (1, "brann", 40));
     }
 
     // Bug seen in session 864: told "Ashford Folk [ashford] keeps 1 in store", Ted and Nick ordered
