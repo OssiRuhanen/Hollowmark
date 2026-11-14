@@ -635,5 +635,7 @@
   "cut_quills": "bind_casebook",
   "reply_seal_case": "cipher_wheel",
   "seal_letter_case": "cut_cipher_wheel",
-  "melt_candle_ends": "dip_candles"
+  "melt_candle_ends": "dip_candles",
+  "bellows": "tools",
+  "stitch_bellows": "forge_tools"
 }

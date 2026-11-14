@@ -118,7 +118,6 @@
   "lamellar": {"look": "scale #d8cfb8", "bulk": 2, "weight": 2, "name": "bone lamellar", "kind": "armor", "value": 24, "power": 5, "wear": 0.04},
   "steel": {"weight": 2, "name": "valley steel", "kind": "material", "value": 22},
   "greataxe": {"hews": true, "two_hands": true, "arm": "axes", "weight": 2, "name": "valley-steel greataxe", "kind": "weapon", "value": 80, "power": 12, "wear": 0.02},
-  "bellows": {"name": "forge bellows", "kind": "tool", "value": 18, "work": 1.7, "skills": ["smithing", "woodcutting"], "wear": 0.04},
   "dark_lantern": {"name": "shuttered dark lantern", "kind": "tool", "value": 16, "work": 1.8, "skills": ["investigation", "stealth"], "wear": 0.08},
   "kings_blade": {"look": "#e8c45a", "parry": 2, "arm": "blades", "name": "the Barrow King's Blade", "kind": "weapon", "value": 300, "power": 13, "wear": 0, "renown": 150},
   "mere_pearl": {"name": "the Mere-Witch's Pearl", "kind": "ward", "value": 180, "power": 6, "wear": 0, "renown": 150},
