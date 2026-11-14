@@ -242,7 +242,6 @@
   "gin_pole": {"weight": 8, "name": "gin-pole and tackle", "kind": "tool", "value": 120, "work": 3.5, "skills": ["building", "mining"], "wear": 0.01},
   "star_cramp": {"name": "star-iron cramp", "kind": "material", "value": 9},
   "vault_arch": {"weight": 10, "name": "vaulted stone arch", "kind": "material", "value": 90, "stands_for": {"plank": 60}},
-  "effigy": {"weight": 10, "name": "tomb effigy", "kind": "material", "value": 220},
   "gargoyle": {"weight": 10, "name": "sneering gargoyle", "kind": "material", "value": 110, "alarm": 0.9},
   "nightshade": {"name": "nightshade drops", "kind": "poison", "harm": 55, "value": 35},
   "physic_satchel": {"name": "physic satchel", "kind": "tool", "value": 45, "work": 3.0, "skills": ["herbalism"], "wear": 0.02},

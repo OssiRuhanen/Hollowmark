@@ -637,5 +637,7 @@
   "seal_letter_case": "cut_cipher_wheel",
   "melt_candle_ends": "dip_candles",
   "bellows": "tools",
-  "stitch_bellows": "forge_tools"
+  "stitch_bellows": "forge_tools",
+  "effigy": "gargoyle",
+  "carve_effigy": "carve_gargoyle"
 }

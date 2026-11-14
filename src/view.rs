@@ -540,6 +540,21 @@ pub fn rank_sources(c: &Character, src: &mut Vec<String>) {
     src.retain(|x| !x.starts_with("offer ") || !std::mem::replace(&mut asked, true));
 }
 
+/// What one can make that stands for a site's wants, not made of the want itself: the Brotherhood's
+/// harbour and watchtower at Spice Isle wanted 316 stone, the Pact held none, and no one in 14 days
+/// made a wattle panel of wood, wheat and water that stands for 5 (session 1561).
+fn stand_ins(content: &Content, c: &Character, needed: &Bag) -> String {
+    let ways: Vec<String> = needed.iter().filter_map(|(k, &v)| {
+        content.recipes.iter()
+            .filter(|(_, r)| !r.inputs.contains_key(k) && skill_level(c, &r.skill) >= r.min_skill && (r.species.is_empty() || r.species.contains(&c.species)) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
+            .filter_map(|(rid, r)| r.outputs.iter().find_map(|(o, n)| Some((rid, r, o, n * content.items.get(o)?.stands_for.get(k)?))))
+            .filter(|x| x.3 <= v)
+            .min_by_key(|x| x.1.min_skill)
+            .map(|(rid, r, o, n)| format!("craft {rid} from {} ({} stands for {n} {})", content.bag_text(&r.inputs), content.item_name(o), content.item_name(k)))
+    }).collect();
+    if ways.is_empty() { String::new() } else { format!("; or {}", ways.join("; or ")) }
+}
+
 /// The plan for a goal to build `b`: where it stands or is begun, what it costs and where
 /// that is to be had. True when that is all this target needs said.
 fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usable: &Bag, hours: &BTreeMap<String, u64>, out: &mut String) -> bool {
@@ -580,7 +595,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         .filter(|(_, _, s)| ours(s))
         .map(|(pid, p, s)| {
             let at = if *pid == c.place { "here".into() } else { hours.get(pid).map_or("far".into(), |h| format!("{h}h away")) };
-            let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them", content.bag_text(&s.needed)) };
+            let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them{}", content.bag_text(&s.needed), stand_ins(content, c, &s.needed)) };
             // Fuocanti planned saw pit #72812 4 nights beside Vittoria's standing one (session 1452).
             let beside = p.buildings.iter().find(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && !def.stacks())
                 .map(|x| format!("; {} #{} already stands there, open to you: use it, and abandon this one if it adds nothing", x.owner.as_deref().map_or("your people's".into(), |o| format!("{}'s", world.char_name(o))), x.id))
