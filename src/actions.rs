@@ -350,8 +350,10 @@ pub fn waiting_since(c: &Character, since: u64) -> u32 {
 /// in sessions 716-720, Gareth giving Malachias his promised 8 cured meat three times.
 /// A goal naming the goods goes too: plan and step cleared, Beard stored his silver-edged
 /// sword 13 more times in session 729 at his goal "put the finished silver-edged sword into stock".
+/// The id is matched as words too: Ted's goal "put my newly acquired greataxe into the Pact's
+/// reserve" never matched "valley-steel greataxe", so he stored it 7 more times (session 1560).
 fn stored_done(world: &mut World, content: &Content, cid: &str, items: &Bag) {
-    let names: Vec<String> = items.keys().filter(|k| *k != COINS).map(|k| content.item_name(k).to_lowercase()).collect();
+    let names: Vec<String> = items.keys().filter(|k| *k != COINS).flat_map(|k| [content.item_name(k).to_lowercase(), k.replace('_', " ")]).collect();
     let c = world.characters.get_mut(cid).unwrap();
     c.mind.goals.retain(|g| !names.iter().any(|n| g.text.to_lowercase().contains(n.as_str())));
     c.mind.plan.clear();
@@ -20095,7 +20097,9 @@ mod tests {
         e.thoughts.push_back(Thought { tick: w.tick, action: "deposit items into the stockpile {\"items\":{\"candle\":5}}".into(), why: String::new(), failed: None });
         e.mind.plan = "Store my 5 candles, then sell bread.".into();
         let goal = |t: &str| crate::state::Goal { text: t.into(), ..Default::default() };
-        e.mind.goals = vec![goal(&format!("Put the {} into stock.", c.item_name("candle"))), goal("Sell bread.")];
+        // Session 1560: Ted's goal named his "greataxe", not the "valley-steel greataxe", and stayed.
+        assert_ne!(c.item_name("candle"), "candle");
+        e.mind.goals = vec![goal(&format!("Put the {} into stock.", c.item_name("candle"))), goal("Put my new candle in the reserve."), goal("Sell bread.")];
         assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).is_err_and(|e| e.contains("storing is done")));
         // Session 714: the plan still said "store", so 31 more tries; it goes with the refusal.
         // Session 729: so must a goal naming the goods (Beard's silver-edged sword, 13 more tries).
