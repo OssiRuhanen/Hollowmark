@@ -2264,6 +2264,11 @@ impl World {
         if self.made_since == 0 {
             self.made_since = self.tick;
         }
+        // A trade's skills follow content at once, not after the next night: the smiths' goldsmithing
+        // (session 1528) would else have waited a day unseen in every night's recipes.
+        for c in self.characters.values_mut() {
+            c.profession_skills = c.professions.iter().filter_map(|k| content.professions.get(k)).filter(|d| d.open_to(&c.faction)).flat_map(|d| d.skills.clone()).collect();
+        }
         // A source counts as worked when it was first kept, so none is idle on the day it is.
         let tick = self.tick;
         // A war was once one side's alone ("their war: only they can end it"); now it is both sides'.

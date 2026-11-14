@@ -38,7 +38,7 @@ Notable skills: **stealth** (learnt by stealing and slipping doses; divides the 
 
 ## Professions
 
-Each person follows two professions, chosen at night and kept at least 3 days before changing them. A profession gives a person a direction, not a bonus: every skill grows the same for everyone, and anyone may use and learn any skill. Talk, trade, gifts, orders, councils and scheming are everyone's.
+Each person follows two professions, chosen at night and kept at least 3 days before changing them. A profession gives a person a direction, not a bonus: every skill grows the same for everyone, and anyone may use and learn any skill. Two trades may share a skill: a smith works the goldsmith's bench too (goldsmithing: rings, cut garnets, the pearl coronet), as no goldsmith stood in the valley while 421 rough garnets lay in the stores (session 1528); the jeweller's loupe is folded into the smith's master's tools, which speed goldsmithing as well. Talk, trade, gifts, orders, councils and scheming are everyone's.
 
 Only a **builder** lays the foundations of a people's common buildings and raises a building a level; anyone may lay and raise **their own** (a house, sheepfold, mill, farm...; not walls or halls), more slowly while their building skill is low, and anyone may work on a construction and bring it materials. Only the Brotherhood of Thieves may take up **thief**; anyone else may still steal now and then (once a week).
 

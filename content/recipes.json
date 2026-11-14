@@ -336,7 +336,6 @@
   "cast_paste_garnet": {"inputs": {"glass": 2, "dye": 1}, "outputs": {"paste_garnet": 2}, "hours": 2, "skill": "forgery", "station": "forge", "min_skill": 5},
   "set_toadstone_ring":{"inputs": {"gold_ring": 1, "wyrm_scale": 1, "herbs": 1}, "outputs": {"toadstone_ring": 1}, "hours": 2, "skill": "goldsmithing", "min_skill": 15},
   "crown_coronet": {"inputs": {"grave_gold": 3, "pearl": 1, "star_iron": 2, "candle": 10}, "outputs": {"coronet": 1}, "hours": 6, "skill": "goldsmithing", "station": "forge", "min_skill": 30},
-  "grind_jewellers_loupe": {"inputs": {"glass": 2, "steel": 1, "grave_gold": 1, "leather": 1}, "outputs": {"jewellers_loupe": 1}, "hours": 3, "skill": "goldsmithing", "station": "forge", "min_skill": 5},
   "melt_glass": {"inputs": {"stone": 4, "quicklime": 1, "charcoal": 1}, "outputs": {"glass": 2}, "hours": 2, "skill": "glazing", "station": "forge"},
   "blow_bottles": {"inputs": {"glass": 1}, "outputs": {"bottle": 2}, "hours": 1, "skill": "glazing", "station": "forge"},
   "draw_blowpipe": {"inputs": {"iron_ingot": 1, "plank": 1}, "outputs": {"blowpipe": 1}, "hours": 2, "skill": "glazing", "station": "forge", "min_skill": 5},
