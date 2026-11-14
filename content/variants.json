@@ -404,7 +404,14 @@
     "id": "bare_travel",
     "born": 1531,
     "note": "A cut of the gloss on the longest option (session 1531: 'travel to...' 307 chars a prompt): ' (carry {good: n} takes more from home and your people's store)', some 65 chars, while [args: to, carry] stays and the engine packs gear, food and coins itself. Does the day travel and fetch as well without it, or do withdraws (once 38% failed) come back?",
-    "replace": [[" (carry {good: n} takes more from home and your people's store)", ""], [" (carry {good: n} takes more from home)", ""]]
+    "replace": [[" (carry {good: n} takes more from home and your people's store)", ""], [" (carry {good: n} takes more from home)", ""]],
+    "ended": "lost: idle 14.5% vs plain 12.3%, failed 10.4% vs 10.5%, deeds 42.9% vs 42.5%, with others 32.3% vs 33.2%, 1% shorter, 3,167 decisions (session 1547)"
+  },
+  {
+    "id": "bare_rare",
+    "born": 1547,
+    "note": "A cut of how rare options work (session 1547): 'propose a council motion' carries its fields' glosses ('building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (...)', some 200 chars) in every council member's day though 2 motions were proposed in 1,252 decisions, and each minion-making craft its upkeep and guard rule (some 160 chars each, three in Nick's day). The night's rules and the failure text keep both. Does the day choose as well with only the names of the args?",
+    "replace": [[" its own fields beside them: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)", " building, to, coins, faction, rule, law, clauses"], [" each dawn and a fifth more for each other of its kind your people keep, or leaves", " each dawn"], ["; ordered to guard home, it fights beside your people there and watches your store", ""]]
   },
   {
     "id": "then_chain",

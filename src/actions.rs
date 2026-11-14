@@ -12687,7 +12687,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         // not the Pact's other sixteen (w1, session 1319).
                         if def.plots > 0 {
                             place.buildings.retain(|b| &b.kind != old || b.faction != s.faction);
-                        } else if let Some(i) = place.buildings.iter().enumerate().filter(|(_, b)| &b.kind == old && b.faction == s.faction).min_by_key(|(_, b)| b.level).map(|(i, _)| i) {
+                        // A common one before anyone's own: Archeon owns four of Bloodbriar's nine inns.
+                        } else if let Some(i) = place.buildings.iter().enumerate().filter(|(_, b)| &b.kind == old && b.faction == s.faction).min_by_key(|(_, b)| (b.owner.is_some(), b.level)).map(|(i, _)| i) {
                             place.buildings.remove(i);
                         }
                     }

@@ -3121,7 +3121,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // Smugglers' Stair 9 of 9, told so only when a foundation failed there.
     if let Some(home) = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| crate::actions::trade_does(content, c, "build") && world.places.contains_key(h) && world.free_plots(h, content) < 1) {
         // A barracks rises over a watch post: unbuilt 24 sessions while the Pact's full home kept 17 (session 1319).
-        let over: Vec<String> = content.buildings.iter().filter(|(id, d)| d.plots == 0 && d.replaces.as_ref().is_some_and(|o| world.places[&home].buildings.iter().any(|x| &x.kind == o && x.faction.as_deref() == Some(c.faction.as_str()))) && crate::actions::no_need(world, content, c, &home, id, None, None).is_none()).map(|(id, d)| format!("a {id} over a {}", content.building_name(d.replaces.as_deref().unwrap_or_default()))).collect();
+        let over: Vec<String> = content.buildings.iter().filter(|(id, d)| d.plots == 0 && d.replaces.as_ref().is_some_and(|o| world.places[&home].buildings.iter().any(|x| &x.kind == o && x.faction.as_deref() == Some(c.faction.as_str()))) && crate::actions::no_need(world, content, c, &home, id, None, None).is_none()).map(|(id, d)| (id.replace('_', " "), content.building_name(d.replaces.as_deref().unwrap_or_default())))
+            .map(|(n, o)| { let a = |w: &str| if w.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }; format!("{} {n} over {} {o}", a(&n), a(&o)) }).collect();
         let over = if over.is_empty() { String::new() } else { format!("; or raise {} on its plot", over.join(", ")) };
         // Nine barracks at level 1, none raised, so no archer was ever mustered (session 1341).
         let ups = world.places[&home].buildings.iter().filter(|x| x.faction.as_deref() == Some(c.faction.as_str()) && x.owner.is_none()).min_by_key(|x| (crate::actions::level_opens(content, x).is_empty(), x.level))
