@@ -14530,10 +14530,20 @@ fn traceable(world: &World, case: bool, far: bool, c: &Character, k: &Clue) -> b
 
 /// What a person may do about orders: order goods, fill one they carry the goods for, call one off.
 fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
-    let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id).map(|o| content.item_name(&o.item)).collect();
+    // Session 1539: told "ordering again replaces it", folk re-posted board orders at new prices 9 times
+    // and were refused, as a board order stands its day (chat note 309.1): the label names until when.
+    let mut held = false;
+    let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id).map(|o| {
+        let name = content.item_name(&o.item);
+        if o.maker.is_empty() && !o.ready && o.place == c.place && world.tick < o.tick + 24 {
+            held = true;
+            format!("{name}, on the board till {}", clock(o.tick + 24))
+        } else { name }
+    }).collect();
     if c.coins > 0 && mine.len() < 3 {
         // Session 228: Ansel picked this nine times "to wait for" his standing order of matched weights, and failed each time.
-        let standing = if mine.is_empty() { String::new() } else { format!(" (on order: {}; ordering again replaces it)", mine.join(", ")) };
+        let again = if held { "it stands till then unless you name a maker" } else { "ordering again replaces it" };
+        let standing = if mine.is_empty() { String::new() } else { format!(" (on order: {}; {again})", mine.join(", ")) };
         // Session 366: Lyra, 3 coins in purse, ordered 4 bread for 8 five times; Severine offered 89 with 4-10 three times.
         out.push(Choice {
             label: format!("order goods from a maker, or on the board here with no maker (pay up to {} coins, held until delivered){standing}", c.coins),
@@ -16439,6 +16449,10 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap_err();
         assert!(e.contains("has stood on the board"), "{e}");
+        // Session 1539: the option still said "ordering again replaces it", and 9 re-posts failed.
+        let mut out = Vec::new();
+        order_choices(&w, &c, &w.characters["edda"], &mut out);
+        assert!(out[0].label.contains("on the board till") && !out[0].label.contains("ordering again replaces it"), "{}", out[0].label);
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: "brann".into() }, "", &mut log).unwrap();
         assert_eq!((w.orders.len(), w.orders[0].maker.as_str(), w.characters["edda"].coins), (1, "brann", 40));
     }
