@@ -2172,7 +2172,10 @@ impl Content {
         } else {
             // A material few recipes take says which, so its maker knows why to make it.
             let uses: Vec<&str> = self.recipes.iter().filter(|(_, r)| r.inputs.contains_key(id)).map(|(k, _)| k.as_str()).collect();
-            if i.kind == "material" && (1..=3).contains(&uses.len()) { format!(" (for {})", uses.join(", ")) } else { String::new() }
+            // A rite's one good says what the rite does: no fire-baskets were forged in a winter of 77 days at
+            // half growth, as the smiths' nights read only "(for kindle_fire_baskets)" (session 1567).
+            let rite = match uses[..] { [u] => self.recipes[u].rite.as_ref().map(|x| x.text()).filter(|t| !t.is_empty()).map(|t| format!(" by {}: {t}", self.recipes[u].skill)), _ => None };
+            if i.kind == "material" && (1..=3).contains(&uses.len()) { format!(" (for {}{})", uses.join(", "), rite.unwrap_or_default()) } else { String::new() }
         }
     }
 
