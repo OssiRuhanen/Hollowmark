@@ -7722,11 +7722,15 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
 }
 
 /// Set out, price or take back goods on one's stall here, or empty its till.
-fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: Bag, mut take: Bag, name: String, log: &mut Log) -> Result<(), String> {
+fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, mut prices: Bag, mut take: Bag, name: String, log: &mut Log) -> Result<(), String> {
     // Keepers list every ware with 0 for "none of it" ({"put": {"bread": 0, "flour": 0}},
     // take {"linen": 0} beside put 12 linen): nine stalls failed so in session 183.
     put.retain(|_, v| *v > 0);
     take.retain(|_, v| *v > 0);
+    // A ware put out with no price, or priced 0, is cried at the going price: some 45 stalls
+    // failed asking for one in sessions 1500-1530 (Aurelia's fish, Seraphine Voss's dye-snare,
+    // Mikey's water at 0 sank his whole stall of bread, fish and planks).
+    prices.retain(|k, v| *v > 0 || !put.contains_key(k));
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
@@ -7806,9 +7810,10 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     }
     let from_home: Bag = put.iter().map(|(k, n)| (k.clone(), n.saturating_sub(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
     st.prices.extend(prices);
-    if let Some(k) = put.keys().find(|k| !st.prices.contains_key(*k)) {
-        // Severine put wheat on her stall to keep it safe, 6 times in session 580.
-        return Err(format!("a stall sells all it holds, so name a price for {}: prices {{\"{k}\": coins each}}; to keep goods unsold, put them in your home, your chest at your people's home or their stockpile", content.item_name(k)));
+    for k in put.keys() {
+        if !st.prices.contains_key(k) {
+            st.prices.insert(k.clone(), going_price(world, content, k).max(1));
+        }
     }
     for (k, n) in &take {
         bag_take(&mut st.goods, k, *n);
@@ -17469,6 +17474,18 @@ mod tests {
         let Ok(take) = resolve(&back, &json!({"take":{"bread":4}})) else { panic!() };
         begin(&mut w, &c, "edda", take, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory["bread"], 4, "{:?} {:?} {:?}", w.characters["edda"].chest, w.characters["edda"].inventory, log.events.iter().rev().take(4).map(|e| &e.text).collect::<Vec<_>>());
+    }
+
+    // Bug seen in w1 sessions 1500-1530: some 45 stalls failed for a ware put out with no price (or 0).
+    #[test]
+    fn a_stall_ware_without_a_price_takes_the_going_price() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().inventory.extend([("bread".to_string(), 10), ("ale".to_string(), 5)]);
+        begin(&mut w, &c, "edda", Action::Stall { put: [("bread".to_string(), 10), ("ale".to_string(), 5)].into(), prices: [("ale".to_string(), 0)].into(), take: Bag::new(), name: String::new() }, "", &mut log).unwrap();
+        let st = &w.stalls["edda"];
+        assert_eq!(st.prices["bread"], going_price(&w, &c, "bread").max(1));
+        assert!(st.prices["ale"] >= 1 && st.goods["ale"] == 5);
     }
 
     // Bug seen in w1 session 447: Tobias's bread sold out beside unsold ale, and after three keepings he could not restock it.
