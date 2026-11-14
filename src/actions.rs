@@ -6025,9 +6025,20 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Ok(());
                 }
             }
+            // What the armoury lent goes back first, and is lent no more (chat notes 348.1, 350.1).
+            let me_c = world.characters.get_mut(cid).unwrap();
+            for (k, n) in &items {
+                let back = me_c.lent.get(k).copied().unwrap_or(0).min(*n);
+                if back > 0 {
+                    bag_take(&mut me_c.lent, k, back);
+                    if !me_c.declined.contains(k) {
+                        me_c.declined.push(k.clone());
+                    }
+                }
+            }
             stock_moved(world, cid, &items, true);
             tally(world, content, cid, &items, true);
-            log.push(tick, "deposit", Some(&here), &[cid], format!("{me} adds {} to the stockpile{from_home}.", bag_text_coins(content, &items)));
+            log.push(tick, "deposit",Some(&here), &[cid], format!("{me} adds {} to the stockpile{from_home}.", bag_text_coins(content, &items)));
             start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
         }
         Action::Sell { items } => {
@@ -8109,7 +8120,9 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     for (k, v) in &goods {
         bag_take(&mut f.stockpile, k, *v);
     }
-    char_give(world.characters.get_mut(cid).unwrap(), &items);
+    let me_c = world.characters.get_mut(cid).unwrap();
+    char_give(me_c, &items);
+    me_c.declined.retain(|k| !goods.contains_key(k));
     stock_moved(world, cid, &goods, false);
     tally(world, content, cid, &items, false);
     // A treasure leaving the store is marked there, with the taker's name if another of the people saw it:
@@ -8810,7 +8823,7 @@ pub fn armoury(world: &mut World, content: &Content, log: &mut Log) {
             });
             let c = &world.characters[cid];
             let store = &world.factions[&fid].stockpile;
-            let held = |kind: &'static str| store.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(move |(_, i)| i.kind == kind && i.power > 0);
+            let held = |kind: &'static str| store.iter().filter(|(k, n)| **n > 0 && !c.declined.contains(k)).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(move |(_, i)| i.kind == kind && i.power > 0);
             let rank = |i: &crate::content::ItemDef| (skill_level(c, &i.arm), i.power);
             let mut swaps: Vec<(String, Option<String>)> = Vec::new();
             if let Some((k, i)) = held("weapon").max_by_key(|(_, i)| rank(i)) {
@@ -20418,6 +20431,28 @@ mod tests {
         hand_over(&mut w, &c, "edda", &pete, &sell, &mut log).unwrap();
         let err = crate::economy::trade(&mut w, &c, &pete, &sell, &Bag::new(), &mut log).unwrap_err();
         assert!(err.contains("lent you"), "{err}");
+    }
+
+    #[test]
+    // Bug: Beard and Ted stored their lent greataxes for the Pact's reserve and each dawn the armoury
+    // lent them back, seven times in session 1557 (chat notes 348.1, 350.1).
+    fn what_one_puts_back_the_armoury_does_not_lend_again() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: "forge".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        w.factions.get_mut("ashford").unwrap().stockpile = Bag::from([("sword".to_string(), 1)]);
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::new());
+        for o in w.characters.values_mut().filter(|o| o.id != "edda") {
+            o.place = "quarry".into();
+        }
+        armoury(&mut w, &c, &mut log);
+        assert_eq!(w.characters["edda"].lent.get("sword"), Some(&1));
+        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("sword".to_string(), 1)]) }, "", &mut log).unwrap();
+        assert!(w.characters["edda"].lent.is_empty(), "the lent mark goes with it");
+        armoury(&mut w, &c, &mut log);
+        assert_eq!((w.characters["edda"].inventory.get("sword"), w.factions["ashford"].stockpile.get("sword")), (None, Some(&1)));
     }
 
     #[test]

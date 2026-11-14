@@ -1412,6 +1412,11 @@ pub struct Character {
     /// What the armoury lent one from one's people's store: still theirs, so no market buys it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lent: Bag,
+    /// Gear one put back that the armoury lent: it lends one none of it again until one takes it out
+    /// oneself. Beard and Ted stored their lent greataxes for the Pact's reserve and dawn handed them
+    /// back, seven times in session 1557 (chat notes 348.1, 350.1).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub declined: Vec<String>,
     /// Masked as someone else until a tick: others here see this name, people and alias.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guise: Option<Guise>,
@@ -1628,6 +1633,7 @@ impl Character {
             held: 0,
             chest: Bag::new(),
             lent: Bag::new(),
+            declined: Vec::new(),
             guise: None,
             faith: String::new(),
             seen: BTreeMap::new(),
