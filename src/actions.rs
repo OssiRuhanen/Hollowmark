@@ -14230,10 +14230,15 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
         // Björn set off 6h to Old Barrow at hunger 69 with no food, was beaten down there and starved (session 241).
         // Vaelith, robbed of their water at hunger 46, saw no warning and set off 22h with neither (session 914).
-        let warn = if let Some((hours, what)) = want_in(world, content, c, 24.0) {
+        // Stellari, health 17 and no food, set off 32h home to Isola Ardente told only "starving in
+        // about 23h", and died on the road (session 1554): name the listed places one would not reach.
+        let longest = near.iter().map(|(_, (h, _))| *h as f32).fold(24.0, f32::max);
+        let warn = if let Some((hours, what)) = want_in(world, content, c, longest) {
+            let beyond: Vec<String> = near.iter().filter(|(_, (h, _))| *h as f32 > hours).map(|(_, (h, p))| format!("{} {h}h", world.place_name(p))).collect();
+            let past = if beyond.is_empty() { String::new() } else { format!("; you would starve on the road to {}", beyond.join(", ")) };
             // Enna Holt, starving with bread 2h off, was told a fall on the road leaves little to
             // live on; she rested four times, slept and died (session 481).
-            if hours < 6.0 { format!(" (you carry no {what} and are starving: get {what} here or go to the nearest now; waiting or sleeping without it kills you)") } else { format!(" (WARNING: you carry no {what}; you will be starving in about {hours:.0}h awake, and a fall on the road leaves you little to live on; take some first)") }
+            if hours < 6.0 { format!(" (you carry no {what} and are starving: get {what} here or go to the nearest now; waiting or sleeping without it kills you)") } else if hours >= 24.0 && beyond.is_empty() { String::new() } else { format!(" (WARNING: you carry no {what}; you will be starving in about {hours:.0}h awake, and a fall on the road leaves you little to live on; take some first{past})") }
         } else {
             String::new()
         };
