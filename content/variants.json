@@ -456,7 +456,14 @@
     "id": "buys_only",
     "born": 1533,
     "note": "Selling into a full market was the session's second failure (1533: 'holds 39 cooked fish and pays nothing for more' x6 at the Obsidian Athenaeum, and wheat, berries and egg 'does not deal in' x5), though the option lists what it pays for. A wording made sharper, some 15 chars longer: does 'it buys only these' keep sales to the listed goods and send the rest to folk?",
-    "replace": [["trade at the market here (it pays you:", "trade at the market here (it buys only these, paying:"]]
+    "replace": [["trade at the market here (it pays you:", "trade at the market here (it buys only these, paying:"]],
+    "ended": "even: with others 34.1% vs plain 32.5%, failed 9.3% vs 10.0%, idle 13.8% vs 12.2%, deeds 43.9% vs 43.3% (all within 2), 0% shorter, 3,131 decisions (session 1549)"
+  },
+  {
+    "id": "bare_order",
+    "born": 1549,
+    "note": "A cut of the order option's wording (session 1549): 'order goods from a maker, or on the board here with no maker (pay up to N coins, held until delivered)' sits in most days (157 chars a prompt, the day's fifth longest), while 8 orders were placed in 1,220 decisions and dye alone was ordered 174 times since tick 140000. The night's rules and the failure text say how the board and makers work. Does the day order as well with only 'order goods (pay up to N coins)'?",
+    "replace": [["order goods from a maker, or on the board here with no maker (pay up to", "order goods (pay up to"], [" coins, held until delivered)", " coins)"]]
   },
   {
     "id": "lean_night_lists",

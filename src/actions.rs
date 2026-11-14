@@ -14499,7 +14499,7 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
 /// A people's secret alliances and weddings are in cipher while a cipher wheel (once the sealed
 /// cipher case, folded in at craft wake 1363) lies in their store, unless the one reading carries a cipher wheel: Corvin Thorne of the Library wanted a cipher
 /// case for a spymaster (session 889), while Ashford and the Brotherhood kept a secret pact any pry could find.
-/// So are one's own while they carry a reply-sealed letter case (`own`, their pack): Seraphine Voss wanted
+/// So are one's own while they carry a cipher wheel (`own`, their pack; the letter case folded in, 1549): Seraphine Voss wanted
 /// marriages and bargains kept in the hand of those who made them, not in any archive's (session 910).
 fn sealed(world: &World, content: &Content, fid: &str, own: &Bag, reader: &Character) -> bool {
     let has = |b: &Bag, f: fn(&crate::content::ItemDef) -> bool| b.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(f));
@@ -21803,15 +21803,15 @@ mod tests {
         assert!(found(&mut w, &mut log));
     }
 
-    // Rule: a carried reply-sealed letter case keeps its bearer's secret wedding from prying, unless the pryer carries a cipher wheel.
+    // Rule: a carried cipher wheel (the reply-sealed letter case folded in, craft wake 1549) keeps its bearer's secret wedding from prying, unless the pryer carries one too.
     #[test]
-    fn a_letter_case_seals_a_secret_wedding() {
+    fn a_carried_cipher_seals_a_secret_wedding() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
         let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.spouse, victim.wed_secret, victim.inventory) = (place, "edda".into(), true, Bag::from([("reply_seal_case".to_string(), 1)]));
+        (victim.place, victim.spouse, victim.wed_secret, victim.inventory) = (place, "edda".into(), true, Bag::from([("cipher_wheel".to_string(), 1)]));
         let found = |w: &mut World, log: &mut Log| (0..20).any(|_| pry(w, &c, "edda", &v, "married spouse", log).unwrap().contains("is secretly married to"));
         assert!(!found(&mut w, &mut log));
         w.characters.get_mut("edda").unwrap().inventory.insert("cipher_wheel".into(), 1);
