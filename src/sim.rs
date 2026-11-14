@@ -3332,6 +3332,9 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(p) = v.get("plan").and_then(|p| p.as_str()) {
         c.mind.plan = p.chars().take(800).collect();
     }
+    if content.creeds.get(&c.faction).is_some_and(|d| d.kin_known) {
+        c.mind.ask = v.get("ask").and_then(|a| a.as_str()).map(|a| a.trim().chars().take(200).collect()).unwrap_or_default();
+    }
     if let Some(p) = v.get("patrol").and_then(|p| p.as_bool()) {
         c.patrol = p;
     }

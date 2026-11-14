@@ -1911,6 +1911,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             if !kin.is_empty() {
                 let _ = writeln!(s, "Your people elsewhere: {}.", kin.join("; "));
             }
+            s.push_str(&crew_word(world, content, c));
         }
         let mut mine: BTreeMap<String, u32> = BTreeMap::new();
         for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)) {
@@ -1970,6 +1971,23 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
 
 /// What a lich must know of itself: Nagash wandered to the Crossroads and bought a sword, not
 /// knowing what he was.
+/// The crew word (the Brotherhood's proposal, session 1559): what each of a kin_known people
+/// asked of the rest last night, and who is hurt or held, so they answer without a meeting.
+fn crew_word(world: &World, content: &Content, c: &Character) -> String {
+    if !content.creeds.get(&c.faction).is_some_and(|d| d.kin_known) {
+        return String::new();
+    }
+    let word: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction).filter_map(|o| {
+        let mut need = vec![];
+        if o.health < 50.0 { need.push(format!("wounded, health {:.0}", o.health)); }
+        if let Some((_, by)) = &o.fettered { need.push(format!("in {}'s fetters", world.char_name(by))); }
+        if o.gaoled > world.tick { need.push("in gaol".into()); }
+        if !o.mind.ask.is_empty() { need.push(format!("\"{}\"", o.mind.ask)); }
+        (!need.is_empty()).then(|| format!("{} [{}] at {}: {}", o.name, o.id, world.place_name(&o.place), need.join(", ")))
+    }).collect();
+    if word.is_empty() { String::new() } else { format!("Your people ask of you: {}.\n", word.join("; ")) }
+}
+
 fn lich_line(c: &Character) -> String {
     if !c.lich {
         return String::new();
@@ -2352,6 +2370,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&named_away(world, c));
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
+    s.push_str(&crew_word(world, content, c));
     s.push_str(&meetings(world, c));
     // No "need N more X: sources" under each goal: the night plans where goods come from (variant
     // no_need_lines won, with others 27.3% vs 24.3%, deeds 46.6% vs 47.8%, 9% shorter, session 1459).
@@ -3232,7 +3251,11 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let now = match c.share.as_str() { "people" => "people", "half" => "half", _ => "own" };
         format!(",\n  \"share\": \"where what you bring home goes when it is unpacked: own (your home or chest), people (your people's store) or half (now {now}); leave out to keep it\"")
     };
-    let extra = [secret, whisper, path, &votes, stances, vow, &nature, &patrol, &share].concat();
+    // The crew word: a people that knows where its own are tells them what it needs.
+    let ask = if content.creeds.get(&c.faction).is_some_and(|d| d.kin_known) {
+        ",\n  \"ask\": \"optional, your word to your people for tomorrow, under 200 characters: the deed you go to, where and when, and the help or goods you need of them (they see it all day and choose; one in danger says so); leave out if you need nothing\""
+    } else { "" };
+    let extra = [secret, whisper, path, &votes, stances, vow, &nature, &patrol, &share, ask].concat();
     let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,
@@ -3378,7 +3401,10 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     let members: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction).collect();
     // The Brotherhood is told where its brothers are already.
     let kin_known = content.creeds.get(&c.faction).is_some_and(|d| d.kin_known);
-    let kin: Vec<String> = members.iter().filter(|o| o.id != c.id).map(|o| format!("{}{}{}", o.name, if kin_known { String::new() } else { format!(" at {}", world.place_name(&o.place)) }, o.mind.goals.first().map(|g| format!(" (aim: {})", short(g.text.trim_end_matches('.'), 60))).unwrap_or_default())).collect();
+    let kin: Vec<String> = members.iter().filter(|o| o.id != c.id).map(|o| {
+        let ask = if o.mind.ask.is_empty() { String::new() } else { format!(", asked of you today: \"{}\"", o.mind.ask) };
+        format!("{}{}{}", o.name, if kin_known { String::new() } else { format!(" at {}", world.place_name(&o.place)) }, o.mind.goals.first().map(|g| format!(" (aim: {}{ask})", short(g.text.trim_end_matches('.'), 60))).unwrap_or_default())
+    }).collect();
     if !kin.is_empty() {
         let _ = writeln!(s, "Your people: {}.", kin.join("; "));
     }
@@ -3722,6 +3748,24 @@ mod tests {
         assert_eq!(debts_due(&w, &content, &c), "");
         c.inventory.insert("plank".into(), 2);
         assert!(debts_due(&w, &content, &c).starts_with("You OWE 2 plank"), "{}", debts_due(&w, &content, &c));
+    }
+
+    // Rule: a kin_known people's word asked at night reaches the others by day, and a night
+    // that asks nothing takes it back (the Brotherhood's crew word, session 1559).
+    #[test]
+    fn a_brothers_night_ask_is_seen_by_kin_until_the_next_night() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let mut content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let fid = w.characters["edda"].faction.clone();
+        content.creeds.insert(fid.clone(), crate::content::CreedDef { text: "crew".into(), day: String::new(), no_theft_within: false, kin_known: true, calling_card: false, shared_goods: false, raise_own: false });
+        let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        w.characters.get_mut(&other).unwrap().faction = fid;
+        crate::sim::apply_reflection(&mut w, &content, &other, &serde_json::json!({"ask": "stone to the harbour at noon"}));
+        w.characters.get_mut(&other).unwrap().health = 100.0;
+        assert!(crew_word(&w, &content, &w.characters["edda"]).contains("\"stone to the harbour at noon\""));
+        crate::sim::apply_reflection(&mut w, &content, &other, &serde_json::json!({}));
+        assert_eq!(crew_word(&w, &content, &w.characters["edda"]), "");
     }
 
     // Bug: beeswax also melts from candle ends, so dipping candles from beeswax was dropped as a loop

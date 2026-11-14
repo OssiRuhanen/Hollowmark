@@ -1143,6 +1143,10 @@ pub struct Mind {
     pub threads: Vec<Thread>,
     pub goals: Vec<Goal>,
     pub plan: String,
+    /// The crew word: what one asked of one's people last night (a `kin_known` creed), seen by them
+    /// till the next night (the Brotherhood's proposal, session 1559).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ask: String,
     /// What last night asked to look up (lore.rs), answered in tonight's view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub look: Vec<String>,
