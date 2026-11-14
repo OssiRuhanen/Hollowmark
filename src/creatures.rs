@@ -954,8 +954,10 @@ pub fn quarry(world: &World, content: &Content, m: &Creature) -> Option<String> 
     world.characters.values().find(|c| c.alive && c.inventory.contains_key(item)).map(|c| c.id.clone())
 }
 
-/// The price on a head that draws a bounty hunter into the valley.
-pub const HUNTED: u32 = 2000;
+/// The price on a head that draws a bounty hunter into the valley. At 2,000 none had come since
+/// slain hunters cut Rufus's 5,800 to 1,748, while 1,634 lay on Ted and 1,400 on Alban, and bands
+/// raised against them disbanded at a fifth's odds (w1, session 1556).
+pub const HUNTED: u32 = 1500;
 
 /// The living one with the highest price on their head, at least HUNTED.
 pub fn most_wanted(world: &World) -> Option<String> {
