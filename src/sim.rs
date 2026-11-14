@@ -1411,6 +1411,10 @@ impl<'a> Sim<'a> {
         // Velori, queued to walk home from the Grey Moor, was driven by a highwayman to Rustwater Gully,
         // set off on its 30h road as planned and starved on it (session 1509): one who fled is asked again.
         let go = go && (st.at.is_empty() || st.at == c.place);
+        // Raivo came to the Wolf-Queen's Cairn for its paymaster's silver, fought its wight with the road
+        // home queued and walked off from 1,800 coins on the ground (session 1562): a fortune at one's feet asks again.
+        let fortune = || world.places[&c.place].ground.iter().map(|(k, n)| n * if k == crate::state::COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) }).sum::<u32>() >= 500;
+        let go = go && !(matches!(st.action, Action::Move { .. }) && fortune());
         // The Crimson Pact asked that one gathering iron where only 40 lie go on to the stone their
         // people need (session 681): a dry source turns steady work to the richest other one here
         // that one's people's store holds under 30 of, or one's plan or goals name.
@@ -3682,8 +3686,19 @@ mod tests {
         assert!(sim.keep_steady("edda") && sim.world.characters["edda"].steady.is_none());
         // Bug (session 1509): Velori, driven off to another place by a highwayman, walked the queued road from there and starved.
         let c = sim.world.characters.get_mut("edda").unwrap();
-        (c.activity, c.steady) = (None, Some(Steady { at: "elsewhere".into(), ..st }));
+        (c.activity, c.steady) = (None, Some(Steady { at: "elsewhere".into(), ..st.clone() }));
         assert!(!sim.keep_steady("edda"));
+        // Bug (session 1562): Raivo walked the queued road home from 1,800 coins lying at his feet.
+        let here = sim.world.characters["edda"].place.clone();
+        let to = sim.world.places.keys().find(|p| **p != here && sim.world.route(&here, p, "edda").is_some()).unwrap().clone();
+        let road = Steady { action: Action::Move { to, carry: Bag::new() }, at: here.clone(), ..st };
+        sim.world.characters.get_mut("edda").unwrap().steady = Some(road.clone());
+        sim.world.places.get_mut(&here).unwrap().ground.insert("coins".into(), 1800);
+        assert!(!sim.keep_steady("edda"));
+        sim.world.places.get_mut(&here).unwrap().ground.clear();
+        let c = sim.world.characters.get_mut("edda").unwrap();
+        (c.activity, c.steady) = (None, Some(road));
+        assert!(sim.keep_steady("edda"));
     }
 
     // Bug (session 914): Vaelith, with no food or water, set off 22h as queued and died of thirst on the road.
