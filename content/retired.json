@@ -619,5 +619,6 @@
   "honey_cask": "queens_mead",
   "seal_honey_cask": "brew_queens_mead",
   "silver_medal": "reliquary",
-  "strike_silver_medals": "gild_reliquary"
+  "strike_silver_medals": "gild_reliquary",
+  "weave_linen": "spin_linen"
 }
