@@ -6414,11 +6414,27 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // coins, Rufus a glass bottle 18 times, an hour each (chat note 309.1): a new price on the
                 // board draws no one who does not come by. A named maker or another board still takes it.
                 if o.maker.is_empty() && maker.is_empty() && o.place == here && tick < o.tick + 24 {
+                    // A dearer bid is a market's signal, not churn: Seraphine raised 2 honey from 40 to 50 and 100,
+                    // Rufus 2 glass bottles from 10 to 200, all refused (8 of 87 failures, session 1545).
+                    // A raise in each one's pay stands in place; a lower price is still refused.
+                    if pay as u64 * o.count as u64 > o.pay as u64 * count as u64 {
+                        if pay > c.coins + o.pay {
+                            return Err(format!("raising it holds {pay} coins from your purse, and {}", purse_short(world, content, &c, c.coins + o.pay)));
+                        }
+                        let (id, was) = (o.id, o.pay);
+                        world.characters.get_mut(cid).unwrap().coins = c.coins + was - pay;
+                        if let Some(x) = world.orders.iter_mut().find(|x| x.id == id) {
+                            (x.count, x.pay) = (count, pay);
+                        }
+                        log.push(tick, "order", Some(&here), &[cid], format!("{me} raises order #{id} on the board at {} to {count} {} for {pay} coins (was {was}).", world.place_name(&here), content.item_name(&item)));
+                        start(world, cid, action, "raising an order".into(), 1, why, Bag::new());
+                        return Ok(());
+                    }
                     let mut src = crate::view::missing_sources(world, content, &c, &item);
                     src.retain(|s| !s.starts_with("your order"));
                     crate::view::rank_sources(&c, &mut src);
                     let ways = if src.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(&item), src.into_iter().take(3).collect::<Vec<_>>().join(", ")) };
-                    return Err(format!("your order #{} for {} {} has stood on the board here since {} at {} coins: posting it again at another price draws no one who does not come by; leave it standing and do other work, name a maker, or get it another way{ways}", o.id, o.count, content.item_name(&item), clock(o.tick), o.pay));
+                    return Err(format!("your order #{} for {} {} has stood on the board here since {} at {} coins: posting it again for less draws no one who does not come by; raise its pay, leave it standing and do other work, name a maker, or get it another way{ways}", o.id, o.count, content.item_name(&item), clock(o.tick), o.pay));
                 }
             }
             let purse = c.coins + old.as_ref().map_or(0, |o| o.pay);
@@ -14606,7 +14622,7 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }).collect();
     if c.coins > 0 && mine.len() < 3 {
         // Session 228: Ansel picked this nine times "to wait for" his standing order of matched weights, and failed each time.
-        let again = if held { "it stands till then unless you name a maker" } else { "ordering again replaces it" };
+        let again = if held { "it stands till then unless you raise its pay or name a maker" } else { "ordering again replaces it" };
         let standing = if mine.is_empty() { String::new() } else { format!(" (on order: {}; {again})", mine.join(", ")) };
         // Session 366: Lyra, 3 coins in purse, ordered 4 bread for 8 five times; Severine offered 89 with 4-10 three times.
         out.push(Choice {
@@ -16511,8 +16527,12 @@ mod tests {
         w.characters.get_mut("edda").unwrap().coins = 100;
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "none".into() }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
-        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap_err();
+        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 30, maker: String::new() }, "", &mut log).unwrap_err();
         assert!(e.contains("has stood on the board"), "{e}");
+        // Session 1545: Seraphine's dearer bids for honey (40, 50, 100) were refused as churn; a raise stands in place.
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        assert_eq!((w.orders.len(), w.orders[0].pay, w.characters["edda"].coins), (1, 60, 40));
         // Session 1539: the option still said "ordering again replaces it", and 9 re-posts failed.
         let mut out = Vec::new();
         order_choices(&w, &c, &w.characters["edda"], &mut out);
