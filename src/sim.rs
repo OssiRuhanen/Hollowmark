@@ -1324,13 +1324,23 @@ impl<'a> Sim<'a> {
             let settled = !actions::travelling(&lead);
             // Father Cain rallied at the Stair and went home to Bloodbriar; Roadman, just home, was sent
             // back down the 14h road to an empty rally (session 1335). A leader who leaves calls it off.
-            if b.rally && !b.at.is_empty() && (!settled || lead.place != b.at) {
+            let going = actions::bound_for(&lead).is_some_and(|(to, _)| to == b.at);
+            if b.rally && !b.at.is_empty() && !going && (!settled || lead.place != b.at) {
                 world.bands[i].rally = false;
                 let text = format!("You left {} where you rallied your band, so the rally is called off; rally it again where you stand.", world.place_name(&b.at));
                 let c = world.characters.get_mut(&b.leader).unwrap();
                 c.mind.today.push_back(text);
                 i += 1;
                 continue;
+            }
+            // The foe set off last hour for where the band would win: the leader hears of it.
+            if let Some((to, when)) = world.characters.get(&b.target).filter(|o| !crate::wyrm::is(o) && o.activity.as_ref().is_some_and(|a| a.started + 1 == tick)).and_then(actions::bound_for) {
+                if to != lead.place && actions::hunt_odds_at(world, self.content, &b, &[], to) >= actions::PATROL_ODDS {
+                    let text = format!("{} is on the road to {}, there at {}: your band would win there; rally it there to lie in wait.", world.char_name(&b.target), world.place_name(to), clock(when));
+                    let c = world.characters.get_mut(&b.leader).unwrap();
+                    c.stirred = true;
+                    c.mind.today.push_back(text);
+                }
             }
             let at = if b.rally && !b.at.is_empty() { b.at.clone() } else { lead.place.clone() };
             // Gareth went with Raivo to deliver grindstones, fetch honey and hunt in Greenwood for two
@@ -1495,14 +1505,16 @@ impl<'a> Sim<'a> {
     fn hunt(&mut self, id: &str) -> bool {
         let (world, content, tick) = (&self.world, self.content, self.world.tick);
         let c = &world.characters[id];
-        let Some(b) = world.bands.iter().find(|b| b.leader == id && tick < b.march && world.characters.get(&b.target).is_some_and(|f| f.alive)) else { return false };
+        // The wyrm is fought only in its lair, by the leader's own choice (assail).
+        let Some(b) = world.bands.iter().find(|b| b.leader == id && tick < b.march && world.characters.get(&b.target).is_some_and(|f| f.alive && !crate::wyrm::is(f))) else { return false };
         if (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 || actions::hunt_odds(world, content, b, &[]) < actions::PATROL_ODDS {
             return false;
         }
         let (bid, foe) = (b.id, &world.characters[&b.target]);
-        let (action, label, road) = if foe.place != c.place {
-            let Some(r) = world.route(&c.place, &foe.place, &c.id) else { return false };
-            (Action::Move { to: foe.place.clone(), carry: Bag::new() }, format!("with the band, goes after {} to {}", foe.name, world.place_name(&foe.place)), r.0)
+        let at = actions::foe_at(world, &foe.id);
+        let (action, label, road) = if at != c.place {
+            let Some(r) = world.route(&c.place, &at, &c.id) else { return false };
+            (Action::Move { to: at.clone(), carry: Bag::new() }, format!("with the band, goes after {} to {}", foe.name, world.place_name(&at)), r.0)
         } else if actions::travelling(foe) || actions::in_sanctuary(foe) {
             return false;
         } else {
@@ -4178,6 +4190,36 @@ mod tests {
         (c.place, c.activity) = (far.clone(), None);
         assert!(sim.hunt("edda"));
         assert!(sim.world.ambushes.iter().any(|a| a.victim == foe && a.attacker == "edda"));
+    }
+
+    // Rule: a band lies in wait where its foe on the road is going, its rally there standing while
+    // the leader is on the way (Bob sat at 0% at Bloodbriar and slipped out to Spice Isle by night
+    // while Velora's band against him broke up, session 1542).
+    #[test]
+    fn a_band_rallies_where_its_foe_is_going() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let fid = w.characters["edda"].faction.clone();
+        let foe = w.characters.values().find(|o| o.faction != fid && !crate::wyrm::is(o)).unwrap().id.clone();
+        let place = w.characters["edda"].place.clone();
+        let far = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some() && w.route(&place, p, &foe).is_some()).unwrap().clone();
+        for id in ["edda", foe.as_str()] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.asleep, c.activity, c.alive, c.hunger, c.thirst, c.tired) = (place.clone(), false, None, true, 0.0, 0.0, 0.0);
+        }
+        let tick = w.tick;
+        w.bands.push(crate::state::Band { id: 1, leader: "edda".into(), target: foe.clone(), members: vec![], rally: false, at: String::new(), since: tick, march: 0 });
+        begin(&mut w, &content, &foe, Action::Move { to: far.clone(), carry: Bag::new() }, "", &mut log).unwrap();
+        assert_eq!(actions::foe_at(&w, &foe), far);
+        let o = actions::choices(&w, &content, "edda").into_iter().find(|o| o.label.starts_with("rally your band at")).expect("a rally where the foe goes");
+        assert_eq!(o.template["target"], far.as_str());
+        begin(&mut w, &content, "edda", Action::Band { target: far.clone(), join: 0, rally: true, leave: false }, "", &mut log).unwrap();
+        assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.bands();
+        assert!(sim.world.bands[0].rally && sim.world.bands[0].at == far, "the leader on the way keeps the rally");
     }
 
     // Rule: a band may be raised against an enemy people's store, and its leader's view and the

@@ -186,6 +186,14 @@ pub fn travelling(c: &Character) -> bool {
     matches!(c.activity.as_ref().map(|a| &a.action), Some(Action::Move { .. })) || matches!(c.activity.as_ref().map(|a| &a.action), Some(Action::Raid { on, .. }) if !on.is_empty())
 }
 
+/// Where one on the road is going, and when they come there.
+pub fn bound_for(c: &Character) -> Option<(&str, u64)> {
+    c.activity.as_ref().and_then(|a| match &a.action {
+        Action::Move { to, .. } => Some((to.as_str(), a.ends)),
+        _ => None,
+    })
+}
+
 /// Who holds `c` in fetters, while they hold; one wasting with hunger or thirst works free, and
 /// so does one whose captor is dead or gone from them.
 pub fn fettered_by<'a>(world: &World, c: &'a Character) -> Option<&'a str> {
@@ -2735,11 +2743,24 @@ pub fn patrol_goal(world: &World, c: &Character) -> Option<(String, u64)> {
 /// The odds of a band against one person, all of it (and `more`) against them where they stand,
 /// with their people awake there and their guards.
 pub fn hunt_odds(world: &World, content: &Content, b: &crate::state::Band, more: &[&Character]) -> f32 {
+    hunt_odds_at(world, content, b, more, &foe_at(world, &b.target))
+}
+
+/// Where a band would meet its foe: where they stand, or, on the road, where they are going. Bob
+/// sat 0% at Bloodbriar among the Pact while Velora's band stood against him, and slipped out to
+/// Spice Isle by night with none to meet him (session 1542): one on the road is met at its end.
+pub fn foe_at(world: &World, target: &str) -> String {
+    world.characters.get(target).and_then(|o| bound_for(o).map(|(to, _)| to.to_string())).unwrap_or_else(|| world.foe_place(target))
+}
+
+/// The band's odds against its foe at `at`, with those of the foe's people there and their guards,
+/// and the foe's company on the road with them.
+pub fn hunt_odds_at(world: &World, content: &Content, b: &crate::state::Band, more: &[&Character], at: &str) -> f32 {
     let foe = &world.characters[&b.target];
     let mut fs: Vec<crate::combat::Fighter> = std::iter::once(&b.leader).chain(&b.members).map(|m| &world.characters[m]).chain(more.iter().copied()).map(|x| crate::combat::person(x, content, 0, "steady", "")).collect();
     fs.push(crate::combat::person(foe, content, 1, "steady", ""));
-    fs.extend(world.characters.values().filter(|x| x.alive && x.id != foe.id && x.faction == foe.faction && x.place == foe.place && !travelling(x)).map(|x| crate::combat::person(x, content, 1, "steady", "")));
-    fs.extend(crate::combat::guards(world, content, &foe.faction, &foe.place, 1));
+    fs.extend(world.characters.values().filter(|x| x.alive && x.id != foe.id && ((x.faction == foe.faction && x.place == at && !travelling(x)) || (x.follows == foe.id && travelling(x)))).map(|x| crate::combat::person(x, content, 1, "steady", "")));
+    fs.extend(crate::combat::guards(world, content, &foe.faction, at, 1));
     crate::combat::chance(&fs)
 }
 
@@ -4827,7 +4848,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             let b = world.bands.iter().find(|b| target.trim().trim_start_matches('#').parse() == Ok(b.id) || target.contains(&format!("{}'s against {}", b.leader, b.target))).unwrap();
             Action::Band { target: String::new(), join: b.id, rally, leave }
         }
-        Action::Band { target, join, rally, leave } => Action::Band { target: if target.is_empty() || world.factions.contains_key(&target) { target } else { find_char(world, &target) }, join, rally, leave },
+        Action::Band { target, join, rally, leave } => Action::Band { target: if target.is_empty() || world.factions.contains_key(&target) { target } else if rally { find_place(world, &target) } else { find_char(world, &target) }, join, rally, leave },
         // A masked prisoner is offered as "stranger999": freeing that name found nobody (review of Oct 23).
         Action::Free { who, bail } => Action::Free { who: find_char(world, &who), bail },
         Action::Arrest { who } => Action::Arrest { who: find_char(world, &who) },
@@ -6513,11 +6534,20 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Ok(());
             }
             if rally {
-                let Some(b) = mine.and_then(|id| world.bands.iter_mut().find(|b| b.id == id && b.leader == cid)) else { return Err("you lead no band".into()) };
-                (b.rally, b.at) = (true, here.clone());
+                let Some(id) = mine.filter(|id| world.bands.iter().any(|b| b.id == *id && b.leader == cid)) else { return Err("you lead no band".into()) };
+                // A rally where the foe on the road is going: the leader sets off there too.
+                let at = if target.is_empty() || target == here { here.clone() } else {
+                    if !world.places.contains_key(&target) {
+                        return Err(format!("'{target}' is no place to rally at"));
+                    }
+                    begin(world, content, cid, Action::Move { to: target.clone(), carry: Bag::new() }, why, log)?;
+                    target.clone()
+                };
+                let b = world.bands.iter_mut().find(|b| b.id == id).unwrap();
+                (b.rally, b.at) = (true, at.clone());
                 let all: Vec<String> = std::iter::once(cid.to_string()).chain(b.members.iter().cloned()).collect();
                 let all: Vec<&str> = all.iter().map(String::as_str).collect();
-                log.push(tick, "band", Some(&here), &all, format!("{me} rallies their band to {}: every member comes.", world.place_name(&here)));
+                log.push(tick, "band", Some(&here), &all, format!("{me} rallies their band to {}: every member comes.", world.place_name(&at)));
                 return Ok(());
             }
             if mine.is_some() {
@@ -10013,6 +10043,11 @@ pub const OUTLAW: u32 = 500;
 /// May one of `fid` band against `target`: an enemy, an enemy people's store (not the wyrm's
 /// hoard: its lair is fought, not raided), or an outlaw.
 pub fn band_foe(world: &World, target: &str, fid: &str) -> bool {
+    // The Old Wyrm is every people's foe: Roadman George bore the whole chart into its lair alone with
+    // a greataxe (24 of 3000) while nine of the Pact carried fourteen (session 1542).
+    if world.characters.get(target).is_some_and(|o| crate::wyrm::is(o) && o.alive) {
+        return crate::wyrm::of_people(world, fid).is_none();
+    }
     world.foe_people(target).is_some_and(|f| (world.is_hostile(f, fid) && (target != f || crate::wyrm::of_people(world, f).is_none())) || (target != f && f != fid && bounty_on(world, target) >= OUTLAW))
 }
 
@@ -13597,7 +13632,14 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             }
             // Nick's band gathered at Bloodbriar for the Stair; the rally left his list, "disband" took
             // its number, and the next step of his plan "rally band and raid" disbanded it (session 1296).
-            let foe = world.foe_place(&b.target);
+            let foe = foe_at(world, &b.target);
+            // The foe on the road is lain in wait for where they are going.
+            if let Some((to, at)) = world.characters.get(&b.target).filter(|o| !crate::wyrm::is(o)).and_then(bound_for).filter(|(to, _)| *to != c.place && !(b.rally && b.at == *to)) {
+                if let Some(h) = world.distances(&c.place, &c.id).get(to) {
+                    let p = crate::combat::percent(hunt_odds_at(world, content, b, &[], to));
+                    out.push(Choice { label: format!("rally your band at {} ({h}h), where {} comes at {}: all of you there win {p}; you and they go there", world.place_name(to), b.target, clock(at)), template: json!({"verb":"band","rally":true,"target":to}), args: "" });
+                }
+            }
             if world.tick < b.march && foe != c.place {
                 if let Some(h) = world.distances(&c.place, &c.id).get(&foe) {
                     out.push(Choice { label: format!("march your band on {} at {} ({h}h): they go with you", world.foe_name(&b.target), world.place_name(&foe)), template: json!({"verb":"move","to":foe}), args: "" });
@@ -13637,6 +13679,11 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                         }
                         format!("with you {side} vs their store's defense about {def}: win {} in 100{more}, a twentieth of their {} coins to each raider{treasures}", raid_chance(side, def), f.treasury)
                     }
+                    None if crate::wyrm::is(&world.characters[&b.target]) => match world.wyrm.bane.as_ref() {
+                        Some(k) if c.inventory.get(k).is_some_and(|n| *n > 0) => format!("you bear {k}, the one blade that wounds it, in its lair"),
+                        Some(k) => format!("only {k} wounds it, and you carry none"),
+                        None => "what wounds it is carved in its lair".into(),
+                    },
                     None => format!("with you {side} vs their {}{}", strength(&world.characters[&b.target], content), match bounty_on(world, &b.target) { 0 => String::new(), n => format!(", {n} coins on their head shared alike") }),
                 };
                 (b.id, format!("#{} {}'s against {} ({} strong; {stake})", b.id, b.leader, b.target, b.members.len() + 1))
@@ -13650,7 +13697,9 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             }
             let (named, peoples) = named_foes_and_peoples(world, content, c);
             let stores = peoples.into_iter().filter(|f| crate::wyrm::of_people(world, f).is_none());
-            let foes: Vec<&str> = named.into_iter().map(|o| &o.id).chain(stores).filter(|t| !world.bands.iter().any(|b| &b.target == *t)).map(String::as_str).collect();
+            // One who knows what wounds the wyrm, or bears the chart to its lair, may raise a band on it.
+            let wyrm = world.characters.values().find(|o| crate::wyrm::is(o) && o.alive && o.faction != c.faction).filter(|_| crate::wyrm::knows_bane(c) || crate::wyrm::whole_chart(world, &c.id)).map(|o| &o.id);
+            let foes: Vec<&str> = named.into_iter().map(|o| &o.id).chain(stores).chain(wyrm).filter(|t| !world.bands.iter().any(|b| &b.target == *t)).map(String::as_str).collect();
             if !foes.is_empty() {
                 out.push(Choice { label: format!("raise and lead a band against an enemy or their people's store: {}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
             }

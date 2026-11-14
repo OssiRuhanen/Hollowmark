@@ -495,7 +495,8 @@ pub fn pay(world: &mut World, content: &Content, cid: &str, coins: u32, items: &
 /// No blade, theft, bond or lesson touches the wyrm; talk, gifts, offers and letters reach it.
 pub fn beyond(world: &World, action: &Action) -> Option<String> {
     let v = serde_json::to_value(action).ok()?;
-    if matches!(v["verb"].as_str()?, "talk" | "give" | "offer" | "send") {
+    // A band may be raised on it: it is fought only in its lair (assail), by those who bear the bane.
+    if matches!(v["verb"].as_str()?, "talk" | "give" | "offer" | "send" | "band") {
         return None;
     }
     let w = ["target", "to", "who", "whom", "from"].iter().filter_map(|k| v.get(*k)?.as_str()).find_map(|t| world.characters.get(t).filter(|o| is(o)))?;
@@ -1471,8 +1472,20 @@ fn seals_line(world: &World, c: &Character) -> String {
         }
     }
     if let Some(i) = c.intel.iter().find(|i| i.about == BANE_KEY) {
-        let alive = world.characters.values().any(|o| is(o) && o.alive);
-        let _ = writeln!(s, "{}{}", i.text, if alive { format!(" It has borne {:.0} of {LIFE:.0} now.", world.wyrm.wounds) } else { String::new() });
+        let alive = world.characters.values().find(|o| is(o) && o.alive);
+        let _ = writeln!(s, "{}{}", i.text, if alive.is_some() { format!(" It has borne {:.0} of {LIFE:.0} now.", world.wyrm.wounds) } else { String::new() });
+        // Roadman read this and went in alone, 24 harm of 3000, while nine of the Pact bore fourteen
+        // greataxes at Bloodbriar (session 1542): who of one's people bear it, and how they come in.
+        if let (Some(w), Some(b)) = (alive, world.wyrm.bane.as_ref()) {
+            let mut bear: Vec<String> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && o.id != c.id && o.inventory.get(b).is_some_and(|n| *n > 0)).map(|o| o.id.clone()).collect();
+            if c.inventory.get(b).is_some_and(|n| *n > 0) {
+                bear.insert(0, "you".into());
+            }
+            let band = world.bands.iter().find(|x| x.target == w.id).map_or_else(|| format!("raise a band against it [{}] and rally them", w.id), |x| format!("join band #{} against it", x.id));
+            if !bear.is_empty() {
+                let _ = writeln!(s, "Of your people {} bear it: {band}; gathered, they set off with the band's leader, and through the lair's door with the chart's bearer, and when one assails it there all who bear it strike.", bear.join(", "));
+            }
+        }
     }
     s
 }
@@ -1805,6 +1818,17 @@ mod tests {
         assert!(assail(&mut w, &content, "edda", &mut log).is_err(), "no bane known");
         read_bane(&mut w, &content, "edda", &mut log).unwrap();
         let b = w.wyrm.bane.clone().unwrap();
+        // Session 1542: Roadman went in alone (24 of 3000) while nine of the Pact bore the bane at
+        // home: the night names who bears it, and a band may be raised on the wyrm and joined.
+        let k = w.characters.get_mut(&kin).unwrap();
+        (k.asleep, k.activity, k.alive) = (false, None, true);
+        k.inventory.insert(b.clone(), 1);
+        assert!(seals_line(&w, &w.characters["edda"]).contains(&format!("Of your people {kin} bear it")));
+        actions::begin(&mut w, &content, "edda", Action::Band { target: id.clone(), join: 0, rally: false, leave: false }, "", &mut log).unwrap();
+        let bid = w.bands.last().unwrap().id;
+        actions::begin(&mut w, &content, &kin, Action::Band { target: String::new(), join: bid, rally: false, leave: false }, "", &mut log).unwrap();
+        assert!(crate::view::day_prompt(&w, &content, &w.characters["edda"], &[]).contains(&format!("of you {kin} bear it")));
+        w.bands.clear();
         let hoard = 50_000;
         let wf = w.characters[&id].faction.clone();
         w.factions.get_mut(&wf).unwrap().treasury = hoard;

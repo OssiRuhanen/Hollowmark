@@ -2789,6 +2789,18 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let prize = if prize < 50 { String::new() } else { format!(" A won raid puts about {prize} coins in each raider's purse.") };
             let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your people there raid as one. You alone decide.{fed}", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
         }
+        Some(b) if b.leader == c.id && world.characters.get(&b.target).is_some_and(crate::wyrm::is) => {
+            // Roadman bore the whole chart into the lair alone (24 of 3000) while nine of his people
+            // carried the bane (session 1542): who of the band bears it, and how they come in.
+            let w = &world.characters[&b.target];
+            let bane = world.wyrm.bane.clone().unwrap_or_default();
+            let bears: Vec<&str> = std::iter::once(&c.id).chain(&b.members).filter(|m| world.characters[*m].inventory.get(&bane).is_some_and(|n| *n > 0)).map(String::as_str).collect();
+            let with: Vec<&str> = b.members.iter().filter(|m| world.characters[*m].place == c.place && !actions::travelling(&world.characters[*m])).map(String::as_str).collect();
+            let state = if world.tick < b.march { format!("gathered, they go where you set off until {}", clock(b.march)) } else if b.rally { "rallied, coming to you".to_string() } else { "rally to call them to you".to_string() };
+            let chart = if crate::wyrm::whole_chart(world, &c.id) { "you carry the whole chart, so the lair's door opens to you and the band gathered with you" } else { "only one carrying the whole chart opens the lair's door, to them and their company: carry it yourself, or bring its bearer into the band" };
+            let bane = if bane.is_empty() { "what wounds it is carved in its lair".to_string() } else { format!("only {bane} wounds it: of you {} bear it", if bears.is_empty() { "none".to_string() } else { bears.join(", ") }) };
+            let _ = writeln!(s, "You lead band #{} against {} [{}], now at {}: with you {}; {} members in all, {state}; {chart}. In its lair, assail it and all of you there who bear the bane strike together; {bane}. It has borne {:.0} of {:.0}.{fed}", b.id, w.name, w.id, world.place_name(&w.place), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len(), world.wyrm.wounds, crate::wyrm::LIFE);
+        }
         Some(b) if b.leader == c.id => {
             let foe = &world.characters[&b.target];
             let (here, away): (Vec<&String>, Vec<&String>) = b.members.iter().partition(|m| world.characters[*m].place == c.place && !actions::travelling(&world.characters[*m]));
@@ -2811,7 +2823,11 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             } else {
                 " Rallied and gathered, the band goes after them by itself while it would win 60 in 100 where they stand, and falls on them.".to_string()
             };
-            let _ = writeln!(s, "You lead band #{} against {} [{}], now at {}: {with}{rest}. All of you against them there win {p}. You alone decide.{march}{fed}", b.id, foe.name, foe.id, world.place_name(&foe.place));
+            let now = match actions::bound_for(foe) {
+                Some((to, at)) => format!("on the road to {}, there at {}", world.place_name(to), clock(at)),
+                None => format!("now at {}", world.place_name(&foe.place)),
+            };
+            let _ = writeln!(s, "You lead band #{} against {} [{}], {now}: {with}{rest}. All of you against them there win {p}. You alone decide.{march}{fed}", b.id, foe.name, foe.id);
         }
         Some(b) => {
             let _ = writeln!(s, "You are in {}'s band #{} against {}: when they rally it you go where they called it, and gathered you go where they go for a day and stand with them in a fight.", world.char_name(&b.leader), b.id, world.foe_name(&b.target));
