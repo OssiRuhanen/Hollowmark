@@ -431,7 +431,7 @@
   {
     "id": "folk_first",
     "born": 1548,
-    "ended": "won: deeds 48.4% vs plain 45.4% (+3.0), failed 9.2% vs 9.8%, idle 13.3% vs 13.7%, with others 33.8% vs 33.3%, 3% longer (10,930 vs 10,662 chars) so held to 3 points and met them, 3,025 decisions (session 1562); the next fix wake writes it into the market option's label",
+    "ended": "won: deeds 48.4% vs plain 45.4% (+3.0), failed 9.2% vs 9.8%, idle 13.3% vs 13.7%, with others 33.8% vs 33.3%, 3% longer (10,930 vs 10,662 chars) so held to 3 points and met them, 3,025 decisions (session 1562); written into the market option's label for all at fix wake 1566",
     "note": "Builds on quiet_clock (won, session 1516: with others +3.1 by taking the caravan's roll out of the day) and fair_offer (even, with others +2.8). In session 1548 the market option was the day's longest (263 chars a prompt) and markets and the caravan took 142 sales against 45 trades between people. Does naming the market as what one turns to when no one here will deal send more goods from hand to hand?",
     "replace": [
       [

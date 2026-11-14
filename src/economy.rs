@@ -146,11 +146,13 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     let sells_t: Vec<String> = sells.iter().take(8).map(|(_, n, k)| format!("{} {}c ({n})", content.item_name(k), asks(world, content, &c.place, k))).collect();
     // With nothing it would pay for, selling is not offered: 66 of 131 failed sales came under
     // "its purse 0c; pays for yours: nothing you have", and 22 named what the market itself sold.
+    // "when no one here will deal" names the market as the fallback, not the first resort: folk_first
+    // won as a variant, deeds 48.4% vs 45.4%, failed 9.2% vs 9.8%, 3,025 decisions (session 1562).
     match (pays_t.is_empty(), sells_t.is_empty()) {
         (true, true) => None,
         (true, false) => Some((format!("buy at the market here (it sells you: {}; it buys nothing you have now)", sells_t.join(", ")), false)),
         (false, true) => Some((format!("sell at the market here (it pays you: {}; each sold lowers its price; its purse {}c)", pays_t.join(", "), m.purse), true)),
-        (false, false) => Some((format!("trade at the market here (it pays you: {}; each sold lowers its price; its purse {}c; it sells you: {})", pays_t.join(", "), m.purse, sells_t.join(", ")), true)),
+        (false, false) => Some((format!("trade at the market here, when no one here will deal (it pays you: {}; each sold lowers its price; its purse {}c; it sells you: {})", pays_t.join(", "), m.purse, sells_t.join(", ")), true)),
     }
 }
 
