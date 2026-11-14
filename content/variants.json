@@ -397,7 +397,14 @@
     "id": "no_word_round",
     "born": 1516,
     "note": "A cut by day: the rumours heard where one stands ('Word going round here: ...', some 150 chars each, and the same rumour told twice reads twice: Archeon at Bloodbriar, session 1516). Spreading a rumour stays an option and the night still hears the valley's talk. Does the day trade and work as well without the square's chatter at its head?",
-    "cut": ["Word going round here: "]
+    "cut": ["Word going round here: "],
+    "ended": "even: failed 9.9% vs plain 9.7%, idle 12.6% vs 12.9%, deeds 41.0% vs 40.0%, with others 32.1% vs 32.3%, 3% shorter (10,239 vs 10,559, short of 5%), 3,120 decisions (session 1531)"
+  },
+  {
+    "id": "bare_travel",
+    "born": 1531,
+    "note": "A cut of the gloss on the longest option (session 1531: 'travel to...' 307 chars a prompt): ' (carry {good: n} takes more from home and your people's store)', some 65 chars, while [args: to, carry] stays and the engine packs gear, food and coins itself. Does the day travel and fetch as well without it, or do withdraws (once 38% failed) come back?",
+    "replace": [[" (carry {good: n} takes more from home and your people's store)", ""], [" (carry {good: n} takes more from home)", ""]]
   },
   {
     "id": "then_chain",

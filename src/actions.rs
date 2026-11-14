@@ -9450,7 +9450,10 @@ fn order_place(o: &Order) -> Option<&String> {
 /// ", keeps 3 coins a day" for a minion that takes upkeep.
 pub fn keep_text(world: &World, content: &Content, kind: &str) -> String {
     match world.creature_kinds.get(kind).filter(|d| !d.upkeep.is_empty()) {
-        Some(d) => format!("; it takes {} each dawn and a fifth more for each other of its kind your people keep, or leaves", bag_text_coins(content, &d.upkeep)),
+        Some(d) => {
+            let or: String = d.upkeep_or.iter().map(|b| format!(" or {}", bag_text_coins(content, b))).collect();
+            format!("; it takes {}{or} each dawn and a fifth more for each other of its kind your people keep, or leaves", bag_text_coins(content, &d.upkeep))
+        }
         None => String::new(),
     }
 }
@@ -17522,6 +17525,23 @@ mod tests {
         crate::creatures::upkeep(&mut w, &c, &mut log);
         assert!(!w.creatures.iter().any(|m| m.id == ids[1]));
         assert_eq!(w.characters["edda"].coins, 343);
+    }
+
+    // Rule: a keep in goods is paid before a bare coin wage, so a sellsword drinks the mead its
+    // master carries and leaves the coins (beekeeping lay idle while Aki paid the watch, session 1531).
+    #[test]
+    fn a_sellsword_drinks_mead_before_coins() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.creatures.retain(|m| m.faction.as_deref() != Some("ashford"));
+        w.creature_kinds.get_mut("sellsword").unwrap().upkeep_or = vec![Bag::from([("mead".to_string(), 1)])];
+        let id = w.new_id();
+        w.creatures.push(Creature { order: Order::Guard, health: 100.0, owner: Some("edda".into()), ..Creature::new(id, "sellsword", Some("ashford"), "ashford") });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.coins = 500;
+        edda.inventory.insert("mead".into(), 2);
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        assert_eq!((w.characters["edda"].coins, w.characters["edda"].inventory.get("mead").copied()), (500, Some(1)));
     }
 
     // Bug: Petra could not let her idle sellswords go and paid them every dawn (session 201).

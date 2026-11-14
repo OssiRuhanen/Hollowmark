@@ -130,8 +130,8 @@
   "deadfall_box": "rot_box",
   "hang_deadfall_box": "rig_rot_box",
   "rig_swarm_box": "loose_war_swarm",
-  "amber_skep": "honey_cask",
-  "seal_amber_skep": "seal_honey_cask",
+  "amber_skep": "queens_mead",
+  "seal_amber_skep": "brew_queens_mead",
   "hide_tent": "wool_blanket",
   "stitch_hide_tent": "weave_wool_blanket",
   "cuirass": "riveted_coat",
@@ -615,5 +615,7 @@
   "pine_incense": "temple_incense",
   "sing_wake_song": "sing_lullaby",
   "sing_champion_saga": "hold_saga_night",
-  "swear_oathsworn": "swear_sword_brother"
+  "swear_oathsworn": "swear_sword_brother",
+  "honey_cask": "queens_mead",
+  "seal_honey_cask": "brew_queens_mead"
 }

@@ -206,8 +206,10 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         let owner = m.owner.clone().filter(|o| world.characters.get(o).is_some_and(|c| c.alive));
-        // The keep paid: the first the master carries, else the first the stores hold.
-        let order: Vec<&Bag> = options.iter().collect();
+        // The keep paid: the first the master carries, else the first the stores hold; goods before
+        // bare coins, so a sellsword drinks a beekeeper's mead where there is one (Nov 14 2026).
+        let wage = |b: &&Bag| b.keys().all(|k| k == COINS);
+        let order: Vec<&Bag> = options.iter().filter(|b| !wage(b)).chain(options.iter().filter(wage)).collect();
         let carried = owner.as_ref().and_then(|o| order.iter().copied().find(|b| actions::char_has(&world.characters[o], b)));
         let stored = world.factions.get(&fid).and_then(|f| order.iter().copied().find(|b| {
             let goods: Bag = b.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();

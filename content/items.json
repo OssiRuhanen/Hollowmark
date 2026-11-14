@@ -375,7 +375,7 @@
   "yew_wand": {"name": "carved yew wand", "kind": "tool", "value": 24, "work": 2.2, "skills": ["necromancy"], "wear": 0.03},
   "rood": {"weight": 4, "name": "carved oak rood", "kind": "material", "value": 240, "treasure": true},
   "high_seat": {"weight": 10, "name": "carved oak high seat", "kind": "material", "value": 300, "treasure": true},
-  "honey_cask": {"weight": 3, "name": "sealed honey-cask", "kind": "material", "value": 160, "treasure": true},  "queens_mead": {"name": "queen's mead", "kind": "drink", "thirst": 40, "value": 60, "spoils": 0.002, "boons": {"fight": 24, "vigour": 24, "mend": 12}},
+  "queens_mead": {"name": "queen's mead", "kind": "drink", "thirst": 40, "value": 60, "spoils": 0.002, "boons": {"fight": 24, "vigour": 24, "mend": 12}},
   "file_loaf": {"name": "file loaf", "kind": "material", "value": 30, "files_bars": true},
   "bola": {"name": "rawhide bola", "kind": "material", "value": 8, "tangles": true},
   "spice": {"name": "far-port spice", "kind": "material", "value": 18, "weight": 0},
