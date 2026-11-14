@@ -12818,7 +12818,10 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
     for r in fullest {
         let keeper = r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id));
-        if listed.contains(&&r.def.item) || marked_down(c, &r.def.skill) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) || held_from(world, c, &c.place, r).is_some() || untooled(content, c, r).is_some() {
+        // Rufus and Corvin, foraging marked down by their player, were never offered the water beside
+        // them, tried "drink_water" as a craft and died of thirst (session 1563): food and drink stay offered.
+        let sustains = world.has_needs(c) && content.items.get(&r.def.item).is_some_and(|d| d.hunger > 0 || d.thirst > 0);
+        if listed.contains(&&r.def.item) || (marked_down(c, &r.def.skill) && !sustains) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) || held_from(world, c, &c.place, r).is_some() || untooled(content, c, r).is_some() {
             continue;
         }
         // Bennet, undead at the Athenaeum, drew its well's water 5 times in session 921 though the well feeds
@@ -14820,6 +14823,17 @@ mod tests {
         practice(2, edda, "performing", 50.0);
         let_fade(&mut w);
         assert_eq!(skill_level(&w.characters["edda"], "performing"), 19);
+    }
+
+    // Bug: Rufus and Corvin, foraging marked down, were never offered water and died of thirst (session 1563).
+    #[test]
+    fn a_skill_marked_down_still_offers_water() {
+        let (mut w, c) = world();
+        let well = w.places.iter().find(|(_, p)| p.resources.iter().any(|r| r.def.item == "water" && r.def.skill == "foraging")).unwrap().0.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = well;
+        edda.marks.insert("foraging".into(), "down".into());
+        assert!(choices(&w, &c, "edda").iter().any(|x| x.template["verb"] == "gather" && x.template["item"] == "water"));
     }
 
     // Bug: Velora's peace motion to "Pact" was "not another faction" twice (session 1287).

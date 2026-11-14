@@ -464,6 +464,7 @@
   {
     "id": "bare_order",
     "born": 1549,
+    "ended": "lost: idle 16.4% vs plain 13.9%, deeds 44.2% vs 45.1%, with others 32.3% vs 33.2%, failed 8.8% vs 9.7% (under 2 fewer), 0% shorter, 3,011 decisions (session 1563)",
     "note": "A cut of the order option's wording (session 1549): 'order goods from a maker, or on the board here with no maker (pay up to N coins, held until delivered)' sits in most days (157 chars a prompt, the day's fifth longest), while 8 orders were placed in 1,220 decisions and dye alone was ordered 174 times since tick 140000. The night's rules and the failure text say how the board and makers work. Does the day order as well with only 'order goods (pay up to N coins)'?",
     "replace": [["order goods from a maker, or on the board here with no maker (pay up to", "order goods (pay up to"], [" coins, held until delivered)", " coins)"]]
   },
@@ -478,6 +479,12 @@
     "born": 1562,
     "note": "A longer wording of the talk option (session 1562): 31 trades between people against 90 with the caravan and markets, 0 offers taken, and the valley's goals all 'sell X for N coins' to outside buyers while the caravan's purse is spent (18 coins). folk_first won (deeds +3.0) by naming the market as what one turns to when no one here will deal. Does a talk label that says what a deal is, goods for goods, coin or help, send more goods from hand to hand?",
     "replace": [["talk with someone here (deals, oaths;", "talk with someone here (a deal: what you hold for what they hold, coin or a hand at work; or an oath;"]]
+  },
+  {
+    "id": "no_not_here",
+    "born": 1563,
+    "note": "A cut of the line naming where those one's plan names are (session 1563): 'Not here, of those your plan names: Adanneon is at Bloodbriar; Alban Morina is at Grey Quarry; ...' stands in many days, while 77 travel bounces (A->B->A) came in 1,166 decisions and Seraphine's day weighed three absent brothers before the work at her feet. The night's view keeps where folk are. Does a day that is not told whom it might chase act more where it stands?",
+    "cut": ["Not here, of those your plan names"]
   },
   {
     "id": "lean_night_lists",
