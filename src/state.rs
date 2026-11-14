@@ -3221,19 +3221,26 @@ impl World {
         self.places.get(place).is_some_and(|p| p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && self.hiding.contains(&b.kind)))
     }
 
-    /// What fills a stockpile's room; drawn items kept from before take none.
+    /// What fills a stockpile's room; drawn items kept from before take none where home has a
+    /// source of them, even one drunk dry for the hour: Spice Isle's spring (12) ran dry by day and
+    /// the Brotherhood's 3,160 water filled its store again (session 1523).
     pub fn stock_held(&self, fid: &str, content: &crate::content::Content) -> u32 {
         let Some(f) = self.factions.get(fid) else { return 0 };
-        f.stockpile.iter().filter(|(k, _)| !self.drawn_at_home(fid, k, content)).map(|(_, v)| v).sum()
+        let sourced = |k: &str| content.items.get(k).is_some_and(|d| d.drawn) && self.places[&f.home].resources.iter().any(|r| r.def.item == k);
+        f.stockpile.iter().filter(|(k, _)| !sourced(k)).map(|(_, v)| v).sum()
     }
 
-    /// How many items a faction's stockpile can hold: a base plus storehouses.
+    /// How many items a faction's stockpile can hold: a base plus its storehouses, wherever they
+    /// stand. Those at home only stranded the Brotherhood when it moved its seat to Spice Isle:
+    /// its storehouse and den stayed at the Stair, its store read 6,914 of 560, and every deposit
+    /// failed (session 1523).
     pub fn stock_capacity(&self, fid: &str, content: &crate::content::Content) -> u32 {
-        let Some(f) = self.factions.get(fid) else { return 0 };
+        if !self.factions.contains_key(fid) {
+            return 0;
+        }
         BASE_STOCK
-            + self.places[&f.home]
-                .buildings
-                .iter()
+            + self.places.values()
+                .flat_map(|p| &p.buildings)
                 .filter(|b| b.faction.as_deref() == Some(fid))
                 .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.storage) * b.level)
                 .sum::<u32>()

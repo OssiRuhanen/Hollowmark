@@ -19334,6 +19334,18 @@ mod tests {
         assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
     }
 
+    // Bug (w1, session 1523): the Brotherhood moved its seat to Spice Isle, its storehouse stayed at
+    // the Stair, and its store read 6,914 of 560: every deposit failed. A people's storehouses hold
+    // its store wherever they stand.
+    #[test]
+    fn a_storehouse_left_at_the_old_seat_still_holds_the_store() {
+        let (mut w, c) = world();
+        let before = w.stock_capacity("ashford", &c);
+        let away = w.places.keys().find(|p| *p != "ashford").unwrap().clone();
+        w.places.get_mut(&away).unwrap().buildings.push(Building { id: 997, kind: "storehouse".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        assert_eq!(w.stock_capacity("ashford", &c), before + 2000);
+    }
+
     // Bug (w1, session 1473, chat note 271.1): a watch post away from home was raised a level, which
     // adds nothing there; at home its walls still count.
     #[test]
