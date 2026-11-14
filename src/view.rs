@@ -2051,8 +2051,15 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
         let wares = actions::caravan_wares(content, stock);
         if boats_only { tars.strip_prefix(", and").map_or(String::new(), |t| format!(" Its{t}.")) } else { format!(" Its boats at {} meanwhile sell {wares}{tars}.", world.place_name(&d.port)) }
     };
+    // Six harbours were built and all fell by tick 141216; none rose again while the League's aim
+    // was sales to outside buyers and the Brotherhood's course a sea people (session 1550): the
+    // night never said the boats put in at every harbour, buying (the note's first clause is all it shows).
+    let quay = world.factions.get(&c.faction).filter(|f| boats_only && f.home != d.port && !actions::harbours(world, content).contains(&f.home))
+        .and_then(|f| Some((f, world.places.get(&f.home)?)))
+        .filter(|(_, p)| p.owner.as_deref() == Some(c.faction.as_str()) && p.resources.iter().any(|r| r.building.is_none() && r.def.item == "fish"))
+        .map_or(String::new(), |(_, p)| format!(" A harbour at {} would bring the boats to your own door each time they come, to buy and sell there.", p.name));
     let glut = actions::caravan_glut(world, content, c.inventory.keys());
-    format!("{when}: {sells}{pays}{glut}.{boats}\n")
+    format!("{when}: {sells}{pays}{glut}.{boats}{quay}\n")
 }
 
 /// Their people's creed: the Brotherhood of Thieves robbed each other and their
