@@ -639,5 +639,7 @@
   "bellows": "tools",
   "stitch_bellows": "forge_tools",
   "effigy": "gargoyle",
-  "carve_effigy": "carve_gargoyle"
+  "carve_effigy": "carve_gargoyle",
+  "dressed_altar": "plain_altar",
+  "dress_altar": "join_plain_altar"
 }

@@ -166,7 +166,7 @@
   "forge_pot_still": {"inputs": {"iron_ingot": 3, "hoops": 2, "plank": 1}, "outputs": {"pot_still": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 10},
   "boil_fish_pottage": {"inputs": {"fish": 2, "herbs": 1, "water": 2}, "outputs": {"pottage": 3}, "hours": 1, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "pack_rations": {"inputs": {"raw_meat": 2, "dripping": 1, "berries": 2}, "outputs": {"ration": 2}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 10},
-  "bless_tapers": {"inputs": {"beeswax": 2, "candle": 6}, "outputs": {"tapers": 2}, "hours": 2, "skill": "beekeeping", "min_skill": 10},
+  "bless_tapers": {"inputs": {"candle": 4, "holy_water": 1}, "outputs": {"tapers": 2}, "hours": 1, "skill": "devotion", "min_skill": 10},
   "weave_reed_smoker": {"inputs": {"rope": 1, "charcoal": 2, "wood": 1, "beeswax": 1}, "outputs": {"reed_smoker": 1}, "hours": 2, "skill": "beekeeping", "min_skill": 5},
   "draw_royal_jelly":{"inputs": {"honeycomb": 6}, "outputs": {"royal_jelly": 1, "beeswax": 1}, "hours": 3, "skill": "beekeeping", "min_skill": 30},
   "hive_fresh_frames": {"inputs": {"hive_frame": 1, "beeswax": 1}, "outputs": {"honeycomb": 5}, "hours": 1, "skill": "beekeeping", "station": "apiary", "min_skill": 10, "sows": true},
@@ -205,7 +205,7 @@
   "toll_hymn_bell":{"inputs": {"sanctus_bell": 1, "candle": 6, "holy_water": 1}, "outputs": {}, "rite": {"solace": 2}, "hours": 2, "skill": "devotion", "station": "church", "min_skill": 60},
   "sing_vespers": {"inputs": {"candle": 6, "holy_water": 1}, "outputs": {}, "rite": {"mend": 20}, "hours": 2, "skill": "devotion", "station": "chapel", "min_skill": 5},
   "join_plain_altar": {"inputs": {"plank": 2}, "outputs": {"plain_altar": 1}, "hours": 2, "skill": "carpentry"},
-  "dress_altar": {"inputs": {"plain_altar": 1, "linen": 2, "tapers": 2}, "outputs": {"dressed_altar": 1}, "hours": 2, "skill": "devotion", "min_skill": 15},
+  "pour_altar_candles": {"inputs": {"pitch": 1, "flax": 1}, "outputs": {"candle": 2}, "hours": 1, "skill": "devotion"},
   "bless_holy_water": {"inputs": {"water": 4, "consecrated_earth": 1, "candle": 2}, "outputs": {"holy_water": 4}, "hours": 2, "skill": "devotion", "min_skill": 10, "species": ["human"]},
   "ring_sanctus_bell": {"inputs": {"hoops": 2, "holy_water": 2, "candle": 6, "rope": 1}, "outputs": {"sanctus_bell": 1}, "hours": 3, "skill": "devotion", "min_skill": 15, "species": ["human"]},
   "preach_crusade": {"inputs": {"candle": 12, "tapers": 2, "bread": 4}, "outputs": {}, "rite": {"empower": 40, "hours": 24}, "hours": 3, "skill": "devotion", "station": "church", "min_skill": 20, "species": ["human"]},
@@ -405,6 +405,6 @@
   "set_belladonna_slips": {"inputs": {"belladonna": 1, "water": 2}, "outputs": {"belladonna": 5}, "hours": 2, "skill": "poisoning", "station": "nightshade_bed", "min_skill": 10, "sows": true},
   "steep_belladonna": {"inputs": {"belladonna": 4, "water": 1}, "outputs": {"nightshade": 2}, "hours": 2, "skill": "poisoning", "min_skill": 20},
   "steep_deeproot_draught": {"inputs": {"belladonna": 1, "wheat": 2, "mirewort": 1, "water": 1}, "outputs": {"deeproot_draught": 2}, "hours": 2, "skill": "herbalism", "min_skill": 15},
-  "blend_temple_incense": {"inputs": {"pitch": 2, "spice": 1, "beeswax": 1}, "outputs": {"temple_incense": 3}, "hours": 2, "skill": "devotion", "min_skill": 5},
+  "blend_temple_incense": {"inputs": {"pitch": 2, "spice": 1, "mirewort": 2}, "outputs": {"temple_incense": 3}, "hours": 2, "skill": "devotion", "min_skill": 5},
   "ink_unfading_songbook": {"inputs": {"blank_codex": 1, "ballad_sheet": 2, "dye": 3, "grave_gold": 1}, "outputs": {"unfading_songbook": 1}, "hours": 5, "skill": "performing", "min_skill": 45}
 }

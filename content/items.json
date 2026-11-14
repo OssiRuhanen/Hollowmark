@@ -114,7 +114,6 @@
   "shadow_cloak": {"name": "shadow cloak", "kind": "tool", "value": 50, "work": 3.0, "skills": ["stealth"], "wear": 0.05},
   "needles": {"name": "bone needles", "kind": "tool", "value": 5, "work": 2.0, "skills": ["weaving", "leatherwork"], "wear": 0.05},
   "plain_altar": {"weight": 3, "name": "plain plank altar", "kind": "tool", "value": 12, "work": 2.0, "skills": ["devotion"], "wear": 0.02},
-  "dressed_altar": {"weight": 3, "name": "dressed altar", "kind": "tool", "value": 50, "work": 3.0, "skills": ["devotion"], "wear": 0.02},
   "lamellar": {"look": "scale #d8cfb8", "bulk": 2, "weight": 2, "name": "bone lamellar", "kind": "armor", "value": 24, "power": 5, "wear": 0.04},
   "steel": {"weight": 2, "name": "valley steel", "kind": "material", "value": 22},
   "greataxe": {"hews": true, "two_hands": true, "arm": "axes", "weight": 2, "name": "valley-steel greataxe", "kind": "weapon", "value": 80, "power": 12, "wear": 0.02},
