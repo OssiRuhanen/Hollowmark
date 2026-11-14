@@ -82,8 +82,6 @@
   "clay": {"weight": 2, "name": "blue clay", "kind": "material", "value": 1},
   "flax": {"name": "flax", "kind": "material", "value": 1},
   "linen": {"name": "linen", "kind": "material", "value": 6},
-  "bandage": {"name": "honey-dressed bandage", "kind": "medicine", "heal": 25, "value": 6},
-  "suture_roll": {"name": "suture roll", "kind": "tool", "value": 9, "work": 1.25, "skills": ["herbalism"], "wear": 0.15},
   "gambeson": {"look": "cloth #c9b991", "bulk": 1, "name": "quilted gambeson", "kind": "armor", "value": 22, "power": 4, "wear": 0.05},
   "dye": {"name": "bone-black dye", "kind": "material", "value": 4},
   "firepot": {"arm": "throwing", "ranged": true, "name": "wax firepot", "kind": "weapon", "value": 10, "power": 9, "wear": 0.5, "burns": true},

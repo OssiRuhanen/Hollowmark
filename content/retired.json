@@ -620,5 +620,9 @@
   "seal_honey_cask": "brew_queens_mead",
   "silver_medal": "reliquary",
   "strike_silver_medals": "gild_reliquary",
-  "weave_linen": "spin_linen"
+  "weave_linen": "spin_linen",
+  "bandage": "salve",
+  "dress_bandages": "brew_salve",
+  "suture_roll": "physic_satchel",
+  "roll_sutures": "sew_physic_satchel"
 }
