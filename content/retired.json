@@ -630,5 +630,6 @@
   "quill": "casebook",
   "cut_quills": "bind_casebook",
   "reply_seal_case": "cipher_wheel",
-  "seal_letter_case": "cut_cipher_wheel"
+  "seal_letter_case": "cut_cipher_wheel",
+  "melt_candle_ends": "dip_candles"
 }

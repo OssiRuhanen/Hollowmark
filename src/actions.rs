@@ -15164,7 +15164,11 @@ mod tests {
     // Bug: Jaquki dipped candles and melted them back to beeswax 23 times in session 588.
     #[test]
     fn what_was_made_today_is_not_unmade() {
-        let (mut w, c) = world();
+        let (mut w, mut c) = world();
+        // The candle-end melt is folded into dip_candles (session 1552); the rule holds for any inverse.
+        let mut melt = c.recipes["dip_candles"].clone();
+        std::mem::swap(&mut melt.inputs, &mut melt.outputs);
+        c.recipes.insert("melt_candle_ends".into(), melt);
         let e = w.characters.get_mut("edda").unwrap();
         bag_add(&mut e.inventory, "candle", 4);
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "melt_candle_ends").is_none());

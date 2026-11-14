@@ -43,7 +43,6 @@
   "rig_hive_rack": {"inputs": {"plank": 4, "hive_frame": 4, "reed_smoker": 1, "linen": 2, "beeswax": 2}, "outputs": {"hive_rack": 1}, "hours": 4, "skill": "carpentry", "min_skill": 50},
   "press_honey":   {"inputs": {"honeycomb": 3}, "outputs": {"honey": 2, "beeswax": 1}, "hours": 1, "skill": "beekeeping"},
   "dip_candles":   {"inputs": {"beeswax": 1}, "outputs": {"candle": 3}, "hours": 1, "skill": "beekeeping"},
-  "melt_candle_ends": {"inputs": {"candle": 4}, "outputs": {"beeswax": 1}, "hours": 1, "skill": "beekeeping"},
   "hang_lantern":  {"inputs": {"candle": 8, "plank": 1}, "outputs": {"lantern": 1}, "hours": 1, "skill": "carpentry", "min_skill": 5},
   "brew_mead":     {"inputs": {"honey": 2, "water": 2}, "outputs": {"mead": 3}, "hours": 3, "skill": "beekeeping", "station": "inn", "min_skill": 10},
   "mould_jerkin":  {"inputs": {"leather": 3, "bones": 2}, "outputs": {"jerkin": 1}, "hours": 3, "skill": "leatherwork", "station": "hearth", "min_skill": 5},
