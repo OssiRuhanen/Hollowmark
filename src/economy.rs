@@ -66,7 +66,7 @@ pub fn open_markets(world: &mut World, log: &mut Log) {
     }
 }
 
-fn price_at(content: &Content, held: u32, item: &str) -> u32 {
+pub(crate) fn price_at(content: &Content, held: u32, item: &str) -> u32 {
     let Some(def) = content.items.get(item) else { return 0 };
     if actions::unique(content, item) || def.value == 0 {
         return 0;
@@ -277,10 +277,14 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
 /// become its wagons.
 pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     for m in world.markets.values_mut() {
-        for v in m.stock.values_mut() {
+        for (k, v) in m.stock.iter_mut() {
             // Rounded down: a lot under 20 is not used up at all. Rounded up, one of every good went each
             // dawn, a fifth of a lot of five, and in a new world what was sold one day was gone the next.
-            *v -= ((*v as f32) * MARKET_EATS) as u32;
+            // But a glutted lot (it pays nothing for more) loses one at least: 16 fish, a glut, lay at
+            // the Athenaeum, Spice Isle and Isola Ardente for good, and sales of fish failed there some 20
+            // times in sessions 1523-1527 on "until its townsfolk use them up".
+            let glut = price_at(content, *v, k) == 0;
+            *v -= (((*v as f32) * MARKET_EATS) as u32).max(glut as u32);
         }
         m.stock.retain(|_, v| *v > 0);
     }
@@ -310,7 +314,6 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             log.push_data(tick, "wagon", Some(&f.home.clone()), &[], format!("{} puts a wagon on the roads (wagon {id}).", f.name), serde_json::json!({"news_for": fid}));
         }
     }
-    let _ = content;
 }
 
 /// The share of its treasury (one in so many) a people keeps at its market to trade with: each dawn

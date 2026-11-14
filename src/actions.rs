@@ -15630,6 +15630,20 @@ mod tests {
         assert_eq!(w.markets[&home].purse, 500, "a purse at its share is left be");
     }
 
+    // Bug: 16 fish, a glut, lay at three markets for good (sessions 1523-1527): a twentieth of 16 is
+    // 0, so the townsfolk never used one up and the market never bought fish again.
+    #[test]
+    fn a_glutted_lot_is_used_up_however_small() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.markets.keys().next().unwrap().clone();
+        let glut = (1..20).find(|n| crate::economy::price_at(&c, *n, "fish") == 0).expect("fish gluts under 20");
+        w.markets.get_mut(&home).unwrap().stock = Bag::from([("fish".to_string(), glut), ("iron_ingot".to_string(), 5)]);
+        crate::economy::dawn(&mut w, &c, &mut log);
+        assert_eq!((w.markets[&home].stock.get("fish").copied(), w.markets[&home].stock.get("iron_ingot").copied()), (Some(glut - 1), Some(5)));
+    }
+
     // Rule: with no trade set, a people's wagons buy at other markets what its folk asked their store
     // for in vain, with coin from its treasury: in a copy of w1 wagons only sold and the markets ran dry.
     #[test]
