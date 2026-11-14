@@ -430,7 +430,14 @@
     "id": "plunder",
     "born": 1517,
     "note": "Raids fell away: 1 in session 1517, while the Pact's day showed steal-in raids on the Brotherhood and Ashford at 100 in 100. Session 1517's change names each raid's prize in goods (8 a raider, dearest first) where it named only 'a twentieth of their 1 coins'. raid_odds (a line on the odds) ended even when no people was hostile. Does a system line that another people's store is a prize like any other turn winnable raids and thefts into deeds?",
-    "system": "Another people's store is a prize like any other: a raid or theft your odds favour is a deed, and what it carries off is yours or your people's to use, sell or bargain with."
+    "system": "Another people's store is a prize like any other: a raid or theft your odds favour is a deed, and what it carries off is yours or your people's to use, sell or bargain with.",
+    "ended": "lost: with others 29.8% vs plain 31.9%, idle 13.6% vs 12.7%, deeds 41.7% vs 40.1% (under 2 more), failed 9.7% vs 9.7%, 3% shorter, 3,081 decisions, 0 raids (session 1533)"
+  },
+  {
+    "id": "buys_only",
+    "born": 1533,
+    "note": "Selling into a full market was the session's second failure (1533: 'holds 39 cooked fish and pays nothing for more' x6 at the Obsidian Athenaeum, and wheat, berries and egg 'does not deal in' x5), though the option lists what it pays for. A wording made sharper, some 15 chars longer: does 'it buys only these' keep sales to the listed goods and send the rest to folk?",
+    "replace": [["trade at the market here (it pays you:", "trade at the market here (it buys only these, paying:"]]
   },
   {
     "id": "lean_night_lists",

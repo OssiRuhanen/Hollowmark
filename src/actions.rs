@@ -4694,6 +4694,16 @@ pub fn find_item(content: &Content, s: &str) -> String {
                 ([(k, _)], _) | (_, [(k, _)]) => Some((*k).clone()),
                 _ => None,
             }
+            // A name ends in the thing it is: "sea_silk" fit the bolt of sea-silk, the sea-silk gloves and
+            // calling bird alike and failed 14 times (sessions 1500-1533), and "drum", "smoker" and
+            // "hatchet" failed so too; the one whole good whose name ends in those words is meant.
+            .or_else(|| {
+                let tail: Vec<_> = content.items.keys().filter(|k| !k.starts_with("broken_") && words(&clean(content.items[*k].name.split(',').next().unwrap_or(""))).ends_with(&want)).collect();
+                match tail.as_slice() {
+                    [k] if !want.is_empty() => Some((*k).clone()),
+                    _ => None,
+                }
+            })
         })
         .unwrap_or(n)
 }
@@ -15891,6 +15901,10 @@ mod tests {
         assert_eq!(find_item(&c, "broken bell hung cutpurse dummy"), "broken_cutpurse_dummy");
         // Session 1185: a name's head before its comma, "wintering hive-rack", failed 5 times.
         assert_eq!(find_item(&c, "wintering_hive_rack"), "hive_rack");
+        // Sessions 1500-1533: "sea_silk" fit the bolt, the gloves and the calling bird, failed 14 times.
+        assert_eq!(find_item(&c, "sea_silk"), "silk");
+        assert_eq!(find_item(&c, "hatchet"), "stone_hatchet");
+        assert_eq!(find_item(&c, "pot"), "pot");
     }
 
     // Bug (session 1177): "star-iron picks" found the star-iron pick, a weapon, so selling the picks failed.
