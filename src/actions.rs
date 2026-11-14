@@ -7136,6 +7136,22 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if t.faction == c.faction {
                 return Err(format!("{} is of your own people; a bounty is set on outsiders", t.name));
             }
+            // The wyrm pays from its hoard, one price standing at a time, cried to the whole valley.
+            if crate::wyrm::is(&c) {
+                let hoard = world.factions.get(&c.faction).map_or(0, |f| f.treasury);
+                if world.bounties.iter().any(|b| b.by == c.faction) {
+                    return Err("a price of yours stands already: one at a time, until it is claimed".into());
+                }
+                if coins < BOUNTY_MIN || coins > hoard.min(crate::wyrm::PRICE) {
+                    return Err(format!("a price from your hoard is {BOUNTY_MIN}-{} coins", hoard.min(crate::wyrm::PRICE)));
+                }
+                world.factions.get_mut(&c.faction).unwrap().treasury -= coins;
+                world.bounties.push(crate::state::Bounty { target: target.clone(), by: c.faction.clone(), coins });
+                let total = bounty_on(world, &target);
+                log.push(tick, "bounty", None, &[cid, &target], format!("{} roars over the valley and names {}: {coins} coins of its hoard to whoever kills them in a fight ({total} on their head now).", c.name, t.name));
+                start(world, cid, Action::Bounty { target, coins }, "crying a price".into(), 1, why, Bag::new());
+                return Ok(());
+            }
             if coins < BOUNTY_MIN || coins > c.coins {
                 return Err(format!("a bounty takes at least {BOUNTY_MIN} coins from your purse (you have {})", c.coins));
             }

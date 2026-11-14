@@ -35,6 +35,8 @@ const OFFERED: usize = 3;
 /// Hours on the wing to any place, and the longest it waits awake before it is asked again.
 const FLIGHT: u64 = 2;
 const WAIT: u64 = 3;
+/// The most it sets on one head from its hoard.
+pub const PRICE: u32 = 3000;
 /// A scorpion's shot hits this often, for its quiver's power times SHOT: plain bolts some 25 a
 /// shot, wyrm-scale quarrels some 67, so a level-3 scorpion fed quarrels nearly drives it off alone.
 const HIT: f64 = 0.7;
@@ -412,6 +414,17 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 });
             }
             out.push(Choice { label: format!("fly to any place, roads or none ({FLIGHT}h)"), template: json!({"verb": "fly", "to": ""}), args: "to (a place id)" });
+            // Its gold buys hands: it sat on 279,882 of the valley's ~295,000 coins while every people's
+            // aim was upkeep and sales (session 1553), and its goal to destroy Roadman George had no deed.
+            if !world.bounties.iter().any(|b| b.by == c.faction) {
+                let foes: Vec<String> = c.mind.relations.iter().filter(|(_, r)| r.trust <= -3).filter_map(|(id, _)| world.characters.get(id)).filter(|o| o.alive && !is(o)).map(|o| format!("{} [{}]", o.name, o.id)).take(3).collect();
+                let foes = if foes.is_empty() { String::new() } else { format!(" ({})", foes.join(", ")) };
+                out.push(Choice {
+                    label: format!("set a price from your hoard on a foe's head{foes}, {}-{PRICE} coins: whoever kills them in a fight takes it; at {} any outsider may band against them, at {} a bounty hunter rides in; one price of yours stands at a time", actions::BOUNTY_MIN, actions::OUTLAW, crate::creatures::HUNTED),
+                    template: json!({"verb": "bounty", "target": "", "coins": actions::OUTLAW}),
+                    args: "target, coins",
+                });
+            }
             if !hungry {
                 out.push(Choice { label: format!("wait here (up to {WAIT}h)"), template: json!({"verb": "rest", "hours": 1}), args: "hours" });
                 out.push(Choice { label: "fly home and sleep on your hoard until the hunger for gold wakes you".into(), template: json!({"verb": "slumber"}), args: "" });
@@ -1710,6 +1723,22 @@ mod tests {
         w.characters.get_mut("edda").unwrap().place = w.characters[&id].place.clone();
         crate::actions::hand_over(&mut w, &content, &id, "edda", &Bag::from([("coins".to_string(), 1000 + need)]), &mut log).unwrap();
         assert_eq!(tribute(&w, w.wyrm.strike.as_ref().unwrap()).0, 500);
+    }
+
+    // Rule: the wyrm's price comes from its hoard, at most PRICE, one standing at a time (session 1553).
+    #[test]
+    fn the_wyrms_price_comes_from_its_hoard_one_at_a_time() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
+        let own = w.characters[&id].faction.clone();
+        w.factions.get_mut(&own).unwrap().treasury = 50_000;
+        let bounty = |coins| crate::actions::Action::Bounty { target: "edda".into(), coins };
+        assert!(crate::actions::begin(&mut w, &content, &id, bounty(PRICE + 1), "", &mut log).is_err());
+        crate::actions::begin(&mut w, &content, &id, bounty(PRICE), "", &mut log).unwrap();
+        assert_eq!((w.factions[&own].treasury, crate::actions::bounty_on(&w, "edda")), (50_000 - PRICE, PRICE));
+        w.characters.get_mut(&id).unwrap().activity = None;
+        assert!(crate::actions::begin(&mut w, &content, &id, bounty(500), "", &mut log).is_err(), "one at a time");
     }
 
     // Rule: a seal opens only to its whole rite; what is laid is spent; a wrong rite bars.
