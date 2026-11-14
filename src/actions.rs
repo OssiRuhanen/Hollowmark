@@ -16165,7 +16165,7 @@ mod tests {
         w.characters.get_mut("grist").unwrap().faction = fid;
         let e = w.characters.get_mut("edda").unwrap();
         e.skills.insert("performing".into(), 2000.0);
-        e.inventory = Bag::from([("tabor".into(), 1), ("honey".into(), 2)]);
+        e.inventory = Bag::from([("tabor".into(), 1), ("ale".into(), 2)]);
         let before = crate::combat::person(&w.characters["grist"], &c, 0, "steady", "rob").hit;
         begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_battle_hymn".into(), times: 1 }, "", &mut log).unwrap();
         w.tick += 1;
@@ -16185,7 +16185,7 @@ mod tests {
         }
         let m = w.characters.get_mut("edda").unwrap();
         m.skills.insert("performing".into(), 1000.0);
-        m.inventory = Bag::from([("candle".into(), 2), ("honey".into(), 1)]);
+        m.inventory = Bag::from([("candle".into(), 2)]);
         // Wax in the ears keeps one awake and is spent.
         w.characters.get_mut("grist").unwrap().inventory = Bag::from([("ear_stoppers".into(), 2)]);
         // Its option names who would sleep: the Stair fumed its own folk asleep taking the smoke for an item (session 1290).
@@ -21882,7 +21882,7 @@ mod tests {
         (brann.place, brann.coins) = ("ashford".into(), 5);
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("performing".into(), 2600.0);
-        edda.inventory = Bag::from([("doctored_arrack".to_string(), 6), ("mummers_mask".to_string(), 4), ("spice".to_string(), 2), ("honey".to_string(), 2), ("candle".to_string(), 10)]);
+        edda.inventory = Bag::from([("doctored_arrack".to_string(), 6), ("mummers_mask".to_string(), 4), ("spice".to_string(), 2), ("candle".to_string(), 10)]);
         let before = edda.coins;
         begin(&mut w, &c, "edda", Action::Craft { recipe: "hold_masque".into(), times: 1 }, "", &mut log).unwrap();
         w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;

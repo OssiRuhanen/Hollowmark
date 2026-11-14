@@ -423,7 +423,15 @@
     "night": true,
     "born": 1503,
     "note": "A cut of three night lines the day already offers where they matter (Beard, session 1503): the caravan's line ('Caravan at a hidden place...', ~1,580 chars, its wares named by day at its stop), 'Best hands in the valley' (~650) and 'Other lines of work' (~780, one's lesser skills' recipe counts), some 4% of a 70k night. Built on no_rare_rolls (won, 5% shorter, written in). Does the night plan as well without them?",
-    "cut": ["Caravan at ", "Best hands in the valley", "Other lines of work"]
+    "cut": ["Caravan at ", "Best hands in the valley", "Other lines of work"],
+    "ended": "even: failed 9.7% vs plain 9.4%, idle 12.1% vs 12.5%, deeds 40.6% vs 42.5%, with others 31.0% vs 32.6%, 4.5% shorter (63,356 vs 66,375, short of 5%), 601 nights, session 1522"
+  },
+  {
+    "id": "no_old_findings",
+    "night": true,
+    "born": 1522,
+    "note": "A cut of the night's longest line (session 1522): 'Found out or told, true when learnt...', some 4,700 chars in Velora's night, mostly findings from long ago (her #1 a spy's report of Day 3819, now Day 5969). Built on lean_night_lists (ended even, 4.5% shorter). The findings stay held and told by day. Does the night plan as well without the old intelligence at its head?",
+    "cut": ["Found out or told"]
   },
   {
     "id": "buyer_first",

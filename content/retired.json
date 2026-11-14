@@ -610,5 +610,7 @@
   "blacken_stiletto": "bore_needle_stiletto",
   "black_stiletto": "needle_stiletto",
   "roll_pine_incense": "blend_temple_incense",
-  "pine_incense": "temple_incense"
+  "pine_incense": "temple_incense",
+  "sing_wake_song": "sing_lullaby",
+  "sing_champion_saga": "hold_saga_night"
 }
