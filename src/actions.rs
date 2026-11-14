@@ -21439,7 +21439,7 @@ mod tests {
         let bag = Bag::from([("padlock".to_string(), 1), ("tumbler_lock".to_string(), 1)]);
         assert_eq!(lock(&bag, &c).as_deref(), Some("tumbler_lock"));
         let e = w.characters.get_mut("edda").unwrap();
-        e.inventory = Bag::from([("slip_picks".to_string(), 1)]);
+        e.inventory = Bag::from([("picks".to_string(), 1)]);
         e.skills.insert("stealing".into(), 35.0 * 35.0);
         let e = &w.characters["edda"];
         assert!(pick_odds(e, &c, 0) > 0.9 && pick_odds(e, &c, tumblers(&c, "tumbler_lock")) < 0.2);
