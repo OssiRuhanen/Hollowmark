@@ -3622,6 +3622,25 @@ mod tests {
         assert!(night.contains("You looked up \"room for more guards\""));
     }
 
+    // Bug: a won night variant (no_rare_rolls, written in Nov 13 2026) took the ground seen out of
+    // the night, and 1,800 coins lay at the Wolf-Queen's Cairn six sessions, known to all and named
+    // in no night. A fortune seen this month stands in the night; one seen long ago does not.
+    #[test]
+    fn a_fortune_seen_stands_in_the_night() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 2000;
+        let pid = world.places.keys().next().unwrap().clone();
+        let seen = |tick| crate::state::Seen { tick, ground: [("coins".to_string(), 1800)].into(), ..Default::default() };
+        world.characters.get_mut("edda").unwrap().seen.insert(pid.clone(), seen(1500));
+        let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
+        assert!(night.contains("A fortune you saw") && night.contains("1800 coins"));
+        world.characters.get_mut("edda").unwrap().seen.insert(pid, seen(100));
+        assert!(!view::night_prompt(&world, &content, &world.characters["edda"], false).contains("A fortune you saw"));
+    }
+
     // Rule: once a character has a story, the night shows only the last three days' memories and
     // one fading day before them; with no story yet, every older memory stands as fading.
     #[test]

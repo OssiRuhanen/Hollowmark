@@ -133,16 +133,33 @@ pub fn seen_lines(world: &World, content: &Content, c: &Character, max: usize) -
     let mut seen: Vec<(&String, &Seen)> = c.seen.iter().filter(|(_, s)| !s.ground.is_empty() || !s.stalls.is_empty()).collect();
     // 20,000 coins and the Kings' Great Seal lay 117 days at the Old Delving, known to all 25
     // of the living, while each night named only the 8 places seen last, mostly stalls (session 887).
-    let worth = |s: &Seen| s.ground.iter().map(|(k, n)| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) }).sum::<u32>();
     // 2500 coins lay at the Foundered Barge 3 sessions, known to all 29 but named last behind four
     // towns' stalls, while four sought a 1500-coin purse by shows (worth 3574, session 1145).
-    // A fortune's worth fades with the days since it was seen: Crowfield's 1500 coins (gone, seen
-    // Day 5233) and piles from Days 4140-4475 filled all five places, while the grain wagon's 120
-    // wheat and 40 salt meat at the Crossroads, told to all on Day 5396, went unnamed for three
-    // sessions of winter hunger and Roadman George starved 5h off (session 1379).
-    let fresh = |s: &Seen| worth(s) as u64 * 240 / (240 + world.tick.saturating_sub(s.tick));
-    seen.sort_by_key(|(_, s)| (fresh(s) < 1000, std::cmp::Reverse(s.tick)));
+    seen.sort_by_key(|(_, s)| (fresh_worth(world, content, s) < 1000, std::cmp::Reverse(s.tick)));
     seen.into_iter().take(max).map(|(pid, s)| seen_text(world, content, pid, s, false)).collect()
+}
+
+/// What lay on the ground when seen, in coins, fading with the days since: Crowfield's 1500 coins
+/// (gone, seen Day 5233) and piles from Days 4140-4475 filled all five places, while the grain
+/// wagon's 120 wheat and 40 salt meat at the Crossroads, told to all on Day 5396, went unnamed for
+/// three sessions of winter hunger and Roadman George starved 5h off (session 1379).
+fn fresh_worth(world: &World, content: &Content, s: &Seen) -> u64 {
+    ground_worth(content, s) * 240 / (240 + world.tick.saturating_sub(s.tick))
+}
+
+fn ground_worth(content: &Content, s: &Seen) -> u64 {
+    s.ground.iter().map(|(k, n)| *n as u64 * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) as u64 }).sum()
+}
+
+/// The fortunes one knows lie on the ground (worth 1000 or more, seen in the last 30 days),
+/// freshest worth first: the ground seen left the night with no_rare_rolls (session 1483), and
+/// 1,800 coins lay at the Wolf-Queen's Cairn six sessions, known to all 29 living and named in no
+/// night (sessions 1562-1568).
+pub fn fortune_lines(world: &World, content: &Content, c: &Character, max: usize) -> Vec<String> {
+    let recent = |s: &Seen| world.tick.saturating_sub(s.tick) <= 30 * 24 && ground_worth(content, s) >= 1000;
+    let mut f: Vec<(u64, &String, &Seen)> = c.seen.iter().filter(|(_, s)| recent(s)).map(|(pid, s)| (fresh_worth(world, content, s), pid, s)).collect();
+    f.sort_by_key(|x| std::cmp::Reverse(x.0));
+    f.into_iter().take(max).map(|(_, pid, s)| seen_text(world, content, pid, &Seen { tick: s.tick, ground: s.ground.clone(), ..Default::default() }, false)).collect()
 }
 
 /// How much of `item` `c` knows is left to gather at a place, and since which tick: now where
@@ -3147,6 +3164,10 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let reach = world.distances(&c.place, &c.id);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
+    let fortunes = fortune_lines(world, content, c, 3);
+    if !fortunes.is_empty() {
+        let _ = writeln!(s, "A fortune you saw lying on the ground, or were told of, for whoever picks it up (others may have taken it since; what guarded it may guard it still): {}.", fortunes.join("; "));
+    }
     // A hold no one can break alone: the night is when people plan to go together.
     let holds: Vec<(String, String)> = world.places.keys().flat_map(|pid| world.factions.keys().filter(|f| world.is_hostile(f, &c.faction)).map(move |f| (f.clone(), pid.clone()))).filter(|(f, pid)| !crate::creatures::holders(world, f, pid).is_empty()).collect();
     if !holds.is_empty() {
