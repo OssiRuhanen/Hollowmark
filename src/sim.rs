@@ -2201,7 +2201,10 @@ fn storm(world: &mut World, content: &Content, log: &mut Log) {
             let Some(d) = content.buildings.get(&b.kind) else { continue };
             let stone: u32 = d.cost.iter().filter(|(k, _)| w.sturdy.contains(k)).map(|(_, v)| v).sum();
             let flimsy = stone * 2 < d.cost.values().sum::<u32>();
-            b.condition = (b.condition - if flimsy { w.harm } else { w.harm / 3.0 }).max(0.0);
+            // A building kept above half takes a quarter: every one took the full 40, so a sound tide
+            // register blew down 18 days after it was built (tick 144672) and 86 of 298 stood at 0.
+            let sound = if b.condition > 50.0 { 0.25 } else { 1.0 };
+            b.condition = (b.condition - sound * if flimsy { w.harm } else { w.harm / 3.0 }).max(0.0);
             let Some(f) = b.faction.clone() else { continue };
             hit.entry(f.clone()).or_default().0 += 1;
             // What holds minions, beasts, goods, captives or plots stands on, battered; so does a home
@@ -4562,8 +4565,12 @@ mod tests {
         for (id, kind) in [(1, "flax_field"), (2, "well"), (3, "storehouse")] {
             at.buildings.push(Building { id, kind: kind.into(), faction: f.clone(), condition: 30.0, ..Default::default() });
         }
+        // Rule: one kept above half takes a quarter (the League's new tide register blew down, tick 144672).
+        at.buildings.push(Building { id: 4, kind: "flax_field".into(), faction: f.clone(), condition: 100.0, ..Default::default() });
         storm(&mut w, &content, &mut Log::default());
         let left: Vec<(&str, f32)> = w.places.values().flat_map(|p| &p.buildings).map(|b| (b.kind.as_str(), b.condition)).collect();
+        assert!(left.iter().any(|(k, c)| *k == "flax_field" && *c == 90.0), "{left:?}");
+        let left: Vec<(&str, f32)> = left.into_iter().filter(|(k, _)| *k != "flax_field").collect();
         assert_eq!(left.len(), 2, "{left:?}");
         assert!(left.iter().any(|(k, c)| *k == "well" && *c > 15.0) && left.iter().any(|(k, c)| *k == "storehouse" && *c == 0.0), "{left:?}");
     }
