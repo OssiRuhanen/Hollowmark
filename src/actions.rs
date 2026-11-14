@@ -502,7 +502,14 @@ fn stock_room(world: &World, content: &Content, cid: &str, fid: &str, items: &Ba
     // and never laid its free foundations (session 432).
     if adding > room {
         let full = if room == 0 { format!("the stockpile is full ({held} of {cap} items)") } else { format!("the stockpile has room for only {room} more items ({held} of {cap}), not {adding}: store {room} or fewer") };
-        return Err(format!("{full}; use what is stored, or lay a storehouse's foundations here (free: build) and carry its materials straight into the work"));
+        let home = world.factions.get(fid).map_or("", |f| f.home.as_str());
+        let lay = if world.free_plots(home, content) > 0 {
+            "lay a storehouse's foundations here (free: build)".to_string()
+        } else {
+            let land: Vec<String> = world.places.iter().filter(|(id, p)| p.owner.as_deref() == Some(fid) && id.as_str() != home && world.free_plots(id, content) > 0).map(|(_, p)| p.name.clone()).collect();
+            if land.is_empty() { "free a plot at home for a storehouse".to_string() } else { format!("lay a storehouse on your people's land, where it counts as well as at home ({}: no plot is free here)", land.join(", ")) }
+        };
+        return Err(format!("{full}; use what is stored, or {lay} and carry its materials straight into the work"));
     }
     Ok(())
 }
@@ -2869,7 +2876,11 @@ pub fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &s
     if let Some(why) = foreign_ground(world, content, at, bid) {
         return Some(why);
     }
-    if let Some(f) = world.factions.get(&c.faction).filter(|f| home_only(b) && f.home != at) {
+    // Storage counts wherever it stands (stock_capacity), so a storehouse may rise on one's own land:
+    // the League's store at full Isola Ardente read 78 of 60 and 10 deposits of cooked fish failed,
+    // told to lay a storehouse "here" where no plot was free (session 1551).
+    let stores_on_land = b.housing == 0 && b.pens == 0 && world.places[at].owner.as_deref() == Some(c.faction.as_str());
+    if let Some(f) = world.factions.get(&c.faction).filter(|f| home_only(b) && f.home != at && !stores_on_land) {
         return Some(format!("a {} away from home stores and houses nothing; raise it at {}", b.name, world.place_name(&f.home)));
     }
     let lvl = skill_level(c, "building");
@@ -15639,6 +15650,24 @@ mod tests {
         assert!(crate::creatures::stock_plenty(&w, &c, &f, "stone"), "a full store wants no more");
         w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("stone".into(), 193)]), materials: 0, hands: vec![], purse: 0 });
         assert!(!crate::creatures::stock_plenty(&w, &c, &f, "stone"), "the site at home draws it from the store");
+    }
+
+    // Bug (session 1551): the League's home had no plot free and its store was full, but a storehouse,
+    // which counts wherever it stands, was barred from its own land as "away from home".
+    #[test]
+    fn a_storehouse_may_rise_on_ones_own_land() {
+        let (mut w, c) = world();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let cap = w.stock_capacity(&f, &c);
+        w.factions.get_mut(&f).unwrap().stockpile.insert("stone".into(), cap);
+        let at = w.places.keys().find(|p| **p != home).unwrap().clone();
+        let edda = w.characters["edda"].clone();
+        let away = |w: &World| build_blocker_for(w, &c, &edda, &at, "storehouse", None).is_some_and(|e| e.contains("away from home"));
+        w.places.get_mut(&at).unwrap().owner = None;
+        assert!(away(&w), "not on one's land");
+        w.places.get_mut(&at).unwrap().owner = Some(f.clone());
+        assert!(!away(&w), "on one's own land it counts");
     }
 
     // Rule (regions, Nov 8 2026): a market makes no coin: what it pays comes from its purse, what it
