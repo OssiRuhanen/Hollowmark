@@ -624,5 +624,7 @@
   "bandage": "salve",
   "dress_bandages": "brew_salve",
   "suture_roll": "physic_satchel",
-  "roll_sutures": "sew_physic_satchel"
+  "roll_sutures": "sew_physic_satchel",
+  "rutter": "survey_chart",
+  "write_rutter": "draw_chart"
 }
