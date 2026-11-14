@@ -409,8 +409,15 @@
   {
     "id": "then_chain",
     "born": 1516,
+    "ended": "even (mixed): deeds 43.1% vs plain 40.1%, idle 12.9% vs 12.7%, but failed 10.5% vs 9.5%, with others 30.8% vs 32.5%, 2% shorter (not 5%), 3,165 decisions (session 1532); its deeds are worth building on, its failures are not",
     "note": "Idle hours (13.2% in plain, session 1516) while 'then', the next deed done without asking, rode on 375 of 1,255 decisions. wait_lost (rewording the wait) ended even with idle up. Does a line in the system text that a then keeps the hours busy fill them with deeds?",
     "system": "Give a then with most deeds: the next deed from the list, done when this one ends, so no hour is lost waiting for you."
+  },
+  {
+    "id": "then_here",
+    "born": 1532,
+    "note": "Builds on then_chain (ended even, session 1532: deeds +3.0 but failed +1.0): a then chosen blind fails where the first deed leaves one elsewhere or empty-handed. Does asking for a then that can be done where the deed ends, with what it leaves in hand, keep the deeds and lose the failures?",
+    "system": "Give a then with most deeds: the next deed from the list that you can do where this one leaves you, with what it leaves in your hands, so no hour is lost waiting for you."
   },
   {
     "id": "fair_offer",
