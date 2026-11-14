@@ -467,6 +467,14 @@
     "night": true,
     "born": 1524,
     "note": "Peoples keep to themselves (session 1524): 9 deals and meetings across peoples and 9 of 49 stall buys across them, 1 raid, 0 betrayals, while the night's goals turn inward (feed our households, no speculative purchases, no new foundations). buyer_first (name the buyer) traded more with folk but lost deeds; rival (name who stands in your way) ended even. Does a night that builds its day on one deed with or against another people (a deal, a theft, a raid, a meeting, a gift) do more between peoples without losing deeds?",
-    "system": "Plan one deed tomorrow with or against someone of another people (a deal, an order for their goods, a theft, a raid, a meeting, a gift), and let the rest of the day's work feed it."
+    "system": "Plan one deed tomorrow with or against someone of another people (a deal, an order for their goods, a theft, a raid, a meeting, a gift), and let the rest of the day's work feed it.",
+    "ended": "even: with others 33.1% vs plain 31.6%, deeds 41.7% vs 43.4%, failed 9.4% vs 9.9%, idle 13.1% vs 13.6%, 1% shorter, 602 nights, 5,288 decisions (session 1544)"
+  },
+  {
+    "id": "bare_goals",
+    "night": true,
+    "born": 1544,
+    "note": "Goals hedged into fences (session 1544): 'without pretending his promised cloak is mine', 'without touching reserved goods', 'not buying another speculative stock', 'a bounded agreement'; 0 buildings finished, 0 raids, 165 gathers and 175 crafts in 1,393 decisions. Hedged course wording was the brake on deeds in the replay of Nov 2026 (player control). Does a night that writes each goal as the deed itself, a thing, a who and a where, with no 'without' or 'unless', do more?",
+    "system": "Write each goal as the deed itself: what, with whom, where. Leave out what you will not do and the conditions ('without', 'unless', 'only if'); the day sees what it holds and what is reserved."
   }
 ]

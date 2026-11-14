@@ -9048,6 +9048,15 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     // people at all; each was told the council does not vote on war, four times. A people named under to counts.
     let diplomacy = matches!(motion.as_str(), "war" | "peace" | "ally" | "treaty" | "break");
     let faction = if faction.is_empty() && diplomacy { find_faction(world, &to) } else { faction };
+    // Jack put war on the Brotherhood three times after Jaquki's killing and Archeon twice, naming the
+    // people only in the why, and no people went to war (sessions 1520-1544): one other people named there is the one meant.
+    let words = |s: &str| s.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() >= 4).map(String::from).collect::<Vec<_>>();
+    let why = words(&reason);
+    let named: Vec<&String> = world.factions.iter().filter(|(k, g)| **k != c.faction && words(&g.name).iter().any(|w| why.contains(w))).map(|(k, _)| k).collect();
+    let faction = match named[..] {
+        [one] if faction.is_empty() && diplomacy => one.clone(),
+        _ => faction,
+    };
     // Adanneon put peace with no people twice, the Pact only in his why, and learnt from the list
     // of ids that a motion "must name the faction by its recognized id" (session 1300): peace with
     // no people named is peace with the one people at war with ours.
@@ -20804,6 +20813,13 @@ mod tests {
         (ours.hostile, ours.proposals) = (vec![foe.clone()], vec![]);
         begin(&mut w, &c, "edda", motion("peace", ""), "", &mut log).unwrap();
         assert!(w.factions["ashford"].proposals.iter().any(|p| matches!(&p.motion, Motion::Peace { faction, .. } if *faction == foe)));
+        // Bug: Jack's and Archeon's war named the Brotherhood only in its why (sessions 1520-1544).
+        for f in w.factions.values_mut() {
+            (f.hostile, f.proposals) = (vec![], vec![]);
+        }
+        let war = Action::Propose { motion: "war".into(), building: 0, to: String::new(), coins: 0, faction: String::new(), why: format!("{name} must be declared an enemy"), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
+        begin(&mut w, &c, "edda", war, "", &mut log).unwrap();
+        assert!(w.factions["ashford"].proposals.iter().any(|p| matches!(&p.motion, Motion::War { faction } if *faction == foe)));
     }
 
     // Rule (grand strategy, Nov 10 2026): a council sets a lever of the realm by motion; one that could
