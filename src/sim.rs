@@ -944,6 +944,12 @@ impl<'a> Sim<'a> {
             let port = place == d.port;
             c.port_stock = if port { Bag::new() } else { d.port_sells.clone() };
             c.ashore = d.crew * d.shore_pay;
+            // No wagons come (no route): what the boats bought sailed overseas, and they pay afresh.
+            // The boats sold 270 coins of wares a session and bought nothing, the only way coin came
+            // back was a harbour and none stood: treasuries 0-17, every aim "without buying" (w1, 1535).
+            if d.route.is_empty() {
+                c.stock = d.sells.clone();
+            }
             for (k, n) in d.sells.iter().chain(d.port_sells.iter().filter(|_| port)) {
                 let have = c.stock.entry(k.clone()).or_default();
                 *have = (*have).max(*n);
@@ -3740,7 +3746,8 @@ mod tests {
         sim.caravan();
         let c = &sim.world.caravan;
         assert_eq!(c.purse, 123);
-        assert_eq!((c.stock[iron], c.stock["bread"]), (*n, 7));
+        // With no route only the boats come, and what they bought sailed overseas (session 1535).
+        assert_eq!((c.stock[iron], c.stock.get("bread").copied()), (*n, Some(7).filter(|_| !d.route.is_empty())));
     }
 
     // Bug: Enna fled an orc in her sleep and slept on with nothing to wake her (lab). Rule: one

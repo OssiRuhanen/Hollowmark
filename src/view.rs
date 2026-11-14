@@ -1985,7 +1985,10 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     }
     let d = &content.caravan;
     let stay = d.stay(world.tick);
-    let now = d.place_now(world.tick);
+    // No route: only the boats come, to the port. The night told of a "caravan at a hidden place"
+    // selling 360 wares no one could reach, and Roadman kept its old circuit as known (w1, 1535).
+    let boats_only = d.route.is_empty() && !d.port.is_empty();
+    let now = if boats_only { d.port.as_str() } else { d.place_now(world.tick) };
     // It stops at hidden homes too; who does not know the way is not told where.
     let at = if world.knows_way(&c.id, now) { world.place_name(now) } else { "a hidden place".into() };
     if let Some(h) = stay.filter(|_| c.place == d.place_at(world.tick) || actions::boats_at(world, content, &c.place)) {
@@ -2025,27 +2028,28 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     } else {
         "buys anything of worth".into()
     };
+    let who = if boats_only { "The caravan's boats" } else { "Caravan" };
     let when = match stay {
-        Some(h) => format!("Caravan at {at} until {}, purse {}c", clock(world.tick + d.stays_hours - h), world.caravan.purse),
-        None => format!("Caravan at {at} from {} for {}h", clock(d.next(world.tick)), d.stays_hours),
+        Some(h) => format!("{who} at {at} until {}, purse {}c", clock(world.tick + d.stays_hours - h), world.caravan.purse),
+        None => format!("{who} at {at} from {} for {}h", clock(d.next(world.tick)), d.stays_hours),
     };
     // What it carries from its last stops grows: name what is of use to one, and how many others.
     let (aims, top) = (actions::aims(c), actions::top_skills(c));
-    let stock = if world.caravan.kept { &world.caravan.stock } else { &d.sells };
+    let stock = if boats_only { if stay.is_some() { &world.caravan.port_stock } else { &d.port_sells } } else if world.caravan.kept { &world.caravan.stock } else { &d.sells };
     let (shown, rest): (Vec<&String>, Vec<&String>) = stock.keys().partition(|k| d.sells.contains_key(*k) || actions::wanted(content, &aims, &top, k));
     let mut wares: Vec<String> = shown.iter().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
     if !rest.is_empty() {
         wares.push(format!("and {} other wares", rest.len()));
     }
-    let sells = if wares.is_empty() { String::new() } else { format!("sells {}; ", wares.join(", ")) };
+    let sells = if boats_only { format!("sells {}; ", actions::caravan_wares(content, stock)) } else if wares.is_empty() { String::new() } else { format!("sells {}; ", wares.join(", ")) };
     // Its boats, told only to those who know the way to the port, while the wagons are elsewhere.
-    let boats = if d.port.is_empty() || c.place == d.port || now == d.port || !world.knows_way(&c.id, &d.port) { String::new() } else {
+    let boats = if d.port.is_empty() || c.place == d.port || (now == d.port && !boats_only) || !world.knows_way(&c.id, &d.port) { String::new() } else {
         let stock = if stay.is_some() { &world.caravan.port_stock } else { &d.port_sells };
         // Their sailors pay for shows and dice: told to performers and dice-throwers.
         let pay = if stay.is_some() { world.caravan.ashore } else { d.crew * d.shore_pay };
         let tars = if pay > 0 && (actions::skill_level(c, "performing") >= 10 || actions::dice(c, content).is_some()) { format!(", and {} sailors come ashore with {pay} coins to spend on shows and dice", d.crew) } else { String::new() };
         let wares = actions::caravan_wares(content, stock);
-        format!(" Its boats at {} meanwhile sell {wares}{tars}.", world.place_name(&d.port))
+        if boats_only { tars.strip_prefix(", and").map_or(String::new(), |t| format!(" Its{t}.")) } else { format!(" Its boats at {} meanwhile sell {wares}{tars}.", world.place_name(&d.port)) }
     };
     let glut = actions::caravan_glut(world, content, c.inventory.keys());
     format!("{when}: {sells}{pays}{glut}.{boats}\n")

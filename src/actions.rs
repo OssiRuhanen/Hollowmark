@@ -19658,10 +19658,12 @@ mod tests {
         let edda = &w.characters["edda"];
         assert_eq!(edda.coins, 1000 - 5 * d.black.asks(&c, "beeswax", day_of(w.tick)));
         assert!(edda.inventory.get("beeswax").copied().unwrap_or(0) <= 5);
-        // Rule: the boats at the port buy nothing (the Brotherhood's proposal, session 667).
+        // Rule: without port_buys the boats at the port buy nothing (the Brotherhood's proposal, session 667).
         w.tick += 1;
         w.characters.get_mut("edda").unwrap().activity = None;
-        assert!(begin(&mut w, &c, "edda", Action::Sell { items: [("beeswax".to_string(), 1)].into() }, "", &mut log).unwrap_err().contains("buy nothing"));
+        let mut wary = c.clone();
+        wary.caravan.port_buys = false;
+        assert!(begin(&mut w, &wary, "edda", Action::Sell { items: [("beeswax".to_string(), 1)].into() }, "", &mut log).unwrap_err().contains("buy nothing"));
         // Bug, session 945: a ware asked with goods the smugglers lack fell to the absent caravan.
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Buy { items: [("beeswax".to_string(), 1), ("bread".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap();
