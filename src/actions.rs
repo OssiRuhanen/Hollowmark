@@ -9773,13 +9773,6 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
         world.places.get_mut(p).unwrap().finds = Some(n);
         text += &format!(" {n} finds wait hidden around {} for whoever explores.", world.place_name(p));
     }
-    // The word goes wherever the way is known: 40 ashlar lay three sessions at the Kings'
-    // Barrow, known to the one monk who heard it, while two peoples starved for stone (701).
-    // What is left to gather goes with it: Mirelake's new bog iron, seen before it was there,
-    // read as none to the Pact's smiths, 7h from any other ore (session 746).
-    if let Some(p) = &place {
-        word_goes_round(world, p);
-    }
     let tick = world.tick;
     for (k, n) in &ev.beasts {
         for _ in 0..*n {
@@ -9790,6 +9783,13 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     if let Some(r) = &ev.resource {
         let res = world.places.get_mut(place.as_ref().unwrap()).unwrap().resources.iter_mut().find(|x| x.def.item == r.item).unwrap();
         res.def.stock = (res.def.stock + r.delta).max(0.0);
+    }
+    // The word goes wherever the way is known: 40 ashlar lay three sessions at the Kings'
+    // Barrow, known to the one monk who heard it, while two peoples starved for stone (701).
+    // What is left to gather goes with it, told after the change: told before, the Burnt Mint's
+    // 60 new grave gold read "water (8)" to all and lay undug three sessions (1526-1529).
+    if let Some(p) = &place {
+        word_goes_round(world, p);
     }
     if let Some(sc) = &ev.stockpile {
         let f = world.factions.get_mut(&sc.faction).unwrap();
@@ -21594,6 +21594,21 @@ mod tests {
         assert!(!found(&mut w, &mut log));
         w.characters.get_mut("edda").unwrap().inventory.insert("cipher_wheel".into(), 1);
         assert!(found(&mut w, &mut log));
+    }
+
+    // Bug (w1, sessions 1526-1529): the word of a resource event went round before the change, so
+    // the Burnt Mint's 60 new grave gold was seen by no one and lay undug.
+    #[test]
+    fn resource_event_is_heard_after_the_change() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let item = w.places[&place].resources[0].def.item.clone();
+        let before = w.places[&place].resources[0].def.stock.floor() as u32;
+        let ev: WorldEvent = serde_json::from_value(json!({"text": "A find.", "place": place, "resource": {"item": item, "delta": 25}})).unwrap();
+        world_event(&mut w, &c, &ev, &mut log).unwrap();
+        let seen = w.characters["edda"].seen[&place].stock.clone().unwrap();
+        assert!(seen.get(&item).copied().unwrap_or(0) >= before + 25);
     }
 
     // Rule: a fever event sickens the living at its place, not the dead, who cannot fall ill.
