@@ -424,7 +424,19 @@
     "id": "then_here",
     "born": 1532,
     "note": "Builds on then_chain (ended even, session 1532: deeds +3.0 but failed +1.0): a then chosen blind fails where the first deed leaves one elsewhere or empty-handed. Does asking for a then that can be done where the deed ends, with what it leaves in hand, keep the deeds and lose the failures?",
-    "system": "Give a then with most deeds: the next deed from the list that you can do where this one leaves you, with what it leaves in your hands, so no hour is lost waiting for you."
+    "system": "Give a then with most deeds: the next deed from the list that you can do where this one leaves you, with what it leaves in your hands, so no hour is lost waiting for you.",
+    "ended": "even: with others 34.6% vs plain 32.7%, failed 9.8% vs 10.1%, idle 12.0% vs 12.3%, deeds 44.0% vs 43.3% (all within 2), 0% shorter, 3,003 decisions (session 1548); the then family (then_chain, then_here) plays even twice: a then is asked well enough already"
+  },
+  {
+    "id": "folk_first",
+    "born": 1548,
+    "note": "Builds on quiet_clock (won, session 1516: with others +3.1 by taking the caravan's roll out of the day) and fair_offer (even, with others +2.8). In session 1548 the market option was the day's longest (263 chars a prompt) and markets and the caravan took 142 sales against 45 trades between people. Does naming the market as what one turns to when no one here will deal send more goods from hand to hand?",
+    "replace": [
+      [
+        "trade at the market here (",
+        "trade at the market here, when no one here will deal ("
+      ]
+    ]
   },
   {
     "id": "fair_offer",

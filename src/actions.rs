@@ -8160,6 +8160,12 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 // full of all but wood, which grows elsewhere (session 618): name what they could gather.
                 let lacks = minion_wants(world, content, &c, &kind);
                 let lacks = if lacks.is_empty() { "nothing it lacks grows within their reach".to_string() } else { format!("it lacks {}", lacks.join(", ")) };
+                let (n, cap) = (world.stock_held(&c.faction, content), world.stock_capacity(&c.faction, content));
+                if held < crate::creatures::STOCK_ENOUGH && n >= cap {
+                    let f = &world.factions[&c.faction];
+                    let most = f.stockpile.iter().filter(|(k, _)| *k != COINS).max_by_key(|(_, v)| **v).map_or(String::new(), |(k, v)| format!(", most of it {v} {}", content.item_name(k)));
+                    return Err(format!("your people's stockpile is full ({n} of {cap} items{most}), so they would quit within the hour: build a storehouse, or use or sell what it holds; a site at home that wants {} takes it past full", content.item_name(&item)));
+                }
                 return Err(format!("your people's stockpile already holds {held} {item} (minions stop gathering at {}, or when it is full), so they would quit within the hour; {lacks}; or hold a road or raid", crate::creatures::STOCK_ENOUGH));
             }
             if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
@@ -15619,6 +15625,20 @@ mod tests {
         w.tick += 1;
         crate::creatures::step(&mut w, &c, &mut log);
         assert!(matches!(w.creatures.iter().find(|m| m.id == 9102).unwrap().order, Order::Idle));
+    }
+
+    // Bug (session 1548): the League's store was full of iron ore while its forge wanted stone, and
+    // Stellari's hired quarrymen stood idle, told the store "already holds 0 stone".
+    #[test]
+    fn a_full_store_still_gathers_what_a_home_site_wants() {
+        let (mut w, c) = world();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let cap = w.stock_capacity(&f, &c);
+        w.factions.get_mut(&f).unwrap().stockpile.insert("iron_ore".into(), cap + 5);
+        assert!(crate::creatures::stock_plenty(&w, &c, &f, "stone"), "a full store wants no more");
+        w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("stone".into(), 193)]), materials: 0, hands: vec![], purse: 0 });
+        assert!(!crate::creatures::stock_plenty(&w, &c, &f, "stone"), "the site at home draws it from the store");
     }
 
     // Rule (regions, Nov 8 2026): a market makes no coin: what it pays comes from its purse, what it

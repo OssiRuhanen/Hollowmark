@@ -15,11 +15,13 @@ pub const STOCK_ENOUGH: u32 = 30;
 
 /// Whether a people's stockpile holds plenty of an item, or is full. A site at home still wanting it
 /// draws the stockpile, so that is not plenty: Petra's eight sellswords stopped at 30 stone while the
-/// Crossroads quarter wanted 2949 (w1, session 162).
+/// Crossroads quarter wanted 2949 (w1, session 162). Nor does a full store stop it: the League's
+/// held 65 of 60 (46 iron ore) while its forge wanted 193 stone, and Stellari's two hired
+/// quarrymen stood idle, told 6 times the store "already holds 0 stone" (session 1548).
 pub fn stock_plenty(world: &World, content: &Content, fid: &str, item: &str) -> bool {
     world.factions.get(fid).is_some_and(|f| {
         let wanted = world.places[&f.home].sites.iter().any(|s| s.faction.as_deref() == Some(fid) && s.needed.contains_key(item));
-        (f.stockpile.get(item).copied().unwrap_or(0) >= STOCK_ENOUGH && !wanted) || world.stock_held(fid, content) >= world.stock_capacity(fid, content)
+        !wanted && (f.stockpile.get(item).copied().unwrap_or(0) >= STOCK_ENOUGH || world.stock_held(fid, content) >= world.stock_capacity(fid, content))
     })
 }
 
