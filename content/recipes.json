@@ -275,7 +275,7 @@
   "stretch_tabor": {"inputs": {"hide": 1, "wood": 1}, "outputs": {"tabor": 1}, "hours": 1, "skill": "performing"},
   "mull_wassail": {"inputs": {"ale": 4, "spice": 1, "honey": 1}, "outputs": {"wassail": 5}, "hours": 1, "skill": "brewing", "station": "hearth"},
   "sing_lullaby": {"inputs": {"candle": 2}, "outputs": {}, "rite": {"lull": 3}, "hours": 1, "skill": "performing", "min_skill": 10},
-  "sew_mummers_masks": {"inputs": {"linen": 1, "dye": 1, "candle": 1}, "outputs": {"mummers_mask": 2}, "hours": 1, "skill": "performing"},
+  "sew_mummers_masks": {"inputs": {"hide": 1, "candle": 1}, "outputs": {"mummers_mask": 2}, "hours": 1, "skill": "performing"},
   "pen_amends": {"inputs": {"parchment": 1, "beeswax": 1, "dye": 1}, "outputs": {"amends_letter": 1}, "hours": 1, "skill": "performing", "min_skill": 20},
   "copy_ballad_sheets": {"inputs": {"parchment": 2, "dye": 1}, "outputs": {"ballad_sheet": 2}, "hours": 1, "skill": "performing", "min_skill": 30},
   "string_harp": {"inputs": {"plank": 3, "hoops": 2, "bones": 2}, "outputs": {"harp": 1}, "hours": 4, "skill": "performing", "min_skill": 20},
