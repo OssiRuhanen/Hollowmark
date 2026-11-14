@@ -6017,6 +6017,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let home: String = short.keys().filter_map(|k| home_holds(world, content, &c, k)).map(|h| format!("; {h}")).collect();
                 return Err(format!("you do not carry {}{home}{}", content.bag_text(&short), stall_holds(world, content, cid, short.keys())));
             }
+            // Beard sold the greataxe the Pact's armoury lent him to the boats at the Stair (chat
+            // note 332.1): what was lent is the people's, and the caravan buys none of it either.
+            let has = |k: &str| c.inventory.get(k).copied().unwrap_or(0);
+            if let Some(k) = items.iter().find(|(k, n)| { let l = c.lent.get(*k).copied().unwrap_or(0).min(has(k)); l > 0 && **n + l > has(k) }).map(|(k, _)| k) {
+                return Err(format!("the {} is your people's, lent you by their armoury: the caravan buys none of it; put it back in their store if you have no use for it", content.item_name(k)));
+            }
             let (mut sold, mut got) = (Bag::new(), 0);
             for (k, n) in &items {
                 for _ in 0..*n {
@@ -10697,7 +10703,7 @@ pub const CARAVAN_SPENT: u32 = 20;
 
 /// What in a pack the caravan would buy one of now, with its price: "bread 2c, hide 1c".
 fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
-    c.inventory.keys()
+    c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0)).map(|(k, _)| k)
         .map(|k| (k, caravan_pays(world, content, k)))
         .filter(|(_, p)| *p > 0 && *p <= world.caravan.purse)
         .map(|(k, p)| format!("{} {p}c", content.item_name(k)))
@@ -19642,6 +19648,22 @@ mod tests {
         w.caravan = Caravan { arrived: w.tick, purse: 5000, stock: d.sells.clone(), ..Default::default() };
         let e = begin(&mut w, &c, "edda", Action::Sell { items: [(relic.clone(), 1)].into() }, "", &mut Log::default()).unwrap_err();
         assert!(e.contains("one of a kind") && w.characters["edda"].inventory[&relic] == 1, "{e}");
+    }
+
+    // Bug: Beard sold the greataxe the Pact's armoury lent him to the caravan (chat note 332.1).
+    #[test]
+    fn the_caravan_buys_nothing_the_armoury_lent() {
+        let (mut w, c) = world();
+        let d = c.caravan.clone();
+        w.tick = d.next(w.tick);
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = d.place_at(w.tick).to_string();
+        edda.inventory.insert("bread".into(), 3);
+        edda.lent.insert("bread".into(), 2);
+        w.caravan = Caravan { arrived: w.tick, purse: 5000, stock: d.sells.clone(), ..Default::default() };
+        let e = begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 2)].into() }, "", &mut Log::default()).unwrap_err();
+        assert!(e.contains("lent you") && w.characters["edda"].inventory["bread"] == 3, "{e}");
+        begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 1)].into() }, "", &mut Log::default()).unwrap();
     }
 
     // Rule: the caravan pays less for each one it buys, never beyond its
