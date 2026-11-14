@@ -4495,6 +4495,14 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 obj.insert("join".into(), Value::from(n));
             }
         }
+        // A bare count, {"coins": 68} or {"n": 68}, goes the one way the coin option offers: some 25 "put coins
+        // away" failed as "name the coins" in sessions 1490-1524, most with the chest empty (Mikey, Will).
+        if obj["verb"] == "stash" && obj["put"].as_object().is_some_and(|b| b.is_empty()) && obj["take"].as_object().is_some_and(|b| b.is_empty()) {
+            let way = if choice.label.starts_with("take coins out") { "take" } else if choice.label.contains(" or take") { "" } else { "put" };
+            if let Some(n) = ["coins", "n"].iter().find_map(|k| obj.get(*k)?.as_u64()).filter(|_| !way.is_empty()) {
+                obj.insert(way.into(), json!({ COINS: n }));
+            }
+        }
         // Coins sent beside items ({"items":{},"coins":41}) go into the bag, for every verb.
         if let Some(n) = obj.get("coins").and_then(Value::as_u64).filter(|_| obj.get("items").is_some_and(Value::is_object)) {
             obj.remove("coins");
@@ -8879,6 +8887,8 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         return Err(format!("name the coins: put {{\"coins\": n}} or take {{\"coins\": n}} (you carry {}, {stored} in your {word})", c.coins));
     }
     let lately = |putting: bool, hours: u64| c.mind.stashed.get(COINS).is_some_and(|&(t, p)| p == putting && world.tick < t + hours);
+    // A few more than one carries is all one carries: Stellari put 157 carrying 138, and 200 carrying 185 (session 1524).
+    let put = if put > c.coins && c.coins > 0 && put != stored { c.coins } else { put };
     if put > c.coins {
         // Will put his wheat away and put it again 30 times in sessions 1004-1026, his plan unchanged; Jaquki
         // his 11,020 coins (session 1299): what was put away lately is done.
@@ -21051,6 +21061,12 @@ mod tests {
         let ch = Choice { label: String::new(), template: json!({"verb":"stash","put":{},"take":{}}), args: "put" };
         let Ok(Action::Stash { put, .. }) = resolve(&ch, &json!({"put":2743})) else { panic!() };
         assert_eq!(put.get(COINS), Some(&2743));
+        // Sessions 1490-1524: a bare {"coins": 68} or {"n": 68} failed "put coins away" some 25 times.
+        let Ok(Action::Stash { put, .. }) = resolve(&ch, &json!({"n":68})) else { panic!() };
+        assert_eq!(put.get(COINS), Some(&68));
+        let ch = Choice { label: "take coins out of your chest (40 in it)".into(), ..ch };
+        let Ok(Action::Stash { take, .. }) = resolve(&ch, &json!({"coins":10})) else { panic!() };
+        assert_eq!(take.get(COINS), Some(&10));
         let ch = Choice { label: String::new(), template: json!({"verb":"lend","to":"","coins":0,"back":0}), args: "to" };
         let Ok(Action::Lend { back, .. }) = resolve(&ch, &json!({"to":"handyman","coins":1,"back":{"coins":1}})) else { panic!() };
         assert_eq!(back, 1);

@@ -438,6 +438,14 @@
     "night": true,
     "born": 1504,
     "note": "Goods made for no one (session 1504): 226 crafts and 236 gathers against 81 trades between people and 101 caravan buys; the Brotherhood sits on 215 nightshade drops and 233 mirewort, Archeon's goal is to sell the linen he wove, and 30 of 137 lessons are about selling. start_here (open the day where one wakes) lost on with others. Does a night that names its buyer before it plans the making trade more with other folk?",
-    "system": "Before you plan to make or gather anything, name who will take it off your hands (an order on a board, a people short of it, someone you will meet) and plan that sale or delivery into the same day."
+    "system": "Before you plan to make or gather anything, name who will take it off your hands (an order on a board, a people short of it, someone you will meet) and plan that sale or delivery into the same day.",
+    "ended": "even: with others 34.1% vs plain 31.8%, deeds 38.7% vs 42.1%, failed 8.5% vs 9.5%, idle 13.7% vs 12.9%, +1% longer, 623 nights, 5,647 decisions (session 1524): more trade with folk, fewer deeds"
+  },
+  {
+    "id": "other_people",
+    "night": true,
+    "born": 1524,
+    "note": "Peoples keep to themselves (session 1524): 9 deals and meetings across peoples and 9 of 49 stall buys across them, 1 raid, 0 betrayals, while the night's goals turn inward (feed our households, no speculative purchases, no new foundations). buyer_first (name the buyer) traded more with folk but lost deeds; rival (name who stands in your way) ended even. Does a night that builds its day on one deed with or against another people (a deal, a theft, a raid, a meeting, a gift) do more between peoples without losing deeds?",
+    "system": "Plan one deed tomorrow with or against someone of another people (a deal, an order for their goods, a theft, a raid, a meeting, a gift), and let the rest of the day's work feed it."
   }
 ]
