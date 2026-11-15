@@ -2076,7 +2076,7 @@ impl Content {
             " (a raid with it counts their guards half; used up)".into()
         } else if i.smoke > 0.0 {
             let drowse = if i.drowses > 0.0 { format!("; lit over the sleeping Old Wyrm as you lift from its hoard, {:.0}% less chance it wakes, one a lift", i.drowses * 100.0) } else { String::new() };
-            format!(" (carried, +{:.0}% to get away when you run from a fight, cut off far less; a getaway spends one{drowse})", i.smoke * 100.0)
+            format!(" (carried, +{:.0}% to get away when you run from a fight, cut off far less; a getaway spends one; broken as your company steals in or sets a fire by dark, it hides you x{:.1}, spent{drowse})", i.smoke * 100.0, 1.0 + 2.0 * i.smoke)
         } else if i.tangles {
             " (carried, thrown as a fight with people opens at the foe likeliest to run: struck, they get away a third as often, smoke or not; a throw spends one)".into()
         } else if i.scales {

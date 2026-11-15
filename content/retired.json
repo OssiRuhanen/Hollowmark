@@ -512,6 +512,7 @@
   "scrimshaw": "rood",
   "carve_scrimshaw": "carve_rood",
   "mix_smoke_pots": "pack_smoke_pot",
+  "blow_poppy_smoke": "seal_fume_pot",
   "steep_fast_ink": "boil_bone_black",
   "fast_ink": "dye",
   "brew_marsh_fever": "scrape_plague_rag",

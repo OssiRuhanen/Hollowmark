@@ -7036,8 +7036,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let fid = arson_target(world, content, &c).ok_or("you can set fire only to an enemy people's home where you stand (masked, any people's), with a firepot in your pack, where no fire burns yet")?;
             let pot = firepot(&c, content).unwrap_or_default();
             let p = slip_chance(world, content, &[&c], &fid, &here, crate::creatures::band(world, &fid, &here).len());
+            let smoke = smoke_pot(&[&c], content).map(|(_, k, _)| k.to_string());
             let t = world.characters.get_mut(cid).unwrap();
             bag_take(&mut t.inventory, &pot, 1);
+            if let Some(k) = smoke {
+                bag_take(&mut t.inventory, &k, 1);
+            }
             practice(tick, t, "stealth", 2.0);
             let (them, at, pot) = (world.people_name(&fid), world.place_name(&here), content.item_name(&pot));
             if rand::thread_rng().gen_range(0..100) < p {
@@ -10711,14 +10715,15 @@ fn home_kit(world: &World, content: &Content, me: &Character, kind: impl Fn(&cra
     f.stockpile.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(&kind)).map(|(k, n)| (k.clone(), *n))
 }
 
-/// The scaling ladder and wax firepot a company setting out from home takes from its store, one
-/// each, if the leader carries none. Session 1442: no raid in 20 sessions; at the Stair three
+/// The scaling ladder, wax firepot and smoke pot a company setting out from home takes from its
+/// store, one each, if the leader carries none. Session 1442: no raid in 20 sessions; at the Stair three
 /// ladders and six firepots lay in the Brotherhood's store and none in a pack, so the Pact by dark
 /// stood at 515 against the Brotherhood's 301 and was never offered; with both, 200.
 fn store_siege_kit(world: &World, content: &Content, me: &Character) -> Vec<String> {
     let ladder = Some(()).filter(|_| ladder(me, content).is_none()).and_then(|_| home_kit(world, content, me, |d| d.scales));
     let pot = Some(()).filter(|_| firepot(me, content).is_none()).and_then(|_| home_kit(world, content, me, |d| d.burns));
-    ladder.into_iter().chain(pot).map(|(k, _)| k).collect()
+    let smoke = Some(()).filter(|_| smoke_pot(&[me], content).is_none()).and_then(|_| home_kit(world, content, me, |d| d.smoke > 0.0));
+    ladder.into_iter().chain(pot).chain(smoke).map(|(k, _)| k).collect()
 }
 
 /// Both sides of a raid on the enemy settlement at `here`, before the dice (1-20 each):
@@ -10850,7 +10855,10 @@ pub fn raid_by_dark(world: &World, content: &Content, c: &Character, home: &str)
 /// In how many of 100 `c`'s company setting out from here comes unseen to the store at `home`, its folk asleep.
 pub fn slip_by_dark(world: &World, content: &Content, c: &Character, home: &str) -> u32 {
     let Some((fid, _)) = world.factions.iter().find(|(_, f)| f.home == home) else { return 0 };
-    let me = masked_as_set_out(world, content, c);
+    let mut me = masked_as_set_out(world, content, c);
+    for k in store_siege_kit(world, content, c) {
+        bag_add(&mut me.inventory, &k, 1);
+    }
     let crew = raid_crew(world, content, c, &c.place, fid);
     let company: Vec<&Character> = crew.iter().map(|r| &world.characters[r]).chain([&me]).collect();
     slip_chance(world, content, &company, fid, home, 0)
@@ -10867,6 +10875,9 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     raiders.push(cid.to_string());
     let company: Vec<&Character> = raiders.iter().map(|r| &world.characters[r]).collect();
     let p = slip_chance(world, content, &company, &fid, &here, awake.len());
+    if let Some((who, pot, _)) = smoke_pot(&company, content) {
+        bag_take(&mut world.characters.get_mut(&who).unwrap().inventory, pot, 1);
+    }
     for r in &raiders {
         practice(tick, world.characters.get_mut(r).unwrap(), "stealth", 2.0);
     }
@@ -11523,9 +11534,18 @@ pub fn slip_chance(world: &World, content: &Content, company: &[&Character], fid
         + if vigil(world, home) == Some(fid) { crate::content::VIGIL } else { 0.0 }
         + alarm(&world.factions[fid].stockpile, content).map_or(0.0, |a| a.1);
     let quiet = company.iter().map(|c| quiet(c, content)).fold(f64::MAX, f64::min);
-    let smoke = if world.fires.iter().any(|b| b.place == home) { 2.0 } else { 1.0 };
+    let pot = smoke_pot(company, content).map_or(1.0, |(_, _, s)| 1.0 + 2.0 * s as f64);
+    let smoke = pot * if world.fires.iter().any(|b| b.place == home) { 2.0 } else { 1.0 };
     let risk = (watch * company.len() as f64 / (quiet * 1.5) / smoke).clamp(0.02, 0.95);
     ((1.0 - risk) * 100.0).round() as u32
+}
+
+/// The thickest smoke a company carries (who, item, smoke): broken as it creeps in, it hides the
+/// company 1+2x its smoke over (a smoke pot x1.5, a poppy-fume pot x1.9). All 7 of stealth's own
+/// recipes went unmade 14 days while the Brotherhood and the Pact stole in on each other by dark
+/// and the Pact's company stood under stealth 30 (w1, session 1600).
+fn smoke_pot<'a>(company: &[&Character], content: &'a Content) -> Option<(String, &'a str, f32)> {
+    company.iter().flat_map(|c| c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k).filter(|(_, d)| d.smoke > 0.0).map(|(k, d)| (c.id.clone(), k.as_str(), d.smoke)))).max_by(|a, b| a.2.total_cmp(&b.2))
 }
 
 /// A lord of the wild that keeps what it takes in its lair, so a thief may reach into it.
@@ -19531,6 +19551,10 @@ mod tests {
         let alone = slip_chance(&w, &c, &[&sly], &fid, "ashford", 2);
         let pair = slip_chance(&w, &c, &[&sly, &clumsy], &fid, "ashford", 2);
         assert!(alone > 90 && pair + 25 < alone, "alone {alone}, with a clumsy one {pair}");
+        // Session 1600: all of stealth's own recipes unmade while both sides stole in; a carried smoke pot hides too.
+        let mut potted = clumsy.clone();
+        potted.inventory.insert("smoke_pot".into(), 1);
+        assert!(slip_chance(&w, &c, &[&sly, &potted], &fid, "ashford", 2) > pair, "a smoke pot hides them");
         w.fires.push(crate::state::Blaze { place: "ashford".into(), faction: fid.clone(), until: w.tick + 5, ..Default::default() });
         assert!(slip_chance(&w, &c, &[&sly, &clumsy], &fid, "ashford", 2) > pair, "smoke hides them");
     }
