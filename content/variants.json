@@ -472,13 +472,27 @@
     "id": "no_season",
     "born": 1562,
     "note": "A cut of the season's line (session 1562): 'WINTER until spring in 77 days: sources worked by farming, beekeeping, foraging, herbalism, hunting grow at 50% of their pace; keep food that keeps', some 170 chars in every day for 77 days, while the gather options already say how much each source holds and yields, and the hungry list where food is. The night's view keeps it. Does the day choose as well without it?",
-    "cut": ["WINTER until"]
+    "cut": ["WINTER until"],
+    "ended": "even: failed 9.1% vs plain 7.9%, idle 15.3% vs 15.4%, deeds 43.9% vs 43.3%, with others 32.9% vs 32.4% (all within 2), 0% shorter (10,988 vs 11,019: winter stands in few days now), 3,020 decisions (session 1578)"
   },
   {
     "id": "talk_deal",
     "born": 1562,
     "note": "A longer wording of the talk option (session 1562): 31 trades between people against 90 with the caravan and markets, 0 offers taken, and the valley's goals all 'sell X for N coins' to outside buyers while the caravan's purse is spent (18 coins). folk_first won (deeds +3.0) by naming the market as what one turns to when no one here will deal. Does a talk label that says what a deal is, goods for goods, coin or help, send more goods from hand to hand?",
-    "replace": [["talk with someone here (deals, oaths;", "talk with someone here (a deal: what you hold for what they hold, coin or a hand at work; or an oath;"]]
+    "replace": [["talk with someone here (deals, oaths;", "talk with someone here (a deal: what you hold for what they hold, coin or a hand at work; or an oath;"]],
+    "ended": "even: with others 33.4% vs plain 32.4%, deeds 44.2% vs 43.3%, failed 7.9% vs 7.9%, idle 15.0% vs 15.4% (all within 2), +2% longer (11,213 vs 11,019; would need 3 points), 3,024 decisions (session 1578); 13 trades between people this session either way"
+  },
+  {
+    "id": "no_chest_list",
+    "born": 1578,
+    "note": "A cut of the chest's contents line (session 1578): 'Your chest at Bloodbriar holds 7 bones, 2 bread, 16 wax ear-stoppers, 18 flax, ...', some 300-400 chars in every day of everyone with a home chest, while at home a craft, meal or deposit draws on the chest by itself and the take-out option keeps its coins. The night's view keeps it. Does the day act as well without the list of what lies put away?",
+    "cut": ["Your chest at"]
+  },
+  {
+    "id": "fetch_first",
+    "born": 1578,
+    "system": "A craft or take that needs goods neither you, your chest nor the store here holds fails: get them first where the view says they are (gather, buy, order, take).",
+    "note": "A line in the system text against the session's commonest failures (session 1578): of 68 failed, some 25 were a craft or take for goods not at hand ('the stockpile holds no bread' x3, 'missing 1 wood even counting the stockpile', griddle_bread tried 3 times by Aurelia without wood). The failure message already says where the good is; does a day told so beforehand fetch before it crafts?"
   },
   {
     "id": "no_not_here",

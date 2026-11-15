@@ -540,9 +540,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, lo
             actions::start(world, cid, Action::Move { to, carry: Bag::new() }, label, FLIGHT, "", Bag::new());
         }
         Action::Circle { people } => {
-            let n = actions::norm(&people);
+            // "the_brotherhood_of_thieves" failed 6 times and the wyrm fell on the Pact instead (session 1578).
+            let n = actions::find_faction(world, &people);
             let t = targets(world, content, &c);
-            let Some(fid) = t.iter().find(|f| **f == n || actions::norm(&world.factions[*f].name) == n).cloned() else {
+            let Some(fid) = t.iter().find(|f| **f == n).cloned() else {
                 return Err(format!("you may fall now only on {}", t.iter().map(|f| format!("{} [{f}]", world.factions[f].name)).collect::<Vec<_>>().join(", ")));
             };
             if world.wyrm.strike.is_some() {
@@ -1601,6 +1602,21 @@ mod tests {
         assert_eq!(f.stockpile.get("wyrm_quarrels"), None);
         assert_eq!(f.stockpile.get("bolts"), Some(&13));
         assert!(f.treasury > 9_000, "{}", f.treasury);
+    }
+
+    // Bug: Vharrun named "the_brotherhood_of_thieves" 6 times, was told it might fall only on the
+    // Brotherhood among others, and fell on the Pact instead (session 1578).
+    #[test]
+    fn the_wyrm_circles_a_people_named_with_the() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
+        for f in w.factions.values_mut() {
+            f.treasury = 10_000;
+        }
+        let fid = targets(&w, &content, &w.characters[&id]).remove(0);
+        actions::begin(&mut w, &content, &id, Action::Circle { people: format!("the_{fid}") }, "", &mut log).unwrap();
+        assert_eq!(w.wyrm.strike.as_ref().map(|s| s.people.clone()), Some(fid));
     }
 
     // Rule: the wyrm is someone to talk with, never to attack, rob or bind.
