@@ -2064,7 +2064,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     if day {
         return String::new();
     }
-    let mut pays: Vec<(u32, String)> = c.inventory.keys()
+    let mut pays: Vec<(u32, String)> = c.inventory.keys().filter(|k| !actions::last_boat(content, c, k))
         .map(|k| (actions::caravan_pays(world, content, k), content.item_name(k)))
         .filter(|(p, _)| *p > 0)
         .collect();

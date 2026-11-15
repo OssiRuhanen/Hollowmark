@@ -10844,9 +10844,16 @@ pub fn caravan_pays(world: &World, content: &Content, item: &str) -> u32 {
 /// against a 5- or 13-coin purse, one got it and 15 sales failed.
 pub const CARAVAN_SPENT: u32 = 20;
 
+/// One's last boat, which no buyer's list offers to take (it is still sold by name): Adanneon built a
+/// skiff of 12 plank, 2 rope and 2 pitch and sold it at the top of the market's list for 23-29 coins
+/// some 15 times in sessions 1540-1584, against his goal to keep it (chat note 358.1).
+pub fn last_boat(content: &Content, c: &Character, item: &str) -> bool {
+    content.items.get(item).is_some_and(|d| d.sails) && c.inventory.get(item).copied().unwrap_or(0) <= 1
+}
+
 /// What in a pack the caravan would buy one of now, with its price: "bread 2c, hide 1c".
 fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
-    c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0)).map(|(k, _)| k)
+    c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0) && !last_boat(content, c, k)).map(|(k, _)| k)
         .map(|k| (k, caravan_pays(world, content, k)))
         .filter(|(_, p)| *p > 0 && *p <= world.caravan.purse)
         .map(|(k, p)| format!("{} {p}c", content.item_name(k)))
@@ -20553,6 +20560,25 @@ mod tests {
         hand_over(&mut w, &c, "edda", &pete, &sell, &mut log).unwrap();
         let err = crate::economy::trade(&mut w, &c, &pete, &sell, &Bag::new(), &mut log).unwrap_err();
         assert!(err.contains("lent you"), "{err}");
+    }
+
+    #[test]
+    // Bug (chat note 358.1): Adanneon sold the skiff he had just built, first on the market's list, some
+    // 15 times; one's last boat is offered to no buyer, a second one is, and it still sells by name.
+    fn the_market_does_not_offer_to_buy_ones_last_boat() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.factions["ashford"].home.clone();
+        w.markets.get_mut(&home).unwrap().purse = 1000;
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("skiff".to_string(), 1), ("sword".to_string(), 1)]));
+        let label = |w: &World| crate::economy::market_label(w, &c, &w.characters["edda"]).unwrap().0;
+        assert!(!label(&w).contains("fishing skiff") && label(&w).contains("sword"), "{}", label(&w));
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "skiff", 1);
+        assert!(label(&w).contains("fishing skiff"), "{}", label(&w));
+        crate::economy::trade(&mut w, &c, "edda", &Bag::from([("skiff".to_string(), 2)]), &Bag::new(), &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("skiff"), None);
     }
 
     #[test]

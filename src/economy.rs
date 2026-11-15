@@ -134,7 +134,7 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
         return None;
     }
     let own = actions::own_goods(world, c);
-    let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k)).map(|(k, _)| k).filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
+    let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k) && !actions::last_boat(content, c, k)).map(|(k, _)| k).filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
     pays_v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
     let pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
     // What one's goals lack is named first, then what it holds most of: the list was its glut alone
