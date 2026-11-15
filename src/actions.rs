@@ -5241,26 +5241,47 @@ fn keep_back(c: &Character, mut items: Bag) -> Bag {
     items
 }
 
-/// One setting off from home with less than 2 food, or 2 drink, takes the store's most plentiful
-/// (Malachias stored all his food and went begging, session 266; Handyman Pete, swept into a 22h
-/// march by dark with no water, died of thirst an hour short of the Stair, session 1488).
-fn road_food(world: &mut World, content: &Content, cid: &str) -> String {
+/// One setting off from home takes from the store food and drink for the road there and back and
+/// a few hours there, cooked food first, then raw (eaten at 85), the most plentiful first, as the
+/// pack has room (Malachias stored all his food and went begging, session 266; Handyman Pete, swept
+/// into a 22h march by dark with no water, died of thirst an hour short of the Stair, session 1488;
+/// the Brotherhood's lifters left the Stair for the wyrm's lair, 19h, with 2 food each and all
+/// went off fishing on arrival, Seraphine Vex starving at Mirelake, session 1604).
+fn road_food(world: &mut World, content: &Content, cid: &str, hours: u64) -> String {
     let c = &world.characters[cid];
     if !world.has_needs(c) {
         return String::new();
     }
     let (faction, place) = (c.faction.clone(), c.place.clone());
-    let kinds: [fn(&crate::content::ItemDef) -> bool; 2] = [|d| d.kind == "food" && d.hunger > 0, |d| d.thirst > 0 && d.hunger <= 0];
-    let mut took = vec![];
-    for is in kinds {
-        let have: u32 = world.characters[cid].inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(is)).map(|(_, n)| n).sum();
-        let Some(f) = world.factions.get_mut(&faction).filter(|f| f.home == place && have < KEEP_FOOD) else { continue };
-        let Some((k, n)) = f.stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(is)).max_by_key(|(_, n)| **n).map(|(k, n)| (k.clone(), (*n).min(KEEP_FOOD - have))) else { continue };
-        bag_take(&mut f.stockpile, &k, n);
-        bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &k, n);
-        took.push(format!("{n} {}", content.item_name(&k)));
+    let Some(store) = world.factions.get(&faction).filter(|f| f.home == place).map(|f| f.stockpile.clone()) else { return String::new() };
+    let trip = (2 * hours + 6).min(48) as f32;
+    let worth = |k: &str, food: bool| content.items.get(k).map_or(0, |d| if food { d.hunger.max(0) } else if d.hunger <= 0 { d.thirst.max(0) } else { 0 }) as u32;
+    let mut take = Bag::new();
+    for (food, rate) in [(true, 2.5), (false, 3.0)] {
+        let held: u32 = c.inventory.iter().map(|(k, n)| worth(k, food) * n).sum();
+        let mut need = ((rate * trip) as u32).max(KEEP_FOOD * 10).saturating_sub(held);
+        let mut stored: Vec<(&String, u32)> = store.iter().filter(|(k, n)| **n > 0 && worth(k, food) > 0).map(|(k, n)| (k, *n)).collect();
+        // Cooked before raw, then the most plentiful.
+        stored.sort_by_key(|(k, n)| (content.items[*k].kind == "raw_food", std::cmp::Reverse(*n)));
+        for (k, n) in stored {
+            if need == 0 {
+                break;
+            }
+            let m = n.min(need.div_ceil(worth(k, food)));
+            need = need.saturating_sub(m * worth(k, food));
+            take.insert(k.clone(), m);
+        }
     }
-    if took.is_empty() { String::new() } else { format!(", taking {} from the store for the road", took.join(" and ")) }
+    let take = content.cut(content.room(&c.inventory), &take);
+    if take.is_empty() {
+        return String::new();
+    }
+    let f = world.factions.get_mut(&faction).unwrap();
+    for (k, n) in &take {
+        bag_take(&mut f.stockpile, k, *n);
+        bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, k, *n);
+    }
+    format!(", taking {} from the store for the road", content.bag_text(&take))
 }
 
 /// What stays in the pack when the engine unpacks it: a piece of each weapon, armor, shield, tool,
@@ -5655,9 +5676,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 unpack(world, content, o, &keep, log);
                 let fill = provisions(world, content, &world.characters[o], &to);
                 bring_out(world, o, &fill);
-                road_food(world, content, o);
+                road_food(world, content, o, hours);
             }
-            let packed = road_food(world, content, cid);
+            let packed = road_food(world, content, cid, hours);
             log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{bearing}{along}{packed}.", world.place_name(&to)));
             for o in &borne {
                 let label = format!("borne on {me}'s litter to {}", world.place_name(&to));
@@ -11050,7 +11071,7 @@ fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Ba
     for r in company.clone() {
         let fill = provisions(world, content, &world.characters[&r], on);
         bring_out(world, &r, &fill);
-        road_food(world, content, &r);
+        road_food(world, content, &r, road);
     }
     company.retain(|r| r == cid || want_in(world, content, &world.characters[r], road as f32 + 2.0).is_none());
     for r in company {
@@ -11485,6 +11506,13 @@ pub fn picks(c: &Character, content: &Content) -> Option<(String, u32)> {
 }
 
 /// The strongest padlock a people keep in their stockpile.
+/// The lock on people `fid`'s store, if any. The wyrm's padlocks are loot it carried off, not
+/// hung on its hoard: with 3 on its pile the lift was offered to no thief, and the Brotherhood's
+/// lifters at the lair went hungry for fish instead, Seraphine Vex starving (session 1604).
+pub fn store_lock(world: &World, content: &Content, fid: &str) -> Option<String> {
+    world.factions.get(fid).filter(|_| crate::wyrm::of_people(world, fid).is_none()).and_then(|f| lock(&f.stockpile, content))
+}
+
 pub fn lock(stockpile: &Bag, content: &Content) -> Option<String> {
     stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.locks)).max_by_key(|(k, _)| tumblers(content, k)).map(|(k, _)| k.clone())
 }
@@ -11772,7 +11800,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             if world.hideout(fid, &here) {
                 return Err(format!("{the}{} keep their take hidden in their hideout; you cannot find it", f.name));
             }
-            if picks.is_none() && lock(&f.stockpile, content).is_some() {
+            if picks.is_none() && store_lock(world, content, fid).is_some() {
                 return Err(format!("{the}{} stockpile is padlocked; only lockpicks open it", f.name));
             }
             (format!("{the}{} stockpile", f.name), false)
@@ -11796,7 +11824,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     practice(tick, world.characters.get_mut(cid).unwrap(), "stealing", 2.0);
     // Lockpicks opened every lock they met: now a lock may hold.
     let locked = match &victim_faction {
-        Some(fid) => lock(&world.factions[fid].stockpile, content),
+        Some(fid) => store_lock(world, content, fid),
         None => coffer.clone(),
     };
     if let Some(l) = &locked {
@@ -11962,6 +11990,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     }
     match &victim_faction {
         Some(fid) => {
+            let hung = store_lock(world, content, fid);
             let f = world.factions.get_mut(fid).unwrap();
             f.treasury -= coins;
             // What the bells and traps left of the reach: two bells reached for, one rung, left the
@@ -11969,7 +11998,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             for (k, v) in items.iter().filter(|(k, _)| *k != COINS) {
                 bag_take(&mut f.stockpile, k, *v);
             }
-            let forced = match lock(&f.stockpile, content) {
+            let forced = match hung {
                 Some(l) => {
                     bag_take(&mut f.stockpile, &l, 1);
                     format!(", its {} forced", content.item_name(&l))
@@ -14623,7 +14652,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         });
     }
     // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
-    let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
+    let locked = |fid: &str| picks(c, content).is_none() && store_lock(world, content, fid).is_some();
     let stores: Vec<(&String, &Faction)> = world.factions.iter().filter(|(fid, f)| f.home == c.place && !spared_people(world, content, c, fid) && !world.hideout(fid, &c.place)).collect();
     // Only a store a thief can find is offered: Roadman, told his picks would lift 162 items from
     // "the stockpile" at the Stair, tried the Brotherhood's hideout for the stolen chart piece (session 1239).
@@ -14631,9 +14660,9 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // A padlocked store is not a target without lockpicks: listed as one, Slimey,
     // Alban and Adanneon tried the Wardens' padlock 12 times (session 252).
     let from: Vec<String> = others.iter().filter(|o| !spared(world, content, c, o)).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else if purse_cut(c, content, o.coins) > haul(c, content, 1).1 { format!("{} (a heavy purse: up to {} coins)", o.id, purse_cut(c, content, o.coins)) } else { o.id.clone() })
-        .chain(stores.iter().filter(|(_, f)| !locked(f)).map(|(fid, _)| fid.to_string()))
+        .chain(stores.iter().filter(|(fid, _)| !locked(fid)).map(|(fid, _)| fid.to_string()))
         .collect();
-    let mut padlocked: Vec<String> = stores.iter().filter(|(_, f)| locked(f)).map(|(_, f)| stockpile_of(&f.name)).collect();
+    let mut padlocked: Vec<String> = stores.iter().filter(|(fid, _)| locked(fid)).map(|(_, f)| stockpile_of(&f.name)).collect();
     // Others' homes here open to lockpicks only.
     let homes: Vec<(u64, String)> = world.places[&c.place].buildings.iter()
         .filter(|b| content.buildings.get(&b.kind).is_some_and(|d| d.stash > 0))
@@ -18309,9 +18338,14 @@ mod tests {
             x.species = "human".into();
         }
         w.characters.get_mut("grist").unwrap().follows = "edda".into();
-        let to = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
+        // The farthest road: food for there and back, not 2 loaves for 19h (the wyrm's lair, session 1604).
+        let to = w.places.keys().filter(|p| **p != home).filter_map(|p| w.route(&home, p, "edda").map(|r| (r.0, p))).max().unwrap().1.clone();
+        let hours = w.route(&home, &to, "edda").unwrap().0;
         begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
-        assert!(w.characters["grist"].inventory.get("bread").copied().unwrap_or(0) >= KEEP_FOOD);
+        for id in ["edda", "grist"] {
+            let fed = w.characters[id].inventory.get("bread").copied().unwrap_or(0) * c.items["bread"].hunger as u32;
+            assert!(fed as f32 >= 2.5 * (2 * hours + 6).min(48) as f32, "{id}: {fed} for {hours}h");
+        }
     }
 
     // Bug: Seraphine Voss left home with 3 food for the Hollow Lantern, ate one on the road and was
@@ -19065,6 +19099,10 @@ mod tests {
         let purse = haul(&w.characters["edda"], &c, 1).1;
         w.characters.get_mut("edda").unwrap().place = lair.clone();
         w.characters.get_mut(&id).unwrap().place = lair;
+        // Bug: padlocks the wyrm carried off locked its hoard, and no thief at the lair was offered the lift (session 1604).
+        let padlock = c.items.iter().find(|(_, d)| d.locks).unwrap().0.clone();
+        w.factions.get_mut(&fid).unwrap().stockpile.insert(padlock, 3);
+        assert!(choices(&w, &c, "edda").iter().any(|o| o.label.contains("the wyrm's hoard")));
         let (mine, had, held) = (w.characters["edda"].faction.clone(), w.characters["edda"].coins, w.factions[&w.characters["edda"].faction].treasury);
         begin(&mut w, &c, "edda", Action::Steal { from: fid.clone(), items: Bag::from([(COINS.to_string(), purse * 10)]) }, "", &mut log).unwrap();
         assert_eq!(w.factions[&fid].treasury, 50_000 - purse * 10);
@@ -22230,7 +22268,7 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         let to = w.places.keys().find(|p| **p != home && !w.places[*p].hidden && w.route(&home, p, "edda").is_some()).unwrap().clone();
         begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
-        assert_eq!(w.characters["edda"].inventory.get("bread"), Some(&KEEP_FOOD));
+        assert!(w.characters["edda"].inventory.get("bread").is_some());
     }
 
     // Session 504: {"hive_frame": 48} picked up none of the 48 Mara's branded hive frames lying there.
