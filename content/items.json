@@ -193,7 +193,6 @@
   "royal_jelly": {"name": "royal jelly", "kind": "medicine", "heal": 60, "value": 40, "spoils": 0.02},
   "hive_rack": {"weight": 3, "name": "wintering hive-rack", "kind": "tool", "value": 120, "work": 3.2, "skills": ["beekeeping"], "wear": 0.01, "winters": true},
   "paschal_candle": {"weight": 3, "name": "gilded paschal candle", "kind": "material", "value": 160},
-  "thatch": {"weight": 2, "name": "thatch bundle", "kind": "material", "value": 5, "stands_for": {"plank": 2}},
   "war_scythe": {"reach": true, "two_hands": true, "arm": "spears", "name": "war scythe", "kind": "weapon", "value": 40, "power": 8, "work": 2.5, "skills": ["farming", "herbalism"], "wear": 0.03},
   "wattle_daub": {"weight": 4, "name": "wattle-and-daub panel", "kind": "material", "value": 6, "stands_for": {"stone": 5}},
   "plug_feathers": {"name": "plug and feathers", "kind": "tool", "value": 30, "work": 3.0, "skills": ["mining", "building"], "wear": 0.03, "serves": "stone_pit"},

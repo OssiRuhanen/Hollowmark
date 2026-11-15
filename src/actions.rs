@@ -12708,6 +12708,16 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     let skill = content.recipes.get(recipe).map_or("", |r| r.skill.as_str());
                     log.push(tick, "crafted", Some(&here), &[cid], format!("{name} drills at {} ({skill}).", world.place_name(&here)));
                 } else if let Some(i) = field {
+                    // Manure at hand goes in by itself, up to the field's room.
+                    let room = { let f = &world.places[&here].resources[i]; (f.def.max - f.def.stock) as u32 };
+                    let sown = made.values().sum::<u32>();
+                    if let Some((k, more)) = content.recipes[recipe].boost.iter().next().filter(|(_, m)| sown + **m <= room) {
+                        if consume_from(world, cid, &Bag::from([(k.clone(), 1)]), true) {
+                            for v in made.values_mut() {
+                                *v += more;
+                            }
+                        }
+                    }
                     let f = &mut world.places.get_mut(&here).unwrap().resources[i];
                     f.def.stock += made.values().sum::<u32>() as f32;
                     f.sown = tick;
@@ -12989,7 +12999,9 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                 format!("{} ({who})", r.rite.as_ref().unwrap().text())
             }
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
-            None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
+            None if r.sows => format!("{} standing in the field here to gather{}", content.bag_text(&r.outputs),
+                r.boost.iter().next().filter(|(k, _)| bag_has(&usable_bag(world, c), &Bag::from([((*k).clone(), 1)])))
+                    .map_or(String::new(), |(k, m)| format!(", {m} more for 1 {} at hand", content.item_name(k)))),
             None => content.bag_text(&r.outputs),
         };
         // What an item does was a third of a craft line, 11 of them a prompt (1.6k characters, Nov 2
@@ -16894,6 +16906,14 @@ mod tests {
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "sow_wheat").is_some_and(|why| why.contains("one sowing a day")));
         w.tick += SOW_GAP;
         assert_eq!(craft_blocker(&w, &c, &w.characters["edda"], "sow_wheat"), None);
+        // Rule: bone meal at hand goes in with the seed by itself, 18 not 12 (session 1588: no one
+        // chose the manured sowing in 14 days while Bloodbriar's fields ran bare).
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("wheat".to_string(), 4), ("bone_meal".to_string(), 2)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "sow_wheat".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.places[&home].resources.iter().find(|r| r.building == Some(992)).unwrap().def.stock, 18.0);
+        assert_eq!(w.characters["edda"].inventory.get("bone_meal"), Some(&1));
     }
 
     #[test]

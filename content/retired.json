@@ -654,5 +654,8 @@
   "grind_ochre": "temper_paint",
   "brushes": "paint",
   "bind_brushes": "temper_paint",
-  "lime_hides": "bark_tan_hides"
+  "lime_hides": "bark_tan_hides",
+  "sow_wheat_manured": "sow_wheat",
+  "thatch": "plank",
+  "bind_thatch": "daub_wattle"
 }

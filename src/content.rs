@@ -595,6 +595,10 @@ pub struct RecipeDef {
     /// Sown: its outputs stand in the emptiest field of its station here, to be gathered, not in the pack.
     #[serde(default)]
     pub sows: bool,
+    /// A sown recipe's manure: one of the item, taken by itself when at hand, adds this much to the
+    /// field (no one manured a field in 14 days while its own recipe stood beside the plain sowing).
+    #[serde(default)]
+    pub boost: Bag,
 }
 
 impl RecipeDef {
