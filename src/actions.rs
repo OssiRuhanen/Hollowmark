@@ -16273,6 +16273,16 @@ mod tests {
         assert_eq!(covered, Bag::from([("plank".into(), 60)]));
     }
 
+    // Rule (session 1590): a plank stands for a wood in building, and a plank given as plank is
+    // not counted again: the Brotherhood held 418 plank while its Stair harbour waited on 70 wood.
+    #[test]
+    fn planks_stand_for_wood_once() {
+        let (_, c) = world();
+        let (give, covered) = cover(&c, &Bag::from([("plank".into(), 10)]), &Bag::from([("plank".into(), 4), ("wood".into(), 70)]));
+        assert_eq!(give, Bag::from([("plank".into(), 10)]));
+        assert_eq!(covered, Bag::from([("plank".into(), 4), ("wood".into(), 6)]));
+    }
+
     // Bug (Oct 29 2026): ashlar given as ashlar was counted again for stone, consume failed
     // and a cathedral's 400 stone went in for nothing; a mend's spare came out of nothing.
     #[test]

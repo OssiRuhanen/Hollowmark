@@ -10,7 +10,7 @@
   "fish":         { "name": "fish",         "kind": "raw_food", "hunger": 10, "value": 2, "spoils": 0.2 },
   "cooked_fish":  { "name": "cooked fish",  "kind": "food",     "hunger": 30, "value": 4, "spoils": 0.1 },
   "wood":         { "name": "wood",         "kind": "material", "value": 1 },
-  "plank":        { "name": "plank",        "kind": "material", "value": 3 },
+  "plank":        { "name": "plank",        "kind": "material", "value": 3, "stands_for": { "wood": 1 } },
   "stone":        { "weight": 2, "name": "stone",        "kind": "material", "value": 2 },
   "iron_ore":     { "weight": 2, "name": "iron ore",     "kind": "material", "value": 3 },
   "charcoal":     { "name": "charcoal",     "kind": "material", "value": 2 },
