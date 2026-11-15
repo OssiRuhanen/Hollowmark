@@ -677,5 +677,7 @@
   "play_grave_dirge": "toll_knell",
   "forge_dagger": "forge_stiletto",
   "troll_shoe": "troll_nails",
-  "forge_troll_shoe": "cut_troll_nails"
+  "forge_troll_shoe": "cut_troll_nails",
+  "poison_kit": "mortar",
+  "fit_poison_kit": "hollow_mortar"
 }
