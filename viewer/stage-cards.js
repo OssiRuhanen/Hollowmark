@@ -379,6 +379,10 @@ function buildingCard(kind) {
   const made = Object.entries(wiki.recipes || {}).filter(([, r]) => r.station === kind)
     .map(([id, r]) => `<li><b>${rref(id)}</b> <span class="muted">${wbag(r.inputs)} → ${r.creature ? "a " + cref(r.creature) : r.feast ? "a feast" : wbag(r.outputs)} · ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""}</span></li>`);
   const levels = [...new Set(bs.map((b) => b.level))].sort((x, y) => x - y);
+  // As the engine's no_need: a level that adds only walls is not raised away from its people's home
+  // (the user, Nov 15 2026: the card offered the next level of a watch post afield).
+  const wallsAfield = d.defense && !(d.housing || d.minion_capacity || d.storage || d.pens || d.plots || d.station || d.resource)
+    && bs.length && bs.every((b) => b.faction && state.factions[b.faction]?.home !== stage.scene);
   // Whose each one is (homes stand on lots of their own).
   const byOwner = {};
   for (const b of bs) if (b.owner) byOwner[b.owner] = (byOwner[b.owner] || 0) + 1;
@@ -396,7 +400,7 @@ function buildingCard(kind) {
     <div style="margin-top:4px">${bref(kind, "What it costs and where else it stands →")}</div>
     ${bs.length ? `<div class="muted" style="margin-top:6px">Level ${levels.join(", ")}${bs[0].wage ? ` · wage ${bs[0].wage}` : ""}</div>` : ""}
     ${conditionLine(d, bs)}
-    ${levelsUp(d) && levels.some((l) => l < 3) ? `<div class="muted">Next level: ${levels.filter((l) => l < 3).map((l) => `to ${l + 1}: ${upgradeText(d, l)}`).join(" · ")}</div>` : ""}
+    ${wallsAfield ? `<div class="muted">Levels add only walls, and walls count only at a people's home: this one rises no higher here.</div>` : levelsUp(d) && levels.some((l) => l < 3) ? `<div class="muted">Next level: ${levels.filter((l) => l < 3).map((l) => `to ${l + 1}: ${upgradeText(d, l)}`).join(" · ")}</div>` : ""}
     ${sites.map((x) => `<h3>Being built${x.upgrade ? " (a level up)" : ""}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% of the work done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
     ${owned}${free ? `<div class="muted" style="margin-top:6px">${free} nobody's home yet</div>` : ""}
     ${pull}
