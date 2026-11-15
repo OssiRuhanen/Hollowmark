@@ -5363,6 +5363,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 Some(k) => ("sailing", format!(" on a {}", content.item_name(&k))),
                 None => ("travelling", String::new()),
             };
+            if by_sea {
+                let aboard: Vec<String> = std::iter::once(cid.to_string()).chain(company.iter().cloned()).chain(borne.iter().cloned()).chain(led.iter().cloned()).collect();
+                drowned_rise(world, content, &aboard, log);
+            }
             start(world, cid, Action::Move { to: to.clone(), carry: Bag::new() }, format!("{going} to {}{ship}", world.place_name(&to)), hours, why, Bag::new());
             for o in &company {
                 interrupt(world, content, o, log);
@@ -9596,6 +9600,55 @@ fn voyage(world: &mut World, content: &Content, cid: &str, me: &str, log: &mut L
     } else {
         log.push(tick, "explore", Some(&here), &[cid], format!("{me} sails out beyond {} and finds only open water.", world.place_name(&here)));
     }
+}
+
+/// How often the drowned rise under a ship setting out over a sea lane, and what they tear.
+const DEEP: f64 = 0.3;
+const DEEP_HARM: f32 = 15.0;
+
+/// Vittoria's sea rite (session 1598): the drowned rise under a ship over a sea lane. Something
+/// hallowed aboard (hallowed salt, holy water, red coral spent; a reliquary or silver held), or
+/// in the people's store when setting out from home, turns them back; else the living aboard are
+/// torn, never below 10.
+fn drowned_rise(world: &mut World, content: &Content, aboard: &[String], log: &mut Log) {
+    if !rand::thread_rng().gen_bool(DEEP) {
+        return;
+    }
+    let (tick, here) = (world.tick, world.characters[&aboard[0]].place.clone());
+    let me = world.char_name(&aboard[0]);
+    let living: Vec<String> = aboard.iter().filter(|o| world.characters[*o].species != "undead").cloned().collect();
+    if living.is_empty() {
+        return;
+    }
+    let spent = |k: &str| content.items.get(k).is_some_and(|d| d.kind == "material");
+    let held = living.iter().find_map(|o| crate::combat::hallowed(&world.characters[o], content).map(|k| (o.clone(), k)));
+    let ward = if let Some((o, k)) = held {
+        if spent(&k) {
+            bag_take(&mut world.characters.get_mut(&o).unwrap().inventory, &k, 1);
+        }
+        Some(k)
+    } else {
+        let home = living.iter().find_map(|o| world.factions.get(&world.characters[o].faction).filter(|f| f.home == here).map(|_| world.characters[o].faction.clone()));
+        home.and_then(|f| {
+            let s = &mut world.factions.get_mut(&f).unwrap().stockpile;
+            let k = s.iter().find(|(k, n)| **n > 0 && spent(k) && content.items.get(*k).is_some_and(|d| d.hallows)).map(|(k, _)| k.clone())?;
+            bag_take(s, &k, 1);
+            Some(k)
+        })
+    };
+    if let Some(k) = ward {
+        log.push(tick, "deep", Some(&here), &[aboard[0].as_str()], format!("Off {}, the drowned rise under {me}'s ship, but the {} aboard turns them back into the deep.", world.place_name(&here), content.item_name(&k)));
+        return;
+    }
+    for o in &living {
+        let c = world.characters.get_mut(o).unwrap();
+        if c.health > 10.0 {
+            c.health = (c.health - DEEP_HARM).max(10.0);
+        }
+    }
+    let names: Vec<String> = living.iter().map(|o| world.char_name(o)).collect();
+    let told: Vec<&str> = living.iter().map(String::as_str).collect();
+    log.push(tick, "deep", Some(&here), &told, format!("Off {}, the drowned rise under {me}'s ship and claw at all aboard: {} torn (up to {DEEP_HARM:.0} health). Something hallowed carried aboard (hallowed salt, holy water, red coral, a reliquary) or in one's people's store at home when setting out turns them back.", world.place_name(&here), names.join(", ")));
 }
 
 fn order_place(o: &Order) -> Option<&String> {
@@ -17242,6 +17295,24 @@ mod tests {
         w.factions.get_mut(&fid).unwrap().wagons = vec![Wagon { id: 1, place: a.clone(), heading: Some(b.clone()), way: vec![b.clone()], busy_until: tick, cargo: [("sword".to_string(), 3)].into(), ..Default::default() }];
         crate::economy::step(&mut w, &c, &mut log);
         assert!(w.places[&b].ground.get("sword").is_some_and(|n| *n >= 3), "{:?}", w.factions[&fid].wagons);
+    }
+
+    // Rule: the drowned on a sea lane spend one hallowed thing aboard, and tear the unwarded
+    // living never below 10 (a cruel sea, not a killing one).
+    #[test]
+    fn the_drowned_spend_a_ward_or_tear_never_below_ten() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.health) = ("saltmere".into(), 12.0);
+        e.inventory.insert("hallowed_salt".into(), 1);
+        let aboard = vec!["edda".to_string()];
+        for _ in 0..200 {
+            drowned_rise(&mut w, &c, &aboard, &mut log);
+            assert!(w.characters["edda"].health >= 10.0);
+        }
+        assert_eq!(w.characters["edda"].inventory.get("hallowed_salt").copied().unwrap_or(0), 0, "the salt is cast over");
+        assert_eq!(w.characters["edda"].health, 10.0, "then the drowned tear her, down to 10");
     }
 
     // Rule (seafaring, Nov 11 2026): exploring from a harbour with a ship one can sail goes to sea,
