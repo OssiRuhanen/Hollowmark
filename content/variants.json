@@ -493,7 +493,8 @@
     "id": "fetch_first",
     "born": 1578,
     "system": "A craft or take that needs goods neither you, your chest nor the store here holds fails: get them first where the view says they are (gather, buy, order, take).",
-    "note": "A line in the system text against the session's commonest failures (session 1578): of 68 failed, some 25 were a craft or take for goods not at hand ('the stockpile holds no bread' x3, 'missing 1 wood even counting the stockpile', griddle_bread tried 3 times by Aurelia without wood). The failure message already says where the good is; does a day told so beforehand fetch before it crafts?"
+    "note": "A line in the system text against the session's commonest failures (session 1578): of 68 failed, some 25 were a craft or take for goods not at hand ('the stockpile holds no bread' x3, 'missing 1 wood even counting the stockpile', griddle_bread tried 3 times by Aurelia without wood). The failure message already says where the good is; does a day told so beforehand fetch before it crafts?",
+    "ended": "even (mixed): deeds 45.1% vs plain 43.1% (+2.0) but failed 8.3% vs 7.9%, with others 31.7% vs 33.5% (-1.8), idle 16.2% vs 15.7%, 1% shorter, 3,207 decisions (session 1601); more deeds, but not without more failed, and it fails the very failures it was meant to cure"
   },
   {
     "id": "no_not_here",
@@ -507,7 +508,7 @@
     "born": 1579,
     "note": "A cut of the crew line (session 1579): 'At work here: carpentry (Second-hand Mikey, far better than you), cooking (Bob, ...), farming (...). Join them at the same skill (a drill too): more done, and each of you learns more.', some 250 chars in most days at a busy home, while the folk at hand stand under HERE anyway with what they are doing. Does the day work beside others as much without being told who works at what?",
     "cut": ["At work here: "],
-    "ended": "won: deeds 46.1% vs plain 43.1% (+3.0), failed 7.8% vs 8.0%, idle 15.4% vs 15.7%, with others 31.4% vs 33.2% (under 2), 1% shorter (11,049 vs 11,189), 3,281 decisions (session 1600); to be written into the plain day at the next fix wake"
+    "ended": "won: deeds 46.1% vs plain 43.1% (+3.0), failed 7.8% vs 8.0%, idle 15.4% vs 15.7%, with others 31.4% vs 33.2% (under 2), 1% shorter (11,049 vs 11,189), 3,281 decisions (session 1600); written into the plain day at session 1601"
   },
   {
     "id": "no_asks",
@@ -520,6 +521,12 @@
     "born": 1600,
     "system": "Someone not listed under HERE is away: give, talk, offer or deliver to them only where they stand; until then do a deed here.",
     "note": "A line in the system text against absent partners (session 1600): 'Mara Quill is not here' x5, 'Father Cain is not here' x4 among the top failures, and 59 travel bounces (A->B->A) in 1,156 decisions. fetch_first, a like line for goods, is mixed (deeds +2.2, with others -1.7). Does a day told to deal only with whom it sees fail less and work where it stands?"
+  },
+  {
+    "id": "no_tool_hint",
+    "born": 1601,
+    "note": "A cut of the tool hint (session 1601): 'A tool would speed your herbalism: stone mortar x2 (building 0; best Ted the slave 82); make, order or buy one.', some 150 chars in most working days, while orders between people stay few (18 order choices in 1,033 decisions) and 322 of 395 recipes went unmade in 14 days. Built on no_crew_line (won, a cut of who works at what). Does the day trade and work as much without being told what tool it lacks?",
+    "cut": ["A tool would speed"]
   },
   {
     "id": "lean_night_lists",

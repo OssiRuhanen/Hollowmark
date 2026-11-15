@@ -1474,18 +1474,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         };
         let _ = writeln!(s, "- {name} [{id}]{of}{enemy}: {doing}{sick}{thief}{bound}{price}{owed}{rel}{seen}");
     }
-    // Everyone worked alone: who works at what here, so one may join them and both get more done.
-    let mut work: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for o in actions::present(world, &c.id).into_iter().filter(|o| !o.asleep && world.masked(c, o).is_none()) {
-        if let Some(k) = o.activity.as_ref().and_then(actions::work_skill) {
-            let master = if actions::leads(actions::skill_level(o, k), actions::skill_level(c, k)) { ", far better than you" } else { "" };
-            work.entry(k).or_default().push(format!("{}{master}", o.name));
-        }
-    }
-    if !work.is_empty() {
-        let list: Vec<String> = work.iter().map(|(k, who)| format!("{k} ({})", who.join("; "))).collect();
-        let _ = writeln!(s, "At work here: {}. Join them at the same skill (a drill too): more done, and each of you learns more.", list.join(", "));
-    }
+    // Who works at what here is not listed: each one's doing stands above, and the day without the
+    // line did more (variant no_crew_line won, deeds 46.1% vs 43.1%, failed 7.8% vs 8.0%, session 1600).
     // What one believes stands only in the night's view (variant evens_together won by day, session 1446).
     // Wild beasts are named by the hunt and fight options. One entry per kind and owner:
     // 33 skeletons took 1,400 characters (test world, session 77).
