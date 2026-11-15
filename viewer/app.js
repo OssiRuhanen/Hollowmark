@@ -696,10 +696,12 @@ const MOTIONS = {
   terms: ["Set a building's terms", "Who may use one of your people's buildings (open to all, or your people only), the fee a use, and the wage an hour for repairs."],
   sell: ["Sell a building", "Sell one of your people's buildings to someone, for coins they pay into your treasury."],
   demolish: ["Pull down a building", "Pull down one of your people's buildings at home; part of what it took comes back to the store."],
+  pass: ["Give a pass", "On your land none of your people may rob, poison, bind or strike the holder, nor they you, your store or homes; off it, all is as before. Give it to one outsider or a whole people. With a building it is a commission: they raise that for you with your stores at home, the coins going into its purse, and the pass ends 12 hours after it stands. War ends it, with 12 hours to leave."],
+  revoke: ["Take back a pass", "Take back the passes held by one outsider or a whole people: they lapse 12 hours later, time to leave your land, and an unspent commission's coins come back."],
   withdraw: ["Withdraw my motion", "Take back the motion waiting in this voice's name, to put another."],
 };
 const MOTION_GROUPS = {
-  "With another people": ["treaty", "peace", "ally", "pact", "war", "break"],
+  "With another people": ["treaty", "peace", "ally", "pact", "war", "break", "pass", "revoke"],
   "Laws and aims": ["law", "repeal", "aim", "creed"],
   "Treasury and buildings": ["pay", "guards", "terms", "sell", "demolish", "withdraw"],
 };
@@ -709,8 +711,9 @@ const MOTION_FIELDS = [
   ["law", "Words", "law aim creed", "In your own words; begin with #N to rewrite number N.", "long"],
   ["repeal", "Law number", "repeal", "The number of the law to strike.", "num"],
   ["building", "Building", "terms sell demolish", "One of your people's buildings at home.", "building"],
-  ["to", "To whom", "pay sell", "A person (pick from the list), or #id of a construction to fill its purse.", "person"],
-  ["coins", "Coins", "pay sell", "How many coins: paid out, or the price.", "num"],
+  ["to", "To whom", "pay sell pass revoke", "A person (pick from the list), or #id of a construction to fill its purse; for a pass, a person or a people's id.", "person"],
+  ["coins", "Coins", "pay sell pass", "How many coins: paid out, the price, or a commission's purse.", "num"],
+  ["build", "Commission", "pass", "A building kind they raise for you (keep, inn...), or #id of one of yours to raise a level; empty: a pass alone.", "text"],
   ["guards", "How many", "guards", "How many to hire or muster, 1-10.", "num"],
   ["troop", "Who", "guards", "Sellswords from an inn, or troops from your barracks, armed from your store (what it lacks the treasury buys in at twice the price).", "troop"],
   ["patrol", "Send on patrol", "guards", "At war they burn the enemy's unguarded buildings near by (each takes 4 hours to burn) and fall on its weaker folk; else they guard home.", "check"],
@@ -730,7 +733,7 @@ const MOTION_FIELDS = [
   ["terms_text", "Promises", "treaty peace ally", "Promises in your own words (not passage through, no raids...). The engine does not enforce them: each people keeps its word or breaks it, and the valley sees.", "text", "terms"],
   ["seal", "Sealed by", "treaty peace ally", "A third people that keeps a notary's house (the Black Library) seals it: each side pays it at signing, and a breaker forfeits more and its word counts twice.", "seal", "terms"],
   ["union", "Become one people", "treaty", "The two peoples become one, the smaller folding into the larger.", "check", "terms"],
-  ["why", "Why", "treaty peace ally pact war break law repeal aim creed pay guards terms sell demolish", "Your reason, in a sentence: your council reads it before it votes.", "text"],
+  ["why", "Why", "treaty peace ally pact war break law repeal aim creed pay guards terms sell demolish pass revoke", "Your reason, in a sentence: your council reads it before it votes.", "text"],
 ];
 
 function motionField([name, label, only, help, type], { others, buildings, people }) {
@@ -768,13 +771,16 @@ function bindLevers(root) {
       const n = (k) => (on(k) && +e[k].value) || 0, text = (k) => (on(k) ? e[k].value.trim() : ""), list = (k) => text(k).split(",").map((x) => x.trim()).filter(Boolean);
       const bag = (k) => Object.fromEntries(list(k).map((x) => x.match(/^(.+?)[\s:x]+(\d+)$/)).filter(Boolean).map(([, i, c]) => [i.trim().replace(/\s+/g, "_"), +c]));
       const clauses = Object.fromEntries(Object.entries({ daily: n("daily"), tribute: n("tribute"), days: n("days"), trade: on("trade") && e.trade.checked, cede: list("cede"), claim: list("claim"), goods: bag("goods"), wants: bag("wants"), terms: text("terms_text"), seal: text("seal"), union: on("union") && e.union.checked }).filter(([, v]) => v && (typeof v !== "object" || Object.keys(v).length)));
-      const coins = { guards: n("guards"), terms: n("fee"), pay: n("coins"), sell: n("coins") }[motion] ?? n("give");
+      const coins = { guards: n("guards"), terms: n("fee"), pay: n("coins"), sell: n("coins"), pass: n("coins") }[motion] ?? n("give");
       const to = text("to"), building = +text("building") || 0;
       const m = { motion, why: text("why"), coins, ask: n("ask"), clauses };
       if (on("faction")) m.faction = e.faction.value;
       if (to) m.to = to;
       if (building) m.building = building;
       if (on("rule")) m.rule = e.rule.value;
+      const build = text("build");
+      if (build.startsWith("#")) m.building = +build.slice(1) || 0;
+      else if (build) m.rule = build;
       if (motion === "guards") m.rule = [e.troop.value, e.patrol.checked ? "patrol" : ""].filter(Boolean).join("_");
       if (on("wage")) m.wage = n("wage");
       if (on("law")) m.law = text("law");

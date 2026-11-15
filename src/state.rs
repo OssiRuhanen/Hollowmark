@@ -156,6 +156,9 @@ pub struct World {
     /// Treaties in force between two peoples, with terms that run day by day.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub treaties: Vec<Treaty>,
+    /// Peoples' passes: on the giver's land neither side lays hands on the other (actions::spared).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passes: Vec<Pass>,
     /// Building kinds that hide their people and store from outsiders (read afresh from content).
     #[serde(skip)]
     pub hiding: BTreeSet<String>,
@@ -661,6 +664,11 @@ pub enum Motion {
     /// A lever of the realm (economy::lever: what the works make, what the wagons trade and their rounds,
     /// spies, a war's aim), `said` what it sets in words.
     Lever { kind: String, text: String, said: String },
+    /// Give a pass to one outsider or a whole people (`to`), and with `build` commission them to raise
+    /// that for us with our stores, `coins` from the treasury for its purse.
+    Pass { to: String, #[serde(default, skip_serializing_if = "String::is_empty")] build: String, #[serde(default, skip_serializing_if = "is_zero")] coins: u32 },
+    /// Take back the passes held by `to` (one person or a people).
+    Revoke { to: String },
     /// Hire sellswords for home, or muster troops of a kind at the barracks (from the treasury and
     /// stores), to guard home or patrol.
     Guards {
@@ -897,6 +905,31 @@ pub struct Treaty {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<u64>,
 }
+
+/// A people's pass, given by its council to one outsider or a whole people (the user and a friend,
+/// Nov 15 2026: no builder would come to the Brotherhood's village, sure to be robbed): on the
+/// giver's land none of it lays hands on the holder, nor the holder on it, its store or homes.
+/// `build`, a building kind or "#id" of one of theirs to raise, is a commission: the holder lays
+/// that alone, with the giver's stores, and `purse` goes into its purse; the pass ends a while after it stands.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Pass {
+    pub id: u64,
+    pub by: String,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub build: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub purse: u32,
+    /// The construction laid under it.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub site: u64,
+    /// When it lapses (0: until taken back): taken back, at war or its work done, a while to leave in.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub ends: u64,
+}
+
+/// Hours a pass still holds once taken back, at war or its work done: time to leave the land unharmed.
+pub const PASS_LEAVE: u64 = 12;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Law {
@@ -2180,6 +2213,7 @@ impl World {
             caravan: Caravan::default(),
             stalls: BTreeMap::new(),
             treaties: vec![],
+            passes: vec![],
             hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),
             watching: content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect(),
             lands_reset: true,
@@ -3044,6 +3078,16 @@ impl World {
                 f.allies.retain(|h| h != y);
                 f.secret.retain(|h| h != y);
                 f.truces.remove(y);
+            }
+        }
+        // War ends each one's passes to the other, with a while to leave in.
+        let leave = self.tick + PASS_LEAVE;
+        for i in 0..self.passes.len() {
+            let p = &self.passes[i];
+            let of = self.characters.get(&p.to).map_or(p.to.as_str(), |c| c.faction.as_str());
+            if (p.by == a && of == b) || (p.by == b && of == a) {
+                let e = &mut self.passes[i].ends;
+                *e = if *e == 0 { leave } else { (*e).min(leave) };
             }
         }
     }

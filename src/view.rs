@@ -1758,6 +1758,27 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         let list: Vec<String> = heads.iter().take(5).map(|(n, o)| if o.id == c.id { format!("{n} coins on YOUR head") } else { format!("{n} coins on {} [{}]", o.name, o.id) }).collect();
         let _ = writeln!(s, "Bounties (whoever kills them in a fight takes it): {}.", list.join("; "));
     }
+    // A builder will not come where they would be robbed (the user and a friend, Nov 15 2026): a pass binds both sides.
+    let work = |p: &crate::state::Pass| -> String {
+        if p.build.is_empty() {
+            return String::new();
+        }
+        let what = match p.build.strip_prefix('#') {
+            Some(id) => format!("raising the building #{id} a level"),
+            None => format!("building a {}", content.building_name(&p.build)),
+        };
+        let at = if p.site > 0 { format!(", under way as construction #{}", p.site) } else if p.purse > 0 { format!(", {} coins waiting for its purse", p.purse) } else { String::new() };
+        format!(", commissioned {what} with their stores at home{at}")
+    };
+    let ends = |p: &crate::state::Pass| if p.ends > 0 { format!(", lapsing {}", crate::state::clock(p.ends)) } else { String::new() };
+    let held: Vec<String> = world.passes.iter().filter(|p| actions::holds(world, c, p)).map(|p| format!("of {}{}{}", world.people_name(&p.by), work(p), ends(p))).collect();
+    if !held.is_empty() {
+        let _ = writeln!(s, "Passes you hold ({}): on the giver's land none of them may lay hands on you, nor you on them, their store or homes; off it, all is as before.", held.join("; "));
+    }
+    let given: Vec<String> = world.passes.iter().filter(|p| p.by == c.faction && (p.ends == 0 || world.tick < p.ends)).map(|p| format!("{} [{}]{}{}", world.char_name(&p.to), p.to, work(p).replace("with their stores", "with our stores"), ends(p))).collect();
+    if !given.is_empty() {
+        let _ = writeln!(s, "Your people's passes (on your land none of you may lay hands on them, nor they on you): {}.", given.join("; "));
+    }
     if let Some(f) = world.factions.get(&c.faction) {
         for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
             if world.at_altar(d) {
@@ -1934,7 +1955,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             // The propose option names the meeting; say it here only when a motion waits.
             let council = if f.proposals.is_empty() { String::new() } else { format!("Your council votes at {} at {}. ", actions::next_council(world), world.place_name(&f.home)) };
             let _ = writeln!(s, "{council}Building and upgrading need nobody's leave.");
-            let _ = writeln!(s, "Any of you may propose at home, by day, a motion the council votes on: tear a building down; pay from the treasury to a person or into a construction's purse; hire guards for home; set the tax on sales at home or the toll each outsider pays on coming into your home or onto your land where your watch post stands; set a common building's terms or sell it to one of you; make, rewrite or repeal a law for your people and land ({LAWS} at most); set or rewrite an aim your people work toward together ({AIMS} at most, a new one past them dropping the oldest); write your people's creed; declare war, offer peace or an alliance (their council answers), or break an alliance.", LAWS = crate::state::LAWS, AIMS = crate::state::AIMS);
+            let _ = writeln!(s, "Any of you may propose at home, by day, a motion the council votes on: tear a building down; pay from the treasury to a person or into a construction's purse; hire guards for home; set the tax on sales at home or the toll each outsider pays on coming into your home or onto your land where your watch post stands; set a common building's terms or sell it to one of you; make, rewrite or repeal a law for your people and land ({LAWS} at most); set or rewrite an aim your people work toward together ({AIMS} at most, a new one past them dropping the oldest); write your people's creed; declare war, offer peace or an alliance (their council answers), or break an alliance; give an outsider or another people your pass (pass, to: their id: on your land neither side may lay hands on the other) and with it commission a builder to raise a building kind (rule) or one of yours a level (building) with your stores at home, coins for its purse, or take a pass back (revoke).", LAWS = crate::state::LAWS, AIMS = crate::state::AIMS);
             for p in &f.proposals {
                 let _ = writeln!(s, "  Motion #{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
             }
