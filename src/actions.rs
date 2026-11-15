@@ -3051,6 +3051,9 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
             return Some(format!("your people's {} #{} stands here at level {}: upgrade it instead (a builder's work, no plot), and level {} opens {}", b.name, x.id, x.level, x.level + 1, opens.join(", ")));
         }
     }
+    if room_only(b) && world.free_plots(at, content) >= b.plots as i32 {
+        return Some(format!("{} plots stand free at {}: a {} only adds room, and there is room enough", world.free_plots(at, content), world.place_name(at), b.name));
+    }
     // Walls guard only a home: the League raised a watch post at Cinder Wood to level 2 while its
     // forge, palisade and inn stood short of stone and planks (w1, session 1473, chat note 271.1).
     if up.is_some() && at != f.home && b.plots == 0 && !b.stacks() && b.station.is_none() && b.resource.is_none() {
@@ -3060,6 +3063,25 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
         return Some(format!("it still holds {} of {} {}: draw from it; a higher level helps only one drawn low", r.def.stock as u32, r.def.max as u32, content.item_name(&r.def.item)));
     }
     None
+}
+
+/// A building that gives nothing but plots (a new quarter): no walls, workshop or cellar.
+fn room_only(b: &crate::content::BuildingDef) -> bool {
+    b.plots > 0 && b.defense == 0 && b.station.is_none() && b.storage == 0
+}
+
+/// Unfinished room-only works where the room already stands, to be given up: the Brotherhood's
+/// quarter at Smugglers' Stair (37 plots free) wanted 5,445 stone for its third level, and its purse
+/// held 9,600 coins, much of it put there by Seraphine and Velora to fill the treasury, which held 4
+/// (session 1572). Each with what it was built of so far.
+pub fn needless_sites(world: &World, content: &Content) -> Vec<(String, u64, Bag)> {
+    world.places.iter().flat_map(|(pid, p)| p.sites.iter().filter_map(move |s| {
+        let d = content.buildings.get(&s.kind).filter(|d| room_only(d) && world.free_plots(pid, content) >= d.plots as i32)?;
+        let level = s.upgrade.and_then(|u| p.buildings.iter().find(|b| b.id == u)).map_or(0, |b| b.level);
+        let cost = if level > 0 { World::upgrade_cost(d, level) } else { d.cost.clone() };
+        let put: Bag = cost.iter().map(|(k, v)| (k.clone(), v.saturating_sub(s.needed.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
+        Some((pid.clone(), s.id, put))
+    })).collect()
 }
 
 /// The recipes a building's next level opens at its station (a barracks of level 2 musters archers).
@@ -19663,6 +19685,27 @@ mod tests {
         w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
+    }
+
+    // Bug (w1, session 1572): the Brotherhood raised a quarter's third level at the Stair with 37 plots
+    // free, 5,445 stone short and 9,600 coins in its purse; room-only works are not raised where room
+    // stands, and such a site gives back its purse and goods.
+    #[test]
+    fn no_quarter_rises_where_plots_stand_free() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let p = w.places.get_mut("ashford").unwrap();
+        p.plots = 40;
+        p.buildings.push(Building { id: 997, kind: "quarter".into(), faction: Some("ashford".into()), level: 2, ..Default::default() });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("building".into(), 100.0);
+        assert!(begin(&mut w, &c, "edda", Action::Upgrade { building: 997 }, "", &mut log).unwrap_err().contains("room enough"));
+        let mut needed = World::upgrade_cost(&c.buildings["quarter"], 2);
+        needed.insert("stone".into(), needed["stone"] - 100);
+        w.places.get_mut("ashford").unwrap().sites.push(Site { id: 996, kind: "quarter".into(), faction: Some("ashford".into()), upgrade: Some(997), needed, purse: 500, started_by: "edda".into(), work_done: 0.0, work_needed: 400.0, owner: None, materials: 0, hands: vec![] });
+        let gone = needless_sites(&w, &c);
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].2.get("stone"), Some(&100));
     }
 
     // Bug (w1, session 1523): the Brotherhood moved its seat to Spice Isle, its storehouse stayed at
