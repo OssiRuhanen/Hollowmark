@@ -16400,7 +16400,7 @@ mod tests {
         let mut log = Log::default();
         let e = w.characters.get_mut("edda").unwrap();
         (e.place, e.activity, e.asleep) = ("ashford".into(), None, false);
-        e.skills.insert("hunting".into(), 1000.0);
+        e.skills.insert("poisoning".into(), 1000.0);
         e.inventory = Bag::from([("raw_meat".into(), 3), ("hide".into(), 2)]);
         w.creatures.clear();
         w.creatures.push(Creature::new(9000, "wolf", None, "fields"));

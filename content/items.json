@@ -222,7 +222,6 @@
   "dripping": {"name": "pot of dripping", "kind": "food", "hunger": 30, "value": 5, "spoils": 0.005},
   "soap": {"name": "cake of lye soap", "kind": "material", "value": 5, "scrubs": true, "wards_fever": true},
   "boar_spear": {"reach": true, "arm": "spears", "name": "boar spear", "kind": "weapon", "value": 14, "power": 5, "work": 2.0, "skills": ["hunting"], "wear": 0.05},
-  "trophy": {"name": "mounted trophy", "kind": "material", "value": 50, "treasure": true},
   "goshawk": {"name": "hooded goshawk", "kind": "tool", "value": 90, "work": 4.0, "skills": ["hunting", "foraging"], "wear": 0.01, "sees": 3, "hawks": true},
   "ratsbane": {"name": "ratsbane bait", "kind": "material", "value": 3, "bane": true},
   "boarhound": {"name": "boarhound", "kind": "ward", "value": 110, "power": 6, "bane": true, "alarm": 0.8, "wear": 0.02},
