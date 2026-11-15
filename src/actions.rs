@@ -4891,7 +4891,10 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             let lands = |ps: Vec<String>| ps.iter().map(|p| find_place(world, p)).collect();
             let seal = if clauses.seal.trim().is_empty() { String::new() } else { find_faction(world, &clauses.seal) };
             let clauses = Clauses { cede: lands(clauses.cede), claim: lands(clauses.claim), terms: clauses.terms.trim().chars().take(200).collect(), seal, goods: norm_bag(content, &clauses.goods), wants: norm_bag(content, &clauses.wants), ..clauses };
-            Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why, rule: norm(&rule), wage, law, ask, clauses }
+            // A lever's what=how keeps its spaces: "sea_salt=sell 10" became "sell_10" and every trade
+            // motion with a number failed (Fuocanti, 5 of 5 since tick 144315); so did a spy's "=claim the ...".
+            let rule = if rule.contains('=') { rule.trim().to_string() } else { norm(&rule) };
+            Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why, rule, wage, law, ask, clauses }
         }
         Action::Attack { target, stance, mercy, spell } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy), spell: norm(&spell) },
         Action::Cast { spell, target, text, about } => Action::Cast { spell: norm(&spell), target: find_char(world, &target), text, about: if about.is_empty() { about } else { find_char(world, &about) } },
@@ -21249,6 +21252,10 @@ mod tests {
         assert_eq!(motion_text(&w, &c, &w.factions["ashford"].proposals[0].motion), "have its works make more Wheat".to_lowercase().replace("wheat", &c.item_name("wheat")));
         settle_motions(&mut w, &c, "ashford", &BTreeMap::from([(id, (5, 0))]), &mut log);
         assert_eq!(w.factions["ashford"].produce.get("wheat"), Some(&1));
+        // Bug: Fuocanti's "sea_salt=sell 10" was normed to "sell_10" and failed 5 of 5 (session 1593).
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let m = normalize(&w, &c, motion("trade", "wheat=sell 10"));
+        begin(&mut w, &c, "edda", m, "", &mut log).unwrap();
     }
 
     // Rule: a guards motion hires the dearest coin hire; the hired hand (hire_hand) sorts first by name.
