@@ -354,6 +354,9 @@ pub struct ItemDef {
     /// charted: this many finds wait there again for explore.
     #[serde(default)]
     pub delves: u32,
+    /// Carried on a voyage, a sounding line reads the depths: counts as this many seafaring levels.
+    #[serde(default)]
+    pub sounds: u32,
     /// Carried by anyone at a place, or in the store of the people at home there, hives there keep their pace in winter.
     #[serde(default)]
     pub winters: bool,

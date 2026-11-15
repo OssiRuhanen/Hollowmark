@@ -9581,7 +9581,12 @@ pub fn sea_left(world: &World, content: &Content, p: &str) -> u32 {
 fn voyage(world: &mut World, content: &Content, cid: &str, me: &str, log: &mut Log) {
     use rand::seq::SliceRandom;
     let (tick, here) = (world.tick, world.characters[cid].place.clone());
-    let level = skill_level(&world.characters[cid], "seafaring") + ((world.sail_pace(cid) - 1.0) * 5.0).round() as u32;
+    // Artefici's sevenfold sounding reel (session 1585): the depths read, the deeper wrecks found.
+    let reel = world.characters[cid].inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i).filter(|d| d.sounds > 0).map(|d| (i.clone(), d.sounds))).max_by_key(|r| r.1);
+    let level = skill_level(&world.characters[cid], "seafaring") + ((world.sail_pace(cid) - 1.0) * 5.0).round() as u32 + reel.as_ref().map_or(0, |r| r.1);
+    if let Some((id, _)) = &reel {
+        wear(world, content, cid, Some(id), log);
+    }
     practice(tick, world.characters.get_mut(cid).unwrap(), "seafaring", 4.0);
     let mut rng = rand::thread_rng();
     if !rng.gen_bool((0.25 + 0.1 * level as f64).min(0.8)) {
@@ -14340,7 +14345,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let (roads, homes) = unknown_roads(world, &c.id, &c.place);
     if supplied && sea_open(world, content, c, &c.place) {
         out.push(Choice {
-            label: format!("explore the sea beyond {} in your ship (4h, {cost}; {} finds left out there: an island no one knows, or a wreck; your seafaring and your ship's pace find more)", place.name, sea_left(world, content, &c.place)),
+            label: format!("explore the sea beyond {} in your ship (4h, {cost}; {} finds left out there: an island no one knows, or a wreck; your seafaring, your ship's pace and a sounding reel find more)", place.name, sea_left(world, content, &c.place)),
             template: json!({"verb":"explore"}),
             args: "",
         });
@@ -17145,6 +17150,32 @@ mod tests {
         }
         let isle = w.places.iter().find(|(_, p)| c.explore.sea.isles.iter().any(|d| d.name == p.name)).map(|(k, _)| k.clone()).expect("no island in six voyages at master seafaring");
         assert!(w.is_lane(&here, &isle) && w.knows_way("edda", &isle) && !w.knows_way("grist", &isle));
+    }
+
+    // Rule (Artefici's reel, session 1585): a sounding reel carried counts as seafaring levels, so a
+    // novice in a skiff reaches a wreck that wants 10.
+    #[test]
+    fn a_sounding_reel_reaches_deeper_wrecks() {
+        let (mut w, mut c) = world();
+        c.explore.sea.isles.clear();
+        c.explore.sea.wrecks.retain(|x| x.min_skill == 10);
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 1, kind: "harbour".into(), ..Default::default() });
+        w.characters.get_mut("edda").unwrap().inventory.insert("skiff".into(), 1);
+        let ashore = |w: &World| w.places[&here].ground.values().sum::<u32>();
+        for reel in [0, 50] {
+            for _ in 0..c.explore.sea.finds {
+                let e = w.characters.get_mut("edda").unwrap();
+                (e.activity, e.place) = (None, here.clone());
+                e.skills.insert("seafaring".into(), 0.0);
+                e.inventory.insert("bread".into(), 10);
+                e.inventory.insert("sounding_reel".into(), reel);
+                w.sea.clear();
+                begin(&mut w, &c, "edda", Action::Explore, "", &mut log).unwrap();
+            }
+            assert_eq!(ashore(&w) > 0, reel > 0, "a wreck at 10 found with {reel} reels");
+        }
     }
 
     // Bug (Alban, session 1468): at home with a skiff and no food in the pack, the sea was never

@@ -53,6 +53,7 @@
   "build_cart":    {"inputs": {"wheel": 2, "plank": 4, "hoops": 1}, "outputs": {"cart": 1}, "hours": 3, "skill": "carpentry", "station": "cart_shed", "min_skill": 5},
   "bind_hedge_smudge": {"inputs": {"herbs": 2, "flax": 1}, "outputs": {"smudge": 1}, "hours": 1, "skill": "herbalism"},
   "forge_hoops":   {"inputs": {"iron_ingot": 1}, "outputs": {"hoops": 4}, "hours": 2, "skill": "smithing", "min_skill": 0, "station": "forge"},
+  "rig_sounding_reel": {"inputs": {"wood": 3, "hoops": 1, "rope": 2, "stone": 1}, "outputs": {"sounding_reel": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 15},
   "raise_cask":    {"inputs": {"plank": 6, "hoops": 2}, "outputs": {"cask": 1}, "hours": 3, "skill": "carpentry", "min_skill": 5},
   "fill_cask":     {"inputs": {"cask": 1, "ale": 10}, "outputs": {"cask_ale": 1}, "hours": 1, "skill": "brewing", "station": "inn"},
   "lash_litter":   {"inputs": {"plank": 2, "rope": 4}, "outputs": {"litter": 1}, "hours": 2, "skill": "carpentry", "min_skill": 5},
