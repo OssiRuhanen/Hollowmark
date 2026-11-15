@@ -279,7 +279,14 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
                 let p = price_at(content, m.stock.get(k).copied().unwrap_or(0), k);
                 let name = content.item_name(k);
                 let made = made_into(world, content, &c, k);
-                if p == 0 && m.stock.get(k).copied().unwrap_or(0) == 0 { format!("the market at {at} does not deal in {name} (worth too little, or one of a kind): sell it to folk{made}") } else if p == 0 { format!("the market at {at} holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market{made}", m.stock.get(k).copied().unwrap_or(0)) } else { format!("the market at {at} buys {name} at {p}, but its purse holds only {} coins, under half of it: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn)", m.purse) }
+                // The Athenaeum's purse stood at 1-6 coins for 20 sessions while its people's treasury was
+                // empty, and 20 sales there failed on it, Bennet's spice 3 times in two hours and Iven's grave
+                // gold 5 (sessions 1580-1599): the nearest market that would pay for it is named.
+                let hours = world.distances(&here, cid);
+                let other = world.markets.keys().filter(|p| **p != here && open_to(world, &c.faction, p))
+                    .filter_map(|p| Some((*hours.get(p)?, p, pays(world, content, p, k)))).filter(|(_, _, pay)| *pay > 0).min()
+                    .map_or(String::new(), |(h, p, pay)| format!("; the market at {} ({h}h away) pays {pay}c for it", world.place_name(p)));
+                if p == 0 && m.stock.get(k).copied().unwrap_or(0) == 0 { format!("the market at {at} does not deal in {name} (worth too little, or one of a kind): sell it to folk{made}") } else if p == 0 { format!("the market at {at} holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market{made}{other}", m.stock.get(k).copied().unwrap_or(0)) } else { format!("the market at {at} buys {name} at {p}, but its purse holds only {} coins, under half of it: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn); sell {name} to folk{made}{other}", m.purse) }
             }
             (_, Some(k)) if m.stock.get(k).copied().unwrap_or(0) == 0 => format!("the market at {at} holds no {} now", content.item_name(k)),
             (_, Some(k)) => format!("you have {} coins, and the market at {at} sells one {} for {}: earn or fetch the coins first", c.coins, content.item_name(k), asks(world, content, &here, k)),
