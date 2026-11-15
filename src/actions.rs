@@ -10305,6 +10305,29 @@ pub fn raid_roll(strength: i32, roll: i32) -> i32 {
     strength * (29 + roll) / 40 + roll
 }
 
+/// A raid one's side would win fewer times in 100 than this is not offered: the band is (the Brotherhood's
+/// player, Nov 15 2026: "Leroy Jenkins every time"; Adanneon set out alone on the Pact at 4 and 3 in 100,
+/// Rufus at 12, and were driven off, while the Pact came four to seven at a time and carried it).
+pub const RAID_FLOOR: u32 = 25;
+
+/// Who more of one's people (strongest first, past `skip`) would bring `side` to 75 in 100 against `def`.
+pub fn who_carries<'a>(world: &'a World, content: &Content, c: &Character, side: i32, def: i32, skip: &[String]) -> Option<(Vec<&'a str>, i32)> {
+    if raid_chance(side, def) >= 75 {
+        return None;
+    }
+    let mut kin: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && o.id != c.id && !skip.contains(&o.id)).collect();
+    kin.sort_by_key(|o| -strength(o, content));
+    let (mut sum, mut names) = (side, vec![]);
+    for o in kin {
+        if raid_chance(sum, def) >= 75 {
+            break;
+        }
+        sum += strength(o, content);
+        names.push(o.id.as_str());
+    }
+    (!names.is_empty()).then_some((names, sum))
+}
+
 /// Whether the best roll of the attack beats the worst roll of the defense.
 pub fn raid_winnable(atk: i32, def: i32) -> bool {
     raid_roll(atk, 20) > raid_roll(def, 1)
@@ -13815,22 +13838,10 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                         let treasures = if treasures.is_empty() { String::new() } else { format!("; their treasures {}", treasures.join(", ")) };
                         // Each of Nick, Jack and Jaquki read "with you 385 vs 423: win 0 in 100" alone and none
                         // joined, though two of them together carried it (session 1268): name who else it takes.
-                        let mut more = String::new();
-                        if raid_chance(side, def) < 75 {
-                            let mut kin: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && o.id != c.id && o.id != b.leader && !b.members.contains(&o.id)).collect();
-                            kin.sort_by_key(|o| -strength(o, content));
-                            let (mut sum, mut names) = (side, vec![]);
-                            for o in kin {
-                                if raid_chance(sum, def) >= 75 {
-                                    break;
-                                }
-                                sum += strength(o, content);
-                                names.push(o.id.as_str());
-                            }
-                            if !names.is_empty() {
-                                more = format!("; with {} also: {sum}, win {}", names.join(", "), raid_chance(sum, def));
-                            }
-                        }
+                        let more = match who_carries(world, content, c, side, def, &[&[b.leader.clone()][..], &b.members].concat()) {
+                            Some((names, sum)) => format!("; with {} also: {sum}, win {}", names.join(", "), raid_chance(sum, def)),
+                            None => String::new(),
+                        };
                         format!("with you {side} vs their store's defense about {def}: win {} in 100{more}, a twentieth of their {} coins to each raider{treasures}", raid_chance(side, def), f.treasury)
                     }
                     None if crate::wyrm::is(&world.characters[&b.target]) => match world.wyrm.bane.as_ref() {
@@ -13853,9 +13864,23 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             let stores = peoples.into_iter().filter(|f| crate::wyrm::of_people(world, f).is_none());
             // One who knows what wounds the wyrm, or bears the chart to its lair, may raise a band on it.
             let wyrm = world.characters.values().find(|o| crate::wyrm::is(o) && o.alive && o.faction != c.faction).filter(|_| crate::wyrm::knows_bane(c) || crate::wyrm::whole_chart(world, &c.id)).map(|o| &o.id);
-            let foes: Vec<&str> = named.into_iter().map(|o| &o.id).chain(stores).chain(wyrm).filter(|t| !world.bands.iter().any(|b| &b.target == *t)).map(String::as_str).collect();
+            // An enemy store near enough to steal in on but too strong for one's side alone is the band's,
+            // named or not, with what it takes (its raid is not offered under RAID_FLOOR).
+            let alone: Vec<(&String, String)> = world.factions.iter().filter(|(fid, f)| world.is_hostile(fid, &c.faction) && steal_in_targets(world, content, c).iter().any(|(h, _)| h == &f.home)).filter_map(|(fid, f)| {
+                let (_, atk, asleep, _) = raid_by_dark(world, content, c, &f.home)?;
+                let p = raid_chance(atk, asleep);
+                (p < RAID_FLOOR).then(|| (fid, match who_carries(world, content, c, atk, asleep, &[]) {
+                    Some((names, sum)) => format!("{fid}: you and your people here win {p} in 100 by dark, with {} {}", names.join(", "), raid_chance(sum, asleep)),
+                    None => format!("{fid}: you and your people here win {p} in 100 by dark"),
+                }))
+            }).collect();
+            let mut foes: Vec<&str> = named.into_iter().map(|o| &o.id).chain(stores).chain(wyrm).map(String::as_str).collect();
+            foes.extend(alone.iter().map(|(f, _)| f.as_str()).filter(|f| !foes.contains(f)).collect::<Vec<_>>());
+            foes.retain(|t| !world.bands.iter().any(|b| b.target == *t));
             if !foes.is_empty() {
-                out.push(Choice { label: format!("raise and lead a band against an enemy or their people's store: {}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
+                let alone: Vec<&str> = alone.iter().filter(|(f, _)| foes.contains(&f.as_str())).map(|(_, t)| t.as_str()).collect();
+                let alone = if alone.is_empty() { String::new() } else { format!(" (too strong alone: {})", alone.join("; ")) };
+                out.push(Choice { label: format!("raise and lead a band against an enemy or their people's store: {}{alone}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
             }
             // Outlaws whose price one's people helped set, dearest first: a band shares it alike.
             let mut heads: Vec<(u32, &str)> = world.characters.values().filter(|o| o.id != c.id && !world.bands.iter().any(|b| b.target == o.id) && band_foe(world, &o.id, &c.faction) && !world.is_hostile(&o.faction, &c.faction)
@@ -14177,7 +14202,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     // Severine raided Ashford seven times at ~25 against ~120 though the odds
     // were on the option (lab, Day 241): a raid no roll can win is not offered.
-    if let Some((fid, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d) && world.tick >= steal_again(content, c)) {
+    if let Some((fid, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_chance(*a, *d) >= RAID_FLOOR && world.tick >= steal_again(content, c)) {
         let treasures: Vec<String> = world.factions[&fid].stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).map(|(k, _)| k.clone()).collect();
         let treasures = if treasures.is_empty() { String::new() } else { format!(" (their treasures: {}; name them in want and they go first)", treasures.join(", ")) };
         // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
@@ -14213,7 +14238,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let kit = if kit.is_empty() { String::new() } else { format!(", your store's {} over its walls", kit.join(" and ")) };
     for (home, road) in steal_in_targets(world, content, c) {
         let Some((fid, atk, asleep, def)) = raid_by_dark(world, content, c, &home) else { continue };
-        if !raid_winnable(atk, asleep) {
+        if raid_chance(atk, asleep) < RAID_FLOOR {
             continue;
         }
         let wear = if world.is_hostile(&fid, &c.faction) || world.guise(c).is_some() { "" } else { ", your mask put on as you set out" };
@@ -18841,6 +18866,28 @@ mod tests {
         raid(&mut w, &c, "grist", &Bag::new(), &mut log).unwrap();
         let blamed = format!("at the door of {} (masked)", w.people_name(&other));
         assert!(log.events.iter().any(|e| e.text.contains(&blamed)));
+    }
+
+    // Rule (the Brotherhood's player, Nov 15 2026, "Leroy Jenkins"): a raid one's side would win under
+    // RAID_FLOOR in 100 is not offered; the band is, saying what it takes.
+    #[test]
+    fn a_hopeless_raid_is_not_offered_and_the_band_says_what_it_takes() {
+        let (mut w, c) = world();
+        let road = w.roads_from("ashford")[0].clone();
+        let g = w.characters.get_mut("grist").unwrap();
+        (g.place, g.activity, g.stole) = (road.clone(), None, 0);
+        let steal = |w: &World| { let mut out = vec![]; crime_choices(w, &c, &w.characters["grist"], &mut out); out.iter().any(|o| o.label.contains("steal in on")) };
+        assert!(steal(&w));
+        for i in 0..40 {
+            w.creatures.push(Creature { order: crate::state::Order::Guard, ..Creature::new(9000 + i, "man_at_arms", Some("ashford"), "ashford") });
+        }
+        assert!(!steal(&w));
+        let gf = w.characters["grist"].faction.clone();
+        w.factions.get_mut("ashford").unwrap().hostile.push(gf.clone());
+        w.factions.get_mut(&gf).unwrap().hostile.push("ashford".into());
+        let mut out = vec![];
+        band_choices(&w, &c, &w.characters["grist"], &mut out);
+        assert!(out.iter().any(|o| o.label.contains("ashford: you and your people here win")), "{:?}", out.iter().map(|o| &o.label).collect::<Vec<_>>());
     }
 
     // Sessions 1367-1370: the Brotherhood readied a sleeping-store raid on Bloodbriar, 14h from the

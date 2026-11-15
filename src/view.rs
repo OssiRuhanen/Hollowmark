@@ -422,8 +422,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                         actions::raid_sides(world, content, c, &o.home).map(|(_, atk, def, _, _)| (atk, def))
                     };
                     match sides {
-                        Some((atk, def)) if !actions::raid_winnable(atk, def) && away => format!("(too strong to raid: your people here {atk} vs {def} asleep)"),
-                        Some((atk, def)) if !actions::raid_winnable(atk, def) => format!("(too strong to raid: you {atk} vs {def})"),
+                        Some((atk, def)) if actions::raid_chance(atk, def) < actions::RAID_FLOOR && away => format!("(too strong to raid alone, raise a band: your people here {atk} vs {def} asleep)"),
+                        Some((atk, def)) if actions::raid_chance(atk, def) < actions::RAID_FLOOR => format!("(too strong to raid alone, raise a band: you {atk} vs {def})"),
                         Some((atk, def)) if away => format!("or raid by dark with your people here ({atk} vs {def} asleep)"),
                         _ => "or raid".into(),
                     }
@@ -1632,7 +1632,7 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
 /// skulls, counted thrice, and no raid was offered nor its reason said; no raid in 20 sessions
 /// (session 873), with 3 scaling ladders in their own store.
 fn walls_line(world: &World, content: &Content, c: &Character) -> String {
-    let Some((fid, atk, def, _, awake)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| !actions::raid_winnable(*a, *d)) else { return String::new() };
+    let Some((fid, atk, def, _, awake)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| actions::raid_chance(*a, *d) < actions::RAID_FLOOR) else { return String::new() };
     // Who sleeps does not stand, and no thief at a gate was told so (w1, session 1358).
     let folk: i32 = awake.iter().map(|d| actions::strength(&world.characters[d], content)).sum();
     let wall = world.defense_at(&c.place, content);
