@@ -649,5 +649,9 @@
   "dress_altar": "join_plain_altar",
   "skin_catch": "smoke_jerky",
   "trophy": "leather",
-  "mount_trophy": "knot_bola"
+  "mount_trophy": "knot_bola",
+  "ochre": "paint",
+  "grind_ochre": "temper_paint",
+  "brushes": "paint",
+  "bind_brushes": "temper_paint"
 }
