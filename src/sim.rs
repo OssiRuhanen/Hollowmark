@@ -706,7 +706,7 @@ impl<'a> Sim<'a> {
             self.log.push(self.world.tick, "council", Some(&pid), &[], text);
         }
         crate::economy::reseat(&mut self.world, self.content, &mut self.log);
-        crate::war::dawn(&mut self.world, &mut self.log);
+        crate::war::dawn(&mut self.world, self.content, &mut self.log);
         crate::spy::dawn(&mut self.world, &mut self.log);
         // A lone ruler's people never go unruled: the Last Dawn's leader died while Brother Malachias
         // lay dead, and raised, its only member led no one and none could rule its buildings.

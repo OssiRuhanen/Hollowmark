@@ -15536,16 +15536,16 @@ mod tests {
     }
 
     // Rule (grand strategy, Nov 10 2026): a war is counted and ends: at 100 the leader takes the land it
-    // claims (else a quarter of the loser's treasury; the loser keeps a claim to what it lost), and a war
+    // claims (else its store's 10 dearest goods and a quarter of its treasury; the loser keeps a claim to what it lost), and a war
     // nobody leads ends when both are spent.
     #[test]
     fn a_war_is_counted_and_ends_on_the_leaders_terms_or_spent() {
-        let (mut w, _c) = world();
+        let (mut w, c) = world();
         let mut log = Log::default();
         let a = w.characters["edda"].faction.clone();
         let b = w.factions.keys().find(|f| **f != a).unwrap().clone();
         w.war(&a, &b);
-        crate::war::dawn(&mut w, &mut log);
+        crate::war::dawn(&mut w, &c, &mut log);
         // A place of theirs held counts; with the foes slain it passes 100.
         let p = w.places.get_mut("quarry").unwrap();
         (p.owner, p.occupier) = (Some(b.clone()), Some(a.clone()));
@@ -15556,32 +15556,39 @@ mod tests {
         assert_eq!(crate::war::standing(&w, &a, &b).unwrap().0, 105);
         assert_eq!(crate::war::standing(&w, &b, &a).unwrap().0, -105);
         w.tick += 24;
-        crate::war::dawn(&mut w, &mut log);
+        crate::war::dawn(&mut w, &c, &mut log);
         assert!(!w.is_hostile(&a, &b), "the war ends");
         assert_eq!((w.places["quarry"].owner.clone(), w.places["quarry"].occupier.clone()), (Some(a.clone()), None), "the place claimed is the winner's");
         assert_eq!(w.claims.get("quarry"), Some(&b), "and the loser keeps a claim to it");
         w.claims.clear();
-        // No claim: a quarter of the loser's treasury.
+        // No claim: a quarter of the loser's treasury and its store's 10 dearest goods (session 1586:
+        // the Pact's treasury held 6 coins, so a won war took 1 while its store held the Staff of Power).
         w.factions.get_mut(&a).unwrap().truces.clear();
         w.factions.get_mut(&b).unwrap().truces.clear();
         w.war(&a, &b);
         (w.factions.get_mut(&a).unwrap().treasury, w.factions.get_mut(&b).unwrap().treasury) = (400, 0);
+        let dear = c.items.iter().max_by_key(|(_, d)| d.value).unwrap().0.clone();
+        let store = &mut w.factions.get_mut(&a).unwrap().stockpile;
+        store.clear();
+        store.extend([(dear.clone(), 1), ("wood".to_string(), 30)]);
         for _ in 0..10 {
             crate::war::points(&mut w, &b, &a, crate::war::SLAIN);
         }
-        crate::war::dawn(&mut w, &mut log);
+        assert!(crate::war::line(&w, &c, &b, false).unwrap().contains(&c.item_name(&dear)), "the night sees the prize");
+        crate::war::dawn(&mut w, &c, &mut log);
         assert_eq!((w.factions[&a].treasury, w.factions[&b].treasury), (300, 100));
+        assert_eq!((w.factions[&b].stockpile.get(&dear).copied(), w.factions[&a].stockpile.get("wood").copied()), (Some(1), Some(21)), "the dearest first, ten in all");
         // Nobody leading, both spent: it ends with no winner.
         w.factions.get_mut(&a).unwrap().truces.clear();
         w.factions.get_mut(&b).unwrap().truces.clear();
         w.war(&a, &b);
         for _ in 0..crate::war::SPENT - 1 {
             w.tick += 24;
-            crate::war::dawn(&mut w, &mut log);
+            crate::war::dawn(&mut w, &c, &mut log);
         }
         assert!(w.is_hostile(&a, &b));
         w.tick += 24;
-        crate::war::dawn(&mut w, &mut log);
+        crate::war::dawn(&mut w, &c, &mut log);
         assert!(!w.is_hostile(&a, &b), "a spent war ends");
     }
 
@@ -15667,7 +15674,7 @@ mod tests {
     // its strengths forges a claim (the place it takes at a war's end) and stirs labourers.
     #[test]
     fn a_web_of_spies_grows_claims_and_stirs() {
-        let (mut w, _c) = world();
+        let (mut w, c) = world();
         let mut log = Log::default();
         crate::economy::open_markets(&mut w, &mut log);
         let a = w.characters["edda"].faction.clone();
@@ -15691,7 +15698,7 @@ mod tests {
         for _ in 0..10 {
             crate::war::points(&mut w, &a, &b, crate::war::SLAIN);
         }
-        crate::war::dawn(&mut w, &mut log);
+        crate::war::dawn(&mut w, &c, &mut log);
         assert_eq!(w.places["quarry"].owner, Some(a.clone()));
         w.spies.insert(format!("{a}>{b}"), (90, true));
         crate::spy::lever(&mut w, &a, &format!("{b}=unrest"), &mut log).unwrap();

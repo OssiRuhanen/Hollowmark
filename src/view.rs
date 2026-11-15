@@ -1704,7 +1704,7 @@ fn land_laws(world: &World, c: &Character, short: bool) -> String {
 /// Brotherhood held the Pact's Crossroads and was 4 days into taking its Sunk Meadow (session 1232).
 fn danger_lines(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
-    if let Some(line) = crate::war::line(world, &c.faction, true) {
+    if let Some(line) = crate::war::line(world, content, &c.faction, true) {
         let _ = writeln!(s, "{line}");
     }
     for (pid, p) in world.places.iter().filter(|(_, p)| p.owner.as_ref() == Some(&c.faction)) {
@@ -1893,7 +1893,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         if let Some(line) = crate::spy::line(world, content, &c.faction) {
             let _ = writeln!(s, "{line}");
         }
-        if let Some(line) = crate::war::line(world, &c.faction, false) {
+        if let Some(line) = crate::war::line(world, content, &c.faction, false) {
             let _ = writeln!(s, "{line}");
         }
         s.push_str(&gone_from_store(world, content, c));

@@ -4,8 +4,10 @@
 //! WIN the leader ends the war on its terms; when both are spent with neither clearly ahead, or after
 //! a year at most, it ends by itself. The engine keeps the count; the peoples fight as they did.
 
+use crate::content::Content;
 use crate::events::Log;
 use crate::state::{World, TRUCE_DAYS};
+use std::cmp::Reverse;
 
 /// The lead that ends a war on the leader's terms, and the lead that counts as one at all.
 pub const WIN: i32 = 100;
@@ -21,6 +23,23 @@ pub const BURNT: i32 = 3;
 pub const HELD: i32 = 15;
 /// Peoples at war stand no better than this with each other.
 pub const AT_WAR: i32 = -30;
+/// Goods a war won without land takes from the loser's store, dearest first: a quarter of a
+/// treasury was all it took, and with every treasury near 0 (the Pact's 6 coins, session 1586)
+/// a won war came to 1 coin while the Pact's store held the Staff of Power (900c) and its banners.
+pub const SPOILS: u32 = 10;
+
+/// What a war won without land takes from `fid`'s store: SPOILS goods, dearest first.
+pub fn spoils(world: &World, content: &Content, fid: &str) -> Vec<(String, u32)> {
+    let value = |k: &str| content.items.get(k).map_or(0, |d| d.value);
+    let mut goods: Vec<(&String, u32)> = world.factions[fid].stockpile.iter().filter(|(k, n)| **n > 0 && value(k) > 0).map(|(k, n)| (k, *n)).collect();
+    goods.sort_by_key(|(k, n)| (Reverse(value(k)), Reverse(*n)));
+    let mut left = SPOILS;
+    goods.into_iter().map_while(|(k, n)| {
+        let t = n.min(left);
+        left -= t;
+        (t > 0).then(|| (k.clone(), t))
+    }).collect()
+}
 
 /// The war's key ("a|b", in order) and whether `a` is its first side.
 fn key(a: &str, b: &str) -> (String, bool) {
@@ -55,24 +74,27 @@ pub fn standing(world: &World, fid: &str, foe: &str) -> Option<(i32, u64)> {
 }
 
 /// A line for a people at war, one for each foe: the tally and the day; the night also reads what counts.
-pub fn line(world: &World, fid: &str, day: bool) -> Option<String> {
+pub fn line(world: &World, content: &Content, fid: &str, day: bool) -> Option<String> {
     let foes: Vec<String> = world.factions.get(fid)?.hostile.iter().filter_map(|foe| {
         let (score, days) = standing(world, fid, foe)?;
         let how = match score { 0 => "even".to_string(), s if s > 0 => format!("{s} in your favour"), s => format!("{} against you", -s) };
-        Some(format!("{}: {how}, day {days}", world.people_name(foe)))
+        // The night sees what winning would take of theirs: a prize to plan for.
+        let prize: Vec<String> = if day { vec![] } else { spoils(world, content, foe).iter().take(3).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect() };
+        let prize = if prize.is_empty() { String::new() } else { format!(" (their store's dearest: {})", prize.join(", ")) };
+        Some(format!("{}: {how}, day {days}{prize}", world.people_name(foe)))
     }).collect();
     if foes.is_empty() {
         return None;
     }
     let rules = if day { String::new() } else {
-        format!(" A foe slain counts {SLAIN}, a wagon taken {WAGON}, a building burnt {BURNT}, each place held {HELD}, each day their home is besieged 1. At {WIN} the leader ends the war on its terms (the land it claims of the loser's becomes its own, held or not; with no claim, a quarter of the loser's treasury; land held without a claim goes back); a war nobody leads ends when both are spent, and none lasts past {MAX_DAYS} days.")
+        format!(" A foe slain counts {SLAIN}, a wagon taken {WAGON}, a building burnt {BURNT}, each place held {HELD}, each day their home is besieged 1. At {WIN} the leader ends the war on its terms (the land it claims of the loser's becomes its own, held or not; with no claim, the {SPOILS} dearest goods of the loser's store and a quarter of its treasury; land held without a claim goes back); a war nobody leads ends when both are spent, and none lasts past {MAX_DAYS} days.")
     };
     Some(format!("Your people's wars stand: {}.{rules}", foes.join("; ")))
 }
 
 /// Each dawn: wars begun are counted from now, a day wearies both sides, a siege counts, and a war
 /// won, spent or a year old ends, with a truce as any peace has.
-pub fn dawn(world: &mut World, log: &mut Log) {
+pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     // Old grudges and old favours fade: a step toward nothing every seventh day.
     if (tick / 24) % 7 == 0 {
@@ -125,9 +147,16 @@ pub fn dawn(world: &mut World, log: &mut Log) {
                 }
                 true => {
                     let coins = world.factions[lose].treasury / 4;
+                    let goods = spoils(world, content, lose);
                     world.factions.get_mut(lose).unwrap().treasury -= coins;
                     world.factions.get_mut(win).unwrap().treasury += coins;
-                    format!("{ln} pay {wn} {coins} coins from their treasury")
+                    for (k, n) in &goods {
+                        crate::state::bag_take(&mut world.factions.get_mut(lose).unwrap().stockpile, k, *n);
+                        *world.factions.get_mut(win).unwrap().stockpile.entry(k.clone()).or_default() += n;
+                    }
+                    let goods: Vec<String> = goods.iter().map(|(k, n)| format!("{n} {}", content.item_name(k))).collect();
+                    let goods = if goods.is_empty() { String::new() } else { format!(" and yield from their store {}", goods.join(", ")) };
+                    format!("{ln} pay {wn} {coins} coins from their treasury{goods}")
                 }
             };
             format!("The war between {wn} and {ln} ends on {wn}'s terms after {days} days, the tally {} in their favour: {terms}; {truce}.", score.abs())
