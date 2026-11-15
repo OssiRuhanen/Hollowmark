@@ -22,8 +22,10 @@ fresh() { git rebase --abort 2>/dev/null; git fetch -q origin && git reset -q --
 leashed() { git diff --name-only "$1" HEAD | grep -qE '^(scripts|logos|worker|\.github)/|^Cargo\.(toml|lock)$|(^|/)build\.rs$'; }
 say() { echo "[$(date '+%F %H:%M')] $*"; }
 session() { tail -1 "$world/sessions.jsonl" | jq .session; }
-# Settings for an Opus run: Logos's sandbox, the world and the main checkout read only.
-settings() { jq --arg w "$world" --arg m "$main" '.sandbox.filesystem.denyWrite += [$w, $m] | .permissions.deny += ["Edit(/" + $w + "/**)", "Edit(/" + $m + "/**)"]' logos/sandbox.json; }
+# Settings for an Opus run: Logos's sandbox, the world read only. The main checkout is kept from its
+# edits but not from the sandbox's writes: the trial tree's git lives in its .git (the first trial,
+# Nov 15 2026, built its change and could not commit it).
+settings() { jq --arg w "$world" --arg m "$main" '.sandbox.filesystem.denyWrite += [$w] | .permissions.deny += ["Edit(/" + $w + "/**)", "Edit(/" + $m + "/src/**)", "Edit(/" + $m + "/content/**)", "Edit(/" + $m + "/scripts/**)"]' logos/sandbox.json; }
 opus() { # <prompt file> <out dir> <tools> [extra dirs...]
   local p=$1 o=$2 tools=$3; shift 3
   local dirs=(); for d in "$@"; do dirs+=(--add-dir "$d"); done
