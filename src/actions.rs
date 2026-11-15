@@ -7779,9 +7779,16 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
     // Ansel tried to found a 'table' and a 'ledger_table' five times, told to pick from a
     // night list his day view never showed (session 396).
     let Some(b) = content.buildings.get(&building).cloned() else {
-        let ok: Vec<&str> = content.buildings.keys().filter(|id| build_blocker(world, content, &c, &here, id).is_none()).map(|s| s.as_str()).collect();
-        return Err(if ok.is_empty() { format!("no building type '{building}', and you can found none here") }
-            else { format!("no building type '{building}'; here you can found: {}", ok.join(", ")) });
+        // Velora, no builder, planned her own house three nights and guessed 'pleasure_house' and
+        // 'private_house', told she could found none here, as the list asked for a builder's (session 1581);
+        // one who is no builder lays their own, and the id the guess holds says why it does not rise here.
+        let mine = set_aside(content, &c, "build").is_some().then_some(cid);
+        let ok: Vec<&str> = content.buildings.keys().filter(|id| build_blocker_for(world, content, &c, &here, id, mine).is_none()).map(|s| s.as_str()).collect();
+        let near = content.buildings.keys().filter(|id| building.contains(id.as_str())).max_by_key(|id| id.len())
+            .and_then(|id| build_blocker_for(world, content, &c, &here, id, mine).map(|why| format!("; the {} is '{id}', and {why}", content.buildings[id].name)))
+            .unwrap_or_default();
+        return Err(if ok.is_empty() { format!("no building type '{building}', and you can found none here{near}") }
+            else { format!("no building type '{building}'{near}; here you can found: {}", ok.join(", ")) });
     };
     if in_enemy_home(world, &c) {
         return Err("you cannot build in an enemy settlement".into());
@@ -13072,7 +13079,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 // Sessions 577-580: Jaquki laid four wells meant for Bloodbriar, at Ashford, Old Barrow and the Red Hand Warcamp.
                 label: format!("lay the foundations of a building here at {}, though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first{ground}{full})", world.place_name(&c.place)),
                 template: match mine { Some(me) => json!({"verb":"build","building":"","owner":me}), None => json!({"verb":"build","building":""}) },
-                args: if mine.is_some() { "building (a building id), your own" } else { "building (a building id), owner (optional: you or another of your people; else in common)" },
+                args: if mine.is_some() { "building (a building id)" } else { "building (a building id), owner (optional: you or another of your people; else in common)" },
             });
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
@@ -18171,6 +18178,9 @@ mod tests {
         // Rule: one's own building is anyone's to lay (69 trades given up for builder in w1 to lay one's own).
         begin(&mut w, &c, "edda", Action::Build { building: "well".into(), owner: "you".into() }, "", &mut log).unwrap();
         assert!(w.places[&w.characters["edda"].place].sites.iter().any(|s| s.kind == "well" && s.owner.as_deref() == Some("edda")));
+        // Bug: Velora, no builder, guessed 'private_house' and was told she could found none here (session 1581).
+        let err = begin(&mut w, &c, "edda", Action::Build { building: "private_oven".into(), owner: "you".into() }, "", &mut log).unwrap_err();
+        assert!(!err.contains("found none") && err.contains("'oven'") && err.contains("you can found:"), "{err}");
     }
 
     // Bug: Petra could not lay her own oven beside her people's common one, told to use or upgrade it (session 486).
