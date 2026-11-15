@@ -69,6 +69,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `scripts/review.sh` a weekly review for Ossi (`logos/REVIEW.md`, read only; to `<world>/reviews/`)
 - `scripts/paint-buildings.sh` paints building kinds for the map (Workers AI via the mirror)
 - `scripts/lab.sh`  a copy of the live world played with new code, for experiments
+- `scripts/shadow.sh` a change replayed from w1's last snapshots (the code then + the change, the players' same mail) and compared with what w1 really did
 - `logos/`          Logos's prompts (`PROMPT.md` between sessions, `CHAT.md` on the site) and sandbox
 
 ## Checking your work

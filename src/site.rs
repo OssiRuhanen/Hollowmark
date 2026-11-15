@@ -265,8 +265,14 @@ impl Site {
     /// Take the whispers and proposals players sent since the last one taken:
     /// a whisper reaches its character, a proposal waits in the log for Logos.
     /// The last id is saved with the world, so a crash neither loses nor repeats one.
-    pub fn messages(&self, world: &mut World, content: &crate::content::Content, log: &mut Log) -> anyhow::Result<()> {
+    /// Each taken is kept in mail-log.jsonl with its tick, for a shadow of the session to hear the same.
+    pub fn messages(&self, dir: &Path, world: &mut World, content: &crate::content::Content, log: &mut Log) -> anyhow::Result<()> {
         let msgs: Vec<Value> = self.req("GET", &format!("/admin/messages?after={}", world.mailbox_seen)).call()?.into_json()?;
+        if !msgs.is_empty() {
+            use std::io::Write;
+            let lines: String = msgs.iter().map(|m| format!("{}\n", json!({"tick": world.tick, "kind": m["kind"], "to": m["to"], "text": m["text"], "group": m["group"]}))).collect();
+            let _ = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("mail-log.jsonl")).and_then(|mut f| f.write_all(lines.as_bytes()));
+        }
         for m in msgs {
             world.mailbox_seen = world.mailbox_seen.max(m["id"].as_u64().unwrap_or(0));
             let text: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(1000).collect();
@@ -673,6 +679,17 @@ pub fn local_mail(dir: &Path, world: &mut World, content: &crate::content::Conte
     for m in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
         let said: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(1000).collect();
         apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), m["to"].as_str().unwrap_or(""), said, "A player");
+    }
+}
+
+/// A shadow of a live session (scripts/shadow.sh) hears the players' mail the live world heard,
+/// at the same hours: replay-mail.jsonl, lines of mail-log.jsonl.
+pub fn replay_mail(dir: &Path, world: &mut World, content: &crate::content::Content, log: &mut Log) {
+    let Ok(text) = std::fs::read_to_string(dir.join("replay-mail.jsonl")) else { return };
+    let tick = world.tick;
+    for m in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|m| m["tick"].as_u64() == Some(tick)) {
+        let said: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(1000).collect();
+        apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), m["to"].as_str().unwrap_or(""), said, m["group"].as_str().unwrap_or("A player"));
     }
 }
 
