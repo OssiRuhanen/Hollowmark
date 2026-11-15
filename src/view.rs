@@ -406,7 +406,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         }
         // The House of Vel starved for bones beside Ashford's 24 and never thought to take them.
         for (fid, o) in world.factions.iter().filter(|(fid, o)| (f.hostile.contains(fid) || o.hostile.contains(&c.faction)) && world.knows_way(&c.id, &o.home)) {
-            if let Some(n) = o.stockpile.get(item).filter(|n| **n > 0) {
+            // One held to defence neither steals nor raids: an enemy's store is no source to them.
+            if let Some(n) = o.stockpile.get(item).filter(|n| **n > 0 && (actions::can_command(world, c) || !actions::holds_back(world, c))) {
                 let raid = if actions::can_command(world, c) {
                     format!("or order your minions to raid place {} (all yours {} vs their defense {})", o.home, actions::command_strength(world, c), actions::settlement_defense(world, content, fid, &o.home))
                 } else {
@@ -1316,7 +1317,7 @@ fn rich_purse(world: &World, content: &Content, c: &Character) -> String {
         .filter(|(fid, o)| actions::raid_sides(world, content, c, &o.home).is_some_and(|x| &x.0 == *fid))
         .max_by_key(|(_, o)| o.treasury);
     // Only a raid in person takes coins; minions carry off goods.
-    if let Some((_, o)) = purse.filter(|_| taker(c)) {
+    if let Some((_, o)) = purse.filter(|_| taker(c) && !actions::holds_back(world, c)) {
         let (_, atk, def, _, _) = actions::raid_sides(world, content, c, &o.home).unwrap();
         let at = hours.get(&o.home).map_or(String::new(), |h| format!(" ({h}h away)"));
         return format!("Richest enemy purse: {} keeps {} coins at {}{at} [{}]; a won raid there in person takes a tenth of it, shared among the raiders (you {atk}, all your people as one heist {}, vs their defense {def}).", o.name, o.treasury, world.place_name(&o.home), o.home, atk + heist_help(world, content, c, &o.home)) + "\n";
@@ -2200,7 +2201,7 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
 fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
     let war = world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty());
     let plan = world.factions.get(&c.faction).filter(|_| war).map_or("", |f| f.war_plan.as_str());
-    let mut s = if c.hold { "Your voice holds you to defence: on your people's land you may fight whoever comes; off it you strike no one, and you raid, waylay, burn and band with no one, until it sends you out. Plan for your work, your guard and your home.\n".to_string() } else if plan == "defend" && !c.patrol { "Your people's war plan is defend: on your people's land you fall by yourself on an enemy you would beat; off it you strike no one, and you raid, waylay, burn and band with no one.\n".to_string() } else if (c.patrol || plan == "attack") && war { "You are on patrol: by yourself you fall on an enemy here you would beat, burn their unguarded buildings here and set off for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
+    let mut s = if c.hold { "Your voice holds you to defence: on your people's land you may fight whoever comes; off it you strike no one, and you raid, waylay, burn and band with no one, until it sends you out. Plan for your work, your guard and your home.\n".to_string() } else if plan == "defend" && !c.patrol { "Your people's war plan is defend: on your people's land you fall by yourself on an enemy you would beat; off it you strike no one, and you raid, waylay, burn and band with no one.\n".to_string() } else if (c.patrol || plan == "attack") && war { "You are on patrol: by yourself you fall on an enemy here you would beat and burn their unguarded buildings here; your people's patrol gathers first where most of it stands (home on a tie) and sets off together for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
     if c.patrol && world.sail_pace(&c.id) > 1.0 {
         let due = crate::economy::ships_due(world, c);
         let due = if due.is_empty() { "none sails into a harbour you reach within a day".to_string() } else { due.join("; ") };
@@ -3289,7 +3290,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     } else if c.patrol {
         format!(",\n  \"patrol\": \"false only to come off patrol (you are on it){road}; else leave this out\"")
     } else {
-        format!(",\n  \"patrol\": \"true to go on patrol at war: by yourself you fall on enemies you would beat (60 in 100 or better) wherever you are, on wagons passing where you stand, burn their unguarded buildings off their home, and go for the nearest within 12h, without being asked{road}; else leave this out\"")
+        format!(",\n  \"patrol\": \"true to go on patrol at war: by yourself you fall on enemies you would beat (60 in 100 or better) wherever you are, on wagons passing where you stand, burn their unguarded buildings off their home, and go for the nearest within 12h together with your people on patrol, gathering with them first, without being asked{road}; else leave this out\"")
     };
     // What one brings home is unpacked by the engine (docs/goods.md): the night says where it goes.
     let share = if world.factions.get(&c.faction).is_none() || content.creeds.get(&c.faction).is_some_and(|d| d.shared_goods) { String::new() } else {

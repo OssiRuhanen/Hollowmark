@@ -361,6 +361,28 @@ pub fn holds_back(world: &World, c: &Character) -> bool {
     c.hold || (!c.patrol && world.factions.get(&c.faction).is_some_and(|f| f.war_plan == "defend" && !f.hostile.is_empty()))
 }
 
+/// On patrol: by their own setting, or their people's war plan "attack" at war, unless held to defence.
+pub fn on_patrol(world: &World, c: &Character) -> bool {
+    !c.hold && (c.patrol || world.factions.get(&c.faction).is_some_and(|f| f.war_plan == "attack" && !f.hostile.is_empty()))
+}
+
+/// Fit to patrol: not hungry, thirsty, hurt or tired.
+pub fn patrol_fit(world: &World, c: &Character) -> bool {
+    !(world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) && c.health >= 50.0 && c.tired < 18.0
+}
+
+/// Where a people's patrol musters before it goes out (a Brotherhood player, Nov 15 2026: each
+/// time their folk went alone they died): the place most of it stands at or is bound for, its home
+/// first on a tie; the same for all of them, so they come together.
+pub fn patrol_muster(world: &World, c: &Character) -> String {
+    let home = world.factions.get(&c.faction).map(|f| f.home.as_str()).unwrap_or("");
+    let mut count: BTreeMap<&str, usize> = BTreeMap::from([(c.place.as_str(), 1)]);
+    for o in world.characters.values().filter(|o| o.id != c.id && o.alive && o.faction == c.faction && on_patrol(world, o)) {
+        *count.entry(bound_for(o).map_or(o.place.as_str(), |(to, _)| to)).or_default() += 1;
+    }
+    count.into_iter().max_by_key(|(p, n)| (*n, *p == home, std::cmp::Reverse(*p))).map(|(p, _)| p.to_string()).unwrap_or_default()
+}
+
 /// Standing at one's people's home or on land it holds or occupies.
 pub fn own_ground(world: &World, c: &Character) -> bool {
     world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) || world.places.get(&c.place).is_some_and(|p| p.occupier.as_ref().or(p.owner.as_ref()) == Some(&c.faction))
