@@ -50,13 +50,28 @@ def m(k):
     return {"failed": 100 * r["failed"] / d, "productive": 100 * r["productive"] / d}
 before = [x for x in map(m, range(s - 20, s)) if x]; after = [x for x in map(m, range(s, s + 5)) if x]
 if len(after) < 5 or len(before) < 10: sys.exit(1)
-out = []
+out, seen = [], []
 for k, bad in (("failed", 1), ("productive", -1)):
     b = [x[k] for x in before]; a = statistics.mean(x[k] for x in after)
     sd = statistics.pstdev(b) / 5 ** .5 or 1
-    if bad * (a - statistics.mean(b)) / sd > 3: out.append(f"{k} {statistics.mean(b):.1f}% -> {a:.1f}%")
-print("; ".join(out)); sys.exit(0 if out else 2)
+    line = f"{k} {statistics.mean(b):.1f}% -> {a:.1f}%"; seen.append(line)
+    if bad * (a - statistics.mean(b)) / sd > 3: out.append(line)
+print("; ".join(out or seen)); sys.exit(0 if out else 2)
 EOF
+}
+# Changes made by hand in sessions with Ossi (not trials, not Logos) are watched the same way, so
+# the daily review can tell how each went (the user, Nov 15 2026: he kept asking how yesterday's
+# changes went). One that falls is not reverted here: the daily review names it, Logos may revert.
+enlist() {
+  git -C "$main" fetch -q origin
+  local head; head=$(git -C "$main" rev-parse origin/main)
+  [ -e "$T/seen" ] || { echo "$head" > "$T/seen"; return 0; }
+  git -C "$main" log --reverse --no-merges --format='%h%x09%s' "$(cat "$T/seen")..$head" -- src content |
+    grep -vP '\t(Trial: |Revert trial |Logos)' | while IFS=$'\t' read -r c s; do
+      jq -nc --arg id "hand-$c" --arg c "$c" --arg title "${s:0:200}" --argjson s "$(( $(session) + 1 ))" \
+        '{id: $id, commit: $c, title: $title, session: $s, hand: true}' >> "$T/live.jsonl"
+    done
+  echo "$head" > "$T/seen"
 }
 watch_live() {
   [ -e "$T/live.jsonl" ] || return 0
@@ -65,7 +80,10 @@ watch_live() {
     local id c s why
     id=$(jq -r .id <<< "$l"); c=$(jq -r .commit <<< "$l"); s=$(jq .session <<< "$l")
     [ $((now - s)) -ge 5 ] || continue
-    if why=$(fallen "$s"); then
+    if [ "$(jq .hand <<< "$l")" = true ]; then
+      if why=$(fallen "$s"); then record "$id" fell "$why" "$c"; say "hand change $c fell: $why"
+      elif [ $? -eq 2 ]; then record "$id" held "$why" "$c"; fi
+    elif why=$(fallen "$s"); then
       fresh
       if git revert --no-edit "$c" && git commit --amend -q -m "Revert trial $id: $why in the 5 sessions after it went live
 
@@ -81,7 +99,7 @@ $(git log -1 --format=%b)" && scripts/gate.sh "$world" > /dev/null && git push -
 }
 
 while [ ! -e "$T/STOP" ]; do
-  watch_live
+  enlist; watch_live
   idea=$(ls "$T"/queue/*.md 2>/dev/null | head -1)
   [ -n "$idea" ] || { sleep 600; continue; }
   id=$(date +%m%d-%H%M)-$(basename "$idea" .md | tr -c 'a-z0-9-\n' '-' | cut -c1-40)

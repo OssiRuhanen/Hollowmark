@@ -26,6 +26,8 @@ for n in $day; do
       + (.interest | del(.signatures) | to_entries | map("\(.key) \(.value)") | join(", "))' "$world/reports/session-$n.json"
 done > "$out/trend.txt"
 "$bin" site feedback 2>/dev/null | tail -40 > "$out/feedback.txt" || true
+# The live site as Ossi and the players see it: desktop, half screen, phone (scripts/look.mjs).
+mkdir -p "$out/look"; timeout 600 node scripts/look.mjs "$out/look" > "$out/look/errors.txt" 2>&1 || true
 cp "$(ls -t "$world"/reviews/daily-*.md 2>/dev/null | head -1)" "$out/last.md" 2>/dev/null || : > "$out/last.md"
 
 # Logos's sandbox; nothing written but the work folder.

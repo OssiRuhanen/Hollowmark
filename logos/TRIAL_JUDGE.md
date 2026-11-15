@@ -19,7 +19,8 @@ the control. Everything is in {OUT}:
 What matters in this world: characters doing interesting things — building, crafting, trading,
 cooperating across peoples, raiding, scheming, keeping and breaking promises. A character who
 only walks, waits or reflects is a failure. The owner fears a world tuned to numbers turns dull,
-so the numbers are guardrails and the stories decide.
+so the numbers are guardrails and the stories decide. His standing choices are in logos/VALUES.md
+(in the checkout you run from): a change against one of them stays out, however it played.
 
 Put it live when the change did what it set out to do (it shows in the shadows' events, used by
 the characters it concerns, not only offered) and the guardrails hold: failed decisions,

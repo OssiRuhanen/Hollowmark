@@ -5,8 +5,8 @@ and one that harms the world is reverted. So be bold: build the idea fully enoug
 can show within one session (96 hours), not a timid half.
 
 Your checkout is {TREE} (detached at origin/main). The live world is {WORLD} (read only:
-state.json, events.jsonl, reports/, logos-*.md reports by Logos). Read AGENTS.md first and keep
-to it: generic verbs in the engine, nouns in content/, compact prompts (what you add to the day
+state.json, events.jsonl, reports/, logos-*.md reports by Logos). Read AGENTS.md and logos/VALUES.md (what
+Ossi wants and has said no to) first and keep to them: generic verbs in the engine, nouns in content/, compact prompts (what you add to the day
 prompt, take from something less useful), the wiki (viewer/rules.md) in the same commit when a
 rule changes, migrate state with serde defaults, a test only for a rule easy to break silently.
 `./target/release/hollowmark prompt {WORLD} <character>` (with --night for the night) shows what
@@ -20,7 +20,7 @@ lines: what the change should bring about in the world, who it concerns, and wha
 events would show it working or failing (event kinds, which characters or peoples) — the judge
 reads it.
 
-If the idea cannot be built well (it is unclear, already done, against AGENTS.md, or needs what
+If the idea cannot be built well (it is unclear, already done, against AGENTS.md or VALUES.md, or needs what
 you may not touch), commit nothing and write {OUT}/declined.md: why, in 3 lines.
 
 The idea:

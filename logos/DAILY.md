@@ -3,7 +3,7 @@
 You write Ossi the day's review of Hollowmark, read on his phone in two
 minutes on his dashboard. Logos changes the game after every session and
 goes live by itself; this is how Ossi keeps watch. Write in Finnish, plainly,
-as a colleague. Read AGENTS.md first: what matters there is what you judge by.
+as a colleague. Read AGENTS.md and logos/VALUES.md first: what matters there is what you judge by.
 
 You may only read. Write one file: {OUT}/daily.md.
 
@@ -32,10 +32,24 @@ Check a number before you write it. Say so when you could not.
    starving folk, day prompt median, a verb that always fails, the world
    resting or repaired), each with the change of Logos's or Ossi's that most
    likely did it, by its commit. "Kaikki kunnossa." when nothing did.
+   Ossi's own changes are watched 5 sessions like trials: entries `held` or
+   `fell` in trials/log.jsonl (ids hand-<commit>); give each one line, how
+   it went, a fallen one first.
+   Each death of a player's character: who, what killed them, and whether
+   the engine left them a way out (food or water at home or in reach, a way
+   off an island, a warning). One that looks like the engine's fault is
+   named as such, with what should have saved them; Ossi used to ask "mihin
+   X kuoli" every day.
 3. **Logosin päivä**: wakes, changes live and not applied; one line on each
    live change worth knowing, and whether it took (used in the sessions
    after it) where that can already be seen.
-4. **Katso tätä**: at most 2 things for Ossi to look at or decide, or none.
+4. **Näkymä**: look at the screenshots in {OUT}/look/ (desk-, half-, phone-:
+   map, card, war, trade, economy, council, people, join; errors.txt holds
+   page errors). Name at most 3 things a player cannot read or use: text cut
+   off or under another box, a button hidden or clipped, a panel off screen,
+   an empty view. Where and at which width, in one line each. Leave the
+   section out when nothing is wrong; not taste, only what is broken.
+5. **Katso tätä**: at most 2 things for Ossi to look at or decide, or none.
 
 The trial loop's day is in {WORLD}/trials/log.jsonl (what each trial became, and why) and
 {WORLD}/trials/live.jsonl: say in Logosin päivä what went live, was turned down or reverted.

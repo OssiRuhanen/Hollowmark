@@ -18,6 +18,8 @@ PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8790
 REPO = Path(__file__).resolve().parent.parent
 PAGE = Path(__file__).resolve().parent / "dash.html"
 SESSIONS = 120
+# The engine: this checkout's build, else Logos's (the dashboard runs from the host worktree, which has none).
+BIN = next((b for b in (REPO / "target/release/hollowmark", REPO.parent / "hollowmark-logos/target/release/hollowmark") if b.exists()), "hollowmark")
 DAILY_AT = 7  # the day's review is written after 07:00
 
 
@@ -183,6 +185,43 @@ def trials():
             "running": now[-1:], "log": log[-15:][::-1], "stopped": (T / "STOP").exists()}
 
 
+def sh(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+RUNS = re.compile(r"hollowmark run |lab\.sh|shadow\.sh|nightlab|wild\.sh|cycle\.sh|trial\.sh|chat\.sh|vllm|train|sft|dpo|finetune|research", re.I)
+
+
+def work():
+    """What is unfinished on the machine (the user, Nov 15 2026: "en muista mitä mulla on kesken"):
+    what runs, and the worktrees holding changes not on origin/main."""
+    procs = []
+    for l in sh("ps", "-eo", "etimes=,args=").splitlines():
+        t, _, args = l.strip().partition(" ")
+        if RUNS.search(args) and "grep" not in args and not args.startswith(("bash -c", "/bin/sh -c", "timeout")):
+            procs.append({"for": int(t), "what": re.sub(r"/home/\w+/(projects/)?", "~/", args)[:160]})
+    trees = []
+    for block in sh("git", "-C", str(REPO), "worktree", "list", "--porcelain").split("\n\n"):
+        path = re.search(r"^worktree (.+)$", block, re.M)
+        if not path or "/tmp/" in path.group(1):
+            continue
+        p = path.group(1)
+        branch = re.search(r"^branch refs/heads/(.+)$", block, re.M)
+        dirty = [l for l in sh("git", "-C", p, "status", "--porcelain", "-uno").splitlines() if l.strip()]
+        ahead = sh("git", "-C", p, "rev-list", "--count", "origin/main..HEAD").strip()
+        if dirty or (ahead not in ("", "0")):
+            age = sh("git", "-C", p, "log", "-1", "--format=%ct").strip()
+            trees.append({"path": p.replace(str(Path.home()), "~"), "branch": branch.group(1) if branch else "", "dirty": len(dirty),
+                          "ahead": int(ahead or 0), "t": int(age or 0)})
+    units = [u.split()[0] for u in sh("systemctl", "--user", "list-units", "hollowmark*", "--type=service", "--state=running", "--no-legend", "--plain").splitlines() if u.strip()]
+    procs.sort(key=lambda p: -p["for"])
+    trees.sort(key=lambda t: -t["t"])
+    return {"procs": procs[:20], "trees": trees, "units": units}
+
+
 def report_lists():
     md = (WORLD / f"reports/session-{newest_report()}.md")
     md = md.read_text() if md.exists() else ""
@@ -190,7 +229,7 @@ def report_lists():
 
 
 data = cached(lambda: {"world": WORLD.name, "now": int(time.time()), "sessions": sessions(), "state": peoples(), "logos": logos(),
-                       "loop": loop(), "reviews": reviews(), "lists": report_lists(), "shadows": shadows(), "trials": trials()})
+                       "loop": loop(), "reviews": reviews(), "lists": report_lists(), "shadows": shadows(), "trials": trials(), "work": work()})
 
 
 def daily_writer():
@@ -267,6 +306,10 @@ class Door(BaseHTTPRequestHandler):
                 (WORLD / f"trials/queue/ossi-{time.strftime('%m%d-%H%M')}-{slug}.md").write_text(text + "\n\n(Ossi, from the dashboard)\n")
                 data.cache_clear()
             return self.send(303, "", extra=[("Location", "/dash/#trials")])
+        if path == "/dash/code" and self.authed():
+            # A new invite code for a friend (the user asked for one by hand a dozen times).
+            out = sh(str(BIN), "site", "codes", "--new", "1")
+            return self.send(200, f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><pre style='font:18px monospace;padding:16px'>{html.escape(out or 'Ei onnistunut.')}</pre><a href=/dash/>takaisin</a>")
         if path != "/dash/login":
             return self.send(404, "not found", "text/plain")
         body = self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096)).decode(errors="replace")

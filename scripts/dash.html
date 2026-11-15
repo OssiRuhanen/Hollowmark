@@ -59,6 +59,9 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:6px}
     <section class="card wide" id="trials"><h2>Koeputki <span class="small">(idea → rakennus → varjot → tuomio → live; huono palautetaan)</span></h2>
       <div id="trialstate" class="small"></div><ul class="plain" id="triallog"></ul>
       <form method="post" action="/dash/idea" class="idea"><textarea name="idea" rows="3" placeholder="Uusi idea koeputkeen: mitä muuttaa ja mitä sen pitäisi saada aikaan maailmassa"></textarea><button>Lisää jonoon</button></form></section>
+    <section class="card wide" id="work"><h2>Kesken koneella <span class="small">(ajot, palvelut, worktreet joissa muutoksia joita ei ole mainissa)</span></h2>
+      <div class="small" id="units"></div><ul class="plain" id="procs"></ul><ul class="plain" id="trees"></ul>
+      <form method="post" action="/dash/code" class="idea" onsubmit="return confirm('Tehdäänkö uusi kutsukoodi?')"><button>Uusi kutsukoodi kaverille</button></form></section>
     <section class="card wide"><h2>Varjokokeet <span class="small">(muutos pelattuna w1:n snapshoteista, verrattuna siihen mitä w1 oikeasti teki)</span></h2><ul class="plain" id="shadows"></ul></section>
     <section class="card"><h2>Logos</h2><ul class="plain" id="wakes"></ul></section>
     <section class="card"><h2>Muutokset 26 h</h2><ul class="plain" id="commits"></ul></section>
@@ -177,11 +180,16 @@ async function load() {
   $("trialstate").innerHTML = (TR.stopped ? "<b>Pysäytetty (trials/STOP).</b> " : "")
     + (TR.running.length ? `Käynnissä: <a href="/dash/trial/${encodeURIComponent(TR.running[0])}">${esc(TR.running[0])}</a>. ` : "Ei käynnissä. ")
     + `Jonossa ${TR.queue.length}${TR.queue.length ? ": " + TR.queue.map(esc).join(", ") : ""}`;
-  const ST = { live: "✅ live", rejected: "✋ hylätty", reverted: "↩ palautettu", "not built": "– ei rakennettu", "not judged": "– ei tuomittu", "not applied": "– ei mennyt läpi", "revert-failed": "⚠ palautus epäonnistui" };
-  $("triallog").innerHTML = TR.log.map((e) => `<li>${ST[e.status] || esc(e.status)} · <a href="/dash/trial/${encodeURIComponent(e.id)}">${esc(e.id)}</a>${e.commit ? " · " + esc(e.commit) : ""}<div class="small">${esc(e.why)}</div></li>`).join("");
+  const ST = { held: "👍 käsin tehty piti", fell: "⚠ käsin tehty heikensi", live: "✅ live", rejected: "✋ hylätty", reverted: "↩ palautettu", "not built": "– ei rakennettu", "not judged": "– ei tuomittu", "not applied": "– ei mennyt läpi", "revert-failed": "⚠ palautus epäonnistui" };
+  $("triallog").innerHTML = TR.log.map((e) => `<li>${ST[e.status] || esc(e.status)} · ${e.id.startsWith("hand-") ? esc(e.id) : `<a href="/dash/trial/${encodeURIComponent(e.id)}">${esc(e.id)}</a>`}${e.commit ? " · " + esc(e.commit) : ""}<div class="small">${esc(e.why)}</div></li>`).join("");
   $("shadows").innerHTML = (d.shadows || []).map((t) => `<li><a href="/dash/shadow/${encodeURIComponent(t.name)}">${esc(t.name)}</a> · ${esc(t.change)} · `
     + (t.done ? (t.marked.length ? t.marked.map((m) => `<b>${esc(m.k)}</b> ${m.live.toFixed(1)} → ${m.shadow.toFixed(1)}`).join(", ") : "ei sattumaa suurempia eroja")
       : `pelaa (${t.played}/${t.of} valmis)`) + "</li>").join("") || "<li class='small'>Ei kokeita vielä (scripts/shadow.sh).</li>";
+  const W = d.work || { procs: [], trees: [], units: [] };
+  const dur = (s) => s > 86400 ? `${Math.floor(s / 86400)} pv` : s > 3600 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 60)} min`;
+  $("units").textContent = W.units.length ? "Palvelut: " + W.units.join(", ") : "";
+  $("procs").innerHTML = W.procs.map((p) => `<li><span class="small">${dur(p.for)}</span> ${esc(p.what)}</li>`).join("") || "<li class='small'>Ei ajoja.</li>";
+  $("trees").innerHTML = W.trees.map((t) => `<li><b>${esc(t.path)}</b> ${esc(t.branch)} · ${t.dirty ? t.dirty + " muutettua tiedostoa" : ""}${t.dirty && t.ahead ? ", " : ""}${t.ahead ? t.ahead + " committia ei mainissa" : ""} <span class="small">${t.t ? ago(t.t) : ""}</span></li>`).join("");
   $("fallen").innerHTML = li(d.lists["Fallen out of play"]);
   $("newin").innerHTML = li([...d.lists["New in the world"], ...d.lists["Day models"]]);
 }

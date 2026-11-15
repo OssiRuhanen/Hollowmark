@@ -14,6 +14,9 @@ are LLM characters. Treat it like a game engine, not like a bank.
    calls are the only slow part.
 3. **A small codebase.** Every line must earn its place.
 
+Ossi's standing choices (cooperation, same rules for all, no teleported knowledge, what he
+has said no to) are in `logos/VALUES.md`; a change that goes against one waits for him.
+
 ## Engine rules
 
 - Validate only what comes from outside: a model's proposed action (in
@@ -66,6 +69,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `scripts/cycle.sh` the play loop: Logos, then a session, forever (extra run flags from `<world>/run-args`, e.g. a B day model for some characters)
 - `scripts/chat.sh` Logos answers players' questions from the site (read only; notes go to Logos's next wake)
 - `scripts/gate.sh` what every change must pass before it goes live
+- `scripts/look.mjs` screenshots of the live site at desktop, half screen and phone, for the daily review
 - `scripts/review.sh` a weekly review for Ossi (`logos/REVIEW.md`, read only; to `<world>/reviews/`)
 - `scripts/paint-buildings.sh` paints building kinds for the map (Workers AI via the mirror)
 - `scripts/lab.sh`  a copy of the live world played with new code, for experiments
