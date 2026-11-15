@@ -229,8 +229,10 @@ const MARKS = { "": ["▲", "grows; click: let it fade"], down: ["▼", "fades a
 const NEXT_MARK = { "": "down", down: "lock", lock: "up" };
 function markSkill(ev, id, k) {
   ev.stopPropagation();
-  const m = state.characters[id]?.marks?.[k] || "";
-  sendMessage({ kind: "mark", to: id, text: `${k}=${NEXT_MARK[m]}` }, "#card-skill-out");
+  const m = shownSet(`mark:${id}:${k}`, state.characters[id]?.marks?.[k] || ""), next = NEXT_MARK[m];
+  pendingSet(`mark:${id}:${k}`, next === "up" ? "" : next);
+  cardRefresh(true);
+  sendMessage({ kind: "mark", to: id, text: `${k}=${next}` }, "#card-skill-out");
 }
 
 // A nature from the list, or the player's own words; the mailbox takes one a week a character.
@@ -243,7 +245,7 @@ function natureSet(sel, id) {
 function skillsTab(c) {
   const trade = new Set(c.profession_skills || []);
   const mine = BASE && c.alive && myIds.includes(c.id), marks = c.marks || {};
-  const mark = (k) => { const [icon, tip] = MARKS[marks[k] || ""]; return mine ? `<button class="x" title="${tip}" onclick="markSkill(event, '${esc(c.id)}', '${esc(k)}')">${icon}</button>` : marks[k] ? icon : ""; };
+  const mark = (k) => { const [icon, tip] = MARKS[shownSet(`mark:${c.id}:${k}`, marks[k] || "")]; return mine ? `<button class="x" title="${tip}" onclick="markSkill(event, '${esc(c.id)}', '${esc(k)}')">${icon}</button>` : marks[k] ? icon : ""; };
   const nature = wiki?.natures?.[c.nature];
   const own = c.nature && !nature ? c.nature : "";
   const natures = mine && wiki?.natures ? `<select onchange="natureSet(this, '${esc(c.id)}')">${c.nature ? "" : "<option value=''>— their night will pick —</option>"}${Object.entries(wiki.natures).map(([k, n]) => `<option value="${esc(k)}"${k === c.nature ? " selected" : ""} title="${esc(n.line)}">${esc(n.name)}</option>`).join("")}<option value="*"${own ? " selected" : ""}>✍️ in your own words…</option></select> <span class="muted">once a week</span>` : esc(nature?.name || "");

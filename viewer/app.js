@@ -1510,6 +1510,16 @@ function lineOf(c, out) {
   return { x, line: line ? `<div class="muted">Then, in turn:</div><ol class="whisper-line">${line}</ol>` : "" };
 }
 
+// A setting sent waits for the next hour played; meanwhile the site shows it as set (a player, Nov 15 2026: on
+// a phone the ticks for spies and skill marks sprang back). Kept until the world shows it, or 3 hours pass.
+const pendingSets = new Map();
+const pendingSet = (key, value) => pendingSets.set(key, { value, tick: state.tick });
+function shownSet(key, now) {
+  const p = pendingSets.get(key);
+  if (!p || p.value === now || state.tick > p.tick + 3) { pendingSets.delete(key); return now; }
+  return p.value;
+}
+
 async function sendMessage(body, to) {
   const out = typeof to === "string" ? $(to) : to;
   out.textContent = "Sending...";

@@ -3386,7 +3386,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if content.creeds.get(&c.faction).is_some_and(|d| d.kin_known) {
         c.mind.ask = v.get("ask").and_then(|a| a.as_str()).map(|a| a.trim().chars().take(200).collect()).unwrap_or_default();
     }
-    if let Some(p) = v.get("patrol").and_then(|p| p.as_bool()) {
+    if let Some(p) = v.get("patrol").and_then(|p| p.as_bool()).filter(|p| *p || !c.player) {
         c.patrol = p;
     }
     if let Some(sh) = v.get("share").and_then(|s| s.as_str()).map(|s| s.trim().to_lowercase()) {
@@ -3583,6 +3583,22 @@ mod tests {
         assert!(!set_down_idle(c, 13) && c.whisper.is_some());
         c.thoughts.push_back(wait(14));
         assert!(set_down_idle(c, 14) && c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.how == "idle" && w.done == 14));
+    }
+
+    // Bug (Nov 15 2026, the Brotherhood's player): their nights took their folk off the patrol the voice set.
+    #[test]
+    fn a_players_night_does_not_take_them_off_patrol() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let c = world.characters.get_mut("edda").unwrap();
+        (c.player, c.patrol) = (true, true);
+        apply_reflection(&mut world, &content, "edda", &json!({"patrol": false}));
+        assert!(world.characters["edda"].patrol);
+        world.characters.get_mut("edda").unwrap().player = false;
+        apply_reflection(&mut world, &content, "edda", &json!({"patrol": false}));
+        assert!(!world.characters["edda"].patrol);
     }
 
     // Rule (Nov 4 2026, the user): a path does not hang on for ever; the night sets it down when walked,

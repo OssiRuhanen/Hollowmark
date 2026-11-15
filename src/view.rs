@@ -3275,7 +3275,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // War was talk: bands raised and broken, no raid in 20 sessions (Nov 8 2026); a patrol fights by itself.
     let road = crate::economy::roads_due(world, c);
     let road = if road.is_empty() { String::new() } else { format!(" (wagons on the roads you reach in time: {})", road.join("; ")) };
-    let patrol = if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
+    // A player's own folk stay on the patrol the voice set (the Brotherhood's player, Nov 15 2026: "the
+    // patrols come off by themselves"; their nights had set 22 of them down in five sessions).
+    let patrol = if c.player && c.patrol { String::new() } else if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
         if c.patrol {
             format!(",\n  \"patrol\": \"false only to stop lying in wait for wagons (you are on it){road}; else leave this out\"")
         } else if world.sail_pace(&c.id) > 1.0 || !road.is_empty() {
