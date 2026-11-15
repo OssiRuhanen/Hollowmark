@@ -10269,6 +10269,7 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
         c.spirit = home.is_some() || altar;
         c.died = tick;
         c.died_of = format!("{by} at {at}");
+        c.whispers_die(tick);
         world.contracts.retain(|k| k.debtor != cid && k.creditor != cid);
         // Dead by no one's hand in a fight, the price on their head goes back to whoever set it.
         for b in world.bounties.iter().filter(|b| b.target == cid) {
@@ -16113,6 +16114,19 @@ mod tests {
         hurt(&mut w, &c, "edda", 1000.0, "a hero", &mut log);
         assert!(!w.characters["edda"].alive && !w.characters["edda"].spirit);
         assert_eq!(w.creatures.iter().map(|m| m.id).filter(|id| *id >= 9001).collect::<Vec<_>>(), vec![9002]);
+    }
+
+    // Bug: Beard's whisper stood as carried some 570 hours after he died (chat note 372.1).
+    #[test]
+    fn the_dead_carry_no_whisper() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.hear_whisper(1, "Pay the guard.".into());
+        e.hear_whisper(2, "Then bake.".into());
+        hurt(&mut w, &c, "edda", 1000.0, "a hero", &mut log);
+        let e = &w.characters["edda"];
+        assert!(e.whisper.is_none() && e.queued.is_empty() && e.whispers.last().is_some_and(|w| w.how == "died"));
     }
 
     // Bug: Roadman George's 4,503 coins and sword lay at High Fold where he starved, known to nobody (session 1381).

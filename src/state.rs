@@ -1712,6 +1712,14 @@ impl Character {
         }
     }
 
+    /// The dead carry no whisper: Beard's of tick 148549 stood as carried some 570 hours after he
+    /// died (chat note 372.1). It and the line behind it are set down "died".
+    pub fn whispers_die(&mut self, tick: u64) {
+        while self.whisper.is_some() {
+            self.set_down_whisper(tick, "died");
+        }
+    }
+
     /// A player's whisper joins the line behind the one carried; the line full, it takes the last place.
     pub fn hear_whisper(&mut self, tick: u64, text: String) {
         let w = Whisper::new(tick, text);
@@ -2541,6 +2549,9 @@ impl World {
                     c.faith = first.clone();
                 }
             }
+        }
+        for c in world.characters.values_mut().filter(|c| !c.alive && c.whisper.is_some()) {
+            c.whispers_die(c.died);
         }
         // A purse wrapped below nothing is empty: Corvin's read 4294966145 (session 743).
         for c in world.characters.values_mut().filter(|c| c.coins > u32::MAX / 2) {
