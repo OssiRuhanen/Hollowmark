@@ -212,6 +212,22 @@ function lately() {
 // ---------- the valley ----------
 
 // Where each person and beast stands now, in the map's 1000x640 coordinates plus a screen offset.
+// A sea lane's way over the water from one place to the other (2D map), and the point a share along it.
+function seaWay(from, to) {
+  if (window.map3d?.on) return null;
+  const w = stage.lanes?.[`${from}|${to}`] || stage.lanes?.[`${to}|${from}`]?.slice().reverse();
+  return w?.length > 1 ? w : null;
+}
+function along(pts, f) {
+  const lens = pts.slice(1).map((p, k) => Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]));
+  let left = Math.max(0, Math.min(1, f)) * lens.reduce((s, l) => s + l, 0);
+  for (let k = 0; k < lens.length; k++) {
+    if (left <= lens[k] || k === lens.length - 1) { const t = lens[k] ? Math.min(1, left / lens[k]) : 0; return [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t]; }
+    left -= lens[k];
+  }
+  return pts[pts.length - 1];
+}
+
 function valleyTargets(proj, now) {
   const tick = stageTick(now);
   const out = {};
@@ -224,8 +240,9 @@ function valleyTargets(proj, now) {
     if (a?.action?.verb === "move" && state.places[a.action.to]) {
       const [x, y] = proj(state.places[c.place].x, state.places[c.place].y);
       const [tx, ty] = proj(state.places[a.action.to].x, state.places[a.action.to].y);
-      const f = progress(a, tick);
-      out[c.id] = { x: x + (tx - x) * f, y: y + (ty - y) * f, ox: (hashOf(c.id) - 0.5) * 16, oy: (hashOf(c.id + "y") - 0.5) * 16, c };
+      const f = progress(a, tick), way = seaWay(c.place, a.action.to);
+      const [px, py] = way ? along(way, f) : [x + (tx - x) * f, y + (ty - y) * f];
+      out[c.id] = { x: px, y: py, ox: (hashOf(c.id) - 0.5) * 16, oy: (hashOf(c.id + "y") - 0.5) * 16, c };
     } else if (c.species === "dragon") out[c.id] = wyrmSpot(c, proj, ring, now);
     else (at[c.place] ||= []).push(c);
   }
@@ -290,12 +307,16 @@ function landHi(proj) {
     const n = trips[a < b ? `${a}|${b}` : `${b}|${a}`] || 0;
     return n >= most / 6 ? 3 : n >= most / 25 ? 2 : n ? 1 : 0;
   };
-  const roads = state.routes.map(([a, b]) => [ids.indexOf(a), ids.indexOf(b), wear(a, b)]).filter(([a, b]) => a >= 0 && b >= 0);
-  const key = JSON.stringify([places, roads]);
+  // A sea lane is sailed, not walked: drawn on the water, not as a road.
+  const sea = new Set((state.lanes || []).flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]));
+  const roads = state.routes.filter(([a, b]) => !sea.has(`${a}|${b}`)).map(([a, b]) => [ids.indexOf(a), ids.indexOf(b), wear(a, b)]).filter(([a, b]) => a >= 0 && b >= 0);
+  const lanes = (state.lanes || []).map(([a, b]) => [ids.indexOf(a), ids.indexOf(b), a, b]).filter(([a, b]) => a >= 0 && b >= 0);
+  const key = JSON.stringify([places, roads, lanes]);
   if (stage.landKey !== key) {
     stage.land ||= document.createElement("canvas");
     stage.land.width = 3000; stage.land.height = 1920;
-    drawTerrain(stage.land, places, roads, state.name);
+    const ways = drawTerrain(stage.land, places, roads, state.name, lanes);
+    stage.lanes = Object.fromEntries(lanes.map(([, , a, b], k) => [`${a}|${b}`, ways[k]]));
     stage.landKey = key;
   }
   return stage.land;
@@ -362,7 +383,11 @@ function drawValley(ctx, W, H, now, dt, season) {
     if (!to) continue;
     const [fx, fy] = toScreen(s.x, s.y), [tx, ty] = toScreen(...proj(to.x, to.y));
     ctx.strokeStyle = rgb(hexRgb(factionColor[s.c.faction]) || [60, 42, 25], 1, 0.55);
-    ctx.beginPath(); ctx.moveTo(fx + s.ox, fy + s.oy); ctx.lineTo(tx, ty); ctx.stroke();
+    // At sea, along the lane's way still ahead.
+    const way = seaWay(s.c.place, s.c.activity.action.to), ahead = way ? way.slice(Math.floor(progress(s.c.activity, stageTick(now)) * (way.length - 1)) + 1) : [];
+    ctx.beginPath(); ctx.moveTo(fx + s.ox, fy + s.oy);
+    for (const [x, y] of ahead) ctx.lineTo(...toScreen(x, y));
+    ctx.lineTo(tx, ty); ctx.stroke();
   }
   ctx.setLineDash([]);
   // Beasts under people, and only once the map comes closer; near enough, people are figures.
