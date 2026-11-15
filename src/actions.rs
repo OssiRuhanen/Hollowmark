@@ -14790,18 +14790,24 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let picked = if watched.is_empty() { picked } else { format!("{picked}; {} is watched by guards or a tower, awake or not", watched.join(" and ")) };
         let picked = if padlocked.is_empty() { picked } else { format!("{picked}; padlocked, only lockpicks open them: {}", padlocked.join(", ")) };
         let hoard = world.factions.iter().find(|(fid, f)| f.home == c.place && crate::wyrm::of_people(world, fid).is_some()).map(|(fid, f)| (fid, f.treasury));
-        let picked = match hoard {
+        let (i, m) = haul(c, content, 1);
+        let picked = if picked.is_empty() { String::new() } else { format!(" ({})", picked.trim_start_matches("; ")) };
+        // The hoard's own cut leads: told "steal up to 75 coins" with the hoard's 5,721 in brackets after,
+        // Corvin lifted 39 and Rufus 50 of 264,000, though a lift wakes it as often whatever it takes (session 1608).
+        let label = match hoard.filter(|(fid, _)| from.contains(fid)) {
             Some((fid, t)) => {
                 let chart = (1..=7).filter(|n| world.factions[fid].stockpile.get(&crate::wyrm::chart_item(*n)).is_some_and(|k| *k > 0)).count();
                 let chart = if chart > 0 { format!(", {chart} pieces of the Wardens' Chart on it") } else { String::new() };
-                format!("{picked}; from {fid}, the wyrm's hoard ({t} coins{chart}), up to {} coins a lift, and a lift may wake it", hoard_cut(c, content, t))
+                let rest: Vec<&String> = from.iter().filter(|o| *o != fid).collect();
+                let rest = if rest.is_empty() { String::new() } else { format!("; or up to {i} items or {m} coins from {}", rest.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")) };
+                format!("steal up to {} coins or {i} items a lift here from {fid}, the wyrm's hoard ({t} coins{chart}; a lift may wake it, a great one no likelier than a small){rest}{picked}", hoard_cut(c, content, t))
             }
-            None => picked,
+            None => format!("steal up to {i} items or {m} coins here from {}{picked}", from.join(", ")),
         };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
             // How often and how one is caught is the night's to tell (253 characters a prompt, 0.3% picked, w1 sessions 740-746).
-            label: format!("steal up to {} items or {} coins here from {}{}", haul(c, content, 1).0, haul(c, content, 1).1, from.join(", "), if picked.is_empty() { String::new() } else { format!(" ({})", picked.trim_start_matches("; ")) }),
+            label,
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n}",
         });
@@ -19191,6 +19197,8 @@ mod tests {
         let padlock = c.items.iter().find(|(_, d)| d.locks).unwrap().0.clone();
         w.factions.get_mut(&fid).unwrap().stockpile.insert(padlock, 3);
         assert!(choices(&w, &c, "edda").iter().any(|o| o.label.contains("the wyrm's hoard")));
+        // Bug: the pocket's 75 coins led the label, the hoard's cut came after, and thieves took 39 (session 1608).
+        assert!(choices(&w, &c, "edda").iter().any(|o| o.label.starts_with(&format!("steal up to {} coins", hoard_cut(&w.characters["edda"], &c, 50_000)))));
         let (mine, had, held) = (w.characters["edda"].faction.clone(), w.characters["edda"].coins, w.factions[&w.characters["edda"].faction].treasury);
         begin(&mut w, &c, "edda", Action::Steal { from: fid.clone(), items: Bag::from([(COINS.to_string(), purse * 10)]) }, "", &mut log).unwrap();
         assert_eq!(w.factions[&fid].treasury, 50_000 - purse * 10);

@@ -1328,20 +1328,20 @@ fn rich_purse(world: &World, content: &Content, c: &Character) -> String {
 }
 
 /// The sleeping wyrm's hoard, for thieves at night: a hidden way runs to it, and its gold lies heaped.
-fn wyrm_hoard(world: &World, c: &Character) -> String {
+fn wyrm_hoard(world: &World, content: &Content, c: &Character) -> String {
     let thief = actions::top_skills(c).iter().any(|s| *s == "stealing" || *s == "stealth");
     let Some((fid, f)) = world.factions.iter().find(|(fid, _)| crate::wyrm::of_people(world, fid).is_some()).filter(|_| thief) else { return String::new() };
     let door = if crate::wyrm::sealed(world, &c.id, &f.home) { format!(", but {}", crate::wyrm::DOOR) } else { String::new() };
     let way = if world.knows_way(&c.id, &f.home) { format!("you know the way [{}]{door}", f.home) } else { format!("a hidden way runs to it from the Kings' Barrow [kingsbarrow], found by exploring there (a survey lantern by night shows it at once){door}") };
     if world.wyrm.sleeps_until > 0 {
-        return format!("The Old Wyrm sleeps on {} coins in its lair until {}; {way}. Stolen from there, a lift carries off ten times a purse ({fid}), and may wake it: a poppy-fume pot lit keeps it under.\n", f.treasury, clock(world.wyrm.sleeps_until));
+        return format!("The Old Wyrm sleeps on {} coins in its lair until {}; {way}. Stolen from there ({fid}), a lift carries off up to {} coins, and any lift, great or small, may wake it: a poppy-fume pot lit keeps it under.\n", f.treasury, clock(world.wyrm.sleeps_until), actions::hoard_cut(c, content, f.treasury));
     }
     // Awake and away, its heap is the safest it will ever be (session 1280).
     let abroad = world.characters.values().find(|o| crate::wyrm::is(o) && o.alive).is_some_and(|w| w.place != f.home || actions::travelling(w));
     if !abroad {
         return String::new();
     }
-    format!("The Old Wyrm is awake and abroad, its {} coins left unwatched in its lair; {way}. Stolen from there now, a lift carries off ten times a purse ({fid}) and wakes nothing, till it flies home.\n", f.treasury)
+    format!("The Old Wyrm is awake and abroad, its {} coins left unwatched in its lair; {way}. Stolen from there now ({fid}), a lift carries off up to {} coins and wakes nothing, till it flies home.\n", f.treasury, actions::hoard_cut(c, content, f.treasury))
 }
 
 /// The richest people's vaults are the envy of the valley: their rarest goods are talked of
@@ -3146,7 +3146,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&talk(world, content, c));
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));
-    s.push_str(&wyrm_hoard(world, c));
+    s.push_str(&wyrm_hoard(world, content, c));
     // No renown roll at night (variant no_renown_roll won, deeds 46.5% vs 44.9%, failed 8.1% vs
     // 8.8%, 5% shorter, 638 nights, session 1443).
     s.push_str(&watch_line(world, c));
