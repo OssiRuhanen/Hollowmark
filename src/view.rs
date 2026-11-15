@@ -1412,7 +1412,16 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     }
     for site in &p.sites {
         let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));
-        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry, or the stockpile's at home", content.bag_text(&site.needed)) };
+        // "or the stockpile's at home" sent Corvin, Velora, Adanneon and Seraphine to take stone from a store
+        // that held none 7 times, while watch post #83516 waited 5 nights on 21 stone (session 1602).
+        let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| &f.stockpile);
+        let lack: Vec<String> = site.needed.keys().filter(|k| store.is_some_and(|s| s.get(*k).copied().unwrap_or(0) == 0)).map(|k| {
+            let mut src = missing_sources(world, content, c, k);
+            rank_sources(c, &mut src);
+            format!("no {}{}", content.item_name(k), if src.is_empty() { String::new() } else { format!(" ({})", src.into_iter().take(2).collect::<Vec<_>>().join(", ")) })
+        }).collect();
+        let store_has = if lack.is_empty() { String::new() } else { format!(", which holds {}", lack.join(", ")) };
+        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry, or the stockpile's at home{store_has}", content.bag_text(&site.needed)) };
         // The purse showed only on the work option, gone while materials lacked: the Stair's quarter
         // held 11,109 coins paying ~5 a plank or stone brought, unseen by its penniless builders (session 1131).
         let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{}{wants}{}).", site.kind, site.id, site.work_done, site.work_needed, actions::site_whose(world, c, site), actions::purse_text(world, content, site));
