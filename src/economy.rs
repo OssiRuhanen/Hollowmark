@@ -189,23 +189,25 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     // (Pete's 90 oak hearts); and where none is one's own, it says where it lies.
     let own = actions::own_goods(world, &c);
     let have = |k: &str| own.get(k).copied().unwrap_or(0).saturating_sub(lent(&c, k));
+    // What lies only in the people's store at home is sold for them, the price to their treasury: the
+    // Brotherhood's voice bade them sell common iron, star iron and grave gold "and bank the coins", and
+    // 7 such sales failed in session 1596 before 13 withdraw-and-sell pairs (Seraphine Vex 3 tries).
+    let store = |k: &str| world.factions.get(&c.faction).filter(|f| f.home == here && world.tick >= c.barred).and_then(|f| f.stockpile.get(k)).copied().unwrap_or(0);
     let why = |k: &str| {
         let name = content.item_name(k);
         let stall = world.stalls.get(cid).filter(|st| st.place == here).and_then(|st| st.goods.get(k)).copied().unwrap_or(0);
-        let store = world.factions.get(&c.faction).filter(|f| f.home == here).and_then(|f| f.stockpile.get(k)).copied().unwrap_or(0);
         if lent(&c, k) > 0 {
             format!("the {name} is your people's, lent you by their armoury: no market buys it; put it back in their store if you have no use for it")
         } else if stall > 0 {
             format!("your {stall} {name} stand on your stall: take them back from it (stall, take) to sell them here")
-        } else if store > 0 {
-            format!("the {store} {name} in the stockpile are your people's: take some as your own first (withdraw), then sell them")
         } else {
             format!("you have no {name} here to sell")
         }
     };
+    let common: Bag = sell.iter().filter(|(k, _)| have(k) == 0 && lent(&c, k) == 0 && store(k) > 0).map(|(k, n)| (k.clone(), (*n).min(store(k)))).collect();
     // One good that cannot be sold no longer spoils the rest: Father Cain's nine goods and Ilyra's
     // ingot and planks went unsold over a lent iron mail and sling (session 1464); it is told after.
-    let unsold: Vec<&String> = sell.keys().filter(|k| have(k) == 0).collect();
+    let unsold: Vec<&String> = sell.keys().filter(|k| have(k) == 0 && !common.contains_key(*k)).collect();
     if let Some(k) = unsold.first().filter(|_| unsold.len() == sell.len() && buy.is_empty()) {
         return Err(why(k));
     }
@@ -226,6 +228,29 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
             got += p;
         }
     }
+    let (mut banked, mut banked_got) = (Bag::new(), 0u32);
+    for (k, n) in &common {
+        for _ in 0..*n {
+            let p = pays(world, content, &here, k);
+            if p == 0 {
+                break;
+            }
+            let m = world.markets.get_mut(&here).unwrap();
+            m.purse -= p;
+            bag_add(&mut m.stock, k, 1);
+            bag_add(&mut banked, k, 1);
+            banked_got += p;
+        }
+    }
+    let banked_text = if banked.is_empty() { None } else {
+        let f = world.factions.get_mut(&c.faction).unwrap();
+        for (k, n) in &banked {
+            bag_take(&mut f.stockpile, k, *n);
+        }
+        f.treasury += banked_got;
+        f.flow("market", banked_got as i64);
+        Some(format!("sells {} of {}'s store for {banked_got} coins, into its treasury", content.bag_text(&banked), f.name))
+    };
     // The levy on the sale is counted before buying with it: Jack, with no coin, sold for 24, bought
     // for 24 and paid 2 to the treasury, and his purse wrapped to 4294967294 (session 1392).
     let tax = actions::market_levy(world, &here, cid, got);
@@ -243,7 +268,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
             paid += p;
         }
     }
-    if sold.is_empty() && bought.is_empty() {
+    if sold.is_empty() && bought.is_empty() && banked.is_empty() {
         // The cause by name: "its purse or its glut" was read 79 times in 20 days and tried again.
         // And only where it is true does it say the market trades nothing of it: told so of a mail it
         // sold for 14 while he had 1 coin, Pete asked again as "iron_mail" and "rime_mail", 7 times in
@@ -265,7 +290,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     actions::char_take(me, &sold);
     me.coins = me.coins + got - tax - paid;
     actions::char_give(me, &bought);
-    let what = [(!sold.is_empty()).then(|| format!("sells {} for {got} coins", content.bag_text(&sold))), (!bought.is_empty()).then(|| format!("buys {} for {paid}", content.bag_text(&bought)))].into_iter().flatten().collect::<Vec<_>>().join(" and ");
+    let what = [(!sold.is_empty()).then(|| format!("sells {} for {got} coins", content.bag_text(&sold))), banked_text, (!bought.is_empty()).then(|| format!("buys {} for {paid}", content.bag_text(&bought)))].into_iter().flatten().collect::<Vec<_>>().join(" and ");
     let tax = if tax > 0 { format!(" ({tax} to the treasury here)") } else { String::new() };
     log.push(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}.{left}", c.name));
     // Trade warms two peoples to each other.

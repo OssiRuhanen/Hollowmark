@@ -20780,6 +20780,13 @@ mod tests {
         let sell = Bag::from([("sword".to_string(), 90)]);
         crate::economy::trade(&mut w, &c, "edda", &sell, &Bag::new(), &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("sword"), None);
+        // What lies only in the people's store is sold for them, into the treasury (session 1596: the
+        // Brotherhood sold common iron and grave gold "to bank the coins", 7 failed, 13 withdrawals).
+        w.factions.get_mut("ashford").unwrap().stockpile = Bag::from([("sword".to_string(), 3)]);
+        let (coins, treasury) = (w.characters["edda"].coins, w.factions["ashford"].treasury);
+        crate::economy::trade(&mut w, &c, "edda", &sell, &Bag::new(), &mut log).unwrap();
+        assert_eq!((w.factions["ashford"].stockpile.get("sword"), w.characters["edda"].coins), (None, coins));
+        assert!(w.factions["ashford"].treasury > treasury);
     }
 
     #[test]
