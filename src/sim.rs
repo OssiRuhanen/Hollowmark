@@ -34,8 +34,8 @@ pub struct Sim<'a> {
     /// reflection took 25-42 s and held a third of every tick it fell in (lab, Oct 24).
     dreams_out: Option<std::sync::mpsc::Sender<(String, Character, String, String)>>,
     dreams_in: Option<std::sync::mpsc::Receiver<(String, String, anyhow::Result<Value>)>>,
-    /// Who is dreaming: since when, and the last of the day's lines the dream was told.
-    dreaming: std::collections::BTreeMap<String, (u64, Option<String>)>,
+    /// Who is dreaming: since when, the last of the day's lines the dream was told, and the whisper it saw.
+    dreaming: std::collections::BTreeMap<String, (u64, Option<String>, Option<u64>)>,
     /// Public mirror to push to after ticks (run --publish).
     pub site: Option<crate::site::Site>,
 }
@@ -2077,7 +2077,7 @@ impl<'a> Sim<'a> {
             // The day after is judged by the night that planned it.
             self.world.characters.get_mut(&id).unwrap().mind.night_variant = v.map_or(String::new(), |v| v.id.clone());
             let c = &self.world.characters[&id];
-            self.dreaming.insert(id.clone(), (tick, c.mind.today.back().cloned()));
+            self.dreaming.insert(id.clone(), (tick, c.mind.today.back().cloned(), c.whisper.as_ref().map(|w| w.tick)));
             out.send((id, c.clone(), system, prompt))?;
         }
         Ok(first)
@@ -2094,7 +2094,7 @@ impl<'a> Sim<'a> {
         }
         let tick = self.world.tick;
         for (id, prompt, reply) in came {
-            let (since, last) = self.dreaming.remove(&id).unwrap();
+            let (since, last, heard) = self.dreaming.remove(&id).unwrap();
             if let Err(e) = &reply {
                 if crate::brain::service_down(e) {
                     return Err(crate::brain::ServiceDown(e.to_string()).into());
@@ -2109,6 +2109,15 @@ impl<'a> Sim<'a> {
                     // The day the dream was told of is done; what came after waits for the next.
                     if let Some(i) = c.mind.today.iter().rposition(|l| Some(l) == last.as_ref()) {
                         c.mind.today.drain(..=i);
+                    }
+                    // A whisper that came while they dreamt is not the one the dream answered: Beard's
+                    // reply about Jaquki closed the voice's new word on Nick, unread (tick 146765).
+                    if c.whisper.as_ref().map(|w| w.tick) != heard {
+                        if let Some(o) = v.as_object_mut() {
+                            for k in ["whisper", "whisper_step", "whisper_done"] {
+                                o.remove(k);
+                            }
+                        }
                     }
                     if c.alive {
                         apply_reflection(&mut self.world, self.content, &id, &v);
@@ -3618,6 +3627,27 @@ mod tests {
         apply_reflection(&mut world, &content, "edda", &json!({"whisper": "Two beds stand.", "whisper_done": "done"}));
         let c = &world.characters["edda"];
         assert!(c.whisper.as_ref().is_some_and(|w| w.text == "Hire a guard." && w.tick == world.tick) && c.queued.len() == 2);
+    }
+
+    // Bug: a whisper that came while Beard dreamt was closed "done" by the dream's answer to the
+    // one before it (Nick's altar word, tick 146765); the new one stays, unanswered.
+    #[test]
+    fn a_dream_answers_only_the_whisper_it_heard() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 20 * 24 + 10;
+        world.characters.get_mut("edda").unwrap().hear_whisper(5, "Pay for Jaquki.".into());
+        world.characters.get_mut("edda").unwrap().hear_whisper(world.tick, "Pay for Nick.".into());
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        let (tx, rx) = std::sync::mpsc::channel();
+        sim.dreams_in = Some(rx);
+        sim.dreaming.insert("edda".into(), (20 * 24, None, Some(5)));
+        tx.send(("edda".into(), String::new(), Ok(json!({"whisper": "Jaquki lives.", "whisper_done": "done"})))).unwrap();
+        sim.wake(&[]).unwrap();
+        let w = sim.world.characters["edda"].whisper.clone().unwrap();
+        assert!(w.text == "Pay for Nick." && w.done == 0 && w.answer.is_empty());
     }
 
     // Rule: what a night asks to look up it reads the next night (no second call), and what a night
