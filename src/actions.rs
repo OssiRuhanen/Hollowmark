@@ -5219,7 +5219,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let me = world.char_name(cid);
     match action.clone() {
         Action::Fly { .. } | Action::Circle { .. } | Action::Relent | Action::Slumber => return crate::wyrm::begin(world, content, cid, action, log),
-        Action::ReadSeal if crate::wyrm::whole_chart(world, cid) && world.places.get(&here).is_some_and(|p| p.kind == "lair") => {
+        Action::ReadSeal if crate::wyrm::knows_lair(world, cid) && world.places.get(&here).is_some_and(|p| p.kind == "lair") => {
             crate::wyrm::read_bane(world, content, cid, log)?;
             start(world, cid, action, "reading the wardens' last carving".into(), 2, why, Bag::new());
         }
@@ -14116,7 +14116,11 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let picked = if padlocked.is_empty() { picked } else { format!("{picked}; padlocked, only lockpicks open them: {}", padlocked.join(", ")) };
         let hoard = world.factions.iter().find(|(fid, f)| f.home == c.place && crate::wyrm::of_people(world, fid).is_some()).map(|(fid, f)| (fid, f.treasury));
         let picked = match hoard {
-            Some((fid, t)) => format!("{picked}; from {fid}, the wyrm's hoard ({t} coins), up to {} coins a lift, and a lift may wake it", hoard_cut(c, content, t)),
+            Some((fid, t)) => {
+                let chart = (1..=7).filter(|n| world.factions[fid].stockpile.get(&crate::wyrm::chart_item(*n)).is_some_and(|k| *k > 0)).count();
+                let chart = if chart > 0 { format!(", {chart} pieces of the Wardens' Chart on it") } else { String::new() };
+                format!("{picked}; from {fid}, the wyrm's hoard ({t} coins{chart}), up to {} coins a lift, and a lift may wake it", hoard_cut(c, content, t))
+            }
             None => picked,
         };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.

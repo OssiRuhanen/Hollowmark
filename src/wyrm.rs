@@ -245,6 +245,18 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) -> Option<Strin
     world.wyrm.wounds = (world.wyrm.wounds - MENDS).max(0.0);
     let c = world.characters.get_mut(&id).unwrap();
     (c.tired, c.health, c.asleep) = (0.0, 100.0, false);
+    // Chart pieces given it lie on its hoard, a thief's to lift: Roadman gave it all seven for
+    // peace and they sat in its pack, out of every thief's reach (session 1598).
+    let chart: Bag = (1..=7).map(chart_item).filter_map(|k| Some((k.clone(), c.inventory.remove(&k).unwrap_or(0) + c.chest.remove(&k).unwrap_or(0))).filter(|(_, n)| *n > 0)).collect();
+    if !chart.is_empty() {
+        let fid = c.faction.clone();
+        if let Some(f) = world.factions.get_mut(&fid) {
+            for (k, n) in chart {
+                bag_add(&mut f.stockpile, &k, n);
+            }
+        }
+    }
+    let c = world.characters.get_mut(&id).unwrap();
     // Awake, it waits at most a few hours at a time: waiting 23h over the Brotherhood's Stair, it
     // was asked nothing while they came and went (lab wyrm, Nov 3 2026).
     if let Some(a) = c.activity.as_mut().filter(|a| matches!(a.action, Action::Rest { .. }) && world.wyrm.sleeps_until == 0) {
@@ -905,7 +917,7 @@ pub fn chart_item(n: u8) -> String {
 }
 
 /// What one finds at the lair's door without the whole chart.
-pub const DOOR: &str = "the wardens' sealed door bars the way into the Old Wyrm's lair: it opens only to one who carries all seven pieces of the Wardens' Chart, won by breaking the seals, and to the company that sets off with them";
+pub const DOOR: &str = "the wardens' sealed door bars the way into the Old Wyrm's lair: it opens only to one who carries all seven pieces of the Wardens' Chart, won by breaking the seals, or has stood in the lair before and keeps its way by heart, and to the company that sets off with them";
 
 /// The lair's door: its way may be found, but only the wyrm's own and one who carries all seven
 /// pieces of the chart pass it (the user's rule: the lair is won by the seals, not by exploring).
@@ -917,7 +929,14 @@ pub fn sealed(world: &World, who: &str, place: &str) -> bool {
     if world.factions.get(people).is_some_and(|f| f.home == place) {
         return false;
     }
-    !whole_chart(world, who)
+    !knows_lair(world, who)
+}
+
+/// One who carries the whole chart, or has stood in the lair and keeps its way by heart: Roadman
+/// gave all seven pieces to the wyrm for peace as the Pact gathered its band, and the door shut on
+/// the valley while the wyrm slept on them in its lair (session 1598; the user: the way is remembered).
+pub fn knows_lair(world: &World, who: &str) -> bool {
+    whole_chart(world, who) || lair_of(world).is_some_and(|l| world.characters.get(who).is_some_and(|c| c.seen.get(&l).is_some_and(|s| s.stock.is_some())))
 }
 
 /// Where a chart piece lies, as its kin feel it.
@@ -942,6 +961,9 @@ fn chart_lies(world: &World, item: &str) -> Option<String> {
     }
     let (fid, f) = world.factions.iter().find(|(_, f)| has(&f.stockpile))?;
     // A hideout's store no thief finds: the Pact's Roadman went at the Stair's with picks (session 1239).
+    if of_people(world, fid).is_some() {
+        return Some(format!("on the Old Wyrm's hoard in its lair at {}: a thief who knows the way may lift it there (name it in what you take), and a lift may wake it", world.place_name(&f.home)));
+    }
     let hid = if world.hideout(fid, &f.home) { ", hidden in their hideout: no thief finds it, only a raid reaches it" } else { "" };
     Some(format!("in the store of {} at {}{hid}", f.name, world.place_name(&f.home)))
 }
@@ -1485,7 +1507,7 @@ fn seals_line(world: &World, c: &Character) -> String {
             if let (Some((place, lair, within)), Some(at)) = (lair_within(world), chart_lies(world, &chart_item(7))) {
                 let one = (1..=7).all(|n| chart_lies(world, &chart_item(n)).as_deref() == Some(at.as_str()));
                 let at = if one { format!("all seven lie {at}") } else { format!("they lie apart, the seventh {at}") };
-                let _ = writeln!(s, "All seven seals are broken, and the Wardens' Chart is whole in the valley: {at}. Who carries all seven knows the way into the Old Wyrm's lair, {place} [{lair}]; {within} A piece is had by trade, gift, theft or raid (name it in what you take). {SMELT}");
+                let _ = writeln!(s, "All seven seals are broken, and the Wardens' Chart is whole in the valley: {at}. Who carries all seven, or has stood in the lair before, knows the way into the Old Wyrm's lair, {place} [{lair}]; {within} A piece is had by trade, gift, theft or raid (name it in what you take). {SMELT}");
             }
             return s;
         }
@@ -1511,7 +1533,7 @@ fn seals_line(world: &World, c: &Character) -> String {
         let _ = writeln!(s, "The {} chart piece ({holder}): {}", ord(x.n), x.chart);
     }
     if !kin.is_empty() {
-        let _ = writeln!(s, "Your pieces feel their kin, and you know where they lie now: {}. Only one carrying all seven passes the lair's door; a piece is had by trade, gift, theft or raid (name it in what you take).", kin.join("; "));
+        let _ = writeln!(s, "Your pieces feel their kin, and you know where they lie now: {}. Only one carrying all seven, or who has stood in the lair before, passes the lair's door; a piece is had by trade, gift, theft or raid (name it in what you take).", kin.join("; "));
     }
     // The Brotherhood held all seven in its store 48 days and talked of "entrants" and "consent"
     // every night, as no line said what the whole chart opens, and the bearer's read "its door to you
@@ -1519,6 +1541,8 @@ fn seals_line(world: &World, c: &Character) -> String {
     if let Some((place, lair, within)) = lair_within(world) {
         if whole_chart(world, &c.id) {
             let _ = writeln!(s, "You carry the whole Wardens' Chart: the way into the Old Wyrm's lair, {place} [{lair}], is open to you; {within}");
+        } else if knows_lair(world, &c.id) {
+            let _ = writeln!(s, "You have stood in the Old Wyrm's lair and keep its way by heart: the Old Wyrm's lair, {place} [{lair}], is open to you and your company; {within}");
         } else if (1..=7).all(|n| ours.get(&chart_item(n)).is_some_and(|k| *k > 0)) {
             let _ = writeln!(s, "Your people hold all seven pieces: whoever takes them all into one pack knows the way into the Old Wyrm's lair, {place} [{lair}]; {within}");
         }
@@ -1748,6 +1772,30 @@ mod tests {
         assert!(w.route(&from, &lair, "edda").is_none(), "six pieces");
         w.characters.get_mut("edda").unwrap().inventory.insert(chart_item(7), 1);
         assert!(w.route(&from, &lair, "edda").is_some(), "all seven");
+    }
+
+    // Bug (session 1598): Roadman gave the wyrm all seven pieces; they sat in its pack and the
+    // door shut on everyone. Pieces it is given lie on its hoard, and one who has stood in the lair
+    // passes its door without them.
+    #[test]
+    fn a_given_chart_lies_on_the_hoard_and_the_way_is_remembered() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
+        let lair = w.factions[&w.characters[&id].faction].home.clone();
+        let from = w.roads_from(&lair)[0].clone();
+        for n in 1..=7 {
+            w.characters.get_mut(&id).unwrap().inventory.insert(chart_item(n), 1);
+        }
+        step(&mut w, &content, &mut log);
+        let hoard = &w.factions[&w.characters[&id].faction].stockpile;
+        assert!((1..=7).all(|n| hoard.get(&chart_item(n)) == Some(&1) && !w.characters[&id].inventory.contains_key(&chart_item(n))));
+        let c = w.characters.get_mut("edda").unwrap();
+        c.place = from.clone();
+        assert!(w.route(&from, &lair, "edda").is_none(), "never there");
+        let seen: Seen = serde_json::from_value(json!({"tick": 0, "ground": {}, "stock": {}})).unwrap();
+        w.characters.get_mut("edda").unwrap().seen.insert(lair.clone(), seen);
+        assert!(w.route(&from, &lair, "edda").is_some(), "stood there before");
     }
 
     // Rule: the circled people may pay its tribute from the treasury or pens, living beasts at
