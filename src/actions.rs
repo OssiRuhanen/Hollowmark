@@ -10895,6 +10895,13 @@ pub fn purse_cut(c: &Character, content: &Content, coins: u32) -> u32 {
     haul(c, content, 1).1.max((coins as u64 * hand(c, content) as u64 / PURSE_SHARE) as u32)
 }
 
+/// The coins one lift may take from the wyrm's hoard of `hoard`: ten purses, or a share of the heap
+/// as of a heavy purse. Roadman's lift from 278,000 brought 40 coins for an 18h road (session 1544),
+/// and the whole valley went broke on upkeep beside it, the Pact's chart idle in its store.
+pub fn hoard_cut(c: &Character, content: &Content, hoard: u32) -> u32 {
+    (haul(c, content, 1).1 * crate::wyrm::HEAP).max(purse_cut(c, content, hoard))
+}
+
 /// The deftest thief's gloves worn, and the levels of stealing they add.
 fn gloves<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, u32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(|(_, d)| d.deft > 0).map(|(k, d)| (k.as_str(), d.deft)).max_by_key(|g| g.1)
@@ -11141,7 +11148,10 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let (most, purse) = haul(&world.characters[cid], content,n);
     // The Old Wyrm's hoard lies heaped in its lair: a thief who finds the way fills both hands.
     let lair = victim_faction.as_deref().and_then(|f| crate::wyrm::of_people(world, f));
-    let purse = if lair.is_some() { purse * crate::wyrm::HEAP } else { purse };
+    let purse = match lair.as_ref().zip(victim_faction.as_ref()) {
+        Some((_, f)) => (purse * crate::wyrm::HEAP).max(hoard_cut(&world.characters[cid], content, world.factions[f].treasury)),
+        None => purse,
+    };
     let purse = match world.characters.get(from).filter(|_| victim_faction.is_none()) {
         Some(v) => purse.max(purse_cut(&world.characters[cid], content, v.coins)),
         None => purse,
@@ -13997,7 +14007,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let picked = if padlocked.is_empty() { picked } else { format!("{picked}; padlocked, only lockpicks open them: {}", padlocked.join(", ")) };
         let hoard = world.factions.iter().find(|(fid, f)| f.home == c.place && crate::wyrm::of_people(world, fid).is_some()).map(|(fid, f)| (fid, f.treasury));
         let picked = match hoard {
-            Some((fid, t)) => format!("{picked}; from {fid}, the wyrm's hoard ({t} coins), up to {} coins a lift, and a lift may wake it", haul(c, content, 1).1 * crate::wyrm::HEAP),
+            Some((fid, t)) => format!("{picked}; from {fid}, the wyrm's hoard ({t} coins), up to {} coins a lift, and a lift may wake it", hoard_cut(c, content, t)),
             None => picked,
         };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
@@ -18243,6 +18253,15 @@ mod tests {
         // over shares 48 days with the whole chart in its store (sessions 1274-1277).
         assert_eq!(w.factions[&mine].treasury, held + purse * 2);
         assert_eq!(w.characters["edda"].coins, had + purse * 8);
+        // Rule: a great hoard gives a share of the heap at a lift, not ten purses (40 of 278,000, session 1544).
+        w.characters.get_mut("edda").unwrap().skills.insert("stealing".into(), 2500.0);
+        w.factions.get_mut(&fid).unwrap().treasury = 300_000;
+        w.characters.get_mut("edda").unwrap().stole = 0;
+        let cut = hoard_cut(&w.characters["edda"], &c, 300_000);
+        assert!(cut >= 4_000, "{cut}");
+        begin(&mut w, &c, "edda", Action::Steal { from: fid.clone(), items: Bag::from([(COINS.to_string(), cut)]) }, "", &mut log).unwrap();
+        assert_eq!(w.factions[&fid].treasury, 300_000 - cut);
+        w.characters.get_mut("edda").unwrap().stole = 0;
         w.wyrm.sleeps_until = w.tick + 500;
         for _ in 0..40 {
             w.characters.get_mut("edda").unwrap().stole = 0;
