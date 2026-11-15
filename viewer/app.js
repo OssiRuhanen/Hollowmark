@@ -39,6 +39,15 @@ const sig = (fid) => (state?.factions?.[fid]?.sigil ? esc(state.factions[fid].si
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+// A long text cut short at a word: its "…" opens the whole in a popup (the user, Nov 15 2026: players
+// could not read the cut lines, and a title shows only on hover, never on a phone). fmt makes the shown part.
+const clip = (text, n, fmt = esc) => {
+  text = String(text ?? "");
+  if (text.length <= n) return fmt(text);
+  let cut = text.lastIndexOf(" ", n - 2);
+  if (cut < n / 2) cut = n - 2;
+  return fmt(text.slice(0, cut).replace(/[,;:]$/, "")) + `<button class="more" data-full="${esc(text)}" title="Read it all">…</button>`;
+};
 const clock = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
 // How one died, said plainly: a player saw only "dead" under Brother Malachias.
 // The engine names the cause, or the killer: "died of Rufus Slyshread" read oddly.
@@ -329,8 +338,7 @@ const DEED_NAMES = [
 ];
 const num = (x) => x.toLocaleString("en");
 const marksList = (marks) => [...marks].reverse().map((m) => {
-  const t = m.text.length > 160 ? m.text.slice(0, m.text.lastIndexOf(" ", 157)) + "…" : m.text;
-  return `<li title="${esc(m.text)}"><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ${EVENT_ICONS[m.kind] || "•"} ${esc(t)}</li>`;
+  return `<li><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ${EVENT_ICONS[m.kind] || "•"} ${clip(m.text, 160)}</li>`;
 }).join("");
 const titleOf = (c) => lives?.people?.[c.id]?.title || "";
 // Their ideas Logos built into the world, newest first. Each opens the card of what Logos made of it;
@@ -388,8 +396,8 @@ function drawPeople() {
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
       ${last?.why ? `<div class="why">“${esc(last.why)}”</div>` : ""}
-      ${c.alive && c.path ? `<div class="whisper path" title="${esc(c.path.text)}">🧭 ${esc(c.path.text.length > 70 ? c.path.text.slice(0, 68) + "…" : c.path.text)}</div>` : ""}
-      ${hearing(c) || c.whisper?.answer && state.tick - c.whisper.tick < 48 ? `<div class="whisper" title="${esc(c.whisper.text)}">🤫 ${esc(c.whisper.text.length > 70 ? c.whisper.text.slice(0, 68) + "…" : c.whisper.text)}${c.whisper.answer ? `<div class="answer">💬 “${esc(c.whisper.answer)}”</div>` : `<div class="muted">acted on by day; answered when they next sleep</div>`}</div>` : ""}
+      ${c.alive && c.path ? `<div class="whisper path">🧭 ${clip(c.path.text, 70)}</div>` : ""}
+      ${hearing(c) || c.whisper?.answer && state.tick - c.whisper.tick < 48 ? `<div class="whisper">🤫 ${clip(c.whisper.text, 70)}${c.whisper.answer ? `<div class="answer">💬 “${esc(c.whisper.answer)}”</div>` : `<div class="muted">acted on by day; answered when they next sleep</div>`}</div>` : ""}
     </div>`;
   };
   // The dead rest in a closed graveyard at the bottom, out of the living's way.
@@ -451,8 +459,7 @@ function deedLines(c, n) {
     else deeds.push({ tick: e.tick, kind: e.kind, text, n: 1 });
   }
   return deeds.slice(-n).reverse().map((d) => {
-    const t = d.text.length > 90 ? d.text.slice(0, d.text.lastIndexOf(" ", 87)) + "…" : d.text;
-    return `<li title="${esc(d.data?.meant ? `${d.text} (meant: ${d.data.meant})` : d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${linkText(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
+    return `<li><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${clip(d.text, 90, linkText)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
   }).join("");
 }
 
@@ -887,7 +894,6 @@ async function loadReports() {
       let what = (live || (event && !/^none/i.test(event) ? event : did.replace(/^\w+ wake[^.:]*[.:]\s*/, "")).split(/\.\s/)[0]).split(/,? since /)[0];
       const full = what;
       what = what.replace(/\s*\([^)]*\)/g, "");
-      if (what.length > 90) what = what.slice(0, what.lastIndexOf(" ", 87)).replace(/[,;:]$/, "") + "…";
       // A change taken from a player's proposal says whose, by the first word of the group named
       // nearest before "taken".
       const prop = proposalsOf(x);
@@ -896,7 +902,7 @@ async function loadReports() {
         .sort((a, b) => before.lastIndexOf(b) - before.lastIndexOf(a)).find((w) => before.includes(w)) || "A player");
       logosChange[reportNum(x)] = what;
       const icon = by ? "📨" : wake[did.match(/^(\w+) wake/)?.[1]] || "⚙️";
-      return what ? `<li title="${esc(full)}"><span class="muted">${reportNum(x)}</span> ${icon} ${by ? `<b>${esc(by)}:</b> ` : ""}${esc(what)}</li>` : "";
+      return what ? `<li><span class="muted">${reportNum(x)}</span> ${icon} ${by ? `<b>${esc(by)}:</b> ` : ""}${what.length > 90 ? clip(full, 90) : esc(what)}</li>` : "";
     }).filter(Boolean).slice(0, 15).join("") || "<li class='muted'>No changes yet.</li>";
     drawIdeas();
     $("#logos").innerHTML = show(logos.map((x) => ({ name: "", text: x.text }))) ||
@@ -921,9 +927,8 @@ function drawIdeas() {
   for (const p of props) if (!p.notes.length) p.notes = (logosSaid[p.session] || []).map((line) => [p.session, line]);
   $("#proposals").innerHTML = props.reverse().map((p) => {
     const [who, what] = p.text.includes(" propose: ") ? p.text.split(" propose: ") : ["", p.text];
-    const short = what.length > 240 ? what.slice(0, what.lastIndexOf(" ", 237)) + "…" : what;
     const notes = p.session == null ? "waiting for Logos" : p.notes.length ? p.notes.map(([n, line]) => `${n}: ${esc(logosChange[n] ? line.replace(/\s*\(above\)|\s+as above/, ` (${logosChange[n]})`) : line)}`).join("<br>") : `read after session ${p.session}; Logos left no word on it`;
-    return `<li title="${esc(what)}"><span class="muted">${clock(p.tick)}</span> ${who ? `<b>${esc(who)}:</b> ` : ""}${esc(short)}<div class="muted">↳ ${notes}</div></li>`;
+    return `<li><span class="muted">${clock(p.tick)}</span> ${who ? `<b>${esc(who)}:</b> ` : ""}${clip(what, 240)}<div class="muted">↳ ${notes}</div></li>`;
   }).join("") || "<li class='muted'>No proposals yet. Players propose under Players.</li>";
   const ideas = events.filter((e) => e.kind === "invent").slice(-40).reverse();
   $("#ideas").innerHTML = ideas.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${esc(e.text)}</li>`).join("") || "<li class='muted'>No ideas yet.</li>";
@@ -1601,6 +1606,15 @@ function bondsHtml(c) {
 // Feedback to the people who run the world; a player's code goes with it, so we know whose it is.
 $("#feedback-open").addEventListener("click", () => { $("#feedback-result").textContent = ""; $("#feedback").showModal(); });
 $("#feedback-cancel").addEventListener("click", () => $("#feedback").close());
+// A cut text's "…" opens the whole; caught before the card or row it sits in takes the click.
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest?.("button.more[data-full]");
+  if (!b) return;
+  ev.stopPropagation(); ev.preventDefault();
+  $("#full-text-body").innerHTML = linkText(b.dataset.full);
+  $("#full-text").showModal();
+}, true);
+$("#full-text").addEventListener("click", (ev) => { if (ev.target.id === "full-text" || ev.target.closest("a, [data-info], button")) $("#full-text").close(); });
 $("#feedback-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target.elements;

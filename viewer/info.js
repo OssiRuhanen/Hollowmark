@@ -225,7 +225,7 @@ function placeInfo(k) {
     ${Object.keys(beasts).length ? `<h5>Creatures</h5><div>${Object.entries(beasts).map(([b, n]) => `${n} ${cref(b)}`).join(", ")}</div>` : ""}
     ${stalls.length ? `<h5>Stalls</h5><div>${stalls.join(", ")}</div>` : ""}
     ${Object.keys(p.ground || {}).length ? `<h5>On the ground</h5><div>${ibag(p.ground)}</div>` : ""}
-    ${notices.length ? `<h5>Notices</h5><ul class="plain">${notices.map((n) => `<li>“${esc(n.text.length > 160 ? n.text.slice(0, 157) + "…" : n.text)}” <span class="muted">— ${pref(n.by)}</span></li>`).join("")}</ul>` : ""}
+    ${notices.length ? `<h5>Notices</h5><ul class="plain">${notices.map((n) => `<li>“${clip(n.text, 160)}” <span class="muted">— ${pref(n.by)}</span></li>`).join("")}</ul>` : ""}
     ${roads.length ? `<h5>Roads to</h5><div>${roads.join(", ")}</div>` : ""}
     <div class="info-go"><button data-info-go="place:${esc(k)}">Step in on the map →</button></div>`;
 }
