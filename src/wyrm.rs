@@ -29,6 +29,8 @@ const SLEEP_DAYS: (u64, u64) = (30, 60);
 /// Nov 3 2026), so one people alone drives off a third to two thirds of it, and allies all.
 const DREAD: f32 = 1000.0;
 const ROUNDS: u32 = 4;
+/// The share of its hoard a swoop driven off with full harm spills into the defenders' treasury.
+const SPILL: f32 = 0.01;
 /// A treasury below this does not draw it, and it is offered this many peoples, left alone longest.
 const MIN_TREASURY: u32 = 200;
 const OFFERED: usize = 3;
@@ -652,6 +654,8 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
             bag_add(&mut f.stockpile, k, *n);
         }
     }
+    let spilt = spill(world, &lair, share);
+    world.factions.get_mut(&s.people).unwrap().treasury += spilt;
     let tore = if tore.is_empty() { String::new() } else { format!(" and tears {} from their store", content.bag_text(&tore)) };
     world.wyrm.raided.insert(s.people.clone(), tick);
     if world.wyrm.wronged.as_ref() == Some(&s.people) {
@@ -672,10 +676,27 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     let name = world.characters[id].name.clone();
     let mut actors: Vec<&str> = vec![id];
     actors.extend(ids.iter().map(String::as_str));
-    log.push(tick, "wyrm", Some(&home), &actors, format!("{name} falls on {}'s treasury at {}: {foes}{felled}; {end}.", f.name, world.place_name(&home)));
+    let spilt = if spilt > 0 { format!("; {spilt} coins of its hoard spill from its torn belly-scales into {}'s treasury", f.name) } else { String::new() };
+    log.push(tick, "wyrm", Some(&home), &actors, format!("{name} falls on {}'s treasury at {}: {foes}{felled}; {end}{spilt}.", f.name, world.place_name(&home)));
     // It stays over the home it struck and flies on from there: it was set down in its lair at once (Nov 3 2026).
     let c = world.characters.get_mut(id).unwrap();
     (c.activity, c.steady) = (None, None);
+}
+
+/// Gold the struck wyrm spills from the hoard it carries, `share` of SPILL of it: the Pact drove it
+/// off with 1,469 harm and got nothing for it, while it held 278,009 coins and every people's
+/// treasury stood at 0-78 (session 1595). Taken from the lair's treasury, returned to be given.
+fn spill(world: &mut World, lair: &str, share: f32) -> u32 {
+    let Some(f) = world.factions.get_mut(lair) else { return 0 };
+    let n = ((f.treasury as f32 * SPILL * share) as u32).min(f.treasury);
+    f.treasury -= n;
+    n
+}
+
+/// What a full drive-off would spill now, told to those it circles.
+fn spill_at_most(world: &World) -> u32 {
+    let hoard = world.characters.values().find(|o| is(o) && o.alive).and_then(|w| world.factions.get(&w.faction)).map_or(0, |f| f.treasury);
+    (hoard as f32 * SPILL) as u32
 }
 
 /// Fool's-gold hoards in the store go first, each for its worth of the take, as many as the
@@ -735,7 +756,7 @@ pub fn line(world: &World, content: &Content, c: &Character, day: bool) -> Strin
     if let Some(st) = &world.wyrm.strike {
         let f = &world.factions[&st.people];
         if c.faction == st.people {
-            let _ = writeln!(s, "THE OLD WYRM circles over your home {}: at {} {} [{}] falls on your people's treasury ({} coins) and store and carries off a tenth of the coins and of the dear goods' worth ({}), dearest first, less for every blow struck at it by those there then, your guards too; enough harm drives it off with nothing, and it kills no one. Be there armed, bring friends, or bargain with it in talk.", world.place_name(&f.home), clock(st.at), w.name, w.id, f.treasury, glitter(world, content, &st.people));
+            let _ = writeln!(s, "THE OLD WYRM circles over your home {}: at {} {} [{}] falls on your people's treasury ({} coins) and store and carries off a tenth of the coins and of the dear goods' worth ({}), dearest first, less for every blow struck at it by those there then, your guards too; enough harm drives it off with nothing, and spills gold from its hoard into your treasury as it flees, as much as the harm, up to {} coins; it kills no one. Be there armed, bring friends, or bargain with it in talk.", world.place_name(&f.home), clock(st.at), w.name, w.id, f.treasury, glitter(world, content, &st.people), spill_at_most(world));
             // No one could pay: the treasury opens only at the weekly council, and no purse held half a tenth (Nov 3 2026).
             let (paid, tenth) = tribute(world, st);
             let _ = writeln!(s, "Tribute of half its tenth ({} coins' worth; paid so far {paid}) may buy your peace if it keeps faith: any of you at home may pay it from the treasury, or in living beasts from your people's pens, each counted {FLESH} times its worth.", tenth / 2);
@@ -770,7 +791,7 @@ fn view(world: &World, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "You are {} [{}]. {}", c.name, c.id, c.persona);
     let _ = writeln!(s, "Your ambition: {}", c.seed_goal);
-    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair one hidden way leads to, from the Kings' Barrow, behind the wardens' sealed door; one who carries all seven pieces of their chart may pass it and lift your gold while you sleep, and may wake you. You wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury and of the store's dear goods (dearest first, to your lair), less for every blow (enough harm drives you off with nothing), and rise again. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute (coins, or living beasts from their pens at twice their worth, which you devour) may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
+    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair one hidden way leads to, from the Kings' Barrow, behind the wardens' sealed door; one who carries all seven pieces of their chart may pass it and lift your gold while you sleep, and may wake you. You wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury and of the store's dear goods (dearest first, to your lair), less for every blow (enough harm drives you off with nothing, and blows spill up to a hundredth of your hoard into their treasury), and rise again. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute (coins, or living beasts from their pens at twice their worth, which you devour) may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
     let _ = writeln!(s, "\n== NOW ==\nIt is {}. You are at {}.", clock(world.tick), world.place_name(&c.place));
     if world.wyrm.awake_until > 0 {
         let _ = writeln!(s, "You are awake until {}, then you fly home to sleep.", clock(world.wyrm.awake_until));
