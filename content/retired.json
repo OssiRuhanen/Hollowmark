@@ -574,6 +574,7 @@
   "render_train_oil": "render_field_lamp_oil",
   "rear_weir_fry": "hang_stockfish",
   "lay_feast": "lay_war_supper",
+  "broach_honey_cask": "throw_carouse",
   "porridge": "broth",
   "stir_porridge": "boil_broth",
   "roast": "cooked_meat",

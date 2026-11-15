@@ -22302,7 +22302,7 @@ mod tests {
         (brann.place, brann.hunger) = ("ashford".into(), 60.0);
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("cooking".into(), 625.0);
-        edda.inventory = Bag::from([("raw_meat".to_string(), 6), ("bread".to_string(), 6), ("spice".to_string(), 1), ("candle".to_string(), 4)]);
+        edda.inventory = Bag::from([("pepperpot".to_string(), 4), ("bread".to_string(), 6), ("candle".to_string(), 4)]);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "lay_war_supper".into(), times: 1 }, "", &mut log).unwrap();
         w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
         complete(&mut w, &c, "edda", &mut log);
