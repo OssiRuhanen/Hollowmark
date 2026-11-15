@@ -33,6 +33,10 @@ const ROUNDS: u32 = 4;
 const SPILL: f32 = 0.01;
 /// A treasury below this does not draw it, and it is offered this many peoples, left alone longest.
 const MIN_TREASURY: u32 = 200;
+/// A hoard this big sates it: it sleeps on in its lair and falls on no one, until thieves lift it
+/// below. It held 268,000 of the valley's ~284,000 coins, the Pact's 78,000 among them, and trade
+/// between peoples starved for coin (the user, Nov 15 2026).
+const SATED: u32 = 200_000;
 const OFFERED: usize = 3;
 /// Hours on the wing to any place, and the longest it waits awake before it is asked again.
 const FLIGHT: u64 = 2;
@@ -269,6 +273,13 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) -> Option<Strin
         return None;
     }
     let w = &world.wyrm;
+    let sated = world.factions.get(&world.characters[&id].faction).is_some_and(|f| f.treasury >= SATED);
+    if sated && w.sleeps_until > 0 && tick >= w.sleeps_until {
+        if world.characters[&id].activity.is_none() {
+            slumber(world, &id, log);
+        }
+        return None;
+    }
     if (w.sleeps_until == 0 && w.awake_until == 0) || (w.sleeps_until > 0 && tick >= w.sleeps_until) {
         (world.wyrm.sleeps_until, world.wyrm.awake_until) = (0, tick + AWAKE);
         let c = world.characters.get_mut(&id).unwrap();
