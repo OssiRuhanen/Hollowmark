@@ -529,6 +529,11 @@ pub struct Faction {
     /// the player picks the direction and the place to make for).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expand: Option<String>,
+    /// How all its folk fight a war, set before one or in it (the "war_plan" lever; the Brotherhood's
+    /// players, Nov 15 2026: set the patrol before the war, and attack or defend by themselves once
+    /// it comes): "attack" puts all on patrol, "defend" has all fall on enemies on their own land.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub war_plan: String,
     /// Where its seat moves, and the tick it gets there (the "seat" lever; a player, Nov 12 2026:
     /// sail out, take an island and move the capital there).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2067,6 +2072,7 @@ impl World {
                     trade: BTreeMap::new(),
                     wagon_given: false,
                     expand: None,
+                    war_plan: String::new(),
                     seat: None,
                     asked: Bag::new(),
                     ledger: Default::default(),
@@ -3525,6 +3531,7 @@ impl World {
                     trade: BTreeMap::new(),
                     wagon_given: false,
                     expand: None,
+                    war_plan: String::new(),
                     seat: None,
                     asked: Bag::new(),
                     ledger: Default::default(),

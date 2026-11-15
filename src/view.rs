@@ -1913,6 +1913,9 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             if !f.hostile.is_empty() {
                 levers.push("what you would have when your war ends (war_aim, \"pact=land\" or tribute)".to_string());
             }
+            // Set before a war too, so its folk act at once when it comes (a Brotherhood player, Nov 15 2026).
+            let now = if f.war_plan.is_empty() { String::new() } else { format!(", now {}", f.war_plan) };
+            levers.push(format!("how all your folk fight a war, set before it or in it (war_plan, \"war=attack\": each falls by themselves on enemies they would beat anywhere and burns their buildings; \"war=defend\": only on your own land; or off{now})"));
             if world.places.values().any(|p| p.owner.is_none()) {
                 levers.push("the free place your land grows toward, a road at a time (expand, \"cairn_ridge=on\" or off)".to_string());
             }
@@ -2194,7 +2197,8 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
 /// On patrol at war, and by night the people's lands the enemy scorched.
 fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
     let war = world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty());
-    let mut s = if c.patrol && war { "You are on patrol: by yourself you fall on an enemy here you would beat, burn their unguarded buildings here and set off for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
+    let plan = world.factions.get(&c.faction).filter(|_| war).map_or("", |f| f.war_plan.as_str());
+    let mut s = if plan == "defend" && !c.patrol { "Your people's war plan is defend: on your people's land you fall by yourself on an enemy you would beat.\n".to_string() } else if (c.patrol || plan == "attack") && war { "You are on patrol: by yourself you fall on an enemy here you would beat, burn their unguarded buildings here and set off for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
     if c.patrol && world.sail_pace(&c.id) > 1.0 {
         let due = crate::economy::ships_due(world, c);
         let due = if due.is_empty() { "none sails into a harbour you reach within a day".to_string() } else { due.join("; ") };

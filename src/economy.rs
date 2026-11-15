@@ -940,7 +940,7 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
 /// "wood=off"), "route" ("1=mirelake,smugglers", "1=" for the engine's own), "wagon" ("1=capacity").
 /// The levers of a realm, each written "what=how": the map's panel sends them by the mailbox, and a
 /// council sets them by motion. Says what was set, as "have its works make more wheat".
-pub const LEVERS: [&str; 8] = ["produce", "trade", "route", "wagon", "spy", "war_aim", "expand", "seat"];
+pub const LEVERS: [&str; 9] = ["produce", "trade", "route", "wagon", "spy", "war_aim", "war_plan", "expand", "seat"];
 pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: &str, log: &mut Log) -> Result<String, String> {
     let (a, b) = text.split_once('=').ok_or("write it as what=how")?;
     let (a, b) = (a.trim(), b.trim().to_lowercase());
@@ -1019,6 +1019,16 @@ pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: 
             }
             crate::war::aim(world, fid, &foe, &b);
             format!("seek {} at the end of its war with {}", if b == "any" { "what it can get".to_string() } else { b.clone() }, world.people_name(&foe))
+        }
+        // How all its folk fight, set before a war or in one ("war=attack", "=defend", "=off").
+        "war_plan" => {
+            let plan = match b.as_str() { "attack" | "defend" => b.clone(), "off" | "none" => String::new(), _ => return Err("the plan is attack, defend or off".into()) };
+            world.factions.get_mut(fid).unwrap().war_plan = plan.clone();
+            match plan.as_str() {
+                "attack" => "have all its folk at war fall by themselves on enemies they would beat wherever they are and burn their unguarded buildings".into(),
+                "defend" => "have all its folk at war fall by themselves on enemies they would beat on its own land".into(),
+                _ => "leave each of its folk to fight a war as they choose".into(),
+            }
         }
         // The free place its land grows toward, a road at a time ("cairn_ridge=on", "=off").
         "expand" => {

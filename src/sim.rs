@@ -1475,12 +1475,16 @@ impl<'a> Sim<'a> {
     fn patrol(&mut self, id: &str) -> bool {
         let (world, content, tick) = (&self.world, self.content, self.world.tick);
         let c = &world.characters[id];
-        if !c.patrol || (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 {
+        // The people's war plan, set before the war or in it, takes all its folk at war.
+        let war = world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty());
+        let plan = world.factions.get(&c.faction).filter(|_| war).map_or("", |f| f.war_plan.as_str());
+        let on = c.patrol || plan == "attack";
+        if !(on || plan == "defend") || (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 {
             return false;
         }
-        let war = world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty());
+        let own_land = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) || world.places.get(&c.place).is_some_and(|p| p.owner.as_deref() == Some(c.faction.as_str()));
         // Lying in wait on the road, war or none: a wagon passing is fallen on, one due soon waited for.
-        let prey = (tick >= actions::steal_again(content, c)).then(|| actions::wagons_passing(world, c)).unwrap_or_default().into_iter()
+        let prey = (c.patrol && tick >= actions::steal_again(content, c)).then(|| actions::wagons_passing(world, c)).unwrap_or_default().into_iter()
             .filter(|(f, i)| { let (_, a, d) = actions::waylay_sides(world, content, c, f, *i); actions::waylay_chance(a, d) as f32 >= actions::PATROL_ODDS * 100.0 })
             .max_by_key(|(f, i)| world.factions[f].wagons[*i].purse);
         let due = world.factions.iter().filter(|(f, x)| **f != c.faction && !x.allies.contains(&c.faction))
@@ -1488,13 +1492,16 @@ impl<'a> Sim<'a> {
         let (action, label) = if let Some((f, _)) = prey {
             let name = world.char_name(&f);
             (Action::Waylay { wagon: f }, format!("lying in wait, falls on {name}'s wagon"))
-        } else if due && tick >= actions::steal_again(content, c) {
+        } else if c.patrol && due && tick >= actions::steal_again(content, c) {
             (Action::Rest { hours: 1 }, "lying in wait for a wagon".to_string())
         } else if !war {
             return false;
-        } else if let Some(t) = actions::patrol_foe(world, content, c) {
+        } else if let Some(t) = actions::patrol_foe(world, content, c).filter(|_| on || own_land) {
             let name = world.char_name(&t);
-            (Action::Attack { target: t, stance: "steady".into(), mercy: "rob".into(), spell: String::new() }, format!("on patrol, falls on {name}"))
+            let how = if on { "on patrol" } else { "defending their land" };
+            (Action::Attack { target: t, stance: "steady".into(), mercy: "rob".into(), spell: String::new() }, format!("{how}, falls on {name}"))
+        } else if !on {
+            return false;
         } else if let Some(b) = actions::razable(world, c).first() {
             (Action::Raze { building: b.id.to_string() }, format!("on patrol, burns the {}", content.building_name(&b.kind)))
         } else if let Some((to, h)) = actions::patrol_goal(world, c) {
@@ -4304,6 +4311,41 @@ mod tests {
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.bands();
         assert!(sim.world.bands[0].rally && sim.world.bands[0].at == far, "the leader on the way keeps the rally");
+    }
+
+    // Rule (a Brotherhood player, Nov 15 2026): a people's war plan, set before the war, takes all its
+    // folk once war comes, none set on patrol; "defend" falls on an enemy on its own land only.
+    #[test]
+    fn a_war_plan_set_before_war_defends_home_only() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let fid = w.characters["edda"].faction.clone();
+        let home = w.factions[&fid].home.clone();
+        let foe = w.characters.values().find(|o| o.faction != fid && !crate::wyrm::is(o)).unwrap().id.clone();
+        let of = w.characters[&foe].faction.clone();
+        for f in w.factions.values_mut() {
+            f.hostile.clear();
+        }
+        for (id, hp) in [("edda", 100.0), (foe.as_str(), 5.0)] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.asleep, c.activity, c.alive, c.hunger, c.thirst, c.tired, c.health, c.patrol) = (home.clone(), false, None, true, 0.0, 0.0, 0.0, hp, false);
+        }
+        w.characters.get_mut("edda").unwrap().skills.insert("blades".into(), 10000.0);
+        crate::economy::lever(&mut w, &content, &fid, "war_plan", "war=defend", &mut Log::default()).unwrap();
+        let mut sim = Sim::new(w.clone(), &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        assert!(!sim.patrol("edda"), "no war yet: the plan waits");
+        w.factions.get_mut(&fid).unwrap().hostile.push(of.clone());
+        w.factions.get_mut(&of).unwrap().hostile.push(fid.clone());
+        let far = w.places.iter().find(|(p, x)| **p != home && x.owner.as_deref() != Some(fid.as_str()) && !w.factions.values().any(|f| f.home == **p)).unwrap().0.clone();
+        let mut away = w.clone();
+        for id in ["edda", foe.as_str()] {
+            away.characters.get_mut(id).unwrap().place = far.clone();
+        }
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        assert!(sim.patrol("edda"), "at home the plan falls on the enemy");
+        let mut sim = Sim::new(away, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        assert!(!sim.patrol("edda"), "away from its land, defend leaves them be");
     }
 
     // Rule: a band may be raised against an enemy people's store, and its leader's view and the

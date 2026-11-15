@@ -9405,10 +9405,10 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         // A lever of the realm, tried on a copy first: one that could not be carried out is not put to a vote.
         k if crate::economy::LEVERS.contains(&k) => {
             let text = if rule.is_empty() { law.clone() } else { rule.clone() };
-            let said = crate::economy::lever(&mut world.clone(), content, &c.faction, k, &text, &mut Log::default()).map_err(|e| format!("{e} (write it under rule as what=how: produce \"iron_ore=more\", trade \"wood=sell 100\", route \"1=mirelake,ashford\", wagon \"1=speed\", spy \"vel=on\", war_aim \"pact=land\")"))?;
+            let said = crate::economy::lever(&mut world.clone(), content, &c.faction, k, &text, &mut Log::default()).map_err(|e| format!("{e} (write it under rule as what=how: produce \"iron_ore=more\", trade \"wood=sell 100\", route \"1=mirelake,ashford\", wagon \"1=speed\", spy \"vel=on\", war_aim \"pact=land\", war_plan \"war=defend\")"))?;
             Motion::Lever { kind: k.to_string(), text, said }
         }
-        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, law, repeal, war, peace, ally, pact, treaty, break, produce, trade, route, wagon, spy, war_aim or expand; building needs nobody's leave".into()),
+        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, law, repeal, war, peace, ally, pact, treaty, break, produce, trade, route, wagon, spy, war_aim, war_plan or expand; building needs nobody's leave".into()),
     };
     let council = f.name.clone();
     let id = world.new_id();
@@ -13263,7 +13263,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 template: json!({"verb":"propose","motion":"","why":""}),
                 // Each motion's own fields were spelt out here, 1,300 characters for 2 picks in 1,620 days
                 // (w1 sessions 1295-1296); a missing field's failure names it.
-                args: "motion (demolish|pay|bounty|guards|tax|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break|produce|trade|route|wagon|spy|war_aim|expand), why, its own fields beside them: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)",
+                args: "motion (demolish|pay|bounty|guards|tax|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break|produce|trade|route|wagon|spy|war_aim|war_plan|expand), why, its own fields beside them: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)",
             });
         }
     }
