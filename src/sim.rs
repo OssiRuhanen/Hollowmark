@@ -688,7 +688,11 @@ impl<'a> Sim<'a> {
         // their own the first midnight (the user, Oct 31 2026: Ashford held 20,541 while Adanneon and Aki
         // waited, its only living player's character with none). Coins brought to the altar raise at once.
         let sworn = |d: &crate::state::Character| (self.content.creeds.get(&d.faction).is_some_and(|k| k.raise_own) || tick >= d.died + crate::state::World::ALTAR_WAIT) && self.world.factions.get(&d.faction).is_some_and(|f| f.treasury + d.offered >= self.world.altar_price());
-        let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.at_altar(d) && sworn(d)).map(|d| d.id.clone()).collect();
+        // Most laid for them first, then the longest dead: by id order the Brotherhood's 3,457 raised
+        // alban_, dead 29 hours, over Seraphine, waiting since tick 151050 (chat note 400.1).
+        let mut passed: Vec<&crate::state::Character> = self.world.characters.values().filter(|d| self.world.at_altar(d) && sworn(d)).collect();
+        passed.sort_by_key(|d| (std::cmp::Reverse(d.offered), d.died));
+        let passed: Vec<String> = passed.into_iter().map(|d| d.id.clone()).collect();
         for id in passed {
             let (fid, owed) = (self.world.characters[&id].faction.clone(), self.world.altar_price().saturating_sub(self.world.characters[&id].offered));
             let altar = self.world.altar.clone();
