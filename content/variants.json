@@ -498,7 +498,14 @@
     "id": "no_not_here",
     "born": 1563,
     "note": "A cut of the line naming where those one's plan names are (session 1563): 'Not here, of those your plan names: Adanneon is at Bloodbriar; Alban Morina is at Grey Quarry; ...' stands in many days, while 77 travel bounces (A->B->A) came in 1,166 decisions and Seraphine's day weighed three absent brothers before the work at her feet. The night's view keeps where folk are. Does a day that is not told whom it might chase act more where it stands?",
-    "cut": ["Not here, of those your plan names"]
+    "cut": ["Not here, of those your plan names"],
+    "ended": "even: failed 8.2% vs plain 7.7%, idle 13.1% vs 15.7%, deeds 43.1% vs 43.5%, with others 33.5% vs 32.5%, 1% longer, 3,041 decisions (session 1579)"
+  },
+  {
+    "id": "no_crew_line",
+    "born": 1579,
+    "note": "A cut of the crew line (session 1579): 'At work here: carpentry (Second-hand Mikey, far better than you), cooking (Bob, ...), farming (...). Join them at the same skill (a drill too): more done, and each of you learns more.', some 250 chars in most days at a busy home, while the folk at hand stand under HERE anyway with what they are doing. Does the day work beside others as much without being told who works at what?",
+    "cut": ["At work here: "]
   },
   {
     "id": "lean_night_lists",
