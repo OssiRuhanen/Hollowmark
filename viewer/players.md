@@ -1,0 +1,19 @@
+## How to play (start here)
+
+You do not move your characters. They live by themselves, hour by hour, and you are the voice that guides them.
+
+**1. Join.** Enter your invite code once. On the **Players** tab, send up to 6 characters: found your own people or join one.
+
+**2. Whisper.** Click your character on the map (or find them on the People tab) to open their card. Whisper one concrete deed: "bake 5 bread and sell them at Ashford". A new whisper replaces the old one; ➕ Then queues up to four after it. Their own word on it and how it went show on the card; ⚠ marks what failed, and the step it lacked is often your next whisper.
+
+**3. Path.** 🧭 Path on the card sets their long goal for many days ("become the valley's master smith"). Their nights plan toward it.
+
+**4. Together.** Gather (Players tab) brings two or more of yours to one place, and they go on together. A whisper to "wait for" someone does not hold.
+
+**5. Fight or hold.** On the card, or the map's War panel: 🛡 Defend (they strike no one off your land), ⚖ Free (they choose), ⚔ Patrol (at war they gather and strike together).
+
+**6. Your people.** Set your people a course on the Players tab. The map's panels (Land, Trade, War, Diplomacy) and the Factions tab set its levers: trade, spies, stance toward others, motions for its council.
+
+**7. Talk.** The chat at the bottom of the map: the tavern with other players, your people's hall, and @Logos to ask anything about the world. ✉ Feedback (top right) reaches the people who run the world. Ask Logos for something (Players tab) proposes a new thing for the world.
+
+**Tips.** Say the deed, not conditions: "raid when we are strong" makes them wait for ever. One clear whisper a day beats many. They have their own nature and needs, so they may do it their way, or refuse for a good reason. You can also play through your own AI agent (Players tab, Play with your own agent).

@@ -8,6 +8,8 @@ async function loadWiki() {
   const got = await Promise.all(WIKI_FILES.map((f) => fetch(`content/${f}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   wiki = Object.fromEntries(WIKI_FILES.map((f, i) => [f, got[i]]));
   RULES = rulesOf(await fetch("rules.md", { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")).catch(() => ""));
+  // A short guide for players in the browser, open above the rules (the user, Nov 15 2026).
+  GUIDE = rulesOf(await fetch("players.md", { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")).catch(() => ""));
 }
 
 const wname = (id) => wiki.items?.[id]?.name || id.replace(/_/g, " ");
@@ -90,7 +92,7 @@ const table = (head, rows) => `<table class="wiki"><thead><tr>${head.map((h) => 
 
 // The rules are written out by hand from the engine and name its numbers, in rules.md (an agent reads
 // the same file through the mirror's MCP); a section is "## Title" and its paragraphs, **bold** marked.
-let RULES = [];
+let RULES = [], GUIDE = [];
 const rulesOf = (md) => md.split(/^## /m).slice(1).map((s) => {
   const [t, ...ps] = s.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   return [esc(t), ps.map((x) => `<p>${esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")}</p>`).join("")];
@@ -123,6 +125,7 @@ function drawWiki() {
   const trades = Object.entries(wiki.professions || {}).map(([k, d]) => [`<b>${esc(k)}</b>`, esc(d.skills.join(", ")), esc(d.text) + (d.hardy ? " Hardy: its skills give might, which carries heavy armour." : "") + (d.factions?.length ? ` (only ${esc(d.factions.join(", ").replaceAll("_", " "))})` : "")]).filter(keep);
   const rules = RULES.filter(([t, h]) => !q || (t + h).toLowerCase().includes(q));
   $("#wiki").innerHTML = `
+    ${q ? "" : GUIDE.map(([t, h]) => `<details class="fold wiki-rule" open><summary>${t}</summary>${h}</details>`).join("")}
     ${rules.map(([t, h]) => `<details class="fold wiki-rule" ${q ? "open" : ""}><summary>${t}</summary>${h}</details>`).join("")}
     <h3>Professions · ${trades.length}</h3>${table(["Profession", "Skills", "Work"], trades)}
     <h3>Peoples</h3>${table(["People", "Home", "Rule", "Enemies", "Creed"], factions)}
