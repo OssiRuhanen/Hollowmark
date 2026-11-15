@@ -797,6 +797,20 @@ impl<'a> Sim<'a> {
             }
             p.resources.retain(|r| !r.found || r.def.stock >= 1.0);
         }
+        // Storms throw new wrecks on the reefs: by session 1583 the seas beyond Isola Ardente and the
+        // Stair were spent (6 of 6), and the Marevanti League, a seafaring people, had nothing out there.
+        let renew = self.content.explore.sea.renew_days;
+        if renew > 0 && (now / 24) % renew == 0 {
+            let full = self.content.explore.sea.finds;
+            for (pid, spent) in self.world.sea.iter_mut() {
+                if *spent >= full {
+                    let text = format!("A storm beats on the reefs beyond {} and drives something new onto them: the sea out there holds a find again for a ship.", self.world.places.get(pid).map_or(pid.as_str(), |p| p.name.as_str()));
+                    self.log.push(now, "explore", Some(pid), &[], text);
+                }
+                *spent = spent.saturating_sub(1);
+            }
+            self.world.sea.retain(|_, n| *n > 0);
+        }
         // One short word to each people of what fell, however much did.
         let mut fell: std::collections::BTreeMap<Option<String>, (Bag, Vec<String>)> = Default::default();
         for (pid, id) in actions::ruins(&self.world, self.content) {
@@ -3946,6 +3960,23 @@ mod tests {
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.daily();
         assert_eq!(sim.world.characters.values().filter(|o| o.alive && o.faction == fid && o.leader).count(), 1);
+    }
+
+    // Rule: a spent sea comes back one find every few days (the seas beyond Isola Ardente and the
+    // Stair stayed spent from their sixth find on, session 1583).
+    #[test]
+    fn storms_give_back_a_spent_seas_finds() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let renew = content.explore.sea.renew_days;
+        assert!(renew > 0);
+        world.tick = 24 * renew * 1000;
+        world.sea.insert("harbour".into(), content.explore.sea.finds);
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.daily();
+        assert_eq!(sim.world.sea.get("harbour"), Some(&(content.explore.sea.finds - 1)));
     }
 
     // Rule: at a gaol, an attacker beaten by one who is no enemy is held, and an attacker whose

@@ -10,6 +10,7 @@
   ],
   "sea": {
     "finds": 6,
+    "renew_days": 2,
     "isles": [
       { "name": "Saltpan Key", "kind": "isle", "plots": 2, "description": "A low white key in a warm lagoon, its flats crusted with salt that dries in the sun.", "resources": [
         { "item": "salt", "max": 60, "regen_per_day": 16, "hours_per_unit": 0.4, "skill": "foraging", "source": "salt pans drying on the flats" },

@@ -1428,6 +1428,9 @@ pub struct SeaDef {
     pub isles: Vec<IsleDef>,
     /// Wrecks, found like a cache.
     pub wrecks: Vec<CacheDef>,
+    /// Every this many days storms give back one spent find beyond each harbour (0: never).
+    #[serde(default)]
+    pub renew_days: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
