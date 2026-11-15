@@ -10424,7 +10424,7 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
     let guards = if tower(me, content).is_some() { guards / 2 } else { guards };
     let walls = 3 - if ladder(me, content).is_some() { 2 } else { 0 } - if firepot(me, content).is_some() { 1 } else { 0 };
     let rammed = ram(me, content).and(world.strongest_wall(here, content)).map_or(0, |(_, d)| d);
-    let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + (world.defense_at(here, content) - rammed) * walls + world.banner(&fid, here, content);
+    let def = home_stand(defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>()) + guards + (world.defense_at(here, content) - rammed) * walls + world.banner(&fid, here, content);
     Some((fid, atk, def, mine.iter().map(|m| m.id).collect(), defenders))
 }
 
@@ -10441,12 +10441,20 @@ pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &s
 /// stand, as against a person's raid. Minions are 10-26 strong and counted every folk, so the Stair
 /// stood some 640 against the Pact's ten (about 120) and no minion raid was made (w1, session 1364).
 pub fn minion_raid_defense(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
-    settlement_defense(world, content, fid, place) - home_folk(world, content, fid, place) + crate::creatures::band_strength(world, content, &crate::creatures::band(world, fid, place))
+    let awake = crate::creatures::band_strength(world, content, &crate::creatures::band(world, fid, place));
+    settlement_defense(world, content, fid, place) - home_folk(world, content, fid, place) + if world.factions.get(fid).is_some_and(|f| f.home == place) { home_stand(awake) } else { awake }
 }
 
-/// What a people's folk at `place` stand in its defense, awake or asleep.
+/// What a people's folk at `place` stand in its defense, awake or asleep; at their home, half again.
 fn home_folk(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
-    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum()
+    let sum = world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum();
+    if world.factions.get(fid).is_some_and(|f| f.home == place) { home_stand(sum) } else { sum }
+}
+
+/// Folk defending their own people's store stand half again their strength (the user, Nov 15 2026:
+/// the Pact, twelve to the Brotherhood's four, raided its store some 18 times in ten days).
+pub fn home_stand(folk: i32) -> i32 {
+    folk * 3 / 2
 }
 
 /// A people's home as counted now. A raid passes the asleep by (creatures::band), but every count
@@ -10531,7 +10539,7 @@ pub fn raid_by_dark(world: &World, content: &Content, c: &Character, home: &str)
     }
     let (fid, me, def, _, awake) = raid_sides(world, content, &kitted, home)?;
     let atk = me + crate::creatures::band_strength(world, content, &raid_crew(world, content, c, &c.place, &fid));
-    Some((fid, atk, def - crate::creatures::band_strength(world, content, &awake), def))
+    Some((fid, atk, def - home_stand(crate::creatures::band_strength(world, content, &awake)), def))
 }
 
 /// Set out to steal in on the enemy home `on` with one's people here: all march together, past its
@@ -15602,6 +15610,38 @@ mod tests {
             crate::creatures::step(&mut w, &c, &mut log);
         }
         assert!(w.places["quarry"].resources.iter().find(|r| r.building == Some(995)).unwrap().def.stock < 30.0);
+    }
+
+    // Rule (the user, Nov 15 2026): a people half again as mighty as the next is feared, and each dawn
+    // the others warm to one another; folk at their own home stand half again in a raid.
+    #[test]
+    fn the_mightiest_is_feared_and_the_others_warm_to_each_other() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let top = w.characters["edda"].faction.clone();
+        let other = w.factions.keys().find(|f| **f != top && crate::wyrm::of_people(&w, f).is_none()).unwrap().clone();
+        let mut third = w.factions[&other].clone();
+        third.name = "Third Folk".into();
+        w.factions.insert("third".into(), third);
+        for f in [top.clone(), other.clone()] {
+            let h = w.factions[&f].home.clone();
+            w.markets.insert(h, crate::state::Market { stock: Default::default(), purse: 0 });
+        }
+        for m in w.characters.values_mut().filter(|m| m.faction == top) {
+            m.inventory.insert("iron_mail".into(), 1);
+        }
+        for i in 0..30 {
+            w.creatures.push(Creature { order: crate::state::Order::Guard, ..Creature::new(9500 + i, "man_at_arms", Some(&top), &w.factions[&top].home.clone()) });
+        }
+        assert_eq!(crate::war::dominant(&w, &c).map(|d| d.0), Some(top.clone()), "{:?}", w.factions.keys().map(|f| (f, crate::war::power(&w, &c, f))).collect::<Vec<_>>());
+        let rest: Vec<String> = w.factions.keys().filter(|f| **f != top && w.markets.contains_key(&w.factions[*f].home)).cloned().collect();
+        let (a, b) = (&rest[0], &rest[1]);
+        let before = w.relation(a, b);
+        w.tick = w.tick / 24 * 24 + 24;
+        crate::war::dawn(&mut w, &c, &mut log);
+        assert!(w.relation(a, b) > before);
+        assert!(crate::war::balance_line(&w, &c, a).contains("mightiest"));
+        assert_eq!(home_stand(100), 150);
     }
 
     // Rule (grand strategy, Nov 10 2026): a war is counted and ends: at 100 the leader takes the land it

@@ -92,6 +92,35 @@ pub fn line(world: &World, content: &Content, fid: &str, day: bool) -> Option<St
     Some(format!("Your people's wars stand: {}.{rules}", foes.join("; ")))
 }
 
+/// A people's might: its living folk and its guards and minions, as a fight counts them.
+pub fn power(world: &World, content: &Content, fid: &str) -> i32 {
+    world.characters.values().filter(|c| c.alive && c.faction == fid).map(|c| crate::actions::strength(c, content)).sum::<i32>()
+        + world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).map(|m| world.minion_strength(m)).sum::<i32>()
+}
+
+/// The people half again as mighty as the next, if one is, with its might and the next's (the user,
+/// Nov 15 2026: the Pact, twelve living to the Brotherhood's four, "everything goes to them now";
+/// the others are to band against the strongest, as in EU4's coalitions, not the strong be held back).
+pub fn dominant(world: &World, content: &Content) -> Option<(String, i32, i32)> {
+    let mut all: Vec<(i32, &String)> = world.factions.keys().filter(|f| crate::wyrm::of_people(world, f).is_none()).map(|f| (power(world, content, f), f)).collect();
+    all.sort_by_key(|x| Reverse(x.0));
+    match all.as_slice() {
+        [(p, f), (q, _), _, ..] if *q > 0 && *p >= q * 3 / 2 => Some(((*f).clone(), *p, *q)),
+        _ => None,
+    }
+}
+
+/// The night's word on the balance: the strongest is feared, and the others warm to each other.
+pub fn balance_line(world: &World, content: &Content, fid: &str) -> String {
+    let Some((top, p, q)) = dominant(world, content) else { return String::new() };
+    if top == fid {
+        return format!("Your people stands mightiest in the valley ({p} in folk and guards, the next {q}): the others fear you, and each day their fear warms them to one another; gifts, trade and treaties with one may keep them apart.\n");
+    }
+    let foes: Vec<String> = world.factions[&top].hostile.iter().filter(|h| *h != fid).map(|h| world.people_name(h)).collect();
+    let foes = if foes.is_empty() { String::new() } else { format!(" At war with it now: {}.", foes.join(", ")) };
+    format!("{} stands mightiest in the valley ({p} in folk and guards, the next {q}, yours {}): fear of it warms the other peoples to one another each day, and allied, each answers the other's call to war.{foes}\n", world.people_name(&top), power(world, content, fid))
+}
+
 /// Each dawn: wars begun are counted from now, a day wearies both sides, a siege counts, and a war
 /// won, spent or a year old ends, with a truce as any peace has.
 pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
@@ -100,6 +129,15 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     if (tick / 24) % 7 == 0 {
         world.relations.values_mut().for_each(|r| *r -= r.signum());
         world.relations.retain(|_, r| *r != 0);
+    }
+    // Fear of the mightiest draws the others together, a step a day.
+    if let Some((top, _, _)) = dominant(world, content) {
+        let rest: Vec<String> = world.factions.keys().filter(|f| **f != top && crate::wyrm::of_people(world, f).is_none()).cloned().collect();
+        for (i, a) in rest.iter().enumerate() {
+            for b in &rest[i + 1..] {
+                world.relate(a, b, 1);
+            }
+        }
     }
     let pairs: Vec<(String, String)> = world.factions.iter().flat_map(|(a, f)| f.hostile.iter().filter(move |b| a < *b).map(move |b| (a.clone(), b.clone()))).collect();
     world.wars.retain(|k, _| pairs.iter().any(|(a, b)| &key(a, b).0 == k));

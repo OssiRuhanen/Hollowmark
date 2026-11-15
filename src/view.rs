@@ -1634,7 +1634,7 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
 fn walls_line(world: &World, content: &Content, c: &Character) -> String {
     let Some((fid, atk, def, _, awake)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| actions::raid_chance(*a, *d) < actions::RAID_FLOOR) else { return String::new() };
     // Who sleeps does not stand, and no thief at a gate was told so (w1, session 1358).
-    let folk: i32 = awake.iter().map(|d| actions::strength(&world.characters[d], content)).sum();
+    let folk = actions::home_stand(awake.iter().map(|d| actions::strength(&world.characters[d], content)).sum());
     let wall = world.defense_at(&c.place, content);
     let times = 3 - if actions::ladder(c, content).is_some() { 2 } else { 0 } - if actions::firepot(c, content).is_some() { 1 } else { 0 };
     let guards: i32 = world.creatures.iter().filter(|m| m.place == c.place && m.faction.as_deref() == Some(fid.as_str())).map(|m| world.minion_strength(m)).sum();
@@ -3106,6 +3106,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if let Some(f) = world.factions.get(&c.faction) {
         let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide, and only peoples at war fight: nobody attacks another people's folk or joins a band against them without a war, though stealing needs none; peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep, and a union, by which two peoples become one, the smaller folding into the larger with its folk, store, lands and home; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction, &c.id), if f.governance == "despot" { "ruler" } else { "council" });
         s.push_str(&standing(world, content, c));
+        s.push_str(&crate::war::balance_line(world, content, &c.faction));
         if f.governance != "despot" || c.leader {
             s.push_str(&guard_line(world, content, &c.faction));
         }
