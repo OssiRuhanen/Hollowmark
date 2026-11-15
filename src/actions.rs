@@ -11400,9 +11400,33 @@ pub fn last_boat(content: &Content, c: &Character, item: &str) -> bool {
     content.items.get(item).is_some_and(|d| d.sails) && c.inventory.get(item).copied().unwrap_or(0) <= 1
 }
 
+/// Goods a line of one's goals, plan, path, whispers or a fellow's ask names, where that line says
+/// nothing of selling, which no buyer's list offers to take (they are still sold by name): the
+/// Brotherhood's goals and asks bade "keep every fume pot unsold" for the wyrm's lair, and its
+/// thieves sold 14 poppy-fume pots at the top of Spice Isle's market list at 22c, buying 3 back at
+/// 33c (sessions 1602-1605, chat note 388.1).
+pub fn kept_back(world: &World, content: &Content, c: &Character, goods: &Bag) -> BTreeSet<String> {
+    let mut lines: Vec<String> = c.mind.goals.iter().map(|g| g.text.clone()).collect();
+    lines.extend(c.mind.plan.split('.').map(str::to_string));
+    lines.extend(c.path.iter().map(|p| p.text.clone()));
+    lines.extend(c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.clone()));
+    lines.extend(world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction).map(|o| o.mind.ask.clone()));
+    let word = |t: &str, w: &str| t.match_indices(w).any(|(i, _)| {
+        let after = &t[i + w.len()..];
+        !t[..i].ends_with(|x: char| x.is_alphanumeric()) && !after.trim_start_matches('s').starts_with(|x: char| x.is_alphanumeric())
+    });
+    let lines: Vec<String> = lines.iter().map(|l| l.to_lowercase()).filter(|l| !["sell", "sold", "selling"].iter().any(|w| word(l, w))).collect();
+    goods.keys().filter(|k| {
+        let name = content.item_name(k).to_lowercase();
+        let id = k.replace('_', " ");
+        lines.iter().any(|l| word(l, &name) || word(l, &id))
+    }).cloned().collect()
+}
+
 /// What in a pack the caravan would buy one of now, with its price: "bread 2c, hide 1c".
 fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
-    c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0) && !last_boat(content, c, k)).map(|(k, _)| k)
+    let kept = kept_back(world, content, c, &c.inventory);
+    c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0) && !last_boat(content, c, k) && !kept.contains(*k)).map(|(k, _)| k)
         .map(|k| (k, caravan_pays(world, content, k)))
         .filter(|(_, p)| *p > 0 && *p <= world.caravan.purse)
         .map(|(k, p)| format!("{} {p}c", content.item_name(k)))
@@ -21418,6 +21442,25 @@ mod tests {
         assert!(label(&w).contains("fishing skiff"), "{}", label(&w));
         crate::economy::trade(&mut w, &c, "edda", &Bag::from([("skiff".to_string(), 2)]), &Bag::new(), &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("skiff"), None);
+    }
+
+    #[test]
+    // Bug (chat note 388.1): the Brotherhood's goals and asks bade "keep every fume pot unsold", and its
+    // thieves sold 14 of them at the top of the market's list; what a line keeps is not offered, what a
+    // line bids sold still is.
+    fn the_market_does_not_offer_to_buy_what_ones_goals_keep() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.factions["ashford"].home.clone();
+        w.markets.get_mut(&home).unwrap().purse = 1000;
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("sword".to_string(), 1), ("hide".to_string(), 3)]));
+        e.mind.goals = vec![Goal { text: "Keep my swords for the raid on the lair.".into(), ..Default::default() }];
+        let label = |w: &World| crate::economy::market_label(w, &c, &w.characters["edda"]).unwrap().0;
+        assert!(!label(&w).contains("sword") && label(&w).contains("hide"), "{}", label(&w));
+        w.characters.get_mut("edda").unwrap().mind.goals[0].text = "Sell my sword for coin.".into();
+        assert!(label(&w).contains("sword"), "{}", label(&w));
     }
 
     #[test]
