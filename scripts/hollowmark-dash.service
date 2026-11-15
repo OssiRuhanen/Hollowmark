@@ -1,0 +1,15 @@
+# Ossi's dashboard of w1 (scripts/dash.py) as a user service, up again after a reboot (linger is on).
+# Install: cp scripts/hollowmark-dash.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now hollowmark-dash
+# On the net, beside the mirror: tailscale serve --bg --set-path /dash http://127.0.0.1:8790
+[Unit]
+Description=Hollowmark dashboard (scripts/dash.py)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/projects/hollowmark-host/scripts/dash.py %h/projects/hollowmark/worlds/w1 8790
+Environment=PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

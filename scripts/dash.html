@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hollowmark Dashboard</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#222;--mute:#6b6b6b;--line:#e3e1dc;--good:#2f7d4f;--bad:#b23b3b;--warn:#a86a10;--acc:#3b5fb2}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15161a;--card:#1e2026;--ink:#e2e2e2;--mute:#9a9a9a;--line:#30333b;--good:#5cc28a;--bad:#e46b6b;--warn:#e0a548;--acc:#7f9cf0}}
+:root[data-theme="dark"]{--bg:#15161a;--card:#1e2026;--ink:#e2e2e2;--mute:#9a9a9a;--line:#30333b;--good:#5cc28a;--bad:#e46b6b;--warn:#e0a548;--acc:#7f9cf0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:12px 16px 40px}
+h1{font-size:20px;margin:4px 0 2px}
+h2{font-size:15px;margin:0 0 8px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.sub{color:var(--mute);font-size:13px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));margin-top:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.wide{grid-column:1/-1}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.tile .k{font-size:12px;color:var(--mute)}
+.tile .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.tile .d{font-size:12px}
+.up{color:var(--good)}.down{color:var(--bad)}.flat{color:var(--mute)}
+svg.spark{width:100%;height:34px;display:block;margin-top:4px}
+svg.spark path{fill:none;stroke:var(--acc);stroke-width:1.5}
+svg.spark circle{fill:var(--acc)}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+ul.plain{margin:0;padding-left:18px}
+ul.plain li{margin:3px 0}
+.pill{display:inline-block;font-size:11px;padding:1px 6px;border-radius:9px;border:1px solid var(--line);color:var(--mute);margin-right:4px}
+.pill.live{color:var(--good);border-color:var(--good)}.pill.no{color:var(--bad);border-color:var(--bad)}
+.md{font-size:14px;overflow-wrap:anywhere}
+.md h3{font-size:15px;margin:12px 0 4px}
+.md p{margin:6px 0}
+.status{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:middle}
+a{color:var(--acc)}
+details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:6px}
+.small{font-size:12px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Hollowmark</h1>
+  <div class="sub" id="head">Ladataan…</div>
+  <div class="status" id="status"></div>
+  <div class="grid">
+    <section class="card wide"><h2>Päivän katsaus</h2><div class="md" id="daily"></div><div class="small" id="reviewlinks"></div></section>
+    <section class="card wide"><h2>Kaiteet <span class="small">(viimeiset 20 sessiota vs. 20 ennen niitä)</span></h2><div class="tiles" id="guards"></div></section>
+    <section class="card wide"><h2>Mitä maailmassa tapahtuu</h2><div class="tiles" id="interest"></div></section>
+    <section class="card wide"><h2>Kansat</h2><div class="scroll"><table id="peoples"></table></div><div class="small" id="passes"></div></section>
+    <section class="card"><h2>Logos</h2><ul class="plain" id="wakes"></ul></section>
+    <section class="card"><h2>Muutokset 26 h</h2><ul class="plain" id="commits"></ul></section>
+    <section class="card"><h2>Pudonnut pelistä</h2><ul class="plain" id="fallen"></ul></section>
+    <section class="card"><h2>Uutta maailmassa · päivämallit</h2><ul class="plain" id="newin"></ul></section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const ago = (t) => { const s = Date.now() / 1000 - t; return s < 3600 ? `${Math.round(s / 60)} min sitten` : s < 86400 ? `${Math.round(s / 3600)} h sitten` : `${Math.round(s / 86400)} pv sitten`; };
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const avg = (a) => (a.length ? sum(a) / a.length : 0);
+
+function spark(vals) {
+  const v = vals.map((x) => (x == null ? null : +x));
+  const ok = v.filter((x) => x != null);
+  if (ok.length < 2) return "";
+  const lo = Math.min(...ok), hi = Math.max(...ok), w = 200, h = 30;
+  const pts = v.map((x, i) => (x == null ? null : [(i / (v.length - 1)) * w, h - 2 - ((x - lo) / (hi - lo || 1)) * (h - 4)]));
+  let d = "", pen = false;
+  for (const p of pts) { if (!p) { pen = false; continue; } d += `${pen ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`; pen = true; }
+  const last = pts.filter(Boolean).pop();
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/><circle cx="${last[0]}" cy="${last[1]}" r="2"/></svg>`;
+}
+
+// One tile: the mean of the last 20 sessions against the 20 before; `bad` says which way is worse.
+function tile(label, series, { bad = null, unit = "", digits = 1, total = false } = {}) {
+  const a = series.slice(-20).filter((x) => x != null), b = series.slice(-40, -20).filter((x) => x != null);
+  const now = total ? sum(a) : avg(a), was = total ? sum(b) : avg(b);
+  const diff = now - was, rel = was ? diff / Math.abs(was) : 0;
+  const dir = Math.abs(rel) < 0.1 ? "flat" : diff > 0 ? "up" : "down";
+  const arrow = dir === "flat" ? "→" : diff > 0 ? "↑" : "↓";
+  const show = (x) => (Math.round(x * 10 ** digits) / 10 ** digits).toLocaleString("fi-FI");
+  const tone = bad ? (dir === "flat" ? "flat" : bad === dir ? "down" : "up") : "flat";
+  return `<div class="tile"><div class="k">${esc(label)}</div><div class="v">${show(now)}${unit}</div>
+    <div class="d ${tone}">${arrow} ${b.length ? `oli ${show(was)}${unit}` : "ei vertailua"}</div>${spark(series.slice(-60))}</div>`;
+}
+
+function md(text) {
+  // Just enough Markdown for the reviews: headings, bold, lists, tables as text.
+  const lines = esc(text).split("\n");
+  let out = "", list = false;
+  for (const l of lines) {
+    const b = l.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+    if (/^\s*[-*] /.test(l)) { if (!list) { out += "<ul class='plain'>"; list = true; } out += `<li>${b.replace(/^\s*[-*] /, "")}</li>`; continue; }
+    if (list) { out += "</ul>"; list = false; }
+    if (/^#{1,6} /.test(l)) out += `<h3>${b.replace(/^#+ /, "")}</h3>`;
+    else if (l.trim()) out += `<p>${b}</p>`;
+  }
+  return out + (list ? "</ul>" : "");
+}
+
+async function load() {
+  const r = await fetch("/dash/data.json", { cache: "no-store" });
+  if (r.redirected || !r.ok) { location.href = "/dash/login"; return; }
+  const d = await r.json();
+  const S = d.sessions, last = S[S.length - 1] || {}, st = d.state, L = d.loop;
+  $("head").textContent = `${d.world} · päivä ${st.day} · sessio ${last.n ?? "?"} (${last.t ? ago(last.t) : "?"}) · ${st.alive} elossa`;
+
+  const playing = !L.stop && L.log_age != null && L.log_age < 1800;
+  const color = L.stop ? "var(--bad)" : playing ? "var(--good)" : "var(--warn)";
+  $("status").innerHTML = `<span><span class="dot" style="background:${color}"></span>${L.stop ? "STOP: silmukka pysäytetty" : playing ? "pyörii" : `hiljaa ${Math.round((L.log_age || 0) / 60)} min`}</span>`
+    + (L.last.length ? `<span class="pill">${esc(L.last[L.last.length - 1])}</span>` : "")
+    + (L.tick_s != null ? `<span class="pill">tick ${L.tick_s} s</span>` : "")
+    + (L.vllm ? `<span class="pill">paikallinen malli: ${L.vllm.running} käynnissä</span>` : `<span class="pill no">paikallinen malli ei vastaa</span>`)
+    + (L.codex_pct != null ? `<span class="pill">Codex-raja ${L.codex_pct} %</span>` : "");
+
+  const R = d.reviews;
+  $("daily").innerHTML = R.daily ? `<div class="small">${esc(R.daily_name)}</div>` + md(R.daily) : "<p class='small'>Päivän katsausta ei vielä ole (kirjoitetaan klo 7 jälkeen).</p>";
+  $("reviewlinks").innerHTML = "Aiemmat: " + [...R.dailies.slice(1, 7), ...R.weekly].map((n) => `<a href="/dash/review/${n}">${n}</a>`).join(" · ");
+
+  const col = (f) => S.map(f);
+  $("guards").innerHTML = [
+    tile("Epäonnistuneet päätökset", col((s) => s.failed), { bad: "up", unit: " %" }),
+    tile("Tuottavat päätökset", col((s) => s.productive), { bad: "down", unit: " %" }),
+    tile("Kuolemat / sessio", col((s) => s.deaths), { bad: "up", digits: 2 }),
+    tile("Päivän promptin mediaani", col((s) => s.prompt), { bad: "up", digits: 0 }),
+    tile("Edestakaiset matkat", col((s) => s.bounces), { bad: "up", digits: 0 }),
+    tile("Päätöksiä / sessio", col((s) => s.decisions), { digits: 0 }),
+  ].join("");
+
+  const I = (k) => col((s) => s.interest?.[k] ?? 0), E = (k) => col((s) => s.events?.[k] ?? 0);
+  $("interest").innerHTML = [
+    tile("Petokset", I("betrayals"), { total: true, digits: 0 }),
+    tile("Juonet", I("schemes"), { total: true, digits: 0 }),
+    tile("Petos ja valhe", I("deceit"), { total: true, digits: 0 }),
+    tile("Politiikka", I("politics"), { total: true, digits: 0 }),
+    tile("Yhteistyö kansojen yli", I("coop_across"), { total: true, digits: 0 }),
+    tile("Uutta (ennennäkemätöntä)", I("new"), { total: true, digits: 0 }),
+    tile("Ryöstöretket", E("raid"), { total: true, digits: 0 }),
+    tile("Taistelut", E("combat"), { total: true, digits: 0 }),
+    tile("Varkaudet", col((s) => (s.events?.theft ?? 0) + (s.events?.steal ?? 0)), { total: true, digits: 0 }),
+    tile("Valmiit rakennukset", E("built"), { total: true, digits: 0 }),
+    tile("Sopimukset puheessa", E("deal"), { total: true, digits: 0 }),
+    tile("Kaupat torilla", E("market"), { total: true, digits: 0 }),
+  ].join("");
+
+  const name = (id) => st.peoples.find((p) => p.id === id)?.name ?? id;
+  $("peoples").innerHTML = `<tr><th>Kansa</th><th>Väkeä</th><th>Kassa</th><th>Varasto</th><th>Sodassa</th><th>Liitot / aselevot</th><th>Tavoitteet</th></tr>`
+    + st.peoples.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.players ? ` <span class="pill">${p.players} pelaajaa</span>` : ""}</td><td>${p.folk}</td>
+      <td>${p.treasury.toLocaleString("fi-FI")}</td><td>${p.store.toLocaleString("fi-FI")}</td>
+      <td>${p.war.map((x) => esc(name(x))).join(", ") || "–"}</td><td>${[...p.allies.map((x) => "liitto: " + name(x)), ...p.truces.map((x) => "aselepo: " + name(x))].map(esc).join(", ") || "–"}</td>
+      <td class="small">${p.aims.map(esc).join("<br>")}</td></tr>`).join("");
+  const P = st.passes;
+  $("passes").innerHTML = `Sopimuksia voimassa: ${st.treaties}. Lupia ja keikkoja: ${P.length}` + (P.length ? " — " + P.map((p) => `${esc(name(p.by))} → ${esc(p.to ? name(p.to) : "kuka tahansa")}${p.build || p.craft ? ` (${esc(p.build || `${p.count} × ${p.craft}, ${p.done || 0} tehty`)}${p.site ? ", työn alla" : ""})` : ""}`).join("; ") : "");
+
+  $("wakes").innerHTML = d.logos.wakes.map((w) => `<li><span class="pill ${w.live ? "live" : w.not ? "no" : ""}">${w.live ? "live" : w.not ? "ei mennyt" : "ei muutosta"}</span>
+    <b>${esc(w.n)}</b> <span class="small">${ago(w.t)}</span><br>${esc(w.live || w.what)}${w.not ? `<br><span class="small">${esc(w.not)}</span>` : ""}</li>`).join("");
+  const C = d.logos.commits;
+  $("commits").innerHTML = `<li class="small">${C.filter((c) => c.logos).length} Logokselta, ${C.filter((c) => !c.logos).length} muilta</li>`
+    + C.map((c) => `<li><span class="pill ${c.logos ? "" : "live"}">${c.logos ? "Logos" : "Ossi"}</span><span class="small">${ago(c.t)}</span> ${esc(c.s)}</li>`).join("");
+
+  const li = (a) => a.map((x) => `<li>${esc(x)}</li>`).join("") || "<li class='small'>–</li>";
+  $("fallen").innerHTML = li(d.lists["Fallen out of play"]);
+  $("newin").innerHTML = li([...d.lists["New in the world"], ...d.lists["Day models"]]);
+}
+load();
+setInterval(load, 120000);
+</script>
+</body>
+</html>
