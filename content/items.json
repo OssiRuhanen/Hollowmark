@@ -225,7 +225,6 @@
   "ratsbane": {"name": "ratsbane bait", "kind": "material", "value": 3, "bane": true},
   "boarhound": {"name": "boarhound", "kind": "ward", "value": 110, "power": 6, "bane": true, "alarm": 0.8, "wear": 0.02},
   "troll_nails": {"name": "cold-iron nails", "kind": "material", "value": 3, "steels": true},
-  "troll_shoe": {"name": "cold-steel horseshoe", "kind": "ward", "value": 50, "power": 3, "steels": true, "wear": 0.03},
   "bloodhound": {"name": "bloodhound", "kind": "tool", "value": 60, "work": 2.8, "skills": ["investigation", "hunting", "husbandry"], "wear": 0.03, "weight": 3, "traces": true},
   "bone_meal": {"name": "sack of bone meal", "kind": "material", "value": 6},
   "seed_drill": {"name": "seed drill", "kind": "tool", "value": 45, "work": 3.2, "skills": ["farming"], "wear": 0.02},

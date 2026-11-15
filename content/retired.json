@@ -669,5 +669,8 @@
   "wheel": "hoops",
   "shoe_wheel": "build_cart",
   "blazon_shield": "shield",
-  "play_grave_dirge": "toll_knell"
+  "play_grave_dirge": "toll_knell",
+  "forge_dagger": "forge_stiletto",
+  "troll_shoe": "troll_nails",
+  "forge_troll_shoe": "cut_troll_nails"
 }

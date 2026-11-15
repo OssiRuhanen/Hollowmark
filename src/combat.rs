@@ -1277,8 +1277,8 @@ mod tests {
         c.inventory = Bag::from([("ratsbane".to_string(), 2), ("boarhound".to_string(), 1)]);
         assert_eq!(baned(&c, &content, false).as_deref(), Some("boarhound"));
         // Cold iron turns trolls the same way (a cave troll beat Rufus twice in session 583).
-        c.inventory.extend([("troll_nails".to_string(), 4), ("troll_shoe".to_string(), 1)]);
-        assert_eq!(baned(&c, &content, true).as_deref(), Some("troll_shoe"));
+        c.inventory.extend([("troll_nails".to_string(), 4)]);
+        assert_eq!(baned(&c, &content, true).as_deref(), Some("troll_nails"));
     }
 
     // Rule: a money belt the robber does not find keeps its coins and stays worn; found, it goes too.
