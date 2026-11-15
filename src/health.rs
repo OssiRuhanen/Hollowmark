@@ -42,6 +42,9 @@ fn uptake(dir: &Path, world: &World, content: &Content, session: u64, verbs: &BT
             }
         }
     }
+    // A verb the engine no longer knows (hunt became attack, rob and fly went) is not fallen out of play:
+    // "hunt 0" sent a look for why no one hunts while folk killed hares and whales every session (Nov 15 2026).
+    ever_v.retain(|v| !serde_json::from_value::<crate::actions::Action>(serde_json::json!({ "verb": v })).is_err_and(|e| e.to_string().contains("unknown variant")));
     let rare = |ever: &std::collections::BTreeSet<String>, recent: &BTreeMap<String, u32>| {
         let mut r: Vec<(u32, &String)> = ever.iter().filter(|k| *k != "steady").map(|k| (recent.get(k).copied().unwrap_or(0), k)).filter(|(c, _)| *c <= 5).collect();
         r.sort();
