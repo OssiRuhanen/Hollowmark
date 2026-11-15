@@ -8288,16 +8288,9 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     // A count is how many in all should have the order: Severine's "7 to hold Old Barrow", with 7
     // there already, pulled the 7 off Ashford Fields, and she swapped the two holds 9 times (session 435).
     let have = world.creatures.iter().filter(|m| commands(world, &c, m) && on(&m.order) && (kind.is_empty() || m.kind == kind)).count();
-    // Mordekai and Severine restated standing orders 30 times in sessions 470-473, and Nagash 55 times in
-    // sessions 801-810, each refused, which dropped the deed planned next: a restated order stands, and says how to add.
-    if have > 0 && if count == 0 { ids.is_empty() } else { have >= count as usize } {
-        let more = if ids.is_empty() { String::new() } else { format!(" (count is the total: count {} adds one)", have + 1) };
-        log.push(tick, "command", Some(&here), &[cid], format!("{me}'s orders stand: {have} minions already {}{more}.", order_text(world, content, &new)));
-        return Ok(());
-    }
     // Severine sent "3 to hold Old Barrow" five times with her one skeleton already there, the
     // other 13 being Mordekai's; the bare "already has that order" never said whose they were (session 207).
-    if ids.is_empty() {
+    let theirs = || {
         let mut others: Vec<(String, usize)> = Vec::new();
         for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction) && !commands(world, &c, m)) {
             let o = m.owner.as_deref().and_then(|o| world.characters.get(o)).map_or("nobody".into(), |x| format!("{} [{}]", x.name, x.id));
@@ -8306,13 +8299,26 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 None => others.push((o, 1)),
             }
         }
-        let theirs = if others.is_empty() {
-            String::new()
+        let list: Vec<String> = others.iter().map(|(o, n)| format!("{n} answer to {o}")).collect();
+        if list.is_empty() { String::new() } else { format!("; of your people's other minions {}: ask them, or raise or hire more of your own", list.join(", ")) }
+    };
+    // Mordekai and Severine restated standing orders 30 times in sessions 470-473, and Nagash 55 times in
+    // sessions 801-810, each refused, which dropped the deed planned next: a restated order stands, and says how to add.
+    // Artefici's "gather wood, count 20" with his one quarryman on it was refused 3 times in session 1569, Ted's
+    // "count 100" stone too: some 50 refusals since tick 140000, nearly all a goods amount put in count.
+    if have > 0 && (ids.is_empty() || count != 0 && have >= count as usize) {
+        let more = if !ids.is_empty() {
+            format!(" (count is the total: count {} adds one)", have + 1)
+        } else if count as usize > have {
+            format!(" (count is how many minions, not how much they bring: you have no more to send{})", theirs())
         } else {
-            let list: Vec<String> = others.iter().map(|(o, n)| format!("{n} answer to {o}")).collect();
-            format!("; of your people's other minions {}: ask them, or raise or hire more of your own", list.join(", "))
+            String::new()
         };
-        return Err(format!("every minion you command already has that order: {}{theirs}", order_text(world, content, &new)));
+        log.push(tick, "command", Some(&here), &[cid], format!("{me}'s orders stand: {have} minions already {}{more}.", order_text(world, content, &new)));
+        return Ok(());
+    }
+    if ids.is_empty() {
+        return Err(format!("every minion you command already has that order: {}{}", order_text(world, content, &new), theirs()));
     }
     ids.sort();
     let take = if count == 0 { ids.len() } else { count as usize - have };
@@ -14179,7 +14185,7 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
             label: format!("command your minions (now: {}; orders stand): {gather}guard (place), mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk), raid (enemy home), idle, dismiss", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
-            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind" } else { "order, place, item, count (0 = all)" },
+            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (minions, 0 = all), kind" } else { "order, place, item, count (minions, 0 = all)" },
         });
     }
 }
@@ -16184,7 +16190,8 @@ mod tests {
     }
 
     // Bug: Severine repeated "3 to hold Old Barrow" with her one skeleton there, never told the
-    // rest were Mordekai's (session 207).
+    // rest were Mordekai's (session 207). Since session 1569 such an order stands, as count was mostly
+    // a goods amount (Artefici's "count 20" wood with one quarryman), and says so.
     #[test]
     fn a_repeated_order_names_who_commands_the_rest() {
         let (mut w, c) = world();
@@ -16194,8 +16201,9 @@ mod tests {
         w.creatures.push(Creature { order: Order::Hold { place: "barrow".into() }, owner: Some("edda".into()), ..Creature::new(id, "skeleton", Some("vel"), "barrow") });
         let id = w.new_id();
         w.creatures.push(Creature { owner: Some("mordekai".into()), ..Creature::new(id, "skeleton", Some("vel"), "necropolis") });
-        let e = command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap_err();
-        assert!(e.contains("1 answer to Lord Mordekai Vel [mordekai]"), "{e}");
+        command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap();
+        let e = &log.events.last().unwrap().text;
+        assert!(e.contains("not how much they bring") && e.contains("1 answer to Lord Mordekai Vel [mordekai]"), "{e}");
     }
 
     // Bug: a count was how many more, so Severine's "7 to hold Old Barrow" with 7 there pulled the
