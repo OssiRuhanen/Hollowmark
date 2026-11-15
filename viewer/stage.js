@@ -538,7 +538,7 @@ function drawValley(ctx, W, H, now, dt, season) {
 
 // The altar's sign: what raising one costs, and each spirit waiting with a bar of what lies there.
 // A click opens the altar's card; its "–" folds it to a chip by the altar (the user, Oct 31 2026: it sat
-// in the middle of the map), kept like the panels.
+// in the middle of the map), kept like the panels, and the chip's "+" unfolds it.
 function altarPlaque(ctx, { pid, p, x, y }, spirits, now) {
   const price = state.resurrect_cost?.coins || 0;
   if (!price) return;
@@ -551,7 +551,10 @@ function altarPlaque(ctx, { pid, p, x, y }, spirits, now) {
     ctx.fillStyle = "rgba(24,22,34,.85)"; ctx.beginPath(); ctx.roundRect(bx, by, w, 22, 8); ctx.fill();
     ctx.fillStyle = "#cfe0ff"; ctx.fillText(t, bx + 8, by + 12);
     ctx.textAlign = "center";
-    if (!far) { ctx.fillStyle = "#f0e2be"; ctx.font = "bold 14px Georgia, serif"; ctx.fillText("+", bx + w - 13, by + 11); stage.panelBtns.push([bx, by, w, 22, "altar"]); }
+    if (!far) { ctx.fillStyle = "#f0e2be"; ctx.font = "bold 14px Georgia, serif"; ctx.fillText("+", bx + w - 13, by + 11); stage.panelBtns.push([bx + w - 24, by, 24, 22, "altar"]); }
+    // The chip itself opens the altar's card, from afar too (the user, Nov 15 2026: a click on it fell
+    // through to the land beneath, and one had to zoom about to see what was laid for the fallen).
+    stage.markBoxes.push([bx - 4, by - 4, w + 8, 30, pid]);
     return;
   }
   const title = `🕯️ ${p.name}`, sub = `Raises the fallen for ${num(price)} coins`;
