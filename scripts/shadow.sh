@@ -48,7 +48,7 @@ echo "change: $what" > "$out/about.txt"
 
 # The last n sessions with both a snapshot and a finished report.
 sessions=$(for f in "$w1"/backups/state-*.json; do k=${f##*state-}; k=${k%.json}
-  [ -e "$w1/reports/session-$k.json" ] && echo "$k"; done | sort -n | tail -n "$n")
+  if [ -e "$w1/reports/session-$k.json" ]; then echo "$k"; fi; done | sort -n | tail -n "$n")
 [ -n "$sessions" ] || { echo "no snapshots with finished sessions" >&2; exit 1; }
 
 # The mailbox as the host's D1 holds it, for sessions before mail-log.jsonl was kept.

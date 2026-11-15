@@ -54,6 +54,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:6px}
     <section class="card wide"><h2>Kaiteet <span class="small">(viimeiset 20 sessiota vs. 20 ennen niitä)</span></h2><div class="tiles" id="guards"></div></section>
     <section class="card wide"><h2>Mitä maailmassa tapahtuu</h2><div class="tiles" id="interest"></div></section>
     <section class="card wide"><h2>Kansat</h2><div class="scroll"><table id="peoples"></table></div><div class="small" id="passes"></div></section>
+    <section class="card wide"><h2>Varjokokeet <span class="small">(muutos pelattuna w1:n snapshoteista, verrattuna siihen mitä w1 oikeasti teki)</span></h2><ul class="plain" id="shadows"></ul></section>
     <section class="card"><h2>Logos</h2><ul class="plain" id="wakes"></ul></section>
     <section class="card"><h2>Muutokset 26 h</h2><ul class="plain" id="commits"></ul></section>
     <section class="card"><h2>Pudonnut pelistä</h2><ul class="plain" id="fallen"></ul></section>
@@ -167,6 +168,9 @@ async function load() {
     + C.map((c) => `<li><span class="pill ${c.logos ? "" : "live"}">${c.logos ? "Logos" : "Ossi"}</span><span class="small">${ago(c.t)}</span> ${esc(c.s)}</li>`).join("");
 
   const li = (a) => a.map((x) => `<li>${esc(x)}</li>`).join("") || "<li class='small'>–</li>";
+  $("shadows").innerHTML = (d.shadows || []).map((t) => `<li><a href="/dash/shadow/${encodeURIComponent(t.name)}">${esc(t.name)}</a> · ${esc(t.change)} · `
+    + (t.done ? (t.marked.length ? t.marked.map((m) => `<b>${esc(m.k)}</b> ${m.live.toFixed(1)} → ${m.shadow.toFixed(1)}`).join(", ") : "ei sattumaa suurempia eroja")
+      : `pelaa (${t.played}/${t.of} valmis)`) + "</li>").join("") || "<li class='small'>Ei kokeita vielä (scripts/shadow.sh).</li>";
   $("fallen").innerHTML = li(d.lists["Fallen out of play"]);
   $("newin").innerHTML = li([...d.lists["New in the world"], ...d.lists["Day models"]]);
 }

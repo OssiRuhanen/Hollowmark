@@ -158,6 +158,19 @@ def reviews():
             "weekly": [p.stem for p in weekly[-6:]][::-1], "dailies": [p.stem for p in daily[-14:]][::-1]}
 
 
+def shadows():
+    """Shadow trials (scripts/shadow.sh): a change replayed from w1's snapshots, beside what w1 did."""
+    out = []
+    for d in sorted((WORLD.parent / "lab/shadow").glob("*/"), key=lambda p: p.stat().st_mtime, reverse=True)[:8]:
+        about = (d / "about.txt").read_text().splitlines() if (d / "about.txt").exists() else [""]
+        c = read_json(d / "compare.json")
+        marked = [{"k": k, **v} for k, v in (c or {}).get("metrics", {}).items() if abs(v["z"]) >= 2]
+        played = sum(1 for s in d.glob("s-*/reports/session-*.json") if s.stem.split("-")[1] == s.parent.parent.name[2:])
+        out.append({"name": d.name, "change": about[0].removeprefix("change: "), "done": c is not None,
+                    "played": played, "of": len(about) - 1, "marked": marked, "only": (c or {}).get("only_shadow", [])[:8]})
+    return out
+
+
 def report_lists():
     md = (WORLD / f"reports/session-{newest_report()}.md")
     md = md.read_text() if md.exists() else ""
@@ -165,7 +178,7 @@ def report_lists():
 
 
 data = cached(lambda: {"world": WORLD.name, "now": int(time.time()), "sessions": sessions(), "state": peoples(), "logos": logos(),
-                       "loop": loop(), "reviews": reviews(), "lists": report_lists()})
+                       "loop": loop(), "reviews": reviews(), "lists": report_lists(), "shadows": shadows()})
 
 
 def daily_writer():
@@ -216,6 +229,10 @@ class Door(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(data()), "application/json")
         if m := re.fullmatch(r"/review/((?:daily|review)-[\d-]+)", path):
             p = WORLD / f"reviews/{m.group(1)}.md"
+            if p.exists():
+                return self.send(200, p.read_text(), "text/plain; charset=utf-8")
+        if m := re.fullmatch(r"/shadow/([\w.-]+)", path):
+            p = WORLD.parent / f"lab/shadow/{m.group(1)}/compare.md"
             if p.exists():
                 return self.send(200, p.read_text(), "text/plain; charset=utf-8")
         self.send(404, "not found", "text/plain")
