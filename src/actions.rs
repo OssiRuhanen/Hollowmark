@@ -12921,6 +12921,11 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     let home = world.factions.get(&c.faction);
     let site_wants = |k: &str| home.is_some_and(|f| world.places.get(&f.home).is_some_and(|p| p.sites.iter().any(|s| s.needed.contains_key(k))));
     let short = |k: &str| lacks.contains_key(k) || site_wants(k) || home.is_some_and(|f| f.stockpile.get(k).copied().unwrap_or(0) == 0);
+    // A trade's first work is shown in its untrained skills too when home has hardly any of it: no
+    // one tanned in 14 days, as carpenters saw leatherwork only past 10, while 25 recipes, the
+    // Pact's wyrm greataxes among them, wanted leather and the Pact held 1 (session 1582).
+    let trade: BTreeSet<&String> = c.professions.iter().filter_map(|p| content.professions.get(p)).flat_map(|d| d.skills.iter()).collect();
+    let scarce = |k: &str| lacks.contains_key(k) || site_wants(k) || home.is_some_and(|f| f.stockpile.get(k).copied().unwrap_or(0) < 5);
     for (rid, r) in &content.recipes {
         if marked_down(c, &r.skill) || craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
             continue;
@@ -12939,10 +12944,12 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         let meets_need = r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
         // Carrying the inputs no longer earns a line: nine full crafts a prompt (session 466)
         // drew people off their trades; the rest are counted below and made by id.
+        let first_work = r.min_skill == 0 && !top.contains(&&r.skill) && trade.contains(&r.skill) && r.outputs.keys().any(|k| scarce(k));
         let relevant = r.creature.is_some()
             || r.feast
             || r.rite.is_some()
             || top.contains(&&r.skill)
+            || first_work
             || meets_need
             || r.outputs.keys().any(|k| aims.contains(k.as_str()) || aims.contains(&content.item_name(k).to_lowercase()));
         if !relevant {
@@ -12980,7 +12987,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         let fee = at.map_or(0, |b| b.fee_for(c));
         let fee = if fee > 0 { format!(", {fee} coins to use the {}", content.building_name(&at.unwrap().kind)) } else { String::new() };
         let named = r.outputs.keys().any(|k| planned(k));
-        let rank = (!(named || meets_need), !r.outputs.keys().any(|k| short(k)), !(r.creature.is_some() || r.feast || r.rite.is_some()), std::cmp::Reverse(r.min_skill));
+        let rank = (!(named || meets_need), !(first_work || r.outputs.keys().any(|k| short(k))), !(r.creature.is_some() || r.feast || r.rite.is_some()), std::cmp::Reverse(r.min_skill));
         full.push((rank, rid.as_str(), Choice {
             label: format!(
                 "craft {rid}: {} -> {} ({hours}h each{fee}, max {})",
@@ -18183,6 +18190,23 @@ mod tests {
         assert!(!err.contains("found none") && err.contains("'oven'") && err.contains("you can found:"), "{err}");
     }
 
+    // Bug: no one tanned in 14 days, carpenters shown leatherwork only past 10 while 25 recipes wanted
+    // leather (session 1582): a trade's first work shows in its untrained skill when home lacks it.
+    #[test]
+    fn a_carpenter_sees_tanning_when_home_lacks_leather() {
+        let (mut w, c) = world();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.professions = vec!["carpenter".into()];
+        e.skills.insert("carpentry".into(), 400.0);
+        e.skills.remove("leatherwork");
+        e.inventory.extend([("hide".to_string(), 4), ("tanbark".to_string(), 4), ("water".to_string(), 4)]);
+        let tans = |w: &World| choices(w, &c, "edda").iter().any(|x| x.label.starts_with("craft bark_tan_hides") || x.label.starts_with("craft in your trade") && x.label.contains("bark_tan_hides"));
+        assert!(tans(&w));
+        let f = w.characters["edda"].faction.clone();
+        w.factions.get_mut(&f).unwrap().stockpile.insert("leather".into(), 20);
+        assert!(!tans(&w));
+    }
+
     // Bug: Petra could not lay her own oven beside her people's common one, told to use or upgrade it (session 486).
     #[test]
     fn ones_own_oven_goes_up_beside_a_common_one() {
@@ -20364,7 +20388,7 @@ mod tests {
         f.stockpile.remove("leather");
         cure_vats(&mut w, &c, &mut log);
         let f = &w.factions["ashford"];
-        assert_eq!((f.stockpile["hide"], f.stockpile.get("tanbark").copied().unwrap_or(0), f.stockpile["leather"]), (24, 1, 6));
+        assert_eq!((f.stockpile["hide"], f.stockpile.get("tanbark").copied().unwrap_or(0), f.stockpile["leather"]), (26, 1, 6));
     }
 
     // Rule: livestock in the store lays into its pens at dawn and breeds only into room; unfed, one

@@ -230,7 +230,7 @@
   "sew_sleeping_furs": "weave_wool_blanket",
   "boil_isinglass": "bark_tan_hides",
   "boil_fish_frames": "hang_stockfish",
-  "tan_fish_skins": "lime_hides",
+  "tan_fish_skins": "bark_tan_hides",
   "trim_train_oil_lamp": "pour_tallow_lamp",
   "shuck_pearls": "knot_pearl_net",
   "twist_silk_cord": "twist_rope",
@@ -653,5 +653,6 @@
   "ochre": "paint",
   "grind_ochre": "temper_paint",
   "brushes": "paint",
-  "bind_brushes": "temper_paint"
+  "bind_brushes": "temper_paint",
+  "lime_hides": "bark_tan_hides"
 }
