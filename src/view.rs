@@ -267,7 +267,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         let state = if o.ready && world.tick < o.due { format!("on its way by runner to {}: do other work", world.place_name(&o.place)) }
             else if o.ready { format!("READY: go to {} to collect", world.place_name(&o.place)) }
             else if o.maker.is_empty() { format!("on the board at {}, taken by nobody: ask a maker in talk or name one in the order, or get it another way", world.place_name(&o.place)) }
-            else { format!("on its way from {}: do other work", world.char_name(&o.maker)) };
+            else { format!("asked of {}, who has not sent it yet; it may never come", world.char_name(&o.maker)) };
         out.insert(0, format!("your order #{} for {} is {state}", o.id, o.count));
     }
     if let Some(h) = actions::home_holds(world, content, c, item) {
@@ -1124,6 +1124,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         ways.sort_by_key(|w| (w.0, w.1));
         let left = ((100.0 - level) / rise + c.health / 4.0).floor() as u64;
         let go = match ways.iter().find(|w| w.0 == 0).map(|w| w.1) {
+            _ if world.marooned(&c.id) => "; you are marooned: none of it is yours until one who sails takes you off".to_string(),
             None | Some(0) => String::new(),
             Some(n) if n + 2 >= left => format!("; the nearest is {n}h away: go now, or you die on the way or here"),
             Some(n) => format!("; the nearest is {n}h away"),
@@ -1431,7 +1432,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let away: Vec<String> = world.places.iter().filter(|(pid, _)| **pid != c.place)
         .flat_map(|(pid, q)| q.sites.iter().filter(|x| x.started_by == c.id || x.owner.as_deref() == Some(c.id.as_str()) || x.hands.contains(&c.id)).map(move |x| (pid, q, x)))
         .take(3)
-        .map(|(pid, q, x)| format!("{} #{} at {} ({}h away; {})", x.kind, x.id, q.name, hours.get(pid).copied().unwrap_or_default(), if x.needed.is_empty() { "all its materials are in".into() } else { format!("still wants {}", content.bag_text(&x.needed)) }))
+        .map(|(pid, q, x)| format!("{} #{} at {} ({}; {})", x.kind, x.id, q.name, hours.get(pid).map_or("no way there now".into(), |h| format!("{h}h away")), if x.needed.is_empty() { "all its materials are in".into() } else { format!("still wants {}", content.bag_text(&x.needed)) }))
         .collect();
     if !away.is_empty() {
         let _ = writeln!(s, "Your unfinished work elsewhere: {}.", away.join("; "));
@@ -1444,6 +1445,17 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     s.push_str(&actions::untooled_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, true));
     let others = actions::present(world, &c.id);
+    if world.marooned(&c.id) {
+        let sailors: Vec<&str> = others.iter().filter(|o| world.ship_of(&o.id).is_some()).map(|o| o.name.as_str()).collect();
+        let now = if sailors.is_empty() { "none is here now; your people's sailors are told".to_string() } else { format!("go with {} before they sail", sailors.join(" or ")) };
+        let _ = writeln!(s, "MAROONED: only the sea leads from {} and you have no ship; you leave only with one who sails ({now}).", world.place_name(&c.place));
+    } else if world.ship_of(&c.id).is_some() {
+        let left: Vec<String> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && o.id != c.id && world.marooned(&o.id))
+            .map(|o| format!("{} at {}", o.name, world.place_name(&o.place))).collect();
+        if !left.is_empty() {
+            let _ = writeln!(s, "MAROONED, your people with no ship to leave by, waiting for yours: {}.", left.join("; "));
+        }
+    }
     if others.is_empty() {
         let _ = writeln!(s, "Nobody else is here.");
     }

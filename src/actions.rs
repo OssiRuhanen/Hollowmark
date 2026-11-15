@@ -6961,6 +6961,13 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if world.is_hostile(&o.faction, &c.faction) {
                 return Err(format!("{} is of a people at war with yours", o.name));
             }
+            // The marooned leads no ship: the sailor in their company leads instead.
+            if o.follows == cid && world.marooned(cid) {
+                let name = o.name.clone();
+                world.characters.get_mut(&target).unwrap().follows.clear();
+                log.push(tick, "company", Some(&here), &[&target, cid], format!("{name} parts from {me}'s company to take them aboard."));
+            }
+            let o = &world.characters[&target];
             // A ring of companies would wait on itself: go with whom they go with.
             let mut lead = target.clone();
             for _ in 0..8 {
@@ -14064,8 +14071,10 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     band_choices(world, content, c, out);
     // Ted switched between Archeon and Nick, who went with Archeon, seven times in 48 hours (lab
     // muster): one in a company is offered only parting, and none who go with oneself.
-    if world.band_of(&c.id).is_none() && c.follows.is_empty() {
-        let mates: Vec<&str> = others.iter().filter(|o| o.follows != c.id && !world.is_hostile(&o.faction, &c.faction) && named(o)).map(|o| o.id.as_str()).collect();
+    // The marooned are offered every friendly sailor here, even one in their own company (Alban, session 1608).
+    let marooned = world.marooned(&c.id);
+    if world.band_of(&c.id).is_none() && (c.follows.is_empty() || marooned && world.ship_of(&c.follows).is_none()) {
+        let mates: Vec<&str> = others.iter().filter(|o| !world.is_hostile(&o.faction, &c.faction) && if marooned { world.ship_of(&o.id).is_some() } else { o.follows != c.id && named(o) }).map(|o| o.id.as_str()).collect();
         if !mates.is_empty() {
             out.push(Choice {
                 label: format!("go with someone here as their company: you set off when they do and stand with them in a fight, till you set off alone: {}", mates.join(", ")),
@@ -22656,6 +22665,31 @@ mod tests {
         assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone(), carry: Bag::new() }, "", &mut log).is_err());
         w.characters.get_mut(&v).unwrap().thirst = 90.0;
         assert!(begin(&mut w, &c, &v, Action::Move { to, carry: Bag::new() }, "", &mut log).is_ok());
+    }
+
+    // Bug (Alban, session 1608): Adanneon sailed him to Black Rock Isle, in his company, and left
+    // while he slept; with no ship he was offered no way off and no going with her when she came back.
+    #[test]
+    fn the_marooned_go_with_a_sailor_in_their_company() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (isle, port) = ("saltmere".to_string(), "ashford".to_string());
+        w.routes.retain(|(x, y)| x != &isle && y != &isle);
+        w.routes.push((port.clone(), isle.clone()));
+        w.lanes.push((port.clone(), isle.clone()));
+        let fid = w.characters["edda"].faction.clone();
+        let v = w.characters.values().find(|o| o.id != "edda" && !w.is_hostile(&o.faction, &fid)).unwrap().id.clone();
+        for id in ["edda", v.as_str()] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity, x.fettered) = (isle.clone(), false, None, None);
+        }
+        w.characters.get_mut(&v).unwrap().inventory.insert("skiff".into(), 1);
+        w.characters.get_mut(&v).unwrap().follows = "edda".into();
+        assert!(w.marooned("edda") && !w.marooned(&v));
+        let opts = choices(&w, &c, "edda");
+        assert!(opts.iter().any(|o| o.label.starts_with("go with someone") && o.label.contains(v.as_str())), "{:?}", opts.iter().map(|o| &o.label).collect::<Vec<_>>());
+        begin(&mut w, &c, "edda", Action::Follow { target: v.clone() }, "", &mut log).unwrap();
+        assert!(w.characters["edda"].follows == v && w.characters[&v].follows.is_empty(), "the sailor leads");
     }
 
     // Rule: a company sets off with the one it goes with, the same road and hours, and one who sets

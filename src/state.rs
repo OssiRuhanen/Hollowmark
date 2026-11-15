@@ -2289,6 +2289,14 @@ impl World {
         c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| self.ships.get(k)).filter(|(_, h, sk)| crate::actions::skill_level(c, sk) >= *h).map(|s| s.0).fold(1.0, f32::max)
     }
 
+    /// `who` stands where only sea lanes lead and carries no ship to sail them: only one who sails
+    /// takes them off. Adanneon left Alban on Black Rock Isle, and he died there of thirst (session 1608).
+    pub fn marooned(&self, who: &str) -> bool {
+        let Some(c) = self.characters.get(who) else { return false };
+        let roads = self.roads_from(&c.place);
+        self.sail_pace(who) <= 1.0 && !roads.is_empty() && roads.iter().all(|n| self.is_lane(&c.place, n))
+    }
+
     /// The best ship `who` carries and can sail.
     pub fn ship_of(&self, who: &str) -> Option<String> {
         let c = self.characters.get(who)?;
