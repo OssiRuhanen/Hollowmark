@@ -925,14 +925,15 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
         if f.stockpile.get(WAGON_ITEM).is_some() {
             return None;
         }
-        return Some(format!("Your people have no wagon: a tilt wagon (made at a cart shed) laid in the store at home goes on the roads at dawn, bringing your works' goods home and trading your surplus at other peoples' markets."));
+        return Some(format!("Your people have no wagon: a tilt wagon (a carpenter's, at 20: a handcart under 6 linen) laid in the store at home goes on the roads at dawn, bringing your works' goods home and trading your surplus at other peoples' markets."));
     }
     let trade = [(!sell.is_empty()).then(|| format!("sell {}", sell.iter().take(5).map(|(k, _)| content.item_name(k)).collect::<Vec<_>>().join(", "))), (!buy.is_empty()).then(|| format!("buy up to {}", buy.iter().take(5).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", ")))].into_iter().flatten().collect::<Vec<_>>().join("; ");
     let trade = if trade.is_empty() { String::new() } else { format!(" They {trade}.") };
     let pace = world.fleet_pace(fid);
     let sea = if pace > 1.0 { format!(" With the ship in your store they cross the sea lanes at {pace:.1} times the pace.") } else { String::new() };
     // No tilt wagon was made in 14 days while three peoples ran one wagon each (session 1456): say a second may be had.
-    let more = if f.wagons.len() < WAGONS_MAX && !f.stockpile.contains_key(WAGON_ITEM) { format!(" A carpenter's tilt wagon (cart shed, carpentry 20) laid in the store at home puts one more on the roads, up to {WAGONS_MAX}.") } else { String::new() };
+    // It wanted a cart shed, which stood nowhere in the valley (session 1594): now any carpenter of 20 makes one.
+    let more = if f.wagons.len() < WAGONS_MAX && !f.stockpile.contains_key(WAGON_ITEM) { format!(" A carpenter's tilt wagon (carpentry 20, anywhere: a handcart, 6 linen, 4 hoops, 2 plank) laid in the store at home puts one more on the roads, up to {WAGONS_MAX}.") } else { String::new() };
     Some(format!("Your people's wagons (the engine drives them): {}.{trade}{sea}{more}", ws.join("; ")))
 }
 

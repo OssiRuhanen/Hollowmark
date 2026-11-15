@@ -28,7 +28,7 @@
   "unbound": { "name": "Vel's unbound dead", "species": "undead", "strength": 17, "aggressive": true, "haunts": ["necropolis"], "loot": { "bones": 3, "grave_gold": 1, "coins": 6 }, "drops": { "toll_token": 30, "death_mask": 5 } },
   "ghoul":  { "name": "abbey ghoul", "species": "undead",   "strength": 14, "aggressive": true, "carrion": true, "haunts": ["abbey"], "loot": { "bones": 3, "coins": 6 }, "drops": { "lantern": 15 } },
   "rat_king": { "name": "Rat King", "strength": 22, "beast": true, "aggressive": true, "carrion": true, "haunts": ["abbey", "fields"], "loot": { "wheat": 40, "salt_meat": 4, "hide": 2, "coins": 10 } },
-  "unburied": {"name": "unburied knight", "species": "undead", "strength": 17, "aggressive": true, "haunts": ["battlefield"], "loot": {"iron_ingot": 2, "bones": 3, "coins": 5}, "drops": {"mail": 10, "sword": 10, "blazon_shield": 5}},
+  "unburied": {"name": "unburied knight", "species": "undead", "strength": 17, "aggressive": true, "haunts": ["battlefield"], "loot": {"iron_ingot": 2, "bones": 3, "coins": 5}, "drops": {"mail": 10, "sword": 10, "shield": 5}},
   "honey_bear": { "name": "honey-bear", "strength": 20, "beast": true, "aggressive": true, "game": true, "carrion": true, "haunts": ["grove"], "loot": { "raw_meat": 8, "hide": 4, "honeycomb": 6 } },
   "bog_sleeper": { "name": "bog sleeper", "species": "undead", "strength": 15, "aggressive": true, "haunts": ["bog"], "loot": { "bones": 3, "charcoal": 2, "coins": 5 }, "drops": { "gambeson": 10 } },
   "plague_rats": { "name": "plague-rat swarm", "strength": 12, "beast": true, "aggressive": true, "carrion": true, "haunts": ["grave"], "loot": { "hide": 1, "bones": 2 } },
