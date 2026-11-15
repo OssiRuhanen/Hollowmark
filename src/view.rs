@@ -421,7 +421,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                     } else {
                         actions::raid_sides(world, content, c, &o.home).map(|(_, atk, def, _, _)| (atk, def))
                     };
+                    let slip = if away { actions::slip_by_dark(world, content, c, &o.home) } else { 0 };
                     match sides {
+                        _ if slip >= actions::RAID_FLOOR => format!("or steal in by dark with your people here (unseen {slip} in 100)"),
                         Some((atk, def)) if actions::raid_chance(atk, def) < actions::RAID_FLOOR && away => format!("(too strong to raid alone, raise a band: your people here {atk} vs {def} asleep)"),
                         Some((atk, def)) if actions::raid_chance(atk, def) < actions::RAID_FLOOR => format!("(too strong to raid alone, raise a band: you {atk} vs {def})"),
                         Some((atk, def)) if away => format!("or raid by dark with your people here ({atk} vs {def} asleep)"),
@@ -3530,7 +3532,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // A raid passes the asleep by, and the night counted them in (w1, session 1358).
         let asleep = if g.folk <= 0 || odds(g.defense) == 100 { String::new() } else {
             let d = g.defense - g.folk;
-            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot). Your company may set out from home or anywhere up to {}h off, at the hour that brings it there by dark, and strike as it comes, past its guards' toll; your minions stay on guard at home.", crate::actions::STEAL_IN_ROAD,odds(d), odds(d - 3 * g.walls))
+            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot). Your company may set out from home or anywhere up to {}h off, at the hour that brings it there by dark, and strike as it comes, past its guards' toll; your minions stay on guard at home. It creeps in first: unseen (your stealth against its folk awake, guards, tower and bells; the clumsiest of you counts, each more of you is heard, and smoke from a fire set there with a firepot hides you twice over) it carries off the prize with no blow struck; seen, it fights.", crate::actions::STEAL_IN_ROAD,odds(d), odds(d - 3 * g.walls))
         };
         // Minions sent to raid strike by night, past its sleepers, and no member walks the road (w1, session 1364).
         let ours: i32 = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str())).map(|m| world.minion_strength(m)).sum();

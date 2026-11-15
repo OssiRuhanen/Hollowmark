@@ -71,6 +71,8 @@ pub enum Action {
     Sanctuary,
     /// An hour's hands against the fire burning here (2 water carried make it count twice).
     Douse,
+    /// Set fire to the enemy home here with a firepot carried, unseen or caught at it.
+    Arson,
     /// Go masked (a mummer's mask or visor) under another name and people; no name takes it off.
     Disguise { #[serde(default)] name: String, #[serde(default)] people: String },
     /// Free one held in the gaol here: by paying their bail, or (bail false) breaking them out with lockpicks.
@@ -6812,6 +6814,25 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             start(world, cid, action, "in sanctuary".into(), SANCTUARY_HOURS, why, Bag::new());
         }
+        Action::Arson => {
+            let fid = arson_target(world, content, &c).ok_or("you can set fire only to an enemy people's home where you stand (masked, any people's), with a firepot in your pack, where no fire burns yet")?;
+            let pot = firepot(&c, content).unwrap_or_default();
+            let p = slip_chance(world, content, &[&c], &fid, &here, crate::creatures::band(world, &fid, &here).len());
+            let t = world.characters.get_mut(cid).unwrap();
+            bag_take(&mut t.inventory, &pot, 1);
+            practice(tick, t, "stealth", 2.0);
+            let (them, at, pot) = (world.people_name(&fid), world.place_name(&here), content.item_name(&pot));
+            if rand::thread_rng().gen_range(0..100) < p {
+                log.push(tick, "arson", Some(&here), &[cid], format!("{me} slips a lit {pot} into {them}'s roofs at {at} and is gone before the flames rise, unseen."));
+                crate::sim::kindle(world, &fid, &here, log);
+            } else {
+                let off = unmask(world, cid);
+                world.characters.get_mut(cid).unwrap().caught = tick;
+                world.relate(&c.faction, &fid, -15);
+                log.push_data(tick, "arson", Some(&here), &[cid], format!("{them} catch {me} at their roofs at {at} with a lit {pot}{off}, and stamp it out; all will know them for a week."), json!({"news_for": fid}));
+            }
+            start(world, cid, action, "setting a fire".into(), 1, why, Bag::new());
+        }
         Action::Douse => {
             let i = world.fires.iter().position(|b| b.place == here).ok_or("no fire burns here")?;
             let need = world.weather.fire.hands;
@@ -10572,6 +10593,62 @@ pub fn raid_by_dark(world: &World, content: &Content, c: &Character, home: &str)
     Some((fid, atk, def - crate::creatures::band_strength(world, content, &awake), def))
 }
 
+/// In how many of 100 `c`'s company setting out from here comes unseen to the store at `home`, its folk asleep.
+pub fn slip_by_dark(world: &World, content: &Content, c: &Character, home: &str) -> u32 {
+    let Some((fid, _)) = world.factions.iter().find(|(_, f)| f.home == home) else { return 0 };
+    let me = masked_as_set_out(world, content, c);
+    let crew = raid_crew(world, content, c, &c.place, fid);
+    let company: Vec<&Character> = crew.iter().map(|r| &world.characters[r]).chain([&me]).collect();
+    slip_chance(world, content, &company, fid, home, 0)
+}
+
+/// A company come by dark tries the store quietly first: unseen, it carries off what a won raid
+/// would with no blow struck, and its people find the store lighter; seen, the alarm goes up and
+/// the raid is fought (`raid`).
+fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut Log) -> bool {
+    let (tick, me) = (world.tick, world.characters[cid].clone());
+    let here = me.place.clone();
+    let Some((fid, _, _, _, awake)) = raid_sides(world, content, &me, &here).filter(|_| tick >= steal_again(content, &me)) else { return false };
+    let mut raiders = raid_crew(world, content, &me, &here, &fid);
+    raiders.push(cid.to_string());
+    let company: Vec<&Character> = raiders.iter().map(|r| &world.characters[r]).collect();
+    let p = slip_chance(world, content, &company, &fid, &here, awake.len());
+    for r in &raiders {
+        practice(tick, world.characters.get_mut(r).unwrap(), "stealth", 2.0);
+    }
+    let (name, fname, at) = (world.char_name(cid), world.factions[&fid].name.clone(), world.place_name(&here));
+    if rand::thread_rng().gen_range(0..100) >= p {
+        log.push(tick, "notice", Some(&here), &[cid], format!("{name}'s company is seen creeping up on {fname}'s store at {at} (unseen {p} in 100), and the alarm goes up."));
+        return false;
+    }
+    for r in &raiders {
+        world.characters.get_mut(r).unwrap().stole = tick;
+    }
+    let mut all = steal(world, content, &fid, want, 8 * raiders.len() as u32);
+    char_give(world.characters.get_mut(cid).unwrap(), &all);
+    let f = world.factions.get_mut(&fid).unwrap();
+    let share = f.treasury * RAID_TAKE / 100 / raiders.len() as u32;
+    f.treasury -= share * raiders.len() as u32;
+    for r in &raiders {
+        world.characters.get_mut(r).unwrap().coins += share;
+    }
+    if share > 0 {
+        bag_add(&mut all, COINS, share * raiders.len() as u32);
+    }
+    let took = if all.is_empty() { "nothing of value".to_string() } else { bag_text_coins(content, &all) };
+    let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
+    log.push_data(tick, "raid", Some(&here), &[cid], format!("{name}{with} slips into {fname}'s store at {at} by dark, unseen, and carries off {took}!"), json!({"success": true, "quiet": true}));
+    log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}."), json!({"news_for": fid}));
+    true
+}
+
+/// Where `c` may set fire to a people's home: at an enemy home (masked, any people's) with a
+/// firepot in their pack, where no fire burns yet; the wyrm's lair does not burn.
+fn arson_target(world: &World, content: &Content, c: &Character) -> Option<String> {
+    let (fid, _) = world.factions.iter().find(|(fid, f)| f.home == c.place && **fid != c.faction && (world.is_hostile(fid, &c.faction) || masked_raid(world, c, fid)) && crate::wyrm::of_people(world, fid).is_none())?;
+    (firepot(c, content).is_some() && !world.fires.iter().any(|b| b.place == c.place)).then(|| fid.clone())
+}
+
 /// Set out to steal in on the enemy home `on` with one's people here: all march together, past its
 /// guards' toll, and the raid is struck as they come (`complete`).
 fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Bag, why: &str, log: &mut Log) -> Result<(), String> {
@@ -11164,6 +11241,39 @@ fn hood(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> f64 {
     s * w as f64
 }
 
+/// A people's watch over its store or purses at `here`: its guards on watch there (at most `cap`
+/// count) and a watchtower, and what watches.
+fn sentry(world: &World, content: &Content, fid: &str, here: &str, reeve: bool, cap: usize) -> Option<(f64, String)> {
+    let home = world.factions[fid].home == here;
+    let on_watch = |m: &&crate::state::Creature| m.faction.as_deref() == Some(fid) && m.place == here && m.busy_until <= world.tick && ((home && m.order == crate::state::Order::Guard) || m.order == crate::state::Order::Hold { place: here.to_string() });
+    let guards = world.creatures.iter().filter(on_watch).count().min(cap);
+    let tower = world.places[here].buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && (b.kind == "watchtower" || b.kind == "lookout" || content.buildings.get(&b.kind).is_some_and(|d| d.watch)));
+    let kind = world.creatures.iter().find(on_watch).map_or(if reeve { "reeve's watch" } else { "watchtower's watch" }.to_string(), |m| format!("guarding {}", m.kind.replace('_', " ")));
+    (guards > 0 || tower).then(|| (0.15 * guards as f64 + if tower { 0.1 } else { 0.0 }, kind))
+}
+
+/// How well one moves unseen: stealth, less in clanking armor, more under a cloak.
+fn quiet(c: &Character, content: &Content) -> f64 {
+    sly(c) / clank(c, content) * cloak(c, content).map_or(1.0, |(_, w)| w as f64)
+}
+
+/// In how many of 100 a company comes unseen to `fid`'s store at `home` by dark: its folk `awake`
+/// there, every guard on watch, tower, vigil and bells keep watch; the clumsiest of the company gives it away,
+/// each more of it is heard, and smoke from a fire there hides it twice over. The Brotherhood stole
+/// in on Bloodbriar twice in three days at 298 against 923 and 383 against 1420 and was cut down,
+/// though its thieves stand at stealth 53-71 and the Pact's mostly under 30 (the user, Nov 15 2026:
+/// thieves should win by stealth, not strength).
+pub fn slip_chance(world: &World, content: &Content, company: &[&Character], fid: &str, home: &str, awake: usize) -> u32 {
+    let watch = 0.1 + 0.15 * awake as f64
+        + sentry(world, content, fid, home, false, usize::MAX).map_or(0.0, |x| x.0)
+        + if vigil(world, home) == Some(fid) { crate::content::VIGIL } else { 0.0 }
+        + alarm(&world.factions[fid].stockpile, content).map_or(0.0, |a| a.1);
+    let quiet = company.iter().map(|c| quiet(c, content)).fold(f64::MAX, f64::min);
+    let smoke = if world.fires.iter().any(|b| b.place == home) { 2.0 } else { 1.0 };
+    let risk = (watch * company.len() as f64 / (quiet * 1.5) / smoke).clamp(0.02, 0.95);
+    ((1.0 - risk) * 100.0).round() as u32
+}
+
 /// A lord of the wild that keeps what it takes in its lair, so a thief may reach into it.
 fn keeper(content: &Content, kind: &str) -> bool {
     content.wild.get(kind).is_some_and(|d| d.keeps)
@@ -11380,14 +11490,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     // A reeve's office keeps watch over every purse and stall in its place, not only its store.
     let reeve = watch_of(world, content, &here);
     let keeper = victim_faction.clone().filter(|fid| world.factions[fid].home == here).or(reeve.clone());
-    let sentry = keeper.as_deref().and_then(|fid| {
-        let home = world.factions[fid].home == here;
-        let on_watch = |m: &&crate::state::Creature| m.faction.as_deref() == Some(fid) && m.place == here && m.busy_until <= tick && ((home && m.order == crate::state::Order::Guard) || m.order == crate::state::Order::Hold { place: here.clone() });
-        let guards = world.creatures.iter().filter(on_watch).count().min(3);
-        let tower = world.places[&here].buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && (b.kind == "watchtower" || b.kind == "lookout" || content.buildings.get(&b.kind).is_some_and(|d| d.watch)));
-        let kind = world.creatures.iter().find(on_watch).map_or(if reeve.as_deref() == Some(fid) { "reeve's watch" } else { "watchtower's watch" }.to_string(), |m| format!("guarding {}", m.kind.replace('_', " ")));
-        (guards > 0 || tower).then(|| (0.15 * guards as f64 + if tower { 0.1 } else { 0.0 }, kind))
-    });
+    let sentry = keeper.as_deref().and_then(|fid| sentry(world, content, fid, &here, reeve.as_deref() == Some(fid), 3));
     let owner = victim_faction.as_deref().or_else(|| world.characters.get(from).map(|v| v.faction.as_str()));
     let sentry = match (sentry, owner.is_some() && vigil(world, &here) == owner) {
         (Some((w, k)), true) => Some((w + crate::content::VIGIL, k)),
@@ -12598,8 +12701,10 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 (o.place, o.activity) = (on.clone(), None);
             }
             log.push(tick, "arrive", Some(on), &[cid], format!("{name} steals in on {} by dark{}.", world.place_name(on), if company.is_empty() { String::new() } else { format!(" with {} of their people", company.len()) }));
-            if let Err(e) = raid(world, content, cid, want, log) {
-                log.push(tick, "notice", Some(on), &[cid], format!("{name} comes to {} by dark, but {e}.", world.place_name(on)));
+            if !slip_in(world, content, cid, want, log) {
+                if let Err(e) = raid(world, content, cid, want, log) {
+                    log.push(tick, "notice", Some(on), &[cid], format!("{name} comes to {} by dark, but {e}.", world.place_name(on)));
+                }
             }
         }
         Action::Move { to, .. } => {
@@ -13938,7 +14043,7 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             let alone: Vec<(&String, String)> = world.factions.iter().filter(|(fid, f)| world.is_hostile(fid, &c.faction) && steal_in_targets(world, content, c).iter().any(|(h, _)| h == &f.home)).filter_map(|(fid, f)| {
                 let (_, atk, asleep, _) = raid_by_dark(world, content, c, &f.home)?;
                 let p = raid_chance(atk, asleep);
-                (p < RAID_FLOOR).then(|| (fid, match who_carries(world, content, c, atk, asleep, &[]) {
+                (p < RAID_FLOOR && slip_by_dark(world, content, c, &f.home) < RAID_FLOOR).then(|| (fid, match who_carries(world, content, c, atk, asleep, &[]) {
                     Some((names, sum)) => format!("{fid}: you and your people here win {p} in 100 by dark, with {} {}", names.join(", "), raid_chance(sum, asleep)),
                     None => format!("{fid}: you and your people here win {p} in 100 by dark"),
                 }))
@@ -14110,6 +14215,15 @@ pub fn raid_prize(world: &World, content: &Content, fid: &str) -> String {
 /// Stealing, poisoning and raiding here.
 fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let others = present(world, &c.id);
+    if let Some(fid) = arson_target(world, content, c) {
+        let p = slip_chance(world, content, &[c], &fid, &c.place, crate::creatures::band(world, &fid, &c.place).len());
+        let f = &world.weather.fire;
+        out.push(Choice {
+            label: format!("set fire to {}'s home here with your {} (1h, used up): unseen {p} times in 100, it burns their buildings and store up to {}h unless {} hours of hands douse it, and in its smoke thieves are seen half as often; seen, it is stamped out and you are known for a week", world.people_name(&fid), content.item_name(&firepot(c, content).unwrap_or_default()), f.hours, f.hands),
+            template: json!({"verb":"arson"}),
+            args: "",
+        });
+    }
     // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
     let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
     let stores: Vec<(&String, &Faction)> = world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid) && !world.hideout(fid, &c.place)).collect();
@@ -14311,14 +14425,15 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let kit = if kit.is_empty() { String::new() } else { format!(", your store's {} over its walls", kit.join(" and ")) };
     for (home, road) in steal_in_targets(world, content, c) {
         let Some((fid, atk, asleep, def)) = raid_by_dark(world, content, c, &home) else { continue };
-        if raid_chance(atk, asleep) < RAID_FLOOR {
+        let slip = slip_by_dark(world, content, c, &home);
+        if raid_chance(atk, asleep) < RAID_FLOOR && slip < RAID_FLOOR {
             continue;
         }
         let wear = if world.is_hostile(&fid, &c.faction) || world.guise(c).is_some() { "" } else { ", your mask put on as you set out" };
         // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         out.push(Choice {
-            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, {}; {}", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), raid_prize(world, content, &fid), raid_cost(world, content, c, &home, atk, asleep)),
+            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home): you creep in unseen {slip} times in 100 if its folk sleep, and with no blow struck {}; seen, you fight: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100; {}", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_prize(world, content, &fid), raid_chance(atk, asleep), raid_chance(atk, def), raid_cost(world, content, c, &home, atk, asleep)),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -19132,6 +19247,22 @@ mod tests {
         assert!(steal_in_targets(&w, &c, &w.characters["grist"]).iter().any(|t| t.0 == "ashford"));
         begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on: "ashford".into() }, "", &mut log).unwrap();
         assert!(w.characters["grist"].guise.as_ref().unwrap().until > w.tick + h, "the mask holds till they come");
+    }
+
+    // Nov 15 2026: the Brotherhood (stealth 53-71) stole in on Bloodbriar and was cut down twice by
+    // strength; a steal-in is tried quietly first, and the clumsiest of the company gives it away.
+    #[test]
+    fn the_clumsiest_gives_a_quiet_company_away_and_smoke_hides_it() {
+        let (mut w, c) = world();
+        let fid = w.factions.iter().find(|(_, f)| f.home == "ashford").unwrap().0.clone();
+        let mut sly = w.characters["grist"].clone();
+        sly.skills.insert("stealth".into(), 3600.0);
+        let clumsy = Character { skills: Default::default(), ..sly.clone() };
+        let alone = slip_chance(&w, &c, &[&sly], &fid, "ashford", 2);
+        let pair = slip_chance(&w, &c, &[&sly, &clumsy], &fid, "ashford", 2);
+        assert!(alone > 90 && pair + 25 < alone, "alone {alone}, with a clumsy one {pair}");
+        w.fires.push(crate::state::Blaze { place: "ashford".into(), faction: fid.clone(), until: w.tick + 5, ..Default::default() });
+        assert!(slip_chance(&w, &c, &[&sly, &clumsy], &fid, "ashford", 2) > pair, "smoke hides them");
     }
 
     // Session 1463: no raid in 20 sessions, none at war, a mask offered 232 times and worn once, and
