@@ -1296,6 +1296,11 @@ pub struct Character {
     /// the enemy's stands unguarded here, or set off for the nearest such, without asking.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub patrol: bool,
+    /// Held to defence by their player: they strike no one off their people's land, raid, waylay,
+    /// burn, or raise or join a band (a Brotherhood player, Nov 15 2026: defending they won, and each
+    /// time their folk went alone they died; they would choose when to strike).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hold: bool,
     /// Where what one brings home goes when the engine unpacks one's pack there: "" one's own home
     /// or chest, "people" one's people's store, "half" half of each. The night's choice, or a player's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1604,6 +1609,7 @@ impl Character {
             nature: String::new(),
             marks: BTreeMap::new(),
             patrol: false,
+            hold: false,
             share: String::new(),
             flaw: String::new(),
             craving: 0,

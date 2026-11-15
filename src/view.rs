@@ -2200,7 +2200,7 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
 fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
     let war = world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty());
     let plan = world.factions.get(&c.faction).filter(|_| war).map_or("", |f| f.war_plan.as_str());
-    let mut s = if plan == "defend" && !c.patrol { "Your people's war plan is defend: on your people's land you fall by yourself on an enemy you would beat.\n".to_string() } else if (c.patrol || plan == "attack") && war { "You are on patrol: by yourself you fall on an enemy here you would beat, burn their unguarded buildings here and set off for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
+    let mut s = if c.hold { "Your voice holds you to defence: on your people's land you may fight whoever comes; off it you strike no one, and you raid, waylay, burn and band with no one, until it sends you out. Plan for your work, your guard and your home.\n".to_string() } else if plan == "defend" && !c.patrol { "Your people's war plan is defend: on your people's land you fall by yourself on an enemy you would beat; off it you strike no one, and you raid, waylay, burn and band with no one.\n".to_string() } else if (c.patrol || plan == "attack") && war { "You are on patrol: by yourself you fall on an enemy here you would beat, burn their unguarded buildings here and set off for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
     if c.patrol && world.sail_pace(&c.id) > 1.0 {
         let due = crate::economy::ships_due(world, c);
         let due = if due.is_empty() { "none sails into a harbour you reach within a day".to_string() } else { due.join("; ") };
@@ -3280,7 +3280,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let road = if road.is_empty() { String::new() } else { format!(" (wagons on the roads you reach in time: {})", road.join("; ")) };
     // A player's own folk stay on the patrol the voice set (the Brotherhood's player, Nov 15 2026: "the
     // patrols come off by themselves"; their nights had set 22 of them down in five sessions).
-    let patrol = if c.player && c.patrol { String::new() } else if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
+    let patrol = if (c.player && c.patrol) || c.hold { String::new() } else if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
         if c.patrol {
             format!(",\n  \"patrol\": \"false only to stop lying in wait for wagons (you are on it){road}; else leave this out\"")
         } else if world.sail_pace(&c.id) > 1.0 || !road.is_empty() {

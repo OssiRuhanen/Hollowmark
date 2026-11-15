@@ -145,10 +145,18 @@ function realmWar(fid, f) {
   const troops = {};
   for (const m of state.creatures) if (m.faction === fid) (troops[m.place] ||= []).push(m);
   const posts = Object.entries(troops).map(([pid, ms]) => `${esc(pname(pid))} ${ms.length}`).join(", ");
-  const folk = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => `<label><input type="checkbox" data-change="patrol" data-to="${esc(c.id)}"${shownSet(`patrol:${c.id}`, !!c.patrol) ? " checked" : ""}> ${esc(c.name)}${pendingNote(`patrol:${c.id}`)}</label>`).join(" ");
+  // How each of one's own fights: held to defence, free, or on patrol (a player, Nov 15 2026: they
+  // would choose when to strike).
+  const modeOf = (c) => (c.patrol ? "on" : c.hold ? "hold" : "off");
+  const folk = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => {
+    const now = shownSet(`patrol:${c.id}`, modeOf(c));
+    return `<label>${esc(c.name)} <select data-change="patrol" data-to="${esc(c.id)}">${[["hold", "🛡 Defend"], ["off", "⚖ Free"], ["on", "⚔ Patrol"]].map(([v, t]) => `<option value="${v}"${v === now ? " selected" : ""}>${t}</option>`).join("")}</select>${pendingNote(`patrol:${c.id}`)}</label>`;
+  }).join(" ");
+  const plan = f.war_plan || "off";
+  const planRow = `<div class="row">All your folk at war: <select data-change="war_plan">${[["off", "each as set below"], ["defend", "🛡 defend"], ["attack", "⚔ attack"]].map(([v, t]) => `<option value="${v}"${v === plan ? " selected" : ""}>${t}</option>`).join("")}</select> <span class="muted">defend: they fall on enemies only on your land and strike, raid and band with no one off it; attack: all on patrol. Free folk follow it, Defend and Patrol below outweigh it.</span></div>`;
   return `${wars || `<p class="muted">Your people is at peace.${f.besieged ? "" : ""}</p>`}${f.besieged ? '<p class="bad">Your home is besieged: no other people trades at your market, your tax brings half, and every hand\'s keep is doubled.</p>' : ""}
     <h4>Troops <span class="muted">your people's hands, by where they stand</span></h4><p>${posts || "none"}</p>
-    <h4>On patrol <span class="muted">at war they fight and burn by themselves where they stand; with a ship they can sail, at a harbour they fall on other peoples\' wagons coming in by sea (piracy)</span></h4><p class="checks">${folk || '<span class="muted">none of your own folk</span>'}</p>`;
+    <h4>How your folk fight</h4>${planRow}<p class="muted">🛡 Defend: off your land they strike no one, and raid, waylay, burn and band with no one, until you send them out; at home they fight whoever comes. ⚖ Free: they choose. ⚔ Patrol: at war they fight and burn by themselves where they stand; with a ship they can sail, at a harbour they fall on other peoples\' wagons coming in by sea (piracy).</p><p class="checks">${folk || '<span class="muted">none of your own folk</span>'}</p>`;
 }
 
 function realmSpies(fid, f) {
@@ -380,7 +388,8 @@ function realmChange(e) {
   if (what === "good") { realm.good = el.value; return realmSync(true); }
   if (what === "war_aim") return realmSend("war_aim", `${el.dataset.other}=${el.value}`);
   if (what === "spy") { pendingSet(`spy:${realm.fid}>${el.dataset.other}`, el.checked); return realmSend("spy", `${el.dataset.other}=${el.checked ? "on" : "off"}`); }
-  if (what === "patrol") { pendingSet(`patrol:${el.dataset.to}`, el.checked); return realmSend("patrol", el.checked ? "on" : "off", el.dataset.to); }
+  if (what === "patrol") { pendingSet(`patrol:${el.dataset.to}`, el.value); return realmSend("patrol", el.value, el.dataset.to); }
+  if (what === "war_plan") return realmSend("war_plan", `war=${el.value}`);
   if (what === "share") return realmSend("share", el.value, el.dataset.to);
 }
 

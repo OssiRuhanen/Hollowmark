@@ -1491,7 +1491,7 @@ impl<'a> Sim<'a> {
         // The people's war plan, set before the war or in it, takes all its folk at war.
         let war = world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty());
         let plan = world.factions.get(&c.faction).filter(|_| war).map_or("", |f| f.war_plan.as_str());
-        let on = c.patrol || plan == "attack";
+        let on = (c.patrol || plan == "attack") && !c.hold;
         if !(on || plan == "defend") || (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 {
             return false;
         }
@@ -3385,7 +3385,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if content.creeds.get(&c.faction).is_some_and(|d| d.kin_known) {
         c.mind.ask = v.get("ask").and_then(|a| a.as_str()).map(|a| a.trim().chars().take(200).collect()).unwrap_or_default();
     }
-    if let Some(p) = v.get("patrol").and_then(|p| p.as_bool()).filter(|p| *p || !c.player) {
+    if let Some(p) = v.get("patrol").and_then(|p| p.as_bool()).filter(|p| (*p || !c.player) && !c.hold) {
         c.patrol = p;
     }
     if let Some(sh) = v.get("share").and_then(|s| s.as_str()).map(|s| s.trim().to_lowercase()) {

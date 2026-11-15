@@ -718,10 +718,15 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 c.share = match text.trim() { "people" => "people".into(), "half" => "half".into(), _ => String::new() };
             }
         }
-        // On patrol at war ("on" or "off"): the engine has them fight and burn by themselves.
+        // How one of one's own fights: "on" patrol (the engine has them fight and burn by themselves),
+        // "hold" to defence (no blow off their people's land, no raid or band; they leave any band),
+        // or "off", their own choice.
         Some("patrol") => {
             if let Some(c) = world.characters.get_mut(to) {
-                c.patrol = text.trim() == "on";
+                (c.patrol, c.hold) = (text.trim() == "on", text.trim() == "hold");
+                if c.hold && world.band_of(to).is_some() {
+                    let _ = crate::actions::leave_band(world, to, log);
+                }
             }
         }
         // How one takes a bidding: an id in natures.json, or the player's own words (the mailbox

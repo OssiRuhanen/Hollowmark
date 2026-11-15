@@ -328,6 +328,55 @@ pub fn held(world: &World, c: &Character) -> bool {
     c.held > world.tick && c.hunger < 70.0 && c.thirst < 70.0
 }
 
+/// One leaves the band they march in, or disbands the one they lead.
+pub fn leave_band(world: &mut World, cid: &str, log: &mut Log) -> Result<(), String> {
+    let (tick, here, me) = (world.tick, world.characters[cid].place.clone(), world.char_name(cid));
+    let mine = world.band_of(cid).map(|b| b.id);
+    let Some(id) = mine else { return Err("you are in no band".into()) };
+    let i = world.bands.iter().position(|b| b.id == id).unwrap();
+    if world.bands[i].leader == cid {
+        let b = world.bands.remove(i);
+        for m in &b.members {
+            let x = world.characters.get_mut(m).unwrap();
+            if x.follows == cid {
+                x.follows.clear();
+            }
+        }
+        let all: Vec<&str> = std::iter::once(cid).chain(b.members.iter().map(String::as_str)).collect();
+        log.push(tick, "band", Some(&here), &all, format!("{me} disbands their band against {}.", world.foe_name(&b.target)));
+    } else {
+        let lead = world.bands[i].leader.clone();
+        world.bands[i].members.retain(|m| m != cid);
+        let x = world.characters.get_mut(cid).unwrap();
+        if x.follows == lead {
+            x.follows.clear();
+        }
+        log.push(tick, "band", Some(&here), &[cid, &lead], format!("{me} leaves {}'s band.", world.char_name(&lead)));
+    }
+    Ok(())
+}
+
+/// Held to defence: by their player, or by their people's war plan "defend" at war unless on patrol.
+pub fn holds_back(world: &World, c: &Character) -> bool {
+    c.hold || (!c.patrol && world.factions.get(&c.faction).is_some_and(|f| f.war_plan == "defend" && !f.hostile.is_empty()))
+}
+
+/// Standing at one's people's home or on land it holds or occupies.
+pub fn own_ground(world: &World, c: &Character) -> bool {
+    world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) || world.places.get(&c.place).is_some_and(|p| p.occupier.as_ref().or(p.owner.as_ref()) == Some(&c.faction))
+}
+
+/// A deed one held to defence does not do (an action or an option's template): a raid, a waylaying,
+/// a burning, a band raised or joined, or a blow at a person off one's own ground; beasts are fair game.
+fn strikes_out(v: &serde_json::Value, home: bool) -> bool {
+    match v["verb"].as_str().unwrap_or("") {
+        "raid" | "waylay" | "raze" | "arson" => true,
+        "band" => v["leave"].as_bool() != Some(true),
+        "attack" | "backstab" | "poison" => !home && !v["target"].as_str().is_some_and(|t| t.starts_with("creature:")),
+        _ => false,
+    }
+}
+
 fn held_why(world: &World, c: &Character) -> String {
     match c.follows.as_str() {
         "" => format!("you wait here for those you are to meet until {}: work here meanwhile (gather, craft, train, trade)", crate::state::clock(c.held)),
@@ -3875,6 +3924,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if !held(world, c) {
         travel_choices(world, content, c, &mut out);
     }
+    if holds_back(world, c) {
+        let home = own_ground(world, c);
+        out.retain(|x| !strikes_out(&x.template, home));
+    }
     let others = present(world, cid);
     let sick: Vec<&Character> = std::iter::once(c).chain(others.iter().copied()).filter(|o| o.fever.is_some()).collect();
     if let (Some(cure), false) = (fever_remedy(c, content), sick.is_empty()) {
@@ -5207,6 +5260,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     bring_out(world, cid, &spends);
     let c = world.characters[cid].clone();
     let action = fit(world, &c, action);
+    if holds_back(world, &c) && serde_json::to_value(&action).is_ok_and(|v| strikes_out(&v, own_ground(world, &c))) {
+        return Err(if c.hold { "your voice holds you to defence: off your people's land you strike no one, and you raid, waylay, burn and band with no one, until it sends you out" } else { "your people's war plan is defend: off its land you strike no one, and you raid, waylay, burn and band with no one" }.into());
+    }
     // One's own building is anyone's to raise: 69 times in w1 someone gave up baking, farming or
     // smithing to become a builder only to lay their own mill, fold or house (sessions 638-818).
     let own = matches!(&action, Action::Build { owner, .. } if owner == cid || matches!(owner.as_str(), "you" | "me" | "myself" | "self"));
@@ -6565,28 +6621,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Band { target, join, rally, leave } => {
             let mine = world.band_of(cid).map(|b| b.id);
             if leave {
-                let Some(id) = mine else { return Err("you are in no band".into()) };
-                let i = world.bands.iter().position(|b| b.id == id).unwrap();
-                if world.bands[i].leader == cid {
-                    let b = world.bands.remove(i);
-                    for m in &b.members {
-                        let x = world.characters.get_mut(m).unwrap();
-                        if x.follows == cid {
-                            x.follows.clear();
-                        }
-                    }
-                    let all: Vec<&str> = std::iter::once(cid).chain(b.members.iter().map(String::as_str)).collect();
-                    log.push(tick, "band", Some(&here), &all, format!("{me} disbands their band against {}.", world.foe_name(&b.target)));
-                } else {
-                    let lead = world.bands[i].leader.clone();
-                    world.bands[i].members.retain(|m| m != cid);
-                    let x = world.characters.get_mut(cid).unwrap();
-                    if x.follows == lead {
-                        x.follows.clear();
-                    }
-                    log.push(tick, "band", Some(&here), &[cid, &lead], format!("{me} leaves {}'s band.", world.char_name(&lead)));
-                }
-                return Ok(());
+                return leave_band(world, cid, log);
             }
             if rally {
                 let Some(id) = mine.filter(|id| world.bands.iter().any(|b| b.id == *id && b.leader == cid)) else { return Err("you lead no band".into()) };
@@ -10429,7 +10464,7 @@ fn at_hand<'a>(world: &'a World, faction: &str, place: &str) -> Vec<&'a Creature
 
 /// My people at `here` and not on the road, me left out: they join my raid as one heist.
 fn crew(world: &World, me: &Character, here: &str) -> Vec<String> {
-    crate::creatures::band(world, &me.faction, here).into_iter().filter(|b| *b != me.id).collect()
+    crate::creatures::band(world, &me.faction, here).into_iter().filter(|b| *b != me.id && !holds_back(world, &world.characters[b])).collect()
 }
 
 /// A raid with no war: masked, one may fall on any other people's store. Raids need a war, and
@@ -22286,6 +22321,36 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Move { to: name, carry: Bag::new() }, "", &mut log).unwrap();
         assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Move { to: t, .. } if *t == to));
+    }
+
+    // Rule: one held to defence by their player (a Brotherhood player, Nov 15 2026: each time their
+    // folk went alone they died) strikes no one off their people's land, by option or proposal,
+    // and at home still fights whoever comes.
+    #[test]
+    fn one_held_to_defence_strikes_only_on_own_land() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let ef = w.characters["edda"].faction.clone();
+        let home = w.factions[&ef].home.clone();
+        let away = w.places.keys().find(|p| **p != home && w.places[*p].owner.is_none()).unwrap().clone();
+        let v = w.characters.keys().find(|k| *k != "edda" && w.characters[*k].faction != ef).unwrap().clone();
+        let vf = w.characters[&v].faction.clone();
+        w.factions.get_mut(&ef).unwrap().hostile.push(vf);
+        for (id, at) in [("edda", &away), (v.as_str(), &away)] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity, x.health, x.hunger, x.thirst, x.tired) = (at.clone(), false, None, 100.0, 0.0, 0.0, 0.0);
+        }
+        let attacks = |w: &World| choices(w, &c, "edda").into_iter().any(|ch| ch.template["verb"] == "attack");
+        assert!(attacks(&w), "free, the enemy here is offered");
+        w.characters.get_mut("edda").unwrap().hold = true;
+        assert!(!attacks(&w), "held, off its land no blow is offered");
+        let hit = Action::Attack { target: v.clone(), stance: "steady".into(), mercy: "rob".into(), spell: String::new() };
+        assert!(begin(&mut w, &c, "edda", hit.clone(), "", &mut log).unwrap_err().contains("defence"));
+        assert!(begin(&mut w, &c, "edda", Action::Band { target: v.clone(), join: 0, rally: false, leave: false }, "", &mut log).unwrap_err().contains("defence"));
+        for id in ["edda", v.as_str()] {
+            w.characters.get_mut(id).unwrap().place = home.clone();
+        }
+        assert!(attacks(&w), "at home, held, it fights whoever comes");
     }
 
     // Bug: Velora and Corvin "robbed" Orren as he lay senseless six times in session 494, taking
