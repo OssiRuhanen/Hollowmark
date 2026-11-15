@@ -1519,6 +1519,9 @@ function shownSet(key, now) {
   if (!p || p.value === now || state.tick > p.tick + 3) { pendingSets.delete(key); return now; }
   return p.value;
 }
+// Beside a box shown as set but not yet taken up, so it is plain that it is on its way (a player, Nov 15
+// 2026: the tick sat only in the panel's head and "did anything happen?").
+const pendingNote = (key) => (pendingSets.has(key) ? ' <span class="muted" title="Sent: taken up the next hour played">⏳ next hour</span>' : "");
 
 async function sendMessage(body, to) {
   const out = typeof to === "string" ? $(to) : to;

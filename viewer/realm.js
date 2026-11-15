@@ -145,7 +145,7 @@ function realmWar(fid, f) {
   const troops = {};
   for (const m of state.creatures) if (m.faction === fid) (troops[m.place] ||= []).push(m);
   const posts = Object.entries(troops).map(([pid, ms]) => `${esc(pname(pid))} ${ms.length}`).join(", ");
-  const folk = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => `<label><input type="checkbox" data-change="patrol" data-to="${esc(c.id)}"${shownSet(`patrol:${c.id}`, !!c.patrol) ? " checked" : ""}> ${esc(c.name)}</label>`).join(" ");
+  const folk = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => `<label><input type="checkbox" data-change="patrol" data-to="${esc(c.id)}"${shownSet(`patrol:${c.id}`, !!c.patrol) ? " checked" : ""}> ${esc(c.name)}${pendingNote(`patrol:${c.id}`)}</label>`).join(" ");
   return `${wars || `<p class="muted">Your people is at peace.${f.besieged ? "" : ""}</p>`}${f.besieged ? '<p class="bad">Your home is besieged: no other people trades at your market, your tax brings half, and every hand\'s keep is doubled.</p>' : ""}
     <h4>Troops <span class="muted">your people's hands, by where they stand</span></h4><p>${posts || "none"}</p>
     <h4>On patrol <span class="muted">at war they fight and burn by themselves where they stand; with a ship they can sail, at a harbour they fall on other peoples\' wagons coming in by sea (piracy)</span></h4><p class="checks">${folk || '<span class="muted">none of your own folk</span>'}</p>`;
@@ -157,7 +157,7 @@ function realmSpies(fid, f) {
     const lands = Object.entries(state.places).filter(([pid, p]) => p.owner === o && pid !== of.home).map(([pid, p]) => `<option value="${esc(pid)}">${esc(p.name)}</option>`).join("");
     const seen = of.stockpile ? `<div class="muted">${web >= 30 ? "Your spies report" : "Known to your people"}: treasury ${of.treasury} coins; store ${bagText(of.stockpile, 5) || "bare"}${(of.wagons || []).length ? `; wagons ${of.wagons.map((w) => (w.heading ? `to ${esc(pname(w.heading))}` : `at ${esc(pname(w.place))}`)).join(", ")}` : ""}</div>` : "";
     return `<div class="unit row" data-other="${esc(o)}"><div>${fname(o)}</div>
-      <div>Web ${meter(web, 100, "#9b7fd6")} <b>${web}</b> <label><input type="checkbox" data-change="spy" data-other="${esc(o)}"${shownSet(`spy:${fid}>${o}`, !!paid) ? " checked" : ""}> keep spies (15 coins a day)</label></div>
+      <div>Web ${meter(web, 100, "#9b7fd6")} <b>${web}</b> <label><input type="checkbox" data-change="spy" data-other="${esc(o)}"${shownSet(`spy:${fid}>${o}`, !!paid) ? " checked" : ""}> keep spies (15 coins a day)${pendingNote(`spy:${fid}>${o}`)}</label></div>
       ${seen}
       <div><select name="place"${lands ? "" : " disabled"}>${lands || "<option>no land of theirs known</option>"}</select> <button data-act="spy-claim"${web >= 60 && lands ? "" : " disabled"} title="needs a web of 60, spends 40">Forge a claim</button> <button data-act="spy" data-arg="${esc(o)}=unrest"${web >= 80 ? "" : " disabled"} title="needs a web of 80, spends 60">Stir unrest</button></div></div>`;
   }).join("");
