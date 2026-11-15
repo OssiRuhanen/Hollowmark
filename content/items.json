@@ -305,7 +305,6 @@
   "survey_chart": {"name": "surveyor's chart", "kind": "tool", "value": 35, "work": 1.6, "skills": ["exploring", "travel"], "wear": 0.06},
   "lodestone_needle": {"name": "lodestone needle", "kind": "tool", "value": 90, "work": 2.5, "skills": ["exploring"], "wear": 0.02},
   "surveyors_lamp": {"name": "surveyor's lamp", "kind": "tool", "value": 95, "work": 2.2, "skills": ["exploring"], "wear": 0.25, "lamp": 0.95, "reads_ruins": 15, "delves": 2, "trails": true},
-  "ruin_lens": {"name": "ruin-reader's lens", "kind": "tool", "value": 55, "work": 1.5, "skills": ["forgery"], "wear": 0.03, "reads_ruins": 15},
   "valley_mappa": {"weight": 1, "name": "gilded mappa of the valley", "kind": "material", "value": 180, "treasure": true},
   "astrolabe": {"name": "the First Surveyor's Astrolabe", "kind": "tool", "value": 300, "work": 2.8, "skills": ["exploring", "travel"], "wear": 0, "renown": 100},
   "gold_ring": {"name": "gold ring", "kind": "material", "value": 18, "weight": 0, "amends": 1, "token": true},

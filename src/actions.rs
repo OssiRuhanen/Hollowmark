@@ -3526,7 +3526,7 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
             let terms = if held { "you carry one".to_string() } else if lack.is_empty() { "you carry all it takes".to_string() } else { format!("you lack {}", lack.join(", ")) };
             format!("{what} ({id}, {} {}: {terms})", r.skill, r.min_skill)
         });
-        let ways: Vec<String> = [by(|d| d.reads_ruins > 0, "a ruin-reader's lens and parchment carried copy its old writing"), by(|d| d.delves > 0, "a surveyor's lamp carried finds galleries below")].into_iter().flatten().collect();
+        let ways: Vec<String> = [by(|d| d.reads_ruins > 0, "a copying cradle or surveyor's lamp and parchment carried copy its old writing"), by(|d| d.delves > 0, "a surveyor's lamp carried finds galleries below")].into_iter().flatten().collect();
         if ways.is_empty() { String::new() } else { format!(", but {} (copying takes no food)", ways.join(", and ")) }
     } else { String::new() };
     // Told food first and "searched out" last, Adanneon fetched bread Stair-Rime Barrow six times and
@@ -14443,7 +14443,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
                     format!("tales say {}{}{skill}; ", r.tale, content.item_use(&r.item))
                 }),
                 explore_level(c, content, &place.kind),
-                if RUIN_KINDS.contains(&place.kind.as_str()) { ", and here a ruin-reader's lens" } else { "" }
+                if RUIN_KINDS.contains(&place.kind.as_str()) { ", and here a copying cradle or surveyor's lamp" } else { "" }
             ),
             template: json!({"verb":"explore"}),
             args: "",
