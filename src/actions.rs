@@ -1630,7 +1630,14 @@ fn eat_now(world: &mut World, content: &Content, cid: &str) {
 }
 
 pub fn skill_level(c: &Character, skill: &str) -> u32 {
-    level(c.skills.get(skill).copied().unwrap_or(0.0))
+    let l = level(c.skills.get(skill).copied().unwrap_or(0.0));
+    if starving(c) { l / 2 } else { l }
+}
+
+/// Hunger or thirst at 100 does not kill: every skill counts at half until one eats and drinks
+/// (the user, Nov 15 2026, after Alban died of thirst marooned on Black Rock Isle).
+pub fn starving(c: &Character) -> bool {
+    c.hunger >= 100.0 || c.thirst >= 100.0
 }
 
 /// A master works faster with a flattening curve: level 9 2.5x, 25 3.5x, 100 6x. At
@@ -4265,7 +4272,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let beast = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none()).filter_map(|m| content.wild.get(&m.kind)).find(|d| d.aggressive && !d.bounty && d.species != c.species);
         let beast = beast.map_or(String::new(), |d| format!(" (DANGER: {} here falls on sleepers; sleep elsewhere)", crate::combat::a(&d.name)));
         out.push(Choice {
-            label: format!("sleep {at}{beast}{}: {h}h {rests} your {:.0}h awake", if starving { " (you are starving: sleep does not feed you, and you may not wake; get food or drink first)" } else { "" }, c.tired),
+            label: format!("sleep {at}{beast}{}: {h}h {rests} your {:.0}h awake", if starving { " (you are starving: sleep does not feed you, nor mend you; get food or drink first)" } else { "" }, c.tired),
             template: json!({"verb":"sleep","hours":0}),
             args: "hours 1-12, or 0 until rested",
         });
@@ -15003,10 +15010,10 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         let longest = near.iter().map(|(_, (h, _))| *h as f32).fold(24.0, f32::max);
         let warn = if let Some((hours, what)) = want_in(world, content, c, longest) {
             let beyond: Vec<String> = near.iter().filter(|(_, (h, _))| *h as f32 > hours).map(|(_, (h, p))| format!("{} {h}h", world.place_name(p))).collect();
-            let past = if beyond.is_empty() { String::new() } else { format!("; you would starve on the road to {}", beyond.join(", ")) };
+            let past = if beyond.is_empty() { String::new() } else { format!("; you would be starving, every skill at half, on the road to {}", beyond.join(", ")) };
             // Enna Holt, starving with bread 2h off, was told a fall on the road leaves little to
             // live on; she rested four times, slept and died (session 481).
-            if hours < 6.0 { format!(" (you carry no {what} and are starving: get {what} here or go to the nearest now; waiting or sleeping without it kills you)") } else if hours >= 24.0 && beyond.is_empty() { String::new() } else { format!(" (WARNING: you carry no {what}; you will be starving in about {hours:.0}h awake, and a fall on the road leaves you little to live on; take some first{past})") }
+            if hours < 6.0 { format!(" (you carry no {what} and are starving: get {what} here or go to the nearest now; till then every skill counts at half)") } else if hours >= 24.0 && beyond.is_empty() { String::new() } else { format!(" (WARNING: you carry no {what}; you will be starving in about {hours:.0}h awake, every skill at half; take some first{past})") }
         } else {
             String::new()
         };

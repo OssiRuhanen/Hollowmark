@@ -1122,14 +1122,14 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
             ways.push((0, h, format!("buy at the market at {} ({h}h away; {})", world.place_name(pid), goods.join(", "))));
         }
         ways.sort_by_key(|w| (w.0, w.1));
-        let left = ((100.0 - level) / rise + c.health / 4.0).floor() as u64;
+        let left = ((100.0 - level) / rise).floor() as u64;
         let go = match ways.iter().find(|w| w.0 == 0).map(|w| w.1) {
             _ if world.marooned(&c.id) => "; you are marooned: none of it is yours until one who sails takes you off".to_string(),
             None | Some(0) => String::new(),
-            Some(n) if n + 2 >= left => format!("; the nearest is {n}h away: go now, or you die on the way or here"),
             Some(n) => format!("; the nearest is {n}h away"),
         };
-        let _ = writeln!(s, "{alarm}: at 100 you lose 4 health an hour; you have about {left} hours to live{go}; rest and sleep do not feed you. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).map(|w| w.2.clone()).collect::<Vec<_>>().join("\n  - "));
+        let when = if level >= 100.0 { "STARVING NOW: every skill of yours counts at half until you eat and drink".to_string() } else { format!("at 100, in about {left}h, every skill of yours counts at half until you eat and drink") };
+        let _ = writeln!(s, "{alarm}: {when}{go}; rest and sleep do not feed you. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).map(|w| w.2.clone()).collect::<Vec<_>>().join("\n  - "));
     }
     let best = masters(world, content, c);
     let mut known: Vec<(&String, &f32)> = c.skills.iter().filter(|(_, x)| level(**x) > 2).collect();
@@ -1150,7 +1150,8 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         format!("{k} {}{top}{mark}", level(**x))
     }).collect();
     let lesser = if lesser > 0 { format!(", and {lesser} lesser") } else { String::new() };
-    let _ = writeln!(s, "Skills: {}{lesser}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
+    let half = if actions::starving(c) && world.has_needs(c) { " (STARVING: each counts at half now)" } else { "" };
+    let _ = writeln!(s, "Skills: {}{lesser}{half}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
     let total = actions::skill_total(c);
     // Only the night plans what fades (variant evens_together won by day, session 1446).
     if all_skills && total + 50 > actions::SKILL_CAP {

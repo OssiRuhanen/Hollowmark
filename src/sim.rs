@@ -632,38 +632,7 @@ impl<'a> Sim<'a> {
                 actions::hurt(&mut self.world, self.content, &id, harm, "exhaustion", &mut self.log);
             }
             let c = &self.world.characters[&id];
-            let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
-            // Hunger does not finish one lying senseless, who can do nothing about it: Will and Beard,
-            // beaten down far from home by a Rat King and an orc that took their food and water, died
-            // of thirst before they came round (sessions 625, 629). Awake, they may still save themselves.
-            let harm = if actions::senseless(c) { 4.0f32.min(c.health - 1.0) } else { 4.0 };
-            // A gather of food pays only at its end: Archeon, starving at 20 health, fished 6h at the
-            // Stair and died the hour his 5 fish came in (session 879). One who would not live to its
-            // end stops with what they have and eats it. The needs come before the hour's work ends:
-            // Seraphine, at 6 health, drew water 2h at the Ashen Ruins and died the hour it came in (session 1425).
-            let food = match c.activity.as_ref().map(|a| (&a.action, a.ends)) {
-                Some((Action::Gather { item, .. }, ends)) => self.content.items.get(item).is_some_and(|d| d.hunger > 0 || d.thirst > 0) && c.health <= harm * (ends.saturating_sub(tick) + 1) as f32,
-                _ => false,
-            };
-            if starving && food {
-                actions::complete(&mut self.world, self.content, &id, &mut self.log);
-                auto_consume(self.world.characters.get_mut(&id).unwrap(), self.content);
-            }
-            let c = &self.world.characters[&id];
-            let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
-            if starving && harm > 0.0 {
-                actions::hurt(&mut self.world, self.content, &id, harm, "hunger and thirst", &mut self.log);
-                // Hunger wakes a sleeper before it kills: Beard, worn past bearing and starving, dropped
-                // asleep at the Crossroads and died 12h later without waking (session 824).
-                let c = &self.world.characters[&id];
-                if c.alive && c.asleep && c.health < 30.0 && !actions::senseless(c) {
-                    actions::interrupt(&mut self.world, self.content, &id, &mut self.log);
-                    let c = self.world.characters.get_mut(&id).unwrap();
-                    (c.asleep, c.activity) = (false, None);
-                    let (place, text) = (c.place.clone(), format!("{} wakes, weak with hunger and thirst: food and drink now, or death.", c.name));
-                    self.log.push(tick, "woke", Some(&place), &[&id], text);
-                }
-            } else if !starving {
+            if !actions::starving(c) {
                 let c = self.world.characters.get_mut(&id).unwrap();
                 let mend = if c.boons.contains_key("mend") { 2.0 } else { 0.0 };
                 let rest = if !sick && c.hunger < 70.0 && c.thirst < 70.0 { if c.asleep { 2.0 } else { 0.5 } } else { 0.0 };
@@ -3927,32 +3896,25 @@ mod tests {
         assert_eq!(sim.world.characters["edda"].reflected, 30);
     }
 
-    // Bug: Archeon, starving at 20 health, fished 6h and died the hour his fish came in (session 879).
+    // Rule: hunger and thirst at 100 never kill; every skill counts at half instead (the user, Nov 15
+    // 2026, after Alban died of thirst marooned on Black Rock Isle, session 1608).
     #[test]
-    fn a_starving_gatherer_of_food_stops_to_eat_before_dying() {
+    fn starving_halves_skills_and_never_kills() {
         let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
         let content = Content::load(&content_dir).unwrap();
         let def = crate::content::load_world_def(&content_dir, &content).unwrap();
         let mut world = World::from_def(&def, &content);
-        let (pid, item) = world.places.iter().flat_map(|(p, pl)| pl.resources.iter().map(move |r| (p, r))).find(|(_, r)| r.building.is_none() && r.def.stock >= 20.0 && content.items[&r.def.item].hunger > 0).map(|(p, r)| (p.clone(), r.def.item.clone())).unwrap();
-        world.tick = 30;
         let c = world.characters.get_mut("edda").unwrap();
-        (c.place, c.inventory, c.activity, c.asleep, c.tired) = (pid, Bag::new(), None, false, 0.0);
+        (c.inventory, c.chest, c.activity, c.asleep, c.hunger, c.thirst, c.health) = (Bag::new(), Bag::new(), None, false, 100.0, 100.0, 3.0);
+        c.skills.insert("farming".into(), 9999.0);
+        let full = crate::state::level(9999.0);
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
-        actions::begin(&mut sim.world, sim.content, "edda", Action::Gather { item: item.clone(), hours: 6, at: None }, "", &mut sim.log).unwrap();
-        sim.world.tick += 3;
-        let c = sim.world.characters.get_mut("edda").unwrap();
-        (c.hunger, c.health) = (100.0, 10.0);
-        sim.needs();
+        for _ in 0..48 {
+            sim.needs();
+        }
         let c = &sim.world.characters["edda"];
-        assert!(c.alive && c.activity.is_none() && c.hunger < 100.0);
-        // Nor in the gather's last hour (Seraphine, session 1425).
-        actions::begin(&mut sim.world, sim.content, "edda", Action::Gather { item, hours: 2, at: None }, "", &mut sim.log).unwrap();
-        sim.world.tick = sim.world.characters["edda"].activity.as_ref().unwrap().ends;
-        let c = sim.world.characters.get_mut("edda").unwrap();
-        (c.hunger, c.health, c.inventory) = (100.0, 3.0, Bag::new());
-        sim.needs();
-        assert!(sim.world.characters["edda"].alive);
+        assert!(c.alive && c.health >= 3.0, "{}", c.health);
+        assert_eq!(actions::skill_level(c, "farming"), full / 2);
     }
 
     // Rule: one of a people with nothing to eat eats from the muster hardtack another of them carries
