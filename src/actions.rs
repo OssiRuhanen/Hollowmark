@@ -10300,6 +10300,20 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
 /// session 1313), while the night never said what losing costs.
 pub const RAID_LOSS: u32 = 15;
 
+/// The share of a store's treasury a won raid takes in all, in 100, shared among the raiders, and
+/// what a raid costs each raider won or lost (the user, Nov 15 2026: the Pact raided the Brotherhood
+/// some 18 times in ten days, each raider pocketing a twentieth, until 2,245 coins were none, and no
+/// raider was ever hurt winning: "raids a percentage, so not all goes; attacking really costs even
+/// at an advantage, and walls can kill an attacker").
+pub const RAID_TAKE: u32 = 10;
+
+/// Health each raider loses: 5 even in an easy win, more the closer the fight (a loss as the closest),
+/// and the store's walls shoot their defense among the raiders, so a weak raider may fall.
+pub fn raid_toll(atk: i32, def: i32, wall: i32, n: usize, won: bool) -> u32 {
+    let close = if won { (RAID_LOSS as i32 * def / atk.max(1)).clamp(0, RAID_LOSS as i32) as u32 } else { RAID_LOSS };
+    5 + close + (wall.max(0) as u32) / n.max(1) as u32
+}
+
 /// A side's strength in a raid on a roll of 1-20: from three quarters of it to near five, and the roll.
 /// The dice were 1-20 beside sides of 500 to 2,000, so a raid was lost or won before it began: Nick's
 /// band of three read "507 against 712: win 0 times in 100", a fourth made it 100, and it gathered
@@ -10329,6 +10343,13 @@ pub fn who_carries<'a>(world: &'a World, content: &Content, c: &Character, side:
         names.push(o.id.as_str());
     }
     (!names.is_empty()).then_some((names, sum))
+}
+
+/// What a raid on the store at `home` costs each raider of `c`'s side here, won and lost.
+pub fn raid_cost(world: &World, content: &Content, c: &Character, home: &str, atk: i32, def: i32) -> String {
+    let (wall, n) = (world.defense_at(home, content), crew(world, c, &c.place).len() + 1);
+    let walls = if wall >= 5 * n as i32 { format!(", {} of it their walls' shot", wall / n as i32) } else { String::new() };
+    format!("won, it costs each raider about {} health, lost {}{walls}", raid_toll(atk, def, wall, n, true), raid_toll(atk, def, wall, n, false))
 }
 
 /// Whether the best roll of the attack beats the worst roll of the defense.
@@ -10692,11 +10713,11 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     if atk > def {
         let carry = 8 * raiders.len() as u32 + my_minions.len() as u32 * 6;
         let stolen = steal(world, content, &fid, want, carry);
-        // A twentieth of their treasury for each raider, into each raider's own purse: the leader
+        // A share of their treasury for each raider, into each raider's own purse: the leader
         // took it all, and the Pact, its members saving private purses, would join no band without
         // "agreed equal shares" (no raid in 20 sessions, w1 session 1253).
         let f = world.factions.get_mut(&fid).unwrap();
-        let share = (f.treasury / 20).min(f.treasury / raiders.len() as u32);
+        let share = f.treasury * RAID_TAKE / 100 / raiders.len() as u32;
         f.treasury -= share * raiders.len() as u32;
         char_give(world.characters.get_mut(cid).unwrap(), &stolen);
         for r in &raiders {
@@ -10704,6 +10725,10 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         }
         for d in &defenders {
             hurt(world, content, d, 6.0, &me.name, log);
+        }
+        let toll = raid_toll(atk, def, world.defense_at(&here, content), raiders.len(), true);
+        for r in &raiders {
+            hurt(world, content, r, toll as f32, &format!("the defenders of {fname}"), log);
         }
         let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
         let each = if raiders.len() > 1 { format!(", and each raider pockets {share} coins of their treasury") } else { String::new() };
@@ -10729,8 +10754,9 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         }
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to raid {} but is driven off.", me.name, fname), json!({"success": false, "attack": atk, "defense": def}));
+        let toll = raid_toll(atk, def, world.defense_at(&here, content), raiders.len(), false);
         for r in &raiders {
-            hurt(world, content, r, RAID_LOSS as f32, &format!("the defenders of {fname}"), log);
+            hurt(world, content, r, toll as f32, &format!("the defenders of {fname}"), log);
         }
     }
     if masked {
@@ -14034,12 +14060,12 @@ pub fn raid_prize(world: &World, content: &Content, fid: &str) -> String {
         left -= t;
     }
     let top: Vec<String> = goods.iter().take(3).map(|(k, n)| format!("{n} {} {}c", content.item_name(k), value(k))).collect();
-    let share = f.treasury / 20;
+    let share = f.treasury * RAID_TAKE / 100;
     match (top.is_empty(), share) {
         (true, 0) => "their store and treasury bare, nothing to take".into(),
-        (true, s) => format!("their store bare, each raider takes {s} coins of their treasury"),
+        (true, s) => format!("their store bare, {s} coins of their treasury shared among you"),
         (false, 0) => format!("each raider carries off 8 goods, dearest first (their {}: some {worth} coins' worth)", top.join(", ")),
-        (false, s) => format!("each raider carries off 8 goods, dearest first (their {}: some {worth} coins' worth), and {s} coins of their treasury", top.join(", ")),
+        (false, s) => format!("each raider carries off 8 goods, dearest first (their {}: some {worth} coins' worth), and {s} coins of their treasury shared among you", top.join(", ")),
     }
 }
 
@@ -14220,7 +14246,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             over += " (masked, no war needed: only your masked people here join; the blame falls on your mask's people unless one awake sees through)";
         }
         out.push(Choice {
-            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, {}{treasures}, and one of their people's secrets; a loss costs each raider {RAID_LOSS} health; then no theft for a while", raid_chance(atk, def), raid_prize(world, content, &fid)),
+            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, {}{treasures}, and one of their people's secrets; {}; then no theft for a while", raid_chance(atk, def), raid_prize(world, content, &fid), raid_cost(world, content, c, &c.place, atk, def)),
             template: json!({"verb":"raid","want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -14250,7 +14276,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         out.push(Choice {
-            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, {}; a loss costs each raider {RAID_LOSS} health", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), raid_prize(world, content, &fid)),
+            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, {}; {}", if world.is_hostile(&fid, &c.faction) { "" } else { "masked " }, world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), raid_prize(world, content, &fid), raid_cost(world, content, c, &home, atk, asleep)),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -19117,6 +19143,9 @@ mod tests {
         }
         assert_eq!(w.factions[&fid].treasury, 1800, "no raid was won");
         assert_eq!((w.characters["grist"].coins, w.characters[&other].coins), (100, 100));
+        // Rule (the user, Nov 15 2026): a won raid takes a tenth in all, and costs each raider health.
+        assert!(w.characters["grist"].health <= 95.0 && w.characters[&other].health <= 95.0);
+        assert!(raid_toll(500, 50, 0, 5, true) < raid_toll(100, 90, 0, 5, true) && raid_toll(500, 50, 100, 2, true) >= 55);
     }
 
     // Rule: wild beasts wound but never kill, so people can always flee.

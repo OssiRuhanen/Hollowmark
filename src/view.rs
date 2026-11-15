@@ -1317,7 +1317,7 @@ fn rich_purse(world: &World, content: &Content, c: &Character) -> String {
     if let Some((_, o)) = purse.filter(|_| taker(c)) {
         let (_, atk, def, _, _) = actions::raid_sides(world, content, c, &o.home).unwrap();
         let at = hours.get(&o.home).map_or(String::new(), |h| format!(" ({h}h away)"));
-        return format!("Richest enemy purse: {} keeps {} coins at {}{at} [{}]; a won raid there in person puts a twentieth of it into each raider's own purse (you {atk}, all your people as one heist {}, vs their defense {def}).", o.name, o.treasury, world.place_name(&o.home), o.home, atk + heist_help(world, content, c, &o.home)) + "\n";
+        return format!("Richest enemy purse: {} keeps {} coins at {}{at} [{}]; a won raid there in person takes a tenth of it, shared among the raiders (you {atk}, all your people as one heist {}, vs their defense {def}).", o.name, o.treasury, world.place_name(&o.home), o.home, atk + heist_help(world, content, c, &o.home)) + "\n";
     }
     String::new()
 }
@@ -2845,10 +2845,10 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
                 let with = all + more.iter().map(|k| k.0).sum::<i32>();
                 let fuller = actions::raid_chance(with, g.defense - carried * g.walls);
                 let ask = if more.is_empty() || fuller <= now { String::new() } else { format!("; joined by {} of your people, about {with}: {fuller} times in 100 (ask them in talk)", more.iter().map(|k| k.1.id.as_str()).collect::<Vec<_>>().join(", ")) };
-                format!(" As spied Day {} (defense {}), the {} of you ({all}) win it {now} times in 100{gear}{ask}; lost, it costs each {} health, no more.", day_of(t), g.defense, band.len(), actions::RAID_LOSS)
+                format!(" As spied Day {} (defense {}), the {} of you ({all}) win it {now} times in 100{gear}{ask}; won, it costs each about {} health, lost {}.", day_of(t), g.defense, band.len(), actions::raid_toll(all, g.defense, g.walls, band.len(), true), actions::raid_toll(all, g.defense, g.walls, band.len(), false))
             });
-            let prize = world.factions[&b.target].treasury / 20;
-            let prize = if prize < 50 { String::new() } else { format!(" A won raid puts about {prize} coins in each raider's purse.") };
+            let prize = world.factions[&b.target].treasury * actions::RAID_TAKE / 100;
+            let prize = if prize < 50 { String::new() } else { format!(" A won raid takes about {prize} coins of their treasury, shared among the raiders.") };
             let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your people there raid as one. You alone decide.{fed}", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
         }
         Some(b) if b.leader == c.id && world.characters.get(&b.target).is_some_and(crate::wyrm::is) => {
@@ -3498,7 +3498,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let n = 1 + members.len().saturating_sub(1).min(3) as u32;
         // Every treasury stood near 0 while the stores held thousands in goods, and the night named no
         // prize at all (session 1589): it names what a won raid carries off instead.
-        let prize = if o.treasury < 1000 { format!(" A won raid there: {}.", actions::raid_prize(world, content, fid)) } else { format!(" The valley says its treasury holds about {} coins: a won raid puts a twentieth of it into each raider's own purse, about {} coins each, {} for {}.", (o.treasury + 500) / 1000 * 1000, o.treasury / 20, o.treasury / 20 * n, if n > 1 { format!("{n} of you") } else { "you".into() }) };
+        let prize = if o.treasury < 1000 { format!(" A won raid there: {}.", actions::raid_prize(world, content, fid)) } else { format!(" The valley says its treasury holds about {} coins: a won raid takes a tenth of it, about {} coins, shared among {}.", (o.treasury + 500) / 1000 * 1000, o.treasury * actions::RAID_TAKE / 100, if n > 1 { format!("{n} of you") } else { "you".into() }) };
         // The Pact schemed 1500 days to "recover the stolen Wardens' charts", its thief traced to the
         // Stair, and its night named only coins there: six chart pieces lay in that store (w1, session 1259).
         let treasures: Vec<String> = o.stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).map(|(k, _)| content.item_name(k)).collect();
@@ -3545,7 +3545,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             (p, pg) => format!("{who} win {p} times in 100 ({pg} with ladder and firepot)"),
         };
         // Losing was never said, and the Pact held every raid for "a safe return" (session 1313).
-        let odds = if odds.starts_with("beyond") { odds } else { format!("{odds}; a raid lost only drives you off, {} health each", actions::RAID_LOSS) };
+        let odds = if odds.starts_with("beyond") { odds } else { format!("{odds}; a raid costs each raider health even won (5, more the closer the fight, and their walls' shot shared among you), lost {} and the walls'", 5 + actions::RAID_LOSS) };
         if seen.is_some() {
             let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.{siege}{prize}", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
             continue;
