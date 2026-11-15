@@ -1634,7 +1634,7 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
 fn walls_line(world: &World, content: &Content, c: &Character) -> String {
     let Some((fid, atk, def, _, awake)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| actions::raid_chance(*a, *d) < actions::RAID_FLOOR) else { return String::new() };
     // Who sleeps does not stand, and no thief at a gate was told so (w1, session 1358).
-    let folk = actions::home_stand(awake.iter().map(|d| actions::strength(&world.characters[d], content)).sum());
+    let folk: i32 = awake.iter().map(|d| actions::strength(&world.characters[d], content)).sum();
     let wall = world.defense_at(&c.place, content);
     let times = 3 - if actions::ladder(c, content).is_some() { 2 } else { 0 } - if actions::firepot(c, content).is_some() { 1 } else { 0 };
     let guards: i32 = world.creatures.iter().filter(|m| m.place == c.place && m.faction.as_deref() == Some(fid.as_str())).map(|m| world.minion_strength(m)).sum();

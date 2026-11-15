@@ -10461,7 +10461,7 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
     let guards = if tower(me, content).is_some() { guards / 2 } else { guards };
     let walls = 3 - if ladder(me, content).is_some() { 2 } else { 0 } - if firepot(me, content).is_some() { 1 } else { 0 };
     let rammed = ram(me, content).and(world.strongest_wall(here, content)).map_or(0, |(_, d)| d);
-    let def = home_stand(defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>()) + guards + (world.defense_at(here, content) - rammed) * walls + world.banner(&fid, here, content);
+    let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + (world.defense_at(here, content) - rammed) * walls + world.banner(&fid, here, content);
     Some((fid, atk, def, mine.iter().map(|m| m.id).collect(), defenders))
 }
 
@@ -10478,20 +10478,13 @@ pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &s
 /// stand, as against a person's raid. Minions are 10-26 strong and counted every folk, so the Stair
 /// stood some 640 against the Pact's ten (about 120) and no minion raid was made (w1, session 1364).
 pub fn minion_raid_defense(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
-    let awake = crate::creatures::band_strength(world, content, &crate::creatures::band(world, fid, place));
-    settlement_defense(world, content, fid, place) - home_folk(world, content, fid, place) + if world.factions.get(fid).is_some_and(|f| f.home == place) { home_stand(awake) } else { awake }
+    settlement_defense(world, content, fid, place) - home_folk(world, content, fid, place) + crate::creatures::band_strength(world, content, &crate::creatures::band(world, fid, place))
 }
 
-/// What a people's folk at `place` stand in its defense, awake or asleep; at their home, half again.
+/// What a people's folk at `place` stand in its defense, awake or asleep, as anywhere: no home
+/// ground (the user, Nov 15 2026: the defenders' edge at home was a bad move, even rules are better).
 fn home_folk(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
-    let sum = world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum();
-    if world.factions.get(fid).is_some_and(|f| f.home == place) { home_stand(sum) } else { sum }
-}
-
-/// Folk defending their own people's store stand half again their strength (the user, Nov 15 2026:
-/// the Pact, twelve to the Brotherhood's four, raided its store some 18 times in ten days).
-pub fn home_stand(folk: i32) -> i32 {
-    folk * 3 / 2
+    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum()
 }
 
 /// A people's home as counted now. A raid passes the asleep by (creatures::band), but every count
@@ -10576,7 +10569,7 @@ pub fn raid_by_dark(world: &World, content: &Content, c: &Character, home: &str)
     }
     let (fid, me, def, _, awake) = raid_sides(world, content, &kitted, home)?;
     let atk = me + crate::creatures::band_strength(world, content, &raid_crew(world, content, c, &c.place, &fid));
-    Some((fid, atk, def - home_stand(crate::creatures::band_strength(world, content, &awake)), def))
+    Some((fid, atk, def - crate::creatures::band_strength(world, content, &awake), def))
 }
 
 /// Set out to steal in on the enemy home `on` with one's people here: all march together, past its
@@ -15696,7 +15689,6 @@ mod tests {
         crate::war::dawn(&mut w, &c, &mut log);
         assert!(w.relation(a, b) > before);
         assert!(crate::war::balance_line(&w, &c, a).contains("mightiest"));
-        assert_eq!(home_stand(100), 150);
     }
 
     // Rule (grand strategy, Nov 10 2026): a war is counted and ends: at 100 the leader takes the land it

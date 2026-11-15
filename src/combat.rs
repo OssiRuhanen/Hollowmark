@@ -255,9 +255,6 @@ pub fn sheet<'a>(c: &Character, content: &'a Content) -> (Vec<&'a str>, String) 
     (gear.into_iter().map(|g| g.0).collect(), format!("{how}hit {:+} on a d20, blows {}d{}{bonus}, foes need {} to hit you{heavy}", f.hit, f.dice.0, f.dice.1, f.ac))
 }
 
-/// What one at their own people's home adds to hit (and 1 to be hit): see hold_seats.
-pub const HOME_HIT: i32 = 2;
-
 /// A people's guards at its home, and its minions holding the place, as fighters on `side`: they
 /// stand with their people in any fight there. Corvin Shadeblade killed and robbed five at Ashford
 /// in one session while guards stood by only for the store (lab captive2).
@@ -273,14 +270,9 @@ pub fn guards(world: &World, content: &Content, fid: &str, place: &str, side: us
 /// like any wanderer (the user, Oct 30 2026: at home he defends to the last).
 /// One in fetters cannot run: Adanneon, Jaquki's captive, got away from Father Cain's attack and
 /// so walked free (chat note 108.2).
-/// One at their own people's home fights on known ground: +2 to hit, +1 to be hit (the user, Nov 15
-/// 2026: the Pact, twelve to the Brotherhood's four, won every fight; the defender at home should hold).
 pub fn hold_seats(world: &World, fighters: &mut [Fighter]) {
     for f in fighters.iter_mut() {
         let Some(c) = world.characters.get(&f.id) else { continue };
-        if world.factions.get(&c.faction).is_some_and(|x| x.home == c.place) {
-            (f.hit, f.ac) = (f.hit + HOME_HIT, f.ac + 1);
-        }
         if world.holds_seat(c) {
             (f.stands, f.flee) = (true, 0.0);
         } else if actions::fettered_by(world, c).is_some() {
