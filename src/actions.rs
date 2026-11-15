@@ -13842,7 +13842,9 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                             Some((names, sum)) => format!("; with {} also: {sum}, win {}", names.join(", "), raid_chance(sum, def)),
                             None => String::new(),
                         };
-                        format!("with you {side} vs their store's defense about {def}: win {} in 100{more}, a twentieth of their {} coins to each raider{treasures}", raid_chance(side, def), f.treasury)
+                        // Bob's band of 5 read "a twentieth of their 1 coins to each raider" against a store
+                        // of 297 iron ingots and 154 wyrm scales, and went baking (session 1589).
+                        format!("with you {side} vs their store's defense about {def}: win {} in 100{more}; {}{treasures}", raid_chance(side, def), raid_prize(world, content, &b.target))
                     }
                     None if crate::wyrm::is(&world.characters[&b.target]) => match world.wyrm.bane.as_ref() {
                         Some(k) if c.inventory.get(k).is_some_and(|n| *n > 0) => format!("you bear {k}, the one blade that wounds it, in its lair"),

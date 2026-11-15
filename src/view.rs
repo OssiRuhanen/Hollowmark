@@ -3496,7 +3496,9 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // 20 sessions of war passed with no raid while the Pact weighed only the Stair's defense, never
         // the Brotherhood's 353,000 coins behind it (w1, session 1226): the night names the prize.
         let n = 1 + members.len().saturating_sub(1).min(3) as u32;
-        let prize = if o.treasury < 1000 { String::new() } else { format!(" The valley says its treasury holds about {} coins: a won raid puts a twentieth of it into each raider's own purse, about {} coins each, {} for {}.", (o.treasury + 500) / 1000 * 1000, o.treasury / 20, o.treasury / 20 * n, if n > 1 { format!("{n} of you") } else { "you".into() }) };
+        // Every treasury stood near 0 while the stores held thousands in goods, and the night named no
+        // prize at all (session 1589): it names what a won raid carries off instead.
+        let prize = if o.treasury < 1000 { format!(" A won raid there: {}.", actions::raid_prize(world, content, fid)) } else { format!(" The valley says its treasury holds about {} coins: a won raid puts a twentieth of it into each raider's own purse, about {} coins each, {} for {}.", (o.treasury + 500) / 1000 * 1000, o.treasury / 20, o.treasury / 20 * n, if n > 1 { format!("{n} of you") } else { "you".into() }) };
         // The Pact schemed 1500 days to "recover the stolen Wardens' charts", its thief traced to the
         // Stair, and its night named only coins there: six chart pieces lay in that store (w1, session 1259).
         let treasures: Vec<String> = o.stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).map(|(k, _)| content.item_name(k)).collect();
