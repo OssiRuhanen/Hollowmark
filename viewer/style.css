@@ -42,7 +42,7 @@ nav button.active { color: var(--ink); border-color: var(--line); background: va
 #feedback { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; width: min(480px, calc(100vw - 32px)); padding: 16px; }
 #feedback::backdrop, #full-text::backdrop { background: #0008; }
 #full-text { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; width: min(560px, calc(100vw - 32px)); max-height: 80vh; padding: 16px; line-height: 1.5; white-space: pre-wrap; }
-#full-text .feedback-row { white-space: normal; margin-top: 12px; }
+#full-text .feedback-row { white-space: normal; margin-top: 12px; position: sticky; bottom: -16px; padding: 8px 0 4px; background: var(--panel); }
 button.more { background: none; border: 0; padding: 0 2px; font: inherit; color: var(--gold); cursor: pointer; }
 button.more:hover { text-decoration: underline; }
 #feedback h3 { margin: 0 0 6px; font-family: var(--serif); color: var(--gold); }
@@ -161,7 +161,7 @@ details.fold summary, #logos-full summary { cursor: pointer; opacity: .75; paddi
 ul.plain { margin: 4px 0; padding-left: 18px; }
 ul.note { margin: 3px 0 0; padding-left: 16px; }
 ul.note li { margin: 2px 0; }
-.close { float: right; background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; cursor: pointer; padding: 2px 8px; }
+.close { position: sticky; top: 0; z-index: 2; float: right; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); border-radius: 6px; cursor: pointer; padding: 2px 8px; }
 
 .filters { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
 select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
