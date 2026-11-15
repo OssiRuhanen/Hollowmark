@@ -1028,7 +1028,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // Vaelith offered the market a jawbone axe her armoury lent her 3 times in session 1464: her pack never said so.
     let lent: Vec<String> = c.lent.keys().filter(|k| c.inventory.get(*k).is_some_and(|n| *n > 0)).map(|k| content.item_name(k)).collect();
     let lent = if lent.is_empty() { String::new() } else { format!(" Lent by your people's armoury (no market buys it): {}.", lent.join(", ")) };
-    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}{lent}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    // Alban sold the riding horse his whisper had sent him for, to buy a sword: "a horse in my hands is
+    // worth less than the blade I need" (session 1582); his pack said only "1 riding horse".
+    let road = actions::boots(c, content).filter(|(_, w)| *w > 1.0).map_or(String::new(), |(k, w)| format!(" Roads go {w}x as fast with your {}.", content.item_name(k)));
+    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}{road}{lent}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
     // Sessions 1221-1230: Mikey, Jaquki, Jack and Pete, shown their one sword and harp here, cried them
     // at 0 sixteen times and wrote "keep my working sword out of trade" into goals: one worn or working piece is not stock.
@@ -2143,7 +2146,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     if day {
         return String::new();
     }
-    let mut pays: Vec<(u32, String)> = c.inventory.keys().filter(|k| !actions::last_boat(content, c, k))
+    let mut pays: Vec<(u32, String)> = c.inventory.keys().filter(|k| !actions::last_ride(content, c, k))
         .map(|k| (actions::caravan_pays(world, content, k), content.item_name(k)))
         .filter(|(p, _)| *p > 0)
         .collect();

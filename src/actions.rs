@@ -1704,7 +1704,7 @@ fn explore_level(c: &Character, content: &Content, kind: &str) -> u32 {
 }
 
 /// Boots name "travel" in their skills; iron tools do not shorten a road.
-fn boots<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+pub fn boots<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     c.inventory
         .iter()
         .filter(|(_, n)| **n > 0)
@@ -11416,11 +11416,13 @@ pub fn caravan_pays(world: &World, content: &Content, item: &str) -> u32 {
 /// against a 5- or 13-coin purse, one got it and 15 sales failed.
 pub const CARAVAN_SPENT: u32 = 20;
 
-/// One's last boat, which no buyer's list offers to take (it is still sold by name): Adanneon built a
-/// skiff of 12 plank, 2 rope and 2 pitch and sold it at the top of the market's list for 23-29 coins
-/// some 15 times in sessions 1540-1584, against his goal to keep it (chat note 358.1).
-pub fn last_boat(content: &Content, c: &Character, item: &str) -> bool {
-    content.items.get(item).is_some_and(|d| d.sails) && c.inventory.get(item).copied().unwrap_or(0) <= 1
+/// One's last boat, or the one horse or boots that set one's pace, which no buyer's list offers to take
+/// (it is still sold by name): Adanneon built a skiff of 12 plank, 2 rope and 2 pitch and sold it at the
+/// top of the market's list for 23-29 coins some 15 times in sessions 1540-1584, against his goal to
+/// keep it (chat note 358.1); Iven tamed a horse and sold it there in the same answer that said "I won't
+/// sell the horse" (session 1503), and every riding horse in w1 went that way.
+pub fn last_ride(content: &Content, c: &Character, item: &str) -> bool {
+    c.inventory.get(item).copied().unwrap_or(0) <= 1 && (content.items.get(item).is_some_and(|d| d.sails) || boots(c, content).is_some_and(|(k, w)| k == item && w > 1.0))
 }
 
 /// Goods a line of one's goals, plan, path, whispers or a fellow's ask names, where that line says
@@ -11449,7 +11451,7 @@ pub fn kept_back(world: &World, content: &Content, c: &Character, goods: &Bag) -
 /// What in a pack the caravan would buy one of now, with its price: "bread 2c, hide 1c".
 fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
     let kept = kept_back(world, content, c, &c.inventory);
-    c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0) && !last_boat(content, c, k) && !kept.contains(*k)).map(|(k, _)| k)
+    c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0) && !last_ride(content, c, k) && !kept.contains(*k)).map(|(k, _)| k)
         .map(|k| (k, caravan_pays(world, content, k)))
         .filter(|(_, p)| *p > 0 && *p <= world.caravan.purse)
         .map(|(k, p)| format!("{} {p}c", content.item_name(k)))
@@ -21500,7 +21502,7 @@ mod tests {
     #[test]
     // Bug (chat note 358.1): Adanneon sold the skiff he had just built, first on the market's list, some
     // 15 times; one's last boat is offered to no buyer, a second one is, and it still sells by name.
-    fn the_market_does_not_offer_to_buy_ones_last_boat() {
+    fn the_market_does_not_offer_to_buy_ones_last_ride() {
         let (mut w, c) = world();
         let mut log = Log::default();
         crate::economy::open_markets(&mut w, &mut log);
@@ -21514,6 +21516,9 @@ mod tests {
         assert!(label(&w).contains("fishing skiff"), "{}", label(&w));
         crate::economy::trade(&mut w, &c, "edda", &Bag::from([("skiff".to_string(), 2)]), &Bag::new(), &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("skiff"), None);
+        // Bug (session 1503): Iven sold the horse he had tamed, first on the list, saying he would keep it.
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "horse", 1);
+        assert!(!label(&w).contains("riding horse"), "{}", label(&w));
     }
 
     #[test]
