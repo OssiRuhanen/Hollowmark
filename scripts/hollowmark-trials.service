@@ -1,0 +1,13 @@
+[Unit]
+Description=Hollowmark trial loop: ideas built, played in shadows of w1, judged, put live (scripts/trial.sh)
+After=network-online.target
+
+[Service]
+# Runs from the host worktree (origin/main as the host checks it out); builds in ../hollowmark-trial.
+ExecStart=%h/projects/hollowmark-host/scripts/trial.sh %h/projects/hollowmark/worlds/w1
+Restart=on-failure
+RestartSec=600
+Environment=PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target

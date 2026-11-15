@@ -237,6 +237,15 @@ Rules:
 - The live state.json must keep loading. Never rename or remove a
   building or place it uses; an item leaves only through
   content/retired.json; give new fields serde defaults.
+- Trials: a bolder change than one wake should put live untried (an engine
+  rule, a new way between peoples, anything a player proposed that is too
+  big for now) goes to the trial loop instead: write it as
+  {OUT}/trial-<short-name>.md, 5-15 lines: what to change, why (what you saw),
+  what it should bring about in the world. Opus builds it, plays it from the
+  live world's last snapshots beside what the world really did, and puts it
+  live if it works. Changes put live so are in {WORLD}/trials/live.jsonl; if
+  one of them has harmed the world, your change may be its revert
+  (`git revert <commit>`, the message saying what harm you saw).
 - Rules in content/ (resource rates and caps, recipes, buildings, species)
   reach the live world at the next session; amounts already there stay.
 - `scripts/gate.sh {WORLD}` must pass before you commit.

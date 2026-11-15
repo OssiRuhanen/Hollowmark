@@ -13,6 +13,7 @@
 set -euo pipefail
 main=$(dirname "$(realpath "$(git rev-parse --git-common-dir)")")
 w1=$main/worlds/w1
+here=$(dirname "$(realpath "$0")")
 if [ "${1:-}" = --play ]; then   # one shadow: <out> <session> <ticks> <tree>
   s=$2/s-$3; end=$(( $(jq -r "select(.session == $3) | .start_tick" "$w1/sessions.jsonl") + $4 ))
   cd "$5"
@@ -26,8 +27,8 @@ if [ "${1:-}" = --play ]; then   # one shadow: <out> <session> <ticks> <tree>
 fi
 if [ "${1:-}" = --all ]; then    # all of a trial's shadows, then the comparison
   out=$2
-  xargs -P "${SHADOW_MAX:-2}" -L 1 "$main/scripts/shadow.sh" --play "$out" < "$out/runs" || true
-  python3 "$main/scripts/shadow_compare.py" "$out" "$w1" > "$out/compare.md"
+  xargs -P "${SHADOW_MAX:-2}" -L 1 "$here/shadow.sh" --play "$out" < "$out/runs" || true
+  python3 "$here/shadow_compare.py" "$out" "$w1" > "$out/compare.md"
   while read -r _ _ tree; do git -C "$main" worktree remove --force "$tree"; done < "$out/runs"
   rm -f "$out"/s-*/hollowmark
   exit 0
@@ -93,5 +94,7 @@ done
 cat "$out/about.txt"
 
 # Play them, SHADOW_MAX at a time, then compare and clear the trees away.
-setsid nohup "$main/scripts/shadow.sh" --all "$out" > "$out/driver.log" 2>&1 < /dev/null &
+# SHADOW_WAIT=1 plays them here and returns when the comparison is written (scripts/trial.sh).
+if [ -n "${SHADOW_WAIT:-}" ]; then "$here/shadow.sh" --all "$out" > "$out/driver.log" 2>&1; cat "$out/compare.md"; exit 0; fi
+setsid nohup "$here/shadow.sh" --all "$out" > "$out/driver.log" 2>&1 < /dev/null &
 echo "shadow $name playing (pid $!): tail $out/s-*/run.err; results in $out/compare.md"

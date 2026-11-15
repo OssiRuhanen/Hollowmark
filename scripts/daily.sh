@@ -33,7 +33,7 @@ jq --arg w "$world" --arg r "$repo" '
   .sandbox.filesystem.denyWrite += [$w, $r]
   | .sandbox.filesystem.denyRead += [$w + "/backups"]
   | .permissions.deny += ["Edit(/" + $w + "/**)", "Edit(/" + $r + "/**)"]' logos/sandbox.json > "$out.settings.json"
-tools="Read Glob Grep Edit(/$out/**) Bash(git log:*) Bash(git show:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*)"
+tools="Read Glob Grep Edit(/$out/**) Write(/$out/**) Bash(git log:*) Bash(git show:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*)"
 sed "s|{WORLD}|$world|g; s|{OUT}|$out|g; s|{FROM}|$from|g; s|{TO}|$to|g; s|{START}|$start|g" logos/DAILY.md |
   claude -p --model claude-opus-5-5 --add-dir "$world" --add-dir "$out" \
     --settings "$out.settings.json" --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
@@ -41,6 +41,8 @@ sed "s|{WORLD}|$world|g; s|{OUT}|$out|g; s|{FROM}|$from|g; s|{TO}|$to|g; s|{STAR
 if [ -s "$out/daily.md" ]; then
   cp "$out/daily.md" "$world/reviews/daily-$(date +%F).md"
   echo "daily review written: $world/reviews/daily-$(date +%F).md"
+  # Its ideas for the trial loop (scripts/trial.sh).
+  mkdir -p "$world/trials/queue"; for f in "$out"/trial-*.md; do [ -e "$f" ] && cp "$f" "$world/trials/queue/daily-$(basename "$f")"; done
 else
   echo "no daily review written; see $world/reviews/daily.log"; exit 1
 fi

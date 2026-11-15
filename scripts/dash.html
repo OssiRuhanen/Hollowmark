@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hollowmark Dashboard</title>
 <style>
+.idea textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #8884); background: transparent; color: inherit; margin-top: 8px }
+.idea button { margin-top: 6px; font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line, #8884); background: transparent; color: inherit; cursor: pointer }
 :root{--bg:#f6f5f2;--card:#fff;--ink:#222;--mute:#6b6b6b;--line:#e3e1dc;--good:#2f7d4f;--bad:#b23b3b;--warn:#a86a10;--acc:#3b5fb2}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15161a;--card:#1e2026;--ink:#e2e2e2;--mute:#9a9a9a;--line:#30333b;--good:#5cc28a;--bad:#e46b6b;--warn:#e0a548;--acc:#7f9cf0}}
 :root[data-theme="dark"]{--bg:#15161a;--card:#1e2026;--ink:#e2e2e2;--mute:#9a9a9a;--line:#30333b;--good:#5cc28a;--bad:#e46b6b;--warn:#e0a548;--acc:#7f9cf0}
@@ -54,6 +56,9 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:6px}
     <section class="card wide"><h2>Kaiteet <span class="small">(viimeiset 20 sessiota vs. 20 ennen niitä)</span></h2><div class="tiles" id="guards"></div></section>
     <section class="card wide"><h2>Mitä maailmassa tapahtuu</h2><div class="tiles" id="interest"></div></section>
     <section class="card wide"><h2>Kansat</h2><div class="scroll"><table id="peoples"></table></div><div class="small" id="passes"></div></section>
+    <section class="card wide" id="trials"><h2>Koeputki <span class="small">(idea → rakennus → varjot → tuomio → live; huono palautetaan)</span></h2>
+      <div id="trialstate" class="small"></div><ul class="plain" id="triallog"></ul>
+      <form method="post" action="/dash/idea" class="idea"><textarea name="idea" rows="3" placeholder="Uusi idea koeputkeen: mitä muuttaa ja mitä sen pitäisi saada aikaan maailmassa"></textarea><button>Lisää jonoon</button></form></section>
     <section class="card wide"><h2>Varjokokeet <span class="small">(muutos pelattuna w1:n snapshoteista, verrattuna siihen mitä w1 oikeasti teki)</span></h2><ul class="plain" id="shadows"></ul></section>
     <section class="card"><h2>Logos</h2><ul class="plain" id="wakes"></ul></section>
     <section class="card"><h2>Muutokset 26 h</h2><ul class="plain" id="commits"></ul></section>
@@ -168,6 +173,12 @@ async function load() {
     + C.map((c) => `<li><span class="pill ${c.logos ? "" : "live"}">${c.logos ? "Logos" : "Ossi"}</span><span class="small">${ago(c.t)}</span> ${esc(c.s)}</li>`).join("");
 
   const li = (a) => a.map((x) => `<li>${esc(x)}</li>`).join("") || "<li class='small'>–</li>";
+  const TR = d.trials || { queue: [], running: [], log: [] };
+  $("trialstate").innerHTML = (TR.stopped ? "<b>Pysäytetty (trials/STOP).</b> " : "")
+    + (TR.running.length ? `Käynnissä: <a href="/dash/trial/${encodeURIComponent(TR.running[0])}">${esc(TR.running[0])}</a>. ` : "Ei käynnissä. ")
+    + `Jonossa ${TR.queue.length}${TR.queue.length ? ": " + TR.queue.map(esc).join(", ") : ""}`;
+  const ST = { live: "✅ live", rejected: "✋ hylätty", reverted: "↩ palautettu", "not built": "– ei rakennettu", "not judged": "– ei tuomittu", "not applied": "– ei mennyt läpi", "revert-failed": "⚠ palautus epäonnistui" };
+  $("triallog").innerHTML = TR.log.map((e) => `<li>${ST[e.status] || esc(e.status)} · <a href="/dash/trial/${encodeURIComponent(e.id)}">${esc(e.id)}</a>${e.commit ? " · " + esc(e.commit) : ""}<div class="small">${esc(e.why)}</div></li>`).join("");
   $("shadows").innerHTML = (d.shadows || []).map((t) => `<li><a href="/dash/shadow/${encodeURIComponent(t.name)}">${esc(t.name)}</a> · ${esc(t.change)} · `
     + (t.done ? (t.marked.length ? t.marked.map((m) => `<b>${esc(m.k)}</b> ${m.live.toFixed(1)} → ${m.shadow.toFixed(1)}`).join(", ") : "ei sattumaa suurempia eroja")
       : `pelaa (${t.played}/${t.of} valmis)`) + "</li>").join("") || "<li class='small'>Ei kokeita vielä (scripts/shadow.sh).</li>";

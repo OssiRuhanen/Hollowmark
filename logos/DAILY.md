@@ -37,5 +37,11 @@ Check a number before you write it. Say so when you could not.
    after it) where that can already be seen.
 4. **Katso tätä**: at most 2 things for Ossi to look at or decide, or none.
 
+Then, if the day showed something the world lacks (above all ways between peoples: work,
+trade, alliances, shared danger) or something going wrong that no one is mending, write one or
+two ideas for the trial loop, each as {OUT}/trial-<short-name>.md, 5-15 lines: what to change,
+why (what you saw, with numbers), what it should bring about. They are built and played from the
+live world's snapshots before they go live. Name them in Katso tätä.
+
 No praise for its own sake, no lists of everything that happened.
 Never write a wyrm seal's place, things, hour or skill, nor an invite code.

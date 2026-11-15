@@ -43,6 +43,7 @@ def cached(fn):
             memo["value"], memo["stamp"] = fn(), stamp
         return memo["value"]
 
+    run.cache_clear = memo.clear
     return run
 
 
@@ -171,6 +172,17 @@ def shadows():
     return out
 
 
+def trials():
+    """The trial loop (scripts/trial.sh): ideas waiting, what became of each, what is live."""
+    T = WORLD / "trials"
+    log = [json.loads(l) for l in (T / "log.jsonl").read_text().splitlines()] if (T / "log.jsonl").exists() else []
+    running = sorted((T / "runs").glob("*/")) if (T / "runs").exists() else []
+    done = {e["id"] for e in log}
+    now = [r.name for r in running if r.name not in done]
+    return {"queue": [p.stem for p in sorted((T / "queue").glob("*.md"))] if (T / "queue").exists() else [],
+            "running": now[-1:], "log": log[-15:][::-1], "stopped": (T / "STOP").exists()}
+
+
 def report_lists():
     md = (WORLD / f"reports/session-{newest_report()}.md")
     md = md.read_text() if md.exists() else ""
@@ -178,7 +190,7 @@ def report_lists():
 
 
 data = cached(lambda: {"world": WORLD.name, "now": int(time.time()), "sessions": sessions(), "state": peoples(), "logos": logos(),
-                       "loop": loop(), "reviews": reviews(), "lists": report_lists(), "shadows": shadows()})
+                       "loop": loop(), "reviews": reviews(), "lists": report_lists(), "shadows": shadows(), "trials": trials()})
 
 
 def daily_writer():
@@ -231,6 +243,11 @@ class Door(BaseHTTPRequestHandler):
             p = WORLD / f"reviews/{m.group(1)}.md"
             if p.exists():
                 return self.send(200, p.read_text(), "text/plain; charset=utf-8")
+        if m := re.fullmatch(r"/trial/([\w.-]+)", path):
+            d = WORLD / f"trials/runs/{m.group(1)}"
+            if d.is_dir():
+                parts = [f"# {f.name}\n\n{(d / f.name).read_text()[:20000]}" for f in sorted(d.iterdir()) if f.name in ("idea.md", "plan.md", "declined.md", "verdict.json", "compare.md", "commits.txt")]
+                return self.send(200, "\n\n".join(parts), "text/plain; charset=utf-8")
         if m := re.fullmatch(r"/shadow/([\w.-]+)", path):
             p = WORLD.parent / f"lab/shadow/{m.group(1)}/compare.md"
             if p.exists():
@@ -239,7 +256,18 @@ class Door(BaseHTTPRequestHandler):
 
     def do_POST(self):
         """The key comes by form, never in the address (it would stay in history and logs)."""
-        if urlparse(self.path).path.rstrip("/") != "/dash/login":
+        path = urlparse(self.path).path.rstrip("/")
+        if path == "/dash/idea" and self.authed():
+            # Ossi's idea for the trial loop; same-site only (the cookie is SameSite=Strict).
+            body = self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 20000)).decode(errors="replace")
+            text = (parse_qs(body).get("idea") or [""])[0].strip()
+            if text:
+                (WORLD / "trials/queue").mkdir(parents=True, exist_ok=True)
+                slug = re.sub(r"[^a-z0-9]+", "-", text.lower())[:30].strip("-") or "idea"
+                (WORLD / f"trials/queue/ossi-{time.strftime('%m%d-%H%M')}-{slug}.md").write_text(text + "\n\n(Ossi, from the dashboard)\n")
+                data.cache_clear()
+            return self.send(303, "", extra=[("Location", "/dash/#trials")])
+        if path != "/dash/login":
             return self.send(404, "not found", "text/plain")
         body = self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096)).decode(errors="replace")
         key = (parse_qs(body).get("key") or [""])[0]

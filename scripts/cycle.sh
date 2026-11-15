@@ -27,7 +27,7 @@ note() {
   jq -nc --argjson t "$(jq .tick "$world/state.json")" --arg k "$1" --arg x "$2" '{tick: $t, kind: $k, text: $x}' >> "$world/events.jsonl"
   ./target/release/hollowmark site push "$world" > /dev/null 2>&1 || echo "mirror push failed"
 }
-tools="Read Edit Write Glob Grep Bash(cargo:*) Bash(git status:*) Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git add:*) Bash(git commit:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark region:*) Bash(scripts/gate.sh:*)"
+tools="Read Edit Write Glob Grep Bash(cargo:*) Bash(git status:*) Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git add:*) Bash(git commit:*) Bash(git revert:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark region:*) Bash(scripts/gate.sh:*)"
 # What Logos may not touch: the loop, its prompts and sandbox, the mirror; nor what cargo runs
 # outside the sandbox at build time (a crate, a build script).
 leashed() { git diff --name-only "$1" HEAD | grep -qE '^(scripts|logos|worker|\.github)/|^Cargo\.(toml|lock)$|(^|/)build\.rs$'; }
@@ -112,6 +112,8 @@ while [ ! -e "$world/STOP" ]; do
         --settings "$out.settings.json" --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
         --allowedTools "$tools" \
         > "$world/logos-$n.log" 2>&1
+    # Ideas Logos hands to the trial loop (scripts/trial.sh).
+    mkdir -p "$world/trials/queue"; for f in "$out"/trial-*.md; do [ -e "$f" ] && cp "$f" "$world/trials/queue/logos-$n-$(basename "$f")"; done
     if [ -s "$out/report.md" ]; then cp "$out/report.md" "$report"; else printf '# Logos after session %s\n\nNo report written.\n' "$n" > "$report"; fi
     # Only what Logos committed counts; anything it left uncommitted is dropped before the gate runs.
     git reset -q --hard HEAD && git clean -qfd
