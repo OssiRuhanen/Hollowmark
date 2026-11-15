@@ -1750,11 +1750,15 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     }
     // A builder will not come where they would be robbed (the user and a friend, Nov 15 2026): a pass binds both sides.
     let work = |p: &crate::state::Pass| -> String {
+        if !p.craft.is_empty() {
+            let pay = if p.purse > 0 { format!(", {} coins left to pay out", p.purse) } else { String::new() };
+            return format!(", commissioned to make {} x {} ({} done) at their stations from their store{pay}", p.count, p.craft, p.done);
+        }
         if p.build.is_empty() {
             return String::new();
         }
         let what = match p.build.strip_prefix('#') {
-            Some(id) => format!("raising the building #{id} a level"),
+            Some(id) => format!("raising the {} #{id} a level", world.places.values().flat_map(|x| &x.buildings).find(|b| format!("{}", b.id) == id).map_or("building".to_string(), |b| content.building_name(&b.kind))),
             None => format!("building a {}", content.building_name(&p.build)),
         };
         let at = if p.site > 0 { format!(", under way as construction #{}", p.site) } else if p.purse > 0 { format!(", {} coins waiting for its purse", p.purse) } else { String::new() };
@@ -1765,9 +1769,48 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     if !held.is_empty() {
         let _ = writeln!(s, "Passes you hold ({}): on the giver's land none of them may lay hands on you, nor you on them, their store or homes; off it, all is as before.", held.join("; "));
     }
-    let given: Vec<String> = world.passes.iter().filter(|p| p.by == c.faction && (p.ends == 0 || world.tick < p.ends)).map(|p| format!("{} [{}]{}{}", world.char_name(&p.to), p.to, work(p).replace("with their stores", "with our stores"), ends(p))).collect();
+    let given: Vec<String> = world.passes.iter().filter(|p| p.by == c.faction && (p.ends == 0 || world.tick < p.ends))
+        .map(|p| format!("{}{}{}", if p.to.is_empty() { "posted to anyone, not yet taken up".to_string() } else { format!("{} [{}]", world.char_name(&p.to), p.to) }, work(p).replace("their stations", "our stations").replace("their store", "our store"), ends(p))).collect();
     if !given.is_empty() {
         let _ = writeln!(s, "Your people's passes (on your land none of you may lay hands on them, nor they on you): {}.", given.join("; "));
+    }
+    // Masters another people keeps, for one who sets how one's people deals with others: what none of
+    // one's own can do, a commission brings to one's home.
+    if actions::chancellor(world, c) {
+        // What a commission can bring: a building or a station's craft none of one's own is skilled
+        // enough for, named as an example to put under rule.
+        let gap = |k: &str, mine: u32, lvl: u32| -> Option<(u32, String)> {
+            let fits = |m: u32| m > mine && m <= lvl;
+            if k == "building" {
+                return content.buildings.iter().filter(|(_, d)| fits(d.min_skill) && (d.factions.is_empty() || d.factions.contains(&c.faction))).max_by_key(|(_, d)| d.min_skill).map(|(id, d)| (d.min_skill, id.clone()));
+            }
+            content.recipes.iter().filter(|(_, r)| r.skill == k && r.station.is_some() && !r.outputs.is_empty() && !r.sows && r.creature.is_none() && fits(r.min_skill) && (r.factions.is_empty() || r.factions.contains(&c.faction))).max_by_key(|(_, r)| r.min_skill).map(|(id, r)| (r.min_skill, id.clone()))
+        };
+        let skills: std::collections::BTreeSet<&str> = content.recipes.values().map(|r| r.skill.as_str()).chain(["building"]).collect();
+        let ours = |k: &str| world.characters.values().filter(|o| o.alive && o.faction == c.faction).map(|o| actions::skill_level(o, k)).max().unwrap_or(0);
+        let best = |k: &str| world.characters.values().filter(|o| o.alive).map(|o| actions::skill_level(o, k)).max().unwrap_or(0);
+        let mut masters: Vec<(u32, String, String)> = vec![];
+        for k in skills {
+            let (mine, top) = (ours(k), best(k));
+            for o in world.characters.values().filter(|o| o.alive && o.faction != c.faction && !o.spirit && !crate::wyrm::is(o) && !world.is_hostile(&o.faction, &c.faction) && world.factions.contains_key(&o.faction)) {
+                let lvl = actions::skill_level(o, k);
+                if !(c.mind.relations.contains_key(&o.id) || lvl == top) {
+                    continue;
+                }
+                if let Some((need, what)) = gap(k, mine, lvl) {
+                    masters.push((need - mine, o.id.clone(), format!("{} [{}] of {} ({k} {lvl}, your best {mine}: {what})", o.name, o.id, world.people_name(&o.faction))));
+                }
+            }
+        }
+        masters.sort_by_key(|m| std::cmp::Reverse(m.0));
+        let mut seen = std::collections::BTreeSet::new();
+        masters.retain(|m| seen.insert(m.1.clone()));
+        let mut masters: Vec<(u32, String)> = masters.into_iter().map(|m| (m.0, m.2)).collect();
+        masters.sort_by_key(|m| std::cmp::Reverse(m.0));
+        if !masters.is_empty() {
+            let list: Vec<String> = masters.into_iter().take(4).map(|m| m.1).collect();
+            let _ = writeln!(s, "Masters of other peoples you know of, able for what none of yours is (one such work named): {}. A commission (council motion pass: to, and rule a building kind or a recipe and how many) brings one to work at your home with your stores, the pay theirs; or post the work to anyone (to: anyone).", list.join("; "));
+        }
     }
     if let Some(f) = world.factions.get(&c.faction) {
         for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
@@ -1945,7 +1988,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             // The propose option names the meeting; say it here only when a motion waits.
             let council = if f.proposals.is_empty() { String::new() } else { format!("Your council votes at {} at {}. ", actions::next_council(world), world.place_name(&f.home)) };
             let _ = writeln!(s, "{council}Building and upgrading need nobody's leave.");
-            let _ = writeln!(s, "Any of you may propose at home, by day, a motion the council votes on: tear a building down; pay from the treasury to a person or into a construction's purse; hire guards for home; set the tax on sales at home or the toll each outsider pays on coming into your home or onto your land where your watch post stands; set a common building's terms or sell it to one of you; make, rewrite or repeal a law for your people and land ({LAWS} at most); set or rewrite an aim your people work toward together ({AIMS} at most, a new one past them dropping the oldest); write your people's creed; declare war, offer peace or an alliance (their council answers), or break an alliance; give an outsider or another people your pass (pass, to: their id: on your land neither side may lay hands on the other) and with it commission a builder to raise a building kind (rule) or one of yours a level (building) with your stores at home, coins for its purse, or take a pass back (revoke).", LAWS = crate::state::LAWS, AIMS = crate::state::AIMS);
+            let _ = writeln!(s, "Any of you may propose at home, by day, a motion the council votes on: tear a building down; pay from the treasury to a person or into a construction's purse; hire guards for home; set the tax on sales at home or the toll each outsider pays on coming into your home or onto your land where your watch post stands; set a common building's terms or sell it to one of you; make, rewrite or repeal a law for your people and land ({LAWS} at most); set or rewrite an aim your people work toward together ({AIMS} at most, a new one past them dropping the oldest); write your people's creed; declare war, offer peace or an alliance (their council answers), or break an alliance; give an outsider or another people your pass (pass, to: their id: on your land neither side may lay hands on the other) and with it commission work of any trade with your stores at home, a building kind (rule) or one of yours raised a level (building) or a recipe and how many (rule \"forge_tools 20\"), coins as their pay, or post such work to anyone (to: anyone), or take a pass back (revoke).", LAWS = crate::state::LAWS, AIMS = crate::state::AIMS);
             for p in &f.proposals {
                 let _ = writeln!(s, "  Motion #{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
             }
@@ -2259,6 +2302,49 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
         }
     }
     s
+}
+
+/// Work another people offers one, named or posted to anyone they are able for, not yet taken up:
+/// put as a question to answer, near the top of the night. Shown in among the people and deals
+/// line, no builder of three set out for it in a replay of w1 nights; asked for an answer, one set
+/// out 25h for it and two turned it down for reasons of their own (Nov 15 2026).
+pub fn work_offers(world: &World, content: &Content, c: &Character) -> String {
+    let able = |p: &crate::state::Pass| -> bool {
+        if !p.craft.is_empty() {
+            return content.recipes.get(&p.craft).is_some_and(|r| actions::skill_level(c, &r.skill) >= r.min_skill.max(10));
+        }
+        let kind = match p.build.strip_prefix('#').and_then(|n| n.parse::<u64>().ok()) {
+            Some(id) => world.places.values().flat_map(|x| &x.buildings).find(|b| b.id == id).map(|b| b.kind.clone()),
+            None => Some(p.build.clone()),
+        };
+        kind.and_then(|k| content.buildings.get(&k)).is_some_and(|d| actions::skill_level(c, "building") >= d.min_skill.max(10) && actions::set_aside(content, c, "build").is_none())
+    };
+    let open = |p: &crate::state::Pass| (!p.build.is_empty() || !p.craft.is_empty()) && p.site == 0 && p.done == 0 && (p.to.is_empty() || actions::holds(world, c, p)) && actions::offered(world, c, p) && able(p);
+    if !world.passes.iter().any(open) {
+        return String::new();
+    }
+    let far = world.distances(&c.place, &c.id);
+    let mut offers: Vec<(u64, String)> = world.passes.iter().filter(|p| open(p)).filter_map(|p| {
+        let home = &world.factions.get(&p.by)?.home;
+        let h = if *home == c.place { 0 } else { far.get(home).copied().unwrap_or(u64::MAX) };
+        let road = match h { 0 => "here".to_string(), u64::MAX => "the road unknown to you".to_string(), h => format!("{h}h away") };
+        let work = if !p.craft.is_empty() {
+            let each = p.purse / p.count.max(1);
+            format!("make {} x {} at their stations from their store, into it{}", p.count, p.craft, if each > 0 { format!(", {each} coins each to you") } else { String::new() })
+        } else {
+            let what = match p.build.strip_prefix('#').and_then(|n| n.parse::<u64>().ok()) {
+                Some(id) => world.places.values().flat_map(|x| &x.buildings).find(|b| b.id == id).map_or(format!("their building #{id}"), |b| format!("their {} #{id} to level {}", content.building_name(&b.kind), b.level + 1)),
+                None => format!("a {} of theirs", content.building_name(&p.build)),
+            };
+            let purse = if p.purse > 0 { format!("; {} coins wait in its purse, paying your hours, and what is left when it stands is yours", p.purse) } else { String::new() };
+            format!("raise {what} with their stores{purse}")
+        };
+        let who = if p.to.is_empty() { "anyone able (the first to take it up holds it)" } else { "you" };
+        Some((h, format!("{} ask {who} to come to {} ({road}) and {work}", world.people_name(&p.by), world.place_name(home))))
+    }).collect();
+    offers.sort();
+    let list: Vec<String> = offers.into_iter().take(2).map(|o| o.1).collect();
+    format!("Work offered you, awaiting your answer: {}. Their pass keeps you safe on their land while the work lasts: none of them may lay hands on you there, nor you on them. Take it up (plan the road and the work) or turn it down (say why in your plan).\n", list.join("; "))
 }
 
 /// The character's secret aim, for their own prompts only.
@@ -3016,6 +3102,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if !best.is_empty() {
         let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
     }
+    s.push_str(&work_offers(world, content, c));
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, false));
     s.push_str(&patrol_line(world, content, c, false));

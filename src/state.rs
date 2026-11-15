@@ -664,9 +664,10 @@ pub enum Motion {
     /// A lever of the realm (economy::lever: what the works make, what the wagons trade and their rounds,
     /// spies, a war's aim), `said` what it sets in words.
     Lever { kind: String, text: String, said: String },
-    /// Give a pass to one outsider or a whole people (`to`), and with `build` commission them to raise
-    /// that for us with our stores, `coins` from the treasury for its purse.
-    Pass { to: String, #[serde(default, skip_serializing_if = "String::is_empty")] build: String, #[serde(default, skip_serializing_if = "is_zero")] coins: u32 },
+    /// Give a pass to one outsider or a whole people (`to`, empty: work posted to anyone), and with
+    /// `build` commission them to raise that for us, or with `craft` to make it `count` times, with our
+    /// stores, `coins` from the treasury for its purse.
+    Pass { to: String, #[serde(default, skip_serializing_if = "String::is_empty")] build: String, #[serde(default, skip_serializing_if = "is_zero")] coins: u32, #[serde(default, skip_serializing_if = "String::is_empty")] craft: String, #[serde(default, skip_serializing_if = "is_zero")] count: u32 },
     /// Take back the passes held by `to` (one person or a people).
     Revoke { to: String },
     /// Hire sellswords for home, or muster troops of a kind at the barracks (from the treasury and
@@ -911,13 +912,22 @@ pub struct Treaty {
 /// giver's land none of it lays hands on the holder, nor the holder on it, its store or homes.
 /// `build`, a building kind or "#id" of one of theirs to raise, is a commission: the holder lays
 /// that alone, with the giver's stores, and `purse` goes into its purse; the pass ends a while after it stands.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// `craft` a recipe made `count` times at the giver's stations from its store, into it, `purse`
+/// paid out piece by piece. With `to` empty it is posted to anyone not at war with the giver, and
+/// whoever first takes up the work holds it (the user, Nov 15 2026: work that travels, every trade).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Pass {
     pub id: u64,
     pub by: String,
     pub to: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub build: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub craft: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub count: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub done: u32,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub purse: u32,
     /// The construction laid under it.

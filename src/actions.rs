@@ -293,9 +293,58 @@ pub fn holds(world: &World, c: &Character, p: &crate::state::Pass) -> bool {
     c.faction != p.by && (p.to == c.id || p.to == c.faction) && (p.ends == 0 || world.tick < p.ends)
 }
 
-/// The commission `c` holds on the land they stand on: work its people's pass asks of them.
-pub fn commission<'a>(world: &'a World, c: &Character) -> Option<&'a crate::state::Pass> {
-    world.passes.iter().find(|p| !p.build.is_empty() && holds(world, c, p) && land_of(world, &c.place, &p.by))
+/// Whether pass `p` is `c`'s to take up: theirs, or work posted to anyone not of or at war with its giver.
+pub fn offered(world: &World, c: &Character, p: &crate::state::Pass) -> bool {
+    holds(world, c, p) || (p.to.is_empty() && p.ends == 0 && c.faction != p.by && !world.is_hostile(&c.faction, &p.by))
+}
+
+/// A commission `c` may work on the land they stand on, as `pick` wants: work a people's pass asks of them.
+pub fn commission<'a>(world: &'a World, c: &Character, pick: impl Fn(&crate::state::Pass) -> bool) -> Option<&'a crate::state::Pass> {
+    world.passes.iter().find(|p| (!p.build.is_empty() || !p.craft.is_empty()) && offered(world, c, p) && land_of(world, &c.place, &p.by) && pick(p))
+}
+
+/// One takes up a commission by starting its work: an open one becomes theirs.
+fn take_up(world: &mut World, cid: &str, id: u64) {
+    if let Some(p) = world.passes.iter_mut().find(|p| p.id == id && p.to.is_empty()) {
+        p.to = cid.to_string();
+    }
+}
+
+/// A craft commission is made in its host's name: their stations and store, as one of them would
+/// (`home_purse` likewise lends the home's coins). Its goods go to the host when made.
+fn as_guest<T>(world: &mut World, cid: &str, action: &Action, f: impl FnOnce(&mut World) -> T) -> T {
+    let c = &world.characters[cid];
+    let Action::Craft { recipe, .. } = action else { return f(world) };
+    let Some((id, host)) = commission(world, c, |p| p.craft == *recipe && p.done < p.count).map(|p| (p.id, p.by.clone())) else { return f(world) };
+    take_up(world, cid, id);
+    let x = world.characters.get_mut(cid).unwrap();
+    let (own, chest) = (std::mem::replace(&mut x.faction, host), std::mem::take(&mut x.chest));
+    let out = f(world);
+    let x = world.characters.get_mut(cid).unwrap();
+    (x.faction, x.chest) = (own, chest);
+    out
+}
+
+/// Goods made under a craft commission go into its host's store, each piece paid from its purse
+/// to the maker: what was delivered, said.
+fn deliver_commission(world: &mut World, content: &Content, cid: &str, recipe: &str, times: u32, made: &Bag) -> Option<String> {
+    let c = &world.characters[cid];
+    let i = world.passes.iter().position(|p| p.craft == recipe && p.done < p.count && holds(world, c, p) && land_of(world, &c.place, &p.by))?;
+    let p = &mut world.passes[i];
+    let n = times.min(p.count - p.done);
+    let pay = p.purse * n / (p.count - p.done);
+    (p.done, p.purse) = (p.done + n, p.purse - pay);
+    let (by, finished) = (p.by.clone(), p.done >= p.count);
+    if finished {
+        p.ends = world.tick + PASS_LEAVE;
+    }
+    let f = world.factions.get_mut(&by)?;
+    for (k, v) in made {
+        bag_add(&mut f.stockpile, k, *v);
+    }
+    world.characters.get_mut(cid).unwrap().coins += pay;
+    let done = if finished { format!("; the work is done, and their pass holds {PASS_LEAVE}h more") } else { String::new() };
+    Some(format!("{} makes {} for {}'s store, paid {pay} coins{done}", world.char_name(cid), content.bag_text(made), world.people_name(&by)))
 }
 
 /// One raising a commission works in its people's name: their rules, their store at home.
@@ -858,7 +907,7 @@ fn tell_broken(world: &World, t: &Treaty, by: &str, other: &str, how: &str, log:
 pub fn treaty_dawn(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     // Passes lapsed, or whose giver or holder is gone: an unspent commission's coins go back.
-    let gone = |w: &World, p: &crate::state::Pass| (p.ends != 0 && p.ends <= tick) || !w.factions.contains_key(&p.by) || !(w.factions.contains_key(&p.to) || w.characters.get(&p.to).is_some_and(|c| c.alive));
+    let gone = |w: &World, p: &crate::state::Pass| (p.ends != 0 && p.ends <= tick) || !w.factions.contains_key(&p.by) || !(p.to.is_empty() || w.factions.contains_key(&p.to) || w.characters.get(&p.to).is_some_and(|c| c.alive));
     let (lapsed, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut world.passes).into_iter().partition(|p| gone(world, p));
     world.passes = kept;
     for p in lapsed {
@@ -895,7 +944,11 @@ pub fn treaty_dawn(world: &mut World, content: &Content, log: &mut Log) {
 }
 
 /// ", and commission them to raise a keep with our stores, 500 coins for its purse".
-fn commission_text(world: &World, content: &Content, build: &str, coins: u32) -> String {
+fn commission_text(world: &World, content: &Content, build: &str, craft: &str, count: u32, coins: u32) -> String {
+    if !craft.is_empty() {
+        let pay = if coins > 0 { format!(", {coins} coins from the treasury paid out piece by piece") } else { String::new() };
+        return format!(", and commission {count} x {craft} made at our stations from our store, into it{pay}");
+    }
     if build.is_empty() {
         return String::new();
     }
@@ -904,7 +957,7 @@ fn commission_text(world: &World, content: &Content, build: &str, coins: u32) ->
         None => format!("a {}", content.building_name(build)),
     };
     let purse = if coins > 0 { format!(", {coins} coins from the treasury for its purse") } else { String::new() };
-    format!(", and commission them to raise {what} with our stores{purse}")
+    format!(", and commission the raising of {what} with our stores{purse}")
 }
 
 /// A people takes back its passes to one person or a whole people: they lapse after a while to
@@ -915,7 +968,7 @@ fn revoke_pass(world: &mut World, fid: &str, to: &str) -> String {
     let mut n = 0;
     for p in world.passes.iter_mut().filter(|p| p.by == fid && (p.ends == 0 || p.ends > leave)) {
         let of = world.characters.get(&p.to).map_or(p.to.as_str(), |o| o.faction.as_str());
-        if p.to == to || of == to {
+        if p.to == to || of == to || (to.is_empty() && p.site == 0 && p.done == 0) {
             p.ends = leave;
             back += std::mem::take(&mut p.purse);
             n += 1;
@@ -970,8 +1023,9 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Tithe { .. } | Motion::Duty { .. } => "set a levy no longer kept".to_string(),
         Motion::Lever { said, .. } => said.clone(),
         Motion::Toll { coins } => format!("set the toll each outsider pays the treasury on coming into our home or past our watch posts to {coins} coins"),
-        Motion::Pass { to, build, coins } => format!("give {} our pass: on our land none of us lays hands on them, nor they on us or ours{}", world.char_name(to), commission_text(world, content, build, *coins)),
-        Motion::Revoke { to } => format!("take back our pass from {} ({PASS_LEAVE}h to leave our land unharmed)", world.char_name(to)),
+        Motion::Pass { to, build, coins, craft, count } if to.is_empty() => format!("post work to anyone not at war with us{}: whoever takes it up holds our pass while it lasts", commission_text(world, content, build, craft, *count, *coins)),
+        Motion::Pass { to, build, coins, craft, count } => format!("give {} our pass: on our land none of us lays hands on them, nor they on us or ours{}", world.char_name(to), commission_text(world, content, build, craft, *count, *coins)),
+        Motion::Revoke { to } => format!("take back our pass from {} ({PASS_LEAVE}h to leave our land unharmed)", if to.is_empty() { "the work we posted".to_string() } else { world.char_name(to) }),
         Motion::Guards { count, kind, patrol } => match troop_recipe(content, kind) {
             Some((k, r)) => format!("{} {count} {}(s) from the treasury and stores to {} ({} each, and their keep each dawn)", if kind.is_empty() { "hire" } else { "muster" }, k.replace('_', " "), if *patrol { "patrol at war" } else { "guard home" }, bag_text_coins(content, &r.inputs)),
             None => format!("hire {count} guards"),
@@ -1186,16 +1240,21 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 }
             }
             Motion::Guards { count, kind, patrol } => done += &hire_guards(world, content, fid, *count, kind, *patrol),
-            Motion::Pass { to, build, coins } => {
+            Motion::Pass { to, build, coins, craft, count } => {
                 let f = world.factions.get_mut(fid).unwrap();
                 if f.treasury < *coins {
                     done += &format!(" It comes to nothing: the treasury holds only {} coins.", f.treasury);
                 } else {
                     f.treasury -= coins;
                     let id = world.new_id();
-                    world.passes.push(crate::state::Pass { id, by: fid.to_string(), to: to.clone(), build: build.clone(), purse: *coins, site: 0, ends: 0 });
-                    let of = world.characters.get(to).map_or(to.clone(), |o| o.faction.clone());
-                    log.push_data(tick, "council", None, &[], format!("The {name} give {} their pass{}.", world.char_name(to), commission_text(world, content, build, *coins)), json!({"news_for": of}));
+                    world.passes.push(crate::state::Pass { id, by: fid.to_string(), to: to.clone(), build: build.clone(), craft: craft.clone(), count: *count, purse: *coins, ..Default::default() });
+                    let what = commission_text(world, content, build, craft, *count, *coins);
+                    if to.is_empty() {
+                        log.push(tick, "council", Some(&home), &[], format!("The {name} post work to anyone not at war with them{what}."));
+                    } else {
+                        let of = world.characters.get(to).map_or(to.clone(), |o| o.faction.clone());
+                        log.push_data(tick, "council", None, &[], format!("The {name} give {} their pass{what}.", world.char_name(to)), json!({"news_for": of}));
+                    }
                 }
             }
             Motion::Revoke { to } => done += &revoke_pass(world, fid, to),
@@ -2453,7 +2512,9 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
     let needed = lay(world, content, cid, &bag_missing(&covered, cost), owner.is_some() && !def.common());
     let id = world.new_id();
     let mut purse = 0;
-    if let Some(p) = host.and_then(|h| world.passes.iter_mut().find(|p| p.by == h && p.site == 0 && !p.build.is_empty() && (p.to == cid || world.characters.get(cid).is_some_and(|c| c.faction == p.to)))) {
+    let mine = |p: &crate::state::Pass| p.to == cid || world.characters.get(cid).is_some_and(|c| c.faction == p.to);
+    let at = host.and_then(|h| world.passes.iter().position(|p| p.by == h && p.site == 0 && (p.build == kind || of.is_some_and(|b| p.build == format!("#{}", b.id))) && mine(p)));
+    if let Some(p) = at.map(|i| &mut world.passes[i]) {
         p.site = id;
         purse = std::mem::take(&mut p.purse);
     }
@@ -4382,7 +4443,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // A builder sees what of their people's here is worn to half: nobody mended unasked.
         "repair" => means(&["repair", "mend"]) || mender && world.places[&c.place].buildings.iter().any(|b| b.worn() && b.faction.as_deref() == Some(c.faction.as_str())),
         // A commission a people's pass asks of one is always shown where it is to be done.
-        "upgrade" => means(&["upgrade", "\"build\""]) || commission(world, c).is_some_and(|p| p.build == format!("#{}", ch.template["building"])),
+        "upgrade" => means(&["upgrade", "\"build\""]) || commission(world, c, |p| p.build == format!("#{}", ch.template["building"])).is_some(),
         "build" if ch.template["building"] == "" => means(&["build", "foundation"]),
         _ => true,
     });
@@ -5418,6 +5479,11 @@ fn stored_step(text: &mut String) {
 /// Validate and begin an action. Instant effects happen now; timed outputs
 /// are delivered by `complete`. Talk is run by the simulation (it needs minds).
 pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
+    let a = action.clone();
+    as_guest(world, cid, &a, |w| begin_here(w, content, cid, action, why, log))
+}
+
+fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
     // "self", "me", "myself" name the doer: the fever option says "yourself", and Iven, fevered
     // when the Plague-Bearer's wind fell on the Athenaeum, tended "self" and was told no one by
     // that name lives (session 1110); 5 such tends and 11 gifts to "self" failed so in w1.
@@ -8028,7 +8094,11 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
         return Err("you cannot build in an enemy settlement".into());
     }
     // A commission is raised in its host's name, in common, with their stores.
-    let host = commission(world, &c).filter(|p| p.site == 0 && p.build == building).map(|p| p.by.clone());
+    let taken = commission(world, &c, |p| p.site == 0 && p.build == building).map(|p| (p.id, p.by.clone()));
+    if let Some((id, _)) = taken {
+        take_up(world, cid, id);
+    }
+    let host = taken.map(|t| t.1);
     let c = for_host(c, &host);
     let owner = if host.is_some() { String::new() } else { owner };
     // Built for one of its people, it is theirs; its materials then come from packs, not the common store.
@@ -8073,7 +8143,11 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
     }
     let b = building_here(world, content, &here, building)?;
     let def = content.buildings[&b.kind].clone();
-    let host = commission(world, &c).filter(|p| p.site == 0 && p.build == format!("#{building}")).map(|p| p.by.clone());
+    let taken = commission(world, &c, |p| p.site == 0 && p.build == format!("#{building}")).map(|p| (p.id, p.by.clone()));
+    if let Some((id, _)) = taken {
+        take_up(world, cid, id);
+    }
+    let host = taken.map(|t| t.1);
     let c = for_host(c, &host);
     if b.faction.as_deref() != Some(&c.faction) {
         return Err(format!("the {} #{building} is not your faction's", def.name));
@@ -9600,38 +9674,54 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 return Err(format!("{}; the treasury pays one of the living (to: their id){purses}", not_here(world, cid, &to)));
             }
         }
-        // No band marched the 14h to the Stair in 20 sessions while the Brotherhood sat on 113,000
-        // coins and the Pact on 13,700: a treasury may hire the war done (w1, session 1256).
-        // A pass to one outsider (to: their id) or a whole people (to: its id); rule a building kind or
-        // building the #id of one of ours commissions them to raise it with our stores, coins for its purse.
+        // A pass to one outsider (to: their id), a whole people (to: its id), or work posted to anyone
+        // (to: anyone); rule a building kind, or building the #id of one of ours, commissions its
+        // raising with our stores, and rule a recipe with a count ("forge_tools 20") its making; coins for its purse.
         "pass" | "revoke" => {
-            let to = if world.characters.contains_key(&to) { to } else { find_faction(world, &to) };
+            let open = matches!(norm(&to).as_str(), "" | "anyone" | "any" | "all" | "everyone" | "open");
+            let to = if open { String::new() } else if world.characters.contains_key(&to) { to } else { find_faction(world, &to) };
             let of = world.characters.get(&to).filter(|o| o.alive).map(|o| o.faction.clone()).or_else(|| world.factions.contains_key(&to).then(|| to.clone()));
-            if of.is_none() || of.as_deref() == Some(c.faction.as_str()) {
-                return Err(format!("{}; a pass goes to an outsider (to: their id) or another people (to: its id)", not_here(world, cid, &to)));
+            if !open && (of.is_none() || of.as_deref() == Some(c.faction.as_str())) {
+                return Err(format!("{}; a pass goes to an outsider (to: their id), another people (to: its id), or work to anyone (to: anyone)", not_here(world, cid, &to)));
             }
-            if motion == "revoke" {
+            if motion == "revoke" && open {
+                if !world.passes.iter().any(|p| p.by == c.faction && p.to.is_empty() && p.ends == 0) {
+                    return Err("your people have posted no work that none has taken up".into());
+                }
+                Motion::Revoke { to }
+            } else if motion == "revoke" {
                 if !world.passes.iter().any(|p| p.by == c.faction && (p.to == to || of.as_deref() == Some(p.to.as_str()) || world.characters.get(&p.to).is_some_and(|o| o.faction == to)) && (p.ends == 0 || p.ends > world.tick)) {
                     return Err(format!("{} holds no pass of yours", world.char_name(&to)));
                 }
                 Motion::Revoke { to }
             } else {
-                let build = if building > 0 {
-                    world.places.values().flat_map(|p| &p.buildings).find(|b| b.id == building && b.faction.as_deref() == Some(c.faction.as_str()) && b.owner.is_none())
-                        .map(|b| format!("#{}", b.id)).ok_or_else(|| not_common(building))?
+                // "forge_tools 20", "forge_tools x20", "forge_tools:20": a recipe and how many times.
+                let words: Vec<&str> = rule.split(|ch: char| ch.is_whitespace() || ch == ':' || ch == ',').filter(|w| !w.is_empty()).collect();
+                let count = words.iter().filter_map(|w| w.trim_start_matches(['x', '*']).parse::<u32>().ok()).next().unwrap_or(10).clamp(1, 200);
+                let rule = norm(words.iter().find(|w| w.trim_start_matches(['x', '*']).parse::<u32>().is_err()).copied().unwrap_or(""));
+                let (build, craft) = if building > 0 {
+                    let b = world.places.values().flat_map(|p| &p.buildings).find(|b| b.id == building && b.faction.as_deref() == Some(c.faction.as_str()) && b.owner.is_none())
+                        .map(|b| format!("#{}", b.id)).ok_or_else(|| not_common(building))?;
+                    (b, String::new())
+                } else if content.recipes.contains_key(&rule) && !content.buildings.contains_key(&rule) {
+                    (String::new(), rule)
                 } else {
-                    let rule = norm(&rule);
                     if !rule.is_empty() && !content.buildings.contains_key(&rule) {
-                        return Err(format!("no building type '{rule}': name the kind to commission (rule), or one of your buildings to raise (building: its #id)"));
+                        return Err(format!("no building type or recipe '{rule}': name a kind to raise or a recipe and how many (rule: \"forge_tools 20\"), or one of your buildings to raise (building: its #id)"));
                     }
-                    rule
+                    (rule, String::new())
                 };
+                if open && build.is_empty() && craft.is_empty() {
+                    return Err("work posted to anyone names the work: rule a building kind or a recipe and how many, or building one of yours to raise".into());
+                }
                 if coins > f.treasury {
                     return Err(format!("the treasury holds {} coins for the commission's purse", f.treasury));
                 }
-                Motion::Pass { to, build, coins }
+                Motion::Pass { to, build, coins, count: if craft.is_empty() { 0 } else { count }, craft }
             }
         }
+        // No band marched the 14h to the Stair in 20 sessions while the Brotherhood sat on 113,000
+        // coins and the Pact on 13,700: a treasury may hire the war done (w1, session 1256).
         "bounty" => {
             match world.characters.get(&to) {
                 Some(t) if t.alive && t.faction != c.faction && !crate::wyrm::is(t) => {}
@@ -13173,7 +13263,11 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 // Sown: the crop stands in the field for anyone who may gather there (Aki tried
                 // three times in session 448 to sow wheat into Tidewood's bare farm).
                 let field = content.recipes.get(recipe).filter(|r| r.sows).and_then(|r| sown_field(world, content, &world.characters[cid], r, false));
-                if made.is_empty() {
+                // Made under a commission, it goes to its host's store and the maker is paid.
+                let delivered = if made.is_empty() { None } else { deliver_commission(world, content, cid, recipe, done, &made) };
+                if let Some(text) = delivered {
+                    log.push(tick, "crafted", Some(&here), &[cid], format!("{text}."));
+                } else if made.is_empty() {
                     let skill = content.recipes.get(recipe).map_or("", |r| r.skill.as_str());
                     log.push(tick, "crafted", Some(&here), &[cid], format!("{name} drills at {} ({skill}).", world.place_name(&here)));
                 } else if let Some(i) = field {
@@ -13244,9 +13338,13 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 if s.work_done >= s.work_needed && s.needed.is_empty() {
                     let s = s.clone();
                     place.sites.retain(|x| x.id != s.id);
-                    // A commission done: its pass holds a while yet, for its builder to leave the land.
+                    // A commission done: its pass holds a while yet, for its builder to leave the land,
+                    // and what is left in its purse is the builder's pay (the user, Nov 15 2026).
+                    let mut s = s;
                     for p in world.passes.iter_mut().filter(|p| p.site == s.id && p.ends == 0) {
                         p.ends = tick + PASS_LEAVE;
+                        let maker = if world.characters.contains_key(&p.to) { p.to.clone() } else { cid.to_string() };
+                        world.characters.get_mut(&maker).unwrap().coins += std::mem::take(&mut s.purse);
                     }
                     // What is left in its purse goes to whose it now is.
                     match (&s.owner, s.faction.as_ref().and_then(|f| world.factions.get_mut(f))) {
@@ -13547,16 +13645,26 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let usable = usable_bag(world, c);
     let hostile_home = in_enemy_home(world, c);
     // The work a people's pass commissioned of one, on their land.
-    if let Some(p) = commission(world, c).filter(|p| p.site == 0) {
+    if let Some(p) = commission(world, c, |p| p.site == 0 && !p.build.is_empty()) {
         let host = world.people_name(&p.by);
         let host = if host.ends_with('s') { format!("{host}'") } else { format!("{host}'s") };
         let purse = if p.purse > 0 { format!("; {} coins wait for its purse", p.purse) } else { String::new() };
         match p.build.strip_prefix('#').and_then(|n| n.parse::<u64>().ok()) {
             Some(id) => if let Some(x) = place.buildings.iter().find(|x| x.id == id) {
-                out.push(Choice { label: format!("raise {host} {} #{id} to level {}, as they commissioned you, with their stores{purse}", content.building_name(&x.kind), x.level + 1), template: json!({"verb":"upgrade","building":id}), args: "" });
+                out.push(Choice { label: format!("raise {host} {} #{id} to level {}, as they commissioned, with their stores{purse}", content.building_name(&x.kind), x.level + 1), template: json!({"verb":"upgrade","building":id}), args: "" });
             },
-            None => out.push(Choice { label: format!("build the {} {} commissioned of you, here or elsewhere on their land, with their stores at home{purse}", content.building_name(&p.build), world.people_name(&p.by)), template: json!({"verb":"build","building":p.build}), args: "" }),
+            None => out.push(Choice { label: format!("build the {} {} commissioned, here or elsewhere on their land, with their stores at home{purse}", content.building_name(&p.build), world.people_name(&p.by)), template: json!({"verb":"build","building":p.build}), args: "" }),
         }
+    }
+    if let Some(p) = commission(world, c, |p| !p.craft.is_empty() && p.done < p.count) {
+        let left = p.count - p.done;
+        let each = p.purse / left.max(1);
+        let why = craft_blocker(world, content, &for_host(c.clone(), &Some(p.by.clone())), &p.craft).map_or(String::new(), |w| format!(" - NOW: {w}"));
+        out.push(Choice {
+            label: format!("make {} for {} as they commissioned ({left} left), at their stations from their store, into it: {each} coins each to you{why}", p.craft, world.people_name(&p.by)),
+            template: json!({"verb":"craft","recipe":p.craft,"times":left.min(5)}),
+            args: "times",
+        });
     }
     if !hostile_home {
         for (bid, b) in &content.buildings {
@@ -13802,7 +13910,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && c.leader || world.rules(c)) {
         if f.governance == "despot" && f.home == c.place {
             out.push(Choice {
-                label: format!("declare war, offer peace, a treaty or an alliance, open or secret (their council answers), break an alliance or treaty, give or take back a pass (pass, to; rule a building kind to commission), {}or set the tax on sales here (now {} in a hundred) or the toll each outsider pays on coming here or past your watch posts (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.toll, f.treasury),
+                label: format!("declare war, offer peace, a treaty or an alliance, open or secret (their council answers), break an alliance or treaty, give or take back a pass (pass, to, or anyone for posted work; rule a building kind or a recipe and how many to commission), {}or set the tax on sales here (now {} in a hundred) or the toll each outsider pays on coming here or past your watch posts (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.toll, f.treasury),
                 template: json!({"verb":"propose","motion":"","faction":"","why":""}),
                 args: "motion (war|peace|ally|pact|treaty|break|guards|tax|toll), faction, why; peace, ally, pact (an alliance no other people hears of): coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); toll: coins (0-50)",
             });
@@ -23160,7 +23268,7 @@ mod tests {
         put(&mut w, &home);
         let steal = |w: &World, who: &str| choices(w, &c, who).into_iter().find(|ch| ch.template["verb"] == "steal").map(|ch| ch.label).unwrap_or_default();
         assert!(steal(&w, "edda").contains(&g) && steal(&w, &g).contains("edda"), "without a pass each may rob the other");
-        w.passes.push(Pass { id: 1, by: hf.clone(), to: g.clone(), build: String::new(), purse: 0, site: 0, ends: 0 });
+        w.passes.push(Pass { id: 1, by: hf.clone(), to: g.clone(), ..Default::default() });
         assert!(!steal(&w, "edda").contains(&g), "the holder is not offered to the giver's folk");
         assert!(!steal(&w, &g).contains("edda") && !steal(&w, &g).contains(&format!("{hf} ")), "nor the giver's folk and store to the holder");
         let rob = |from: &str| Action::Steal { from: from.into(), items: Bag::from([(COINS.to_string(), 1)]) };
@@ -23202,7 +23310,7 @@ mod tests {
             *w.factions.get_mut(&hf).unwrap().stockpile.entry(k.clone()).or_default() += n;
         }
         let before = w.factions[&hf].stockpile.clone();
-        w.passes.push(Pass { id: 1, by: hf.clone(), to: g.clone(), build: kind.clone(), purse: 50, site: 0, ends: 0 });
+        w.passes.push(Pass { id: 1, by: hf.clone(), to: g.clone(), build: kind.clone(), purse: 50, ..Default::default() });
         assert!(choices(&w, &c, &g).iter().any(|ch| ch.template["verb"] == "build" && ch.template["building"] == kind.as_str()), "the commission is offered");
         begin(&mut w, &c, &g, Action::Build { building: kind.clone(), owner: String::new() }, "", &mut log).unwrap();
         let s = w.places[&home].sites.iter().find(|s| s.kind == kind).unwrap();
@@ -23210,5 +23318,41 @@ mod tests {
         assert_eq!((s.purse, w.passes[0].site, w.passes[0].purse), (50, s.id, 0));
         let (k, n) = cost.iter().next().unwrap();
         assert_eq!(w.factions[&hf].stockpile.get(k).copied().unwrap_or(0) + n, before[k], "its materials came from the giver's store");
+    }
+
+    // Rule: work posted to anyone is taken up by whoever starts it (the user, Nov 15 2026: work that
+    // travels, every trade): a craft is made at the host's stations from its store, into it, and the
+    // maker is paid piece by piece, the pass theirs until the count is made.
+    #[test]
+    fn posted_craft_work_is_made_from_and_into_the_hosts_store() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let hf = w.characters["edda"].faction.clone();
+        let home = w.factions[&hf].home.clone();
+        let g = w.characters.keys().find(|k| w.characters[*k].faction != hf).unwrap().clone();
+        let gf = w.characters[&g].faction.clone();
+        for (x, y) in [(&hf, &gf), (&gf, &hf)] {
+            w.factions.get_mut(x).unwrap().hostile.retain(|h| h != y);
+        }
+        {
+            let x = w.characters.get_mut(&g).unwrap();
+            (x.place, x.asleep, x.activity, x.professions, x.inventory, x.coins, x.tired) = (home.clone(), false, None, vec![], Bag::new(), 0, 0.0);
+        }
+        let rid = c.recipes.iter().find(|(_, r)| r.min_skill == 0 && !r.sows && r.creature.is_none() && !r.outputs.is_empty() && r.inputs.keys().all(|k| k != COINS)
+            && r.station.as_ref().is_some_and(|st| w.station_level(&home, st, &c) >= r.station_level.max(1))).map(|(k, _)| k.clone()).expect("a craft at the host's station");
+        for (k, n) in &c.recipes[&rid].inputs {
+            *w.factions.get_mut(&hf).unwrap().stockpile.entry(k.clone()).or_default() += n * 4;
+        }
+        w.passes.push(Pass { id: 1, by: hf.clone(), craft: rid.clone(), count: 2, purse: 100, ..Default::default() });
+        assert!(choices(&w, &c, &g).iter().any(|ch| ch.template["verb"] == "craft" && ch.template["recipe"] == rid.as_str()), "the work is offered at the host's home");
+        begin(&mut w, &c, &g, Action::Craft { recipe: rid.clone(), times: 1 }, "", &mut log).unwrap();
+        assert_eq!(w.passes[0].to, g, "taken up by who started it");
+        assert_eq!(w.characters[&g].faction, gf, "the maker stays of their own people");
+        let (k, n) = c.recipes[&rid].outputs.iter().next().map(|(k, n)| (k.clone(), *n)).unwrap();
+        let before = w.factions[&hf].stockpile.get(&k).copied().unwrap_or(0);
+        w.tick = w.characters[&g].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, &g, &mut log);
+        assert_eq!(w.factions[&hf].stockpile.get(&k).copied().unwrap_or(0), before + n, "made into the host's store");
+        assert_eq!((w.characters[&g].coins, w.passes[0].done, w.passes[0].purse), (50, 1, 50), "paid for the piece");
     }
 }
