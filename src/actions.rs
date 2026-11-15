@@ -1679,6 +1679,7 @@ pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
         let l = skill_level(c, &old) - 1;
         if l == 0 {
             c.skills.remove(&old);
+            c.marks.remove(&old);
         } else {
             c.skills.insert(old, (l * l) as f32);
         }
@@ -1789,24 +1790,6 @@ pub fn fading_skill(c: &Character) -> Option<String> {
 /// Whether one's player marked `skill` down: it is not offered by day.
 pub fn marked_down(c: &Character, skill: &str) -> bool {
     c.marks.get(skill).is_some_and(|m| m == "down")
-}
-
-/// Each midnight a skill marked down loses a level; at none the mark goes with it.
-pub fn let_fade(world: &mut World) {
-    for c in world.characters.values_mut() {
-        let down: Vec<String> = c.marks.iter().filter(|(_, m)| *m == "down").map(|(k, _)| k.clone()).collect();
-        for k in down {
-            match skill_level(c, &k) {
-                0 | 1 => {
-                    c.skills.remove(&k);
-                    c.marks.remove(&k);
-                }
-                l => {
-                    c.skills.insert(k, ((l - 1) * (l - 1)) as f32);
-                }
-            }
-        }
-    }
 }
 
 /// Expected units from gathering `hours` at a resource.
@@ -14940,10 +14923,12 @@ mod tests {
         assert!(bad.is_empty(), "{bad:?}");
     }
 
-    // Rule (players, Nov 7 2026): a skill marked down learns nothing, is not offered by day and fades
-    // a level each midnight; a locked one neither grows nor fades.
+    // Rule (players, Nov 7 2026): a skill marked down learns nothing and is not offered by day; a locked
+    // one neither grows nor fades. Bug (the user, Nov 15 2026): it faded a level every midnight, under the
+    // cap too, and the Brotherhood lost skills for good; now it gives way only to another skill's gain
+    // past the cap, as in Ultima Online.
     #[test]
-    fn a_skill_marked_down_is_not_offered_and_fades() {
+    fn a_skill_marked_down_is_not_offered_and_gives_way_only_at_the_cap() {
         let (mut w, c) = world();
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("performing".into(), 400.0);
@@ -14957,13 +14942,20 @@ mod tests {
         practice(1, edda, "performing", 50.0);
         assert_eq!(skill_level(edda, "performing"), 20);
         assert!(!choices(&w, &c, "edda").iter().any(|x| x.template["verb"] == "perform"));
-        let_fade(&mut w);
-        assert_eq!(skill_level(&w.characters["edda"], "performing"), 19);
         let edda = w.characters.get_mut("edda").unwrap();
+        let total = skill_total(edda);
+        assert!(total < SKILL_CAP);
+        practice(2, edda, "cooking", 2000.0);
+        assert_eq!(skill_level(edda, "performing"), 20, "under the cap a skill marked down keeps its levels");
+        edda.skills.insert("filler".into(), ((SKILL_CAP - skill_total(edda)) as f32).powi(2));
+        practice(3, edda, "cooking", 300.0);
+        assert!(skill_level(edda, "performing") < 20, "past the cap it gives way first");
+        assert_eq!(skill_total(edda), SKILL_CAP);
         edda.marks.insert("performing".into(), "lock".into());
-        practice(2, edda, "performing", 50.0);
-        let_fade(&mut w);
-        assert_eq!(skill_level(&w.characters["edda"], "performing"), 19);
+        let p = skill_level(edda, "performing");
+        practice(4, edda, "performing", 50.0);
+        practice(5, edda, "cooking", 300.0);
+        assert_eq!(skill_level(edda, "performing"), p);
     }
 
     // Bug: Rufus and Corvin, foraging marked down, were never offered water and died of thirst (session 1563).

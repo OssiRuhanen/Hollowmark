@@ -1287,7 +1287,7 @@ pub struct Character {
     /// help gave it like anyone (Nov 7 2026).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub nature: String,
-    /// Skills their player marked, as in Ultima Online: "down" learns nothing, fades a level a day
+    /// Skills their player marked, as in Ultima Online: "down" learns nothing, gives way first past the cap
     /// and leaves the day's menu; "lock" neither grows nor fades. Unmarked skills grow (players,
     /// Nov 7 2026: a thief who performs for tips all day should be told to stop).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

@@ -223,9 +223,9 @@ function bagTab(c) {
     ${mine.length ? `<h3>Minions · ${mine.length}${upkeepText(mine)}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}`;
 }
 
-// A skill marked as in Ultima Online: ▲ grows (no mark), ▼ fades a level a day and is not offered by
+// A skill marked as in Ultima Online: ▲ grows (no mark), ▼ gives way to other skills once the cap is full and is not offered by
 // day, 🔒 neither grows nor fades. A click turns it to the next (players, Nov 7 2026).
-const MARKS = { "": ["▲", "grows; click: let it fade"], down: ["▼", "fades a level a day and is not offered by day; click: hold it"], lock: ["🔒", "neither grows nor fades; click: let it grow"] };
+const MARKS = { "": ["▲", "grows; click: let it fade"], down: ["▼", "learns nothing, gives its levels to other skills once the cap is full, and is not offered by day; click: hold it"], lock: ["🔒", "neither grows nor fades; click: let it grow"] };
 const NEXT_MARK = { "": "down", down: "lock", lock: "up" };
 function markSkill(ev, id, k) {
   ev.stopPropagation();
@@ -255,7 +255,7 @@ function skillsTab(c) {
     return `<tr class="skill${open ? " open" : ""}" onclick="cardSkill('${esc(k)}')"><td>${mark(k)} ${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>
       ${open ? `<tr class="skill-info"><td colspan="3">${skillInfo(k, l)}</td></tr>` : ""}`;
   }).join("");
-  return `${natureLine}<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}${mine ? " · ▲ grows, ▼ fades and is not done by day, 🔒 held" : ""} <span id="card-skill-out"></span></div>
+  return `${natureLine}<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}${mine ? " · ▲ grows, ▼ gives way at the cap and is not done by day, 🔒 held" : ""} <span id="card-skill-out"></span></div>
     ${c.mind?.study ? `<div>Studying <b>${esc(c.mind.study)}</b></div>` : ""}
     <table class="mini"><tbody>${rows || "<tr><td class='muted'>none yet</td></tr>"}</tbody></table>`;
 }
