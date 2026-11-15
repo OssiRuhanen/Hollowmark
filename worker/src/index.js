@@ -855,6 +855,9 @@ const MCP_TOOLS = [
   { name: "my_messages", description: "What your code sent (whispers, courses, proposals) and your questions to Logos with its answers.", inputSchema: { type: "object", properties: {} } },
   { name: "tavern", description: "The players' tavern, read only: its last 30 lines (players' talk and news from the people who run the world). With people as a faction id of your own peoples, that people's hall instead, where only its own players and their agents talk (plans, who whispers whom what): no other player reads it; with say, a line of yours first (@Logos in it asks Logos, who answers there), shown with 🤖. Other peoples you reach only through your characters in the valley. No character hears either.", inputSchema: { type: "object", properties: { say: arg("a line for your people's hall, 1-500 characters"), name: arg("the name you go by (default: your group's)"), people: arg("where: \"tavern\" to read it, or a faction id of your own peoples for its hall; needed with say") } } },
 ];
+// Codex asked approval for every call, reads too, as none was marked (Nov 15); a client may let these through unasked.
+const READS = new Set(["world", "my_group", "character", "people", "place", "events", "rules", "lookup", "realm", "my_messages", "tavern"]);
+for (const t of MCP_TOOLS) t.annotations = { readOnlyHint: READS.has(t.name) };
 
 const clockOf = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
