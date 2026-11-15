@@ -1677,9 +1677,10 @@ pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
     while skill_total(c) > SKILL_CAP {
         let Some(old) = fading_skill(c).filter(|k| k != skill) else { break };
         let l = skill_level(c, &old) - 1;
-        if l == 0 {
+        // Bug (the user, Nov 15 2026: "a skill lowered goes back up"): at nothing the mark went with it,
+        // and work still offered (water to a forager marked down) grew it again unmarked; it stays at 0, marked.
+        if l == 0 && !marked_down(c, &old) {
             c.skills.remove(&old);
-            c.marks.remove(&old);
         } else {
             c.skills.insert(old, (l * l) as f32);
         }
@@ -14951,6 +14952,11 @@ mod tests {
         practice(3, edda, "cooking", 300.0);
         assert!(skill_level(edda, "performing") < 20, "past the cap it gives way first");
         assert_eq!(skill_total(edda), SKILL_CAP);
+        practice(4, edda, "cooking", 20000.0);
+        assert_eq!(skill_level(edda, "performing"), 0);
+        practice(5, edda, "performing", 50.0);
+        assert_eq!(skill_level(edda, "performing"), 0, "faded out, it keeps its mark and does not grow back");
+        edda.skills.insert("performing".into(), 100.0);
         edda.marks.insert("performing".into(), "lock".into());
         let p = skill_level(edda, "performing");
         practice(4, edda, "performing", 50.0);
