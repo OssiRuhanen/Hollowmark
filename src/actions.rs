@@ -1873,7 +1873,8 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
         if rng.gen_bool(content.items[id].wear.clamp(0.0, 1.0) as f64) {
             let c = world.characters.get_mut(cid).unwrap();
             bag_take(&mut c.inventory, id, 1);
-            let broken = format!("broken_{id}");
+            // A grandmaster's work breaks into its kind's broken piece, mended as any.
+            let broken = format!("broken_{}", id.split('@').next().unwrap_or(id));
             let kept = content.items.contains_key(&broken);
             if kept {
                 bag_add(&mut c.inventory, &broken, 1);
@@ -5010,6 +5011,14 @@ pub fn find_item(content: &Content, s: &str) -> String {
     };
     if n == "coin" || n == "coins" || n == "gold" {
         return COINS.into();
+    }
+    // A grandmaster's work, by its id ("greataxe@3") or its name.
+    let raw = s.trim().trim_start_matches(|ch: char| ch.is_ascii_digit() || ch == ' ');
+    if raw.contains('@') && content.items.contains_key(raw) {
+        return raw.to_string();
+    }
+    if let Some(k) = crate::content::work_ids().into_iter().find(|k| content.items.get(k).is_some_and(|d| clean(&d.name) == n)) {
+        return k;
     }
     let forms = [n.clone(), n.strip_suffix('s').unwrap_or(&n).to_string(), format!("{n}s")];
     // The name as written wins over it without its "s": "star-iron picks" meant the star-iron
@@ -12302,6 +12311,44 @@ fn opened(world: &mut World, content: &Content, cid: &str, k: &str, harm: f32, f
     }
 }
 
+/// Skill level at which one's works bear one's name.
+pub const GRANDMASTER: u32 = 100;
+
+/// A grandmaster's (skill 100) gear, weapons, tools and treasures come out as their own works, each
+/// by its maker's name and rolled: a masterwork, one in ten exceptional, one in fifty legendary (the
+/// user, Nov 15 2026: rare successes, real specialisation, a maker seen in the world). Goods that are
+/// eaten or spent stay plain.
+fn masterworks(world: &mut World, content: &Content, cid: &str, recipe: &str, made: Bag, log: &mut Log) -> Bag {
+    let Some(r) = content.recipes.get(recipe) else { return made };
+    let c = &world.characters[cid];
+    if skill_level(c, &r.skill) < GRANDMASTER {
+        return made;
+    }
+    let (maker, place) = (c.name.clone(), c.place.clone());
+    let mut out = Bag::new();
+    for (k, n) in made {
+        let durable = content.items.get(&k).is_some_and(|d| (d.gear || d.treasure || d.power > 0) && d.hunger == 0 && d.thirst == 0 && d.heal == 0);
+        if !durable || k.contains('@') {
+            bag_add(&mut out, &k, n);
+            continue;
+        }
+        for _ in 0..n {
+            let roll = rand::random::<f64>();
+            let tier = if roll < 0.02 { 3 } else if roll < 0.12 { 2 } else { 1 };
+            let id = format!("{k}@{}", world.works.len() + 1);
+            let w = crate::content::Work { item: k.clone(), maker: maker.clone(), tier, tick: world.tick };
+            world.works.insert(id.clone(), w);
+            crate::content::know_works(&world.works);
+            bag_add(&mut out, &id, 1);
+            if tier >= 2 {
+                let what = if tier == 3 { "a legendary work, such as the valley sees once in an age" } else { "an exceptional work, finer than a master's" };
+                log.push(world.tick, "masterwork", Some(&place), &[cid], format!("{maker} makes {}: {what}.", content.item_name(&id)));
+            }
+        }
+    }
+    out
+}
+
 /// The best tamer's gear carried (a rope halter).
 fn halter<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
@@ -13327,6 +13374,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 for (k, v) in &act.pending {
                     bag_add(&mut made, k, v / times * done);
                 }
+                let mut made = masterworks(world, content, cid, recipe, made, log);
                 // Sown: the crop stands in the field for anyone who may gather there (Aki tried
                 // three times in session 448 to sow wheat into Tidewood's bare farm).
                 let field = content.recipes.get(recipe).filter(|r| r.sows).and_then(|r| sown_field(world, content, &world.characters[cid], r, false));
@@ -23440,6 +23488,30 @@ mod tests {
         assert_eq!((s.purse, w.passes[0].site, w.passes[0].purse), (50, s.id, 0));
         let (k, n) = cost.iter().next().unwrap();
         assert_eq!(w.factions[&hf].stockpile.get(k).copied().unwrap_or(0) + n, before[k], "its materials came from the giver's store");
+    }
+
+    // Rule: a grandmaster's (skill 100) weapons come out as works of their own, by their maker's
+    // name and better than the plain kind, and stay goods the engine knows everywhere (by "<item>@<n>");
+    // what is eaten stays plain (the user, Nov 15 2026).
+    #[test]
+    fn a_grandmasters_weapon_is_a_named_work_and_food_stays_plain() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (rid, r) = c.recipes.iter().find(|(_, r)| r.outputs.keys().any(|k| c.items[k].power > 0)).unwrap();
+        let weapon = r.outputs.keys().find(|k| c.items[*k].power > 0).unwrap().clone();
+        let food = c.items.iter().find(|(_, d)| d.hunger > 0).unwrap().0.clone();
+        let made = Bag::from([(weapon.clone(), 20), (food.clone(), 3)]);
+        assert_eq!(masterworks(&mut w, &c, "edda", rid, made.clone(), &mut log), made, "below 100 nothing changes");
+        w.characters.get_mut("edda").unwrap().skills.insert(r.skill.clone(), 10000.0);
+        let out = masterworks(&mut w, &c, "edda", rid, made, &mut log);
+        assert_eq!(out[&food], 3);
+        let works: Vec<&String> = out.keys().filter(|k| k.contains('@')).collect();
+        assert_eq!((works.len(), w.works.len()), (20, 20));
+        let d = &c.items[works[0]];
+        assert!(d.name.starts_with(&format!("{}'s ", w.characters["edda"].name)) && d.power > c.items[&weapon].power, "{}", d.name);
+        assert_eq!(c.items.get_key_value(works[0]).unwrap().0, works[0]);
+        assert_eq!(find_item(&c, works[0]), *works[0], "named by its id");
+        assert!(find_item(&c, &d.name).contains('@'), "or by its name");
     }
 
     // Rule: work posted to anyone is taken up by whoever starts it (the user, Nov 15 2026: work that

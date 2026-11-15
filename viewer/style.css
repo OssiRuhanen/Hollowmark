@@ -361,3 +361,10 @@ table.diplo tr th:first-child { text-align: left; }
 #gate-form button { padding: 9px; font-size: 15px; }
 #gate-result { min-height: 1.2em; font-size: 13px; }
 #gate-skip { cursor: pointer; font-size: 13px; opacity: .75; }
+
+/* A grandmaster's works glow by their tier (masterwork, exceptional, legendary). */
+.glow1 { color: var(--gold); }
+.glow2 { color: #7fb8ff; text-shadow: 0 0 6px rgba(110, 170, 255, 0.55); }
+.glow3 { color: #ffb347; text-shadow: 0 0 8px rgba(255, 170, 60, 0.85), 0 0 2px rgba(255, 220, 150, 0.9); animation: glow3 2.4s ease-in-out infinite; }
+@keyframes glow3 { 50% { text-shadow: 0 0 14px rgba(255, 150, 40, 1), 0 0 3px rgba(255, 230, 170, 1); } }
+@media (prefers-reduced-motion: reduce) { .glow3 { animation: none; } }

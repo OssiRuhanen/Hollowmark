@@ -8,6 +8,10 @@ the control. Everything is in {OUT}:
 - compare.md: numbers, each shadow beside its live session, the difference in units of how much
   the live world's sessions differ anyway (|z| >= 2 is past chance; with 3 sessions, a smaller
   difference means nothing either way).
+  A shadow with no change at all (calib-1, Nov 15 2026) differed from its live sessions about as
+  much as live sessions differ from each other: 1 of 21 rows marked, and a long list of things
+  "only in the shadows". So a single marked row, or that list, is not the change's doing unless
+  the events show the change's own kinds and characters behind it.
 - live-<session>.jsonl and shadow-<session>.jsonl: the events of each live session and its shadow
   (kind, actors, text). Compare them with jq and grep: the kinds the plan names, what
   characters did with the new thing, failures ("failed" kinds), deaths.

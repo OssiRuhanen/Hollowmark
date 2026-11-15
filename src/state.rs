@@ -159,6 +159,9 @@ pub struct World {
     /// Peoples' passes: on the giver's land neither side lays hands on the other (actions::spared).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passes: Vec<Pass>,
+    /// Grandmasters' works, by the id they are held by ("<item>@<n>"): actions::masterworks.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub works: BTreeMap<String, crate::content::Work>,
     /// Building kinds that hide their people and store from outsiders (read afresh from content).
     #[serde(skip)]
     pub hiding: BTreeSet<String>,
@@ -2224,6 +2227,7 @@ impl World {
             stalls: BTreeMap::new(),
             treaties: vec![],
             passes: vec![],
+            works: BTreeMap::new(),
             hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),
             watching: content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect(),
             lands_reset: true,
@@ -2589,6 +2593,7 @@ impl World {
     pub fn load(dir: &Path) -> anyhow::Result<World> {
         let text = std::fs::read_to_string(dir.join("state.json"))?;
         let mut world: World = serde_json::from_str(&text)?;
+        crate::content::know_works(&world.works);
         // Meetings held an hour once; one still waiting is a meeting agreed in talk like any other.
         for m in world.meetings.iter_mut().filter(|m| m.gather == 0) {
             (m.gather, m.agreed) = (COMPANY_HOURS, true);

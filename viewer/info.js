@@ -4,13 +4,16 @@
 
 const info = { stack: [] };
 
-const iname = (k) => wiki?.items?.[k]?.name || (k.startsWith("broken_") ? "broken " + iname(k.slice(7)) : k.replace(/_/g, " "));
+// A grandmaster's work ("greataxe@3"): its maker's name and tier, and it glows by its tier (src/content.rs Work).
+const TIERS = ["", "masterwork", "exceptional", "legendary"];
+const work = (k) => (k.includes("@") ? state?.works?.[k] : null);
+const iname = (k) => work(k) ? `${work(k).maker}'s ${TIERS[work(k).tier]} ${iname(work(k).item)}` : wiki?.items?.[k]?.name || (k.startsWith("broken_") ? "broken " + iname(k.slice(7)) : k.replace(/_/g, " "));
 const bname = (k) => wiki?.buildings?.[k]?.name || k.replace(/_/g, " ");
 const cname = (k) => wiki?.creatures?.[k]?.name || k.replace(/_/g, " ");
 const NAMES = { item: iname, building: bname, creature: cname, person: (k) => state.characters[k]?.name || k, people: (k) => state.factions[k]?.name || k, place: (k) => state.places[k]?.name || k };
 // A relic wears its 🏆 wherever it is named: the four of Nagash looked like any armour and blade.
 const relicMark = (k) => wiki?.items?.[k]?.renown ? ` <span title="relic: ${wiki.items[k].renown} renown">🏆</span>` : "";
-const ref = (kind, id, label) => `<a class="ref" data-info="${kind}:${esc(id)}">${label ?? esc(NAMES[kind](id))}${kind === "item" ? relicMark(id) : ""}</a>`;
+const ref = (kind, id, label) => `<a class="ref${kind === "item" && work(id) ? " glow" + work(id).tier : ""}" data-info="${kind}:${esc(id)}">${label ?? esc(NAMES[kind](id))}${kind === "item" ? relicMark(id) : ""}</a>`;
 const pref = (k, label) => ref("person", k, label);
 const fref = (k, label) => ref("people", k, label);
 const plref = (k, label) => ref("place", k, label);
@@ -94,6 +97,14 @@ const recipeLine = (id, r) => `${esc(r.skill)}${r.min_skill ? " " + r.min_skill 
 const more = (list, n) => list.slice(0, n).join("") + (list.length > n ? `<li class="muted">and ${list.length - n} more</li>` : "");
 
 function itemInfo(k) {
+  const w = work(k);
+  if (w) {
+    const day = Math.floor(w.tick / 24) + 1;
+    return `<h4 class="glow${w.tier}">${esc(iname(k))}</h4><div class="muted">a grandmaster's work, made on Day ${day}</div>
+      <p>${{ 1: "A masterwork: a third better than a plain one and wears half as fast.", 2: "Exceptional, one in ten of a grandmaster's works: 60% better, wears a quarter as fast, and counts as a treasure for its people's renown.", 3: "Legendary, one in fifty of a grandmaster's works: twice as good, never breaks, a treasure of great worth." }[w.tier]}</p>
+      <div>Of its kind: ${iref(w.item)}</div>
+      <h5>Held by</h5><ul class="plain">${holders(k).map(([n, who]) => `<li>${n} · ${who}</li>`).join("") || "<li class='muted'>no one known</li>"}</ul>`;
+  }
   const broken = k.startsWith("broken_") ? k.slice(7) : null;
   const d = wiki.items?.[k] || {};
   const recipes = Object.entries(wiki.recipes || {});

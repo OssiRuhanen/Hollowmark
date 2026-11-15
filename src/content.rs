@@ -51,6 +51,9 @@ pub struct Find {
 pub struct ItemDef {
     pub name: String,
     pub kind: String,
+    /// A grandmaster's work's tier (1-3): the site lets it glow. Never in content.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub glow: u8,
     /// Has a use beyond being goods (a lamp, a litter, a bird, picks): kept in the pack when the
     /// engine unpacks it at home. Worked out on load.
     #[serde(skip)]
@@ -1163,10 +1166,123 @@ pub struct Winter {
     pub skills: Vec<String>,
 }
 
+/// The items of content, and the grandmasters' works made in a world: a work is held in bags as
+/// "<item>@<n>" and looked up here like any item, its own name and powers made from its kind's
+/// (the user, Nov 15 2026: a grandmaster's (skill 100) work bears its maker's name, is better, and
+/// now and then rolls exceptional or legendary, with a glow on the site).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(transparent)]
+pub struct Items(BTreeMap<String, ItemDef>);
+
+/// A grandmaster's work as the world keeps it (World.works): its kind, its maker's name and its tier.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Work {
+    pub item: String,
+    pub maker: String,
+    /// 1 masterwork, 2 exceptional, 3 legendary.
+    pub tier: u8,
+    #[serde(default)]
+    pub tick: u64,
+}
+
+pub const TIERS: [&str; 4] = ["", "masterwork", "exceptional", "legendary"];
+
+/// The works known to this process: told by the world when it loads or one is made; each looked up
+/// is made once from its kind and kept for the process's life (there are few).
+static WORKS: std::sync::Mutex<BTreeMap<String, Work>> = std::sync::Mutex::new(BTreeMap::new());
+static MADE: std::sync::Mutex<BTreeMap<String, &'static (String, ItemDef)>> = std::sync::Mutex::new(BTreeMap::new());
+
+pub fn know_works(works: &BTreeMap<String, Work>) {
+    let mut w = WORKS.lock().unwrap();
+    for (k, v) in works {
+        if w.get(k) != Some(v) {
+            MADE.lock().unwrap().remove(k);
+            w.insert(k.clone(), v.clone());
+        }
+    }
+}
+
+/// The ids of the works known, for finding one by its name.
+pub fn work_ids() -> Vec<String> {
+    WORKS.lock().unwrap().keys().cloned().collect()
+}
+
+/// A work's powers from its kind's: a masterwork a third better and twice as hard-wearing, an
+/// exceptional one 60% and a treasure, a legendary one twice and never breaking.
+pub fn work_def(base: &ItemDef, w: &Work) -> ItemDef {
+    let mut d = base.clone();
+    let t = w.tier.clamp(1, 3) as usize;
+    let (more, value, wear) = [(0.0, 1, 1.0), (0.3, 3, 0.5), (0.6, 6, 0.25), (1.0, 15, 0.0)][t];
+    d.name = format!("{}'s {} {}", w.maker, TIERS[t], base.name);
+    d.value = base.value.max(5) * value;
+    if base.power > 0 {
+        d.power = base.power + ((base.power as f32 * more).round() as i32).max(1);
+    }
+    if base.parry > 0 {
+        d.parry = base.parry + ((base.parry as f32 * more).round() as i32).max(1);
+    }
+    d.work = base.work * (1.0 + more);
+    d.mends = base.mends * (1.0 + more);
+    d.tames = base.tames * (1.0 + more);
+    d.carry = base.carry + (base.carry as f32 * more) as u32;
+    d.wear = base.wear * wear;
+    d.treasure = base.treasure || t >= 2;
+    d.glow = t as u8;
+    d
+}
+
+impl Items {
+    fn work(&self, k: &str) -> Option<&'static (String, ItemDef)> {
+        let (base, _) = k.split_once('@')?;
+        if let Some(d) = MADE.lock().unwrap().get(k) {
+            return Some(d);
+        }
+        let w = WORKS.lock().unwrap().get(k)?.clone();
+        let d: &'static (String, ItemDef) = Box::leak(Box::new((k.to_string(), work_def(self.0.get(base)?, &w))));
+        MADE.lock().unwrap().insert(k.to_string(), d);
+        Some(d)
+    }
+    pub fn get<Q: AsRef<str> + ?Sized>(&self, k: &Q) -> Option<&ItemDef> {
+        let k = k.as_ref();
+        self.0.get(k).or_else(|| self.work(k).map(|d| &d.1))
+    }
+    pub fn get_key_value<Q: AsRef<str> + ?Sized>(&self, k: &Q) -> Option<(&String, &ItemDef)> {
+        let k = k.as_ref();
+        self.0.get_key_value(k).or_else(|| self.work(k).map(|d| (&d.0, &d.1)))
+    }
+    pub fn contains_key<Q: AsRef<str> + ?Sized>(&self, k: &Q) -> bool {
+        self.get(k).is_some()
+    }
+}
+
+impl std::ops::Deref for Items {
+    type Target = BTreeMap<String, ItemDef>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Items {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl<Q: AsRef<str> + ?Sized> std::ops::Index<&Q> for Items {
+    type Output = ItemDef;
+    fn index(&self, k: &Q) -> &ItemDef {
+        self.get(k).unwrap_or_else(|| panic!("no item {}", k.as_ref()))
+    }
+}
+
+fn is_zero_u8(x: &u8) -> bool {
+    *x == 0
+}
+
 /// Static rules shared by every world: items, recipes, buildings.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Content {
-    pub items: BTreeMap<String, ItemDef>,
+    pub items: Items,
     pub recipes: BTreeMap<String, RecipeDef>,
     pub buildings: BTreeMap<String, BuildingDef>,
     /// Wild beasts and foes that roam outside the settlements.
@@ -1897,7 +2013,7 @@ impl Content {
                 anyhow::bail!("{id}: unknown boon '{k}'");
             }
         }
-        for (id, i) in &self.items {
+        for (id, i) in self.items.iter() {
             for k in &i.with {
                 item(k, &format!("item {id}"))?;
             }

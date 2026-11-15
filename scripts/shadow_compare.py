@@ -38,6 +38,8 @@ if not pairs:
 n = len(pairs)
 print(f"{n} sessions. Each row: live mean, shadow mean, difference, and that difference in units of chance "
       f"(w1's session-to-session spread over its last {len(past)} sessions, × √(2/{n})); |z| ≥ 2 is marked.\n")
+print("With some 20 rows, one or two are marked by chance alone: a shadow with no change at all (calib-1, sessions "
+      "1605-1606, Nov 15 2026) marked 1 of 21, and its 'only in the shadows' list ran to 38 signatures.\n")
 print("| | live | shadow | diff | z |\n|---|---:|---:|---:|---:|")
 out = {}
 for key in pairs[0][1]:
