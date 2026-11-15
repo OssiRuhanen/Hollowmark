@@ -954,7 +954,7 @@ async function mcpTool(env, code, g, name, a) {
     const m = c.mind || {};
     return {
       ...pick(c, ["id", "name", "species", "faction", "place", "alive", "died_of", "player", "persona", "seed_goal", "secret", "flaw", "flaw_does", "nature", "marks", "patrol", "share", "health", "hunger", "thirst", "tired", "coins", "purse", "inventory", "skills", "professions", "reputation", "activity", "leader", "gaoled", "heed", "whisper", "path", "paths", "intel"]),
-      whispers: (c.whispers || []).slice(-2),
+      whispers: (c.whispers || []).slice(-2).map((w) => (w.did ? { ...w, did: w.did.slice(-4).map((t) => ({ ...t, action: String(t.action).slice(0, 100) })) } : w)),
       mind: { ...pick(m, ["plan", "today", "goals", "story", "threads", "relations"]), memories: (m.memories || []).slice(-6) },
       thoughts: (c.thoughts || []).slice(-5).map((t) => ({ tick: t.tick, action: t.action, why: t.why })),
       life: (({ title, deeds, marks }) => ({ title, deeds, marks: (marks || []).slice(-12).map(logLine) }))((await lives())?.people?.[c.id] || {}),
@@ -966,13 +966,17 @@ async function mcpTool(env, code, g, name, a) {
     if (!a.id) return Object.entries(s.factions).map(([id, f]) => ({ id, name: f.name, sigil: f.sigil, home: f.home, governance: f.governance, renown: f.renown || 0, members: Object.values(s.characters).filter((c) => c.alive && c.faction === id).length }));
     const f = s.factions[a.id];
     if (!f) throw new Error("no such people");
-    return { id: a.id, ...f, members: Object.values(s.characters).filter((c) => c.alive && c.faction === a.id).map(brief), history: ((await lives())?.peoples?.[a.id] || []).slice(-15).map(logLine) };
+    // The whole faction ran to 58k for the Pact (Nov 15: intel 31k, drawn and ledger goods repeating the
+    // stockpile), past what agents' clients take in, so they read "response oversized" and went without.
+    const { drawn, intel, ledger, ...rest } = f;
+    return { id: a.id, ...rest, ledger: ledger && { ...ledger, goods: undefined }, intel: (intel || []).slice(-8), intel_held: (intel || []).length, members: Object.values(s.characters).filter((c) => c.alive && c.faction === a.id).map(brief), history: ((await lives())?.peoples?.[a.id] || []).slice(-15).map(logLine) };
   }
   if (name === "place") {
     const s = await lean();
     if (!a.id) return Object.entries(s.places).map(([id, p]) => ({ id, name: p.name, kind: p.kind, owner: p.owner }));
     const p = s.places[a.id];
-    if (!p) throw new Error("no such place");
+    const norm = (x) => String(x || "").trim().toLowerCase().replace(/[\s'-]+/g, "_");
+    if (!p) throw new Error(`no such place; ${Object.entries(s.places).filter(([id, q]) => norm(q.name).includes(norm(a.id)) || norm(a.id).includes(id)).map(([id]) => id).join(", ") || "place without id lists them"}`);
     return {
       id: a.id, ...pick(p, ["name", "kind", "owner", "description", "notices", "resources"]),
       buildings: (p.buildings || []).map((b) => pick(b, ["id", "kind", "faction", "owner", "level", "condition", "wage"])),
