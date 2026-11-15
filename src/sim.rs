@@ -1237,6 +1237,9 @@ impl<'a> Sim<'a> {
             }
             actions::interrupt(world, self.content, &lead, &mut self.log);
             world.characters.get_mut(&lead).unwrap().activity = None;
+            if world.places.get(&m.then).is_some_and(|p| p.kind == "lair") {
+                crate::wyrm::chart_from_company(world, &lead, &here);
+            }
             // A gathering sent on to the wyrm's lair without the whole chart at hand went nowhere unheard.
             if let Err(e) = begin(world, self.content, &lead, Action::Move { to: m.then.clone(), carry: Bag::new() }, &m.what, &mut self.log) {
                 let text = format!("{} cannot lead the gathering on to {}: {e}", world.char_name(&lead), world.place_name(&m.then));

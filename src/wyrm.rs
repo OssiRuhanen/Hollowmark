@@ -974,6 +974,23 @@ pub fn take_up_chart(world: &mut World, cid: &str) {
     }
 }
 
+/// A gathering sent on to the lair passes its own folk's chart pieces to its leader: Bob led the
+/// Pact's gathering at Bloodbriar on to the lair while Archeon, met with him, carried the pieces,
+/// and the door turned them all back (session 1562); the scheme had waited 434 days.
+pub fn chart_from_company(world: &mut World, lead: &str, company: &[String]) {
+    let fid = world.characters[lead].faction.clone();
+    for k in (1..=7).map(chart_item) {
+        if world.characters[lead].inventory.get(&k).copied().unwrap_or(0) > 0 {
+            continue;
+        }
+        let from = company.iter().find(|x| *x != lead && world.characters.get(*x).is_some_and(|o| o.faction == fid && o.inventory.get(&k).copied().unwrap_or(0) > 0)).cloned();
+        if let Some(x) = from {
+            bag_take(&mut world.characters.get_mut(&x).unwrap().inventory, &k, 1);
+            bag_add(&mut world.characters.get_mut(lead).unwrap().inventory, &k, 1);
+        }
+    }
+}
+
 /// One stands in the lair as one who came in by the chart (not the wyrm's own).
 fn in_lair(world: &World, c: &Character) -> bool {
     !is(c) && lair_of(world).is_some_and(|l| l == c.place)
@@ -1840,6 +1857,12 @@ mod tests {
         for n in 1..=7 {
             w.characters.get_mut("edda").unwrap().inventory.insert(chart_item(n), 1);
         }
+        // Bob led the Pact's gathering on to the lair while Archeon, met with him, carried the chart
+        // and the door turned them back (session 1562): the company's chart passes to its leader.
+        chart_from_company(&mut w, &kin, &[kin.clone(), "edda".into(), other.clone()]);
+        assert!(whole_chart(&w, &kin) && !whole_chart(&w, "edda"));
+        chart_from_company(&mut w, "edda", &["edda".into(), kin.clone()]);
+        assert!(whole_chart(&w, "edda"));
         assert!(seals_line(&w, &w.characters["edda"]).contains("the company that sets off with them"));
         assert!(w.knows_way("edda", &lair) && !sealed(&w, "edda", &lair));
         w.characters.get_mut("edda").unwrap().place = lair.clone();
