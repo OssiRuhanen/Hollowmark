@@ -668,5 +668,6 @@
   "bind_thatch": "daub_wattle",
   "wheel": "hoops",
   "shoe_wheel": "build_cart",
-  "blazon_shield": "shield"
+  "blazon_shield": "shield",
+  "play_grave_dirge": "toll_knell"
 }
