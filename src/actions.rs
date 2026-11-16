@@ -8658,20 +8658,24 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     let new = match order.as_str() {
         "gather" => {
             let p = world.places.get(&place).ok_or(format!("'{place}' is not a place"))?;
-            if !p.resources.iter().any(|r| r.def.item == item) {
-                // Raivo sent his quarrymen for wood to Ashford and Ashford Fields 5 times in session 1248,
-                // told where stone, clay and ore lay but never where wood grows, nor that his store held 85.
+            // Raivo sent his quarrymen for wood to Ashford and Ashford Fields 5 times in session 1248,
+            // told where stone, clay and ore lay but never where wood grows, nor that his store held 85.
+            let grows_at = || {
                 let hours = world.distances(&here, &c.id);
                 let mut at: Vec<(u64, String)> = world.places.iter()
-                    .filter(|(_, q)| q.resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0))
+                    .filter(|(pid, q)| **pid != place && q.resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0))
                     .filter_map(|(pid, q)| hours.get(pid).copied().or((*pid == here).then_some(0)).filter(|_| beyond_leash(world, content, &c, pid).is_ok()).map(|h| (h, format!("{} [{pid}] {h}h", q.name))))
                     .collect();
                 at.sort();
+                at.into_iter().take(3).map(|(_, t)| t).collect::<Vec<_>>().join(", ")
+            };
+            if !p.resources.iter().any(|r| r.def.item == item) {
                 let held = world.factions.get(&c.faction).and_then(|f| f.stockpile.get(&item)).copied().unwrap_or(0);
                 let name = content.item_name(&item);
                 let mut s = format!("there is no {name} at {}", p.name);
+                let at = grows_at();
                 if !at.is_empty() {
-                    s += &format!("; {name} grows at {}", at.into_iter().take(3).map(|(_, t)| t).collect::<Vec<_>>().join(", "));
+                    s += &format!("; {name} grows at {at}");
                 }
                 if held >= crate::creatures::STOCK_ENOUGH {
                     s += &format!("; your people's stockpile holds {held} {name} already: draw on it");
@@ -8700,7 +8704,11 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                     let k = r.inputs.keys().next().unwrap();
                     format!("; {} is made by {rid} from {}: send them for {} and craft it{}", content.item_name(&item), content.bag_text(&r.inputs), content.item_name(k), where_to_get(world, content, &c, k, false))
                 });
-                return Err(format!("{} has no {item} left to gather{then}; an enemy stockpile may hold some", p.name));
+                // The Pact sent sellswords 3 times to the spent Split Crag for stone (session 1641), 293 lying
+                // at the Old Barrow, and were told only that an enemy stockpile may hold some.
+                let at = grows_at();
+                let still = if at.is_empty() { String::new() } else { format!("; {} still lies at {at}", content.item_name(&item)) };
+                return Err(format!("{} has no {item} left to gather{still}{then}; an enemy stockpile may hold some", p.name));
             }
             if let Some(why) = p.resources.iter().filter(|r| r.def.item == item).map(|r| held_from(world, &c, &place, r)).collect::<Option<Vec<_>>>().and_then(|v| v.into_iter().next()) {
                 return Err(format!("the {item} at {} is {why}", p.name));
