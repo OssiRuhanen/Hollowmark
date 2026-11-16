@@ -12426,6 +12426,10 @@ pub fn cure_vats(world: &mut World, content: &Content, log: &mut Log) {
             for (rid, per) in &d.cures {
                 let Some(r) = content.recipes.get(rid) else { continue };
                 let store = &mut world.factions.get_mut(&fid).unwrap().stockpile;
+                // A water mill grinds only while flour is short: ground flour spoils in store (Will's mill, session 1634).
+                if r.outputs.keys().all(|k| store.get(k).copied().unwrap_or(0) >= crate::creatures::STOCK_ENOUGH) {
+                    continue;
+                }
                 let n = r.inputs.iter().map(|(k, need)| store.get(k).copied().unwrap_or(0) / need.max(&1)).fold(per * b.level, u32::min);
                 if n == 0 {
                     continue;
@@ -12440,7 +12444,7 @@ pub fn cure_vats(world: &mut World, content: &Content, log: &mut Log) {
                     bag_add(&mut made, k, out * n);
                 }
                 b.used = tick;
-                news.push(format!("the {} turn {} into {}", d.name, content.bag_text(&took), content.bag_text(&made)));
+                news.push(format!("the {}: {} into {}", d.name, content.bag_text(&took), content.bag_text(&made)));
             }
         }
         if !news.is_empty() {

@@ -558,8 +558,15 @@
     "cut": ["Goods you moved today"]
   },
   {
+    "id": "spend_to_do",
+    "born": 1634,
+    "add": "Coins lying in a chest do nothing: spend them on what your goals still need, buying it, ordering it, or paying others to gather, haul or build.",
+    "note": "A line above the options against hoarding (session 1634): Mikey carries 4 coins with 17,414 in his chest at Bloodbriar while his goal wants 6 wood and 5 of his hired hands stand idle; Aki keeps 1,927 in his chest, Seraphine Voss 5,236 coins of pay; the Pact's and Ashford's treasuries hold 0 and the markets' purses 6 coins, so 'its purse holds only 6 coins' fails sales. Does a day told its coins should work trade, order and hire more, with others up and idle down?"
+  },
+  {
     "id": "make_lacked",
     "born": 1617,
+    "ended": "even: deeds 45.4% vs plain 47.2%, failed 7.5% vs 7.5%, idle 13.2% vs 14.6%, with others 32.0% vs 31.5%, +2% longer, 3,178 decisions (session 1634)",
     "add": "What sells is what others lack: make what your people's store or the folk here are short of, not more of what lies unsold.",
     "note": "A line above the options for makers (session 1617): 308 of 388 recipes went unmade in 14 days, 195 crafts and 43 buys at stalls came in 1,190 decisions, and the lessons the living hold say 'Finished tools are not profit until someone buys them' (selling and buying 21% of lessons). Does a day told to make what is short craft more different goods and trade more?"
   },
