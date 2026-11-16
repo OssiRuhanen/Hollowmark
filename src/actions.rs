@@ -3111,6 +3111,31 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
     let Some(best) = builders.first().copied().or(folk.first().copied()) else { return json!({}) };
     let lands: Vec<&String> = world.places.keys().filter(|pid| world.places[*pid].owner.as_deref() == Some(fid) || **pid == f.home).collect();
     let at_war = !f.hostile.is_empty();
+    // The paths the folk are made for: each one's best skill on it, summed, a skill counting
+    // when it is of their trade or past 30 (all perform a little; minstrels are made for it).
+    let theirs = |c: &Character, k: &String| skill_level(c, k) >= 30 || c.professions.iter().any(|p| content.professions.get(p).is_some_and(|t| t.skills.contains(k)));
+    let on = |c: &Character, path: &crate::content::PathDef| path.skills.iter().filter(|k| theirs(c, k)).map(|k| skill_level(c, k)).max().unwrap_or(0);
+    let fit = |path: &crate::content::PathDef| -> u32 { folk.iter().map(|c| on(c, path)).sum() };
+    let mut paths: Vec<(u32, &String, &crate::content::PathDef)> = content.paths.iter().map(|(id, p)| (fit(p), id, p)).collect();
+    paths.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+    let suited: Vec<&String> = paths.iter().take(2).map(|p| p.1).collect();
+    let paths: Vec<serde_json::Value> = paths.iter().map(|(fit, id, p)| {
+        let rank = world.path_rank(content, fid, id);
+        let hall = &content.buildings[&p.hall];
+        let level = world.places.values().flat_map(|x| &x.buildings).filter(|b| b.kind == p.hall && b.faction.as_deref() == Some(fid)).map(|b| b.level).max().unwrap_or(0);
+        let next_cost = if level == 0 { hall.cost.clone() } else { World::upgrade_cost(hall, level) };
+        let mut opens: Vec<(u32, String)> = content.recipes.iter().filter(|(_, r)| r.path_rank > 0 && content.path_of(&r.skill) == Some(id.as_str()))
+            .map(|(rid, r)| (r.path_rank, r.outputs.keys().next().filter(|k| !content.recipes.values().any(|o| o.path_rank == 0 && o.outputs.contains_key(*k))).map_or(rid.replace('_', " "), |k| content.item_name(k))))
+            .chain(content.buildings.values().filter(|d| d.path_rank > 0 && d.path.as_deref() == Some(id.as_str())).map(|d| (d.path_rank, d.name.clone()))).collect();
+        opens.sort();
+        let open: Vec<String> = opens.iter().filter(|(r, _)| *r <= rank).map(|(r, n)| format!("{n} ({r})")).collect();
+        let next: Vec<String> = opens.iter().filter(|(r, _)| *r > rank).take(3).map(|(r, n)| format!("{n} ({r})")).collect();
+        let mut best: Vec<(u32, &str)> = folk.iter().map(|c| (on(c, p), c.name.as_str())).filter(|(l, _)| *l >= 10).collect();
+        best.sort_by(|a, b| b.0.cmp(&a.0));
+        let r = rank as f32;
+        json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost),
+            "open": open, "next": next, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
+    }).collect();
     let mut rows: Vec<(i32, serde_json::Value)> = vec![];
     for (bid, d) in &content.buildings {
         if (!d.factions.is_empty() && !d.factions.iter().any(|x| x == fid)) || (!d.species.is_empty() && !folk.iter().any(|c| d.species.contains(&c.species))) || d.cost.is_empty() {
@@ -3120,13 +3145,19 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
             Some(item) => lands.iter().copied().filter(|pid| world.places[*pid].resources.iter().any(|r| r.building.is_none() && &r.def.item == item)).collect(),
             None => vec![&f.home],
         };
-        let found = tries.iter().map(|pid| (*pid, build_blocker(world, content, best, pid, bid))).min_by_key(|(_, why)| why.is_some());
+        // A path's hall stands and rises on: its next level is what there is to raise.
+        let hall = (d.max_level > 0).then(|| world.places[&f.home].buildings.iter().find(|b| b.kind == *bid && b.faction.as_deref() == Some(fid) && b.level < d.top_level())).flatten();
+        let cost = hall.map_or(d.cost.clone(), |b| World::upgrade_cost(d, b.level));
+        let found = match hall {
+            Some(_) => Some((&f.home, set_aside(content, best, "upgrade"))),
+            None => tries.iter().map(|pid| (*pid, build_blocker(world, content, best, pid, bid))).min_by_key(|(_, why)| why.is_some()),
+        };
         let (at, why) = match found {
             Some((pid, why)) => (world.place_name(pid), why),
             None => (String::new(), Some(format!("it goes only where the land yields {}, and none of your land does", content.item_name(d.needs_land.as_deref().unwrap_or_default())))),
         };
-        let need: u32 = d.cost.values().sum();
-        let have: u32 = d.cost.iter().map(|(k, n)| if k == COINS { f.treasury.min(*n) } else { f.stockpile.get(k).copied().unwrap_or(0).min(*n) }).sum();
+        let need: u32 = cost.values().sum();
+        let have: u32 = cost.iter().map(|(k, n)| if k == COINS { f.treasury.min(*n) } else { f.stockpile.get(k).copied().unwrap_or(0).min(*n) }).sum();
         let cover = (100 * have / need.max(1)) as i32;
         let standing = world.places.values().flat_map(|p| &p.buildings).filter(|b| b.kind == *bid && b.faction.as_deref() == Some(fid)).count();
         let crafts = d.station.as_ref().map_or(0, |st| content.recipes.values().filter(|r| r.station.as_deref() == Some(st.as_str()) && folk.iter().any(|c| c.professions.iter().any(|p| content.professions.get(p).is_some_and(|t| t.skills.contains(&r.skill))) && skill_level(c, &r.skill) >= r.min_skill)).count());
@@ -3134,16 +3165,20 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         let mut score = if why.is_none() { 40 + cover * 3 / 10 } else { cover / 10 };
         if why.is_none() {
             score += if standing == 0 { 10 } else { 0 } + (crafts.min(5) as i32) * 3 + if at_war && d.defense > 0 { 15 } else { 0 } + if d.resource.is_some() { 5 } else { 0 };
+            // A building on a path the folk are made for deepens what they do best.
+            if d.path.as_ref().is_some_and(|p| suited.contains(&p)) {
+                score += 8;
+            }
         }
         if let Some(i) = wish {
             score += 200 - i as i32;
         }
         let able = builders.iter().filter(|c| skill_level(c, "building") >= d.min_skill).count();
-        rows.push((score, json!({"kind": bid, "name": d.name, "cost": content.bag_text(&d.cost), "cover": cover, "at": at, "why": why, "score": score, "wish": wish.is_some(), "standing": standing, "min_skill": d.min_skill, "able": able, "crafts": crafts, "note": d.note.chars().take(220).collect::<String>()})));
+        rows.push((score, json!({"kind": bid, "name": d.name, "up": hall.map(|b| b.level + 1), "cost": content.bag_text(&cost), "cover": cover, "at": at, "why": why, "score": score, "wish": wish.is_some(), "standing": standing, "min_skill": d.min_skill, "able": able, "crafts": crafts, "path": d.path, "note": d.note.chars().take(220).collect::<String>()})));
     }
     rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["name"].as_str().cmp(&b.1["name"].as_str())));
     let builders: Vec<serde_json::Value> = builders.iter().map(|c| json!({"id": c.id, "name": c.name, "level": skill_level(c, "building"), "at": world.place_name(&c.place)})).collect();
-    json!({"builders": builders, "kinds": rows.into_iter().map(|r| r.1).collect::<Vec<_>>(), "wishes": f.build})
+    json!({"builders": builders, "paths": paths, "kinds": rows.into_iter().map(|r| r.1).collect::<Vec<_>>(), "wishes": f.build})
 }
 
 /// The foundation this character laid at `at` that still waits on materials: one each at a time.
@@ -3189,6 +3224,14 @@ fn home_only(b: &crate::content::BuildingDef) -> bool {
 }
 
 /// As `build_blocker`, for a building to be owned by `owner` (a character id), if any.
+/// "needs your people's forge path at rank 5 (now 3: ...)": a path opens its best work as it deepens.
+pub fn path_short(world: &World, content: &Content, fid: &str, path: Option<&str>, need: u32) -> Option<String> {
+    let path = path.filter(|_| need > 0)?;
+    let has = world.path_rank(content, fid, path);
+    let p = &content.paths[path];
+    (has < need).then(|| format!("needs your people's {} path at rank {need} (now {has}; each level of its buildings adds one, and its {} rises without end)", p.name, content.building_name(&p.hall)))
+}
+
 pub fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, bid: &str, owner: Option<&str>) -> Option<String> {
     let b = &content.buildings[bid];
     // Adanneon carried all a cliff hideout costs to Smugglers' Stair four nights,
@@ -3217,6 +3260,9 @@ pub fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &s
     }
     if !b.factions.is_empty() && !b.factions.contains(&c.faction) {
         return Some(format!("only the {} raise a {}", peoples(world, &b.factions), b.name));
+    }
+    if let Some(why) = path_short(world, content, &c.faction, b.path.as_deref(), b.path_rank) {
+        return Some(format!("a {} {why}", b.name));
     }
     if let Some(why) = foreign_ground(world, content, at, bid) {
         return Some(why);
@@ -3297,7 +3343,7 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
         let whose = x.owner.as_deref().map_or("your people's".to_string(), |o| format!("{}'s", world.char_name(o)));
         return Some(format!("{} already has {whose} {} #{}, and its quay serves all your people: fish its deep water from a ship, or lay a shipyard beside it", place.name, b.name, x.id));
     }
-    if !b.stacks() && world.has_building(at, bid, content) && let Some(x) = place.buildings.iter().find(|x| x.kind == bid && mine(x) && theirs(x) && x.level < MAX_LEVEL) {
+    if !b.stacks() && world.has_building(at, bid, content) && let Some(x) = place.buildings.iter().find(|x| x.kind == bid && mine(x) && theirs(x) && x.level < b.top_level()) {
         // Mordekai gathered stone for "the shrine's next elevation" all session 192, told to
         // upgrade a bone shrine, which has no levels: say so, and where another may go.
         return Some(match owner(x) {
@@ -3655,6 +3701,9 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
     }
     if skill_level(c, &r.skill) < r.min_skill {
         return Some(format!("{rid} needs {} level {}", r.skill, r.min_skill));
+    }
+    if let Some(why) = path_short(world, content, &c.faction, content.path_of(&r.skill), r.path_rank) {
+        return Some(format!("{rid} {why}"));
     }
     // Jaquki dipped candles from beeswax and melted them back 23 times in session 588, and with
     // Brenna and Aki some 100 melts in sessions 575-588: what one made today is not unmade at a loss.
@@ -5831,9 +5880,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             let skill = place.resources[i].def.skill.clone();
             let crewed = crewed(world, cid, &skill);
+            let pace = world.path_pace(content, &c, &skill);
             let place = world.places.get_mut(&here).unwrap();
             let r = &mut place.resources[i];
-            let crew = if crewed { CREW } else { 1.0 };
+            let crew = if crewed { CREW } else { 1.0 } * pace;
             let got_in = |h: u32| ((gather_yield(&c, content, r, h, land) as f32 * crew).round() as u32).min(r.def.stock.max(0.0) as u32).min(room);
             // Archeon and Gideon gathered the last gold bar ("1 per 2h") for 1h, and failed (session 612):
             // too few hours stretch to the fewest that bring one in.
@@ -5901,7 +5951,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let station = r.station.as_ref().and_then(|st| world.station_for(&c, st, content)).cloned();
             let crewed = crewed(world, cid, &r.skill);
             // A drill's hours are its practice: neither skill nor company cuts them short.
-            let speed = if r.drill() { 1.0 } else { skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power()) * vigour(content, &c) * if crewed { CREW } else { 1.0 } };
+            let speed = if r.drill() { 1.0 } else { skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power()) * vigour(content, &c) * if crewed { CREW } else { 1.0 } * world.path_pace(content, &c, &r.skill) };
             if let Some(b) = &station {
                 pay_fee(world, content, cid, b, log);
                 let tick = world.tick;
@@ -8298,8 +8348,8 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
         start(world, cid, Action::Work { site, hours: hours as u32 }, format!("upgrading the {}", def.name), hours, why, Bag::new());
         return Ok(());
     }
-    if b.level >= MAX_LEVEL {
-        return Err(format!("the {} is already at the highest level ({MAX_LEVEL})", def.name));
+    if b.level >= def.top_level() {
+        return Err(format!("the {} is already at the highest level ({})", def.name, def.top_level()));
     }
     if let Some(why) = no_need(world, content, &c, &here, &b.kind, b.owner.as_deref(), Some(&b)) {
         return Err(why);
@@ -13960,13 +14010,13 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
         let mut ups: BTreeMap<&str, u32> = BTreeMap::new();
-        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels()) && foreign_ground(world, content, &c.place, &b.kind).is_none() && no_need(world, content, c, &c.place, &b.kind, b.owner.as_deref(), Some(b)).is_none()) {
+        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.levels() && b.level < d.top_level()) && foreign_ground(world, content, &c.place, &b.kind).is_none() && no_need(world, content, c, &c.place, &b.kind, b.owner.as_deref(), Some(b)).is_none()) {
             *ups.entry(&content.buildings[&b.kind].name).or_default() += 1;
         }
         if !ups.is_empty() {
             let ups: Vec<String> = ups.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.to_string() }).collect();
             out.push(Choice {
-                label: format!("upgrade one of your buildings here below level {MAX_LEVEL}: {} (no plot; level n yields, holds plots, costs and takes n times)", ups.join(", ")),
+                label: format!("upgrade one of your buildings here: {} (no plot; level n yields, holds plots, costs and takes n times)", ups.join(", ")),
                 template: json!({"verb":"upgrade","building":0}),
                 args: "building (its kind; the lowest level goes first)",
             });
@@ -20861,6 +20911,27 @@ mod tests {
         w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
+    }
+
+    // Rule (paths, the user, Nov 16 2026): a path's hall rises past MAX_LEVEL without end, the rank
+    // counts each kind's highest level (not every shrine), and a recipe waits for its rank.
+    #[test]
+    fn a_path_hall_rises_on_and_its_rank_opens_recipes() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let p = w.places.get_mut("ashford").unwrap();
+        p.buildings.push(Building { id: 990, kind: "smiths_guild".into(), faction: Some("ashford".into()), level: MAX_LEVEL, ..Default::default() });
+        p.buildings.push(Building { id: 991, kind: "forge".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        assert_eq!(w.path_rank(&c, "ashford", "forge"), MAX_LEVEL + 1);
+        let need = c.recipes["crucible_steel"].path_rank;
+        assert!(path_short(&w, &c, "ashford", Some("forge"), need).is_some());
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 992, kind: "forge".into(), faction: Some("ashford".into()), level: 2, ..Default::default() });
+        assert_eq!(w.path_rank(&c, "ashford", "forge"), MAX_LEVEL + 2);
+        assert!(path_short(&w, &c, "ashford", Some("forge"), need).is_none());
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("building".into(), 1e9);
+        edda.inventory.extend([("plank".to_string(), 999), ("stone".to_string(), 999), ("iron_ingot".to_string(), 99), ("tools".to_string(), 9)]);
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 990 }, "", &mut log).unwrap();
     }
 
     // Bug (w1, session 1572): the Brotherhood raised a quarter's third level at the Stair with 37 plots

@@ -569,6 +569,9 @@ pub struct RecipeDef {
     pub station_level: u32,
     #[serde(default)]
     pub min_skill: u32,
+    /// Its people's rank on the path of its skill it needs (a path deepens with its buildings, the user, Nov 16 2026).
+    #[serde(default)]
+    pub path_rank: u32,
     #[serde(default)]
     pub creature: Option<String>,
     /// Only these species may make it (empty: anyone).
@@ -846,6 +849,15 @@ pub struct BuildingDef {
     /// The building this one replaces when finished (stone wall -> palisade).
     #[serde(default)]
     pub replaces: Option<String>,
+    /// The path it deepens (content/paths.json): each level of it adds one to its people's rank there.
+    #[serde(default)]
+    pub path: Option<String>,
+    /// Its people's rank on its path it needs to be laid.
+    #[serde(default)]
+    pub path_rank: u32,
+    /// Highest level it rises to (0: MAX_LEVEL); a path's hall rises on and on, each level dearer.
+    #[serde(default)]
+    pub max_level: u32,
     #[serde(default)]
     pub note: String,
     /// Only these species may raise it (empty: anyone).
@@ -945,7 +957,11 @@ impl BuildingDef {
     /// Whether a higher level gives anything: Severine raised a bone shrine to level 3,
     /// and a shrine does the same at every level (lab).
     pub fn levels(&self) -> bool {
-        self.stacks() || self.defense > 0 || self.plots > 0 || self.station.is_some() || self.resource.is_some()
+        self.stacks() || self.defense > 0 || self.plots > 0 || self.station.is_some() || self.resource.is_some() || self.path.is_some()
+    }
+
+    pub fn top_level(&self) -> u32 {
+        if self.max_level > 0 { self.max_level } else { crate::state::MAX_LEVEL }
     }
 
     /// Walls and defences serve the whole place, so they are never one's own: Cerys laid
@@ -1315,6 +1331,20 @@ pub struct Content {
     /// Day prompt variants, those on trial played by a random share of the folk (view::variant).
     #[serde(default)]
     pub variants: Vec<VariantDef>,
+    /// What a people may grow into by building (war, the forge, trade, shadows...): buildings and
+    /// recipes of a path open at a rank, and work at its skills goes faster at home as it rises.
+    #[serde(default)]
+    pub paths: BTreeMap<String, PathDef>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct PathDef {
+    pub name: String,
+    pub icon: String,
+    /// The skills it serves: its recipes are those made with them.
+    pub skills: Vec<String>,
+    /// The path's own hall, which rises without end.
+    pub hall: String,
 }
 
 /// A change to the day prompt, tried on some of the folk beside the plain one: the world tests
@@ -1887,6 +1917,11 @@ impl Content {
         out
     }
 
+    /// The path whose skills hold this one.
+    pub fn path_of(&self, skill: &str) -> Option<&str> {
+        self.paths.iter().find(|(_, p)| p.skills.iter().any(|s| s == skill)).map(|(id, _)| id.as_str())
+    }
+
     pub fn room(&self, bag: &Bag) -> u32 {
         self.pack(bag).saturating_sub(self.weight(bag))
     }
@@ -1931,6 +1966,7 @@ impl Content {
             virtues: read(&dir.join("virtues.json"))?,
             retired: read(&dir.join("retired.json"))?,
             variants: if dir.join("variants.json").exists() { read(&dir.join("variants.json"))? } else { vec![] },
+            paths: if dir.join("paths.json").exists() { read(&dir.join("paths.json"))? } else { BTreeMap::new() },
         };
         // Gear: any field set beyond what plain goods have.
         let plain = ["name", "kind", "value", "weight", "treasure", "spoils", "found", "renown", "stands_for", "teaches", "skills", "note", "drawn"];
@@ -1989,6 +2025,11 @@ impl Content {
 
     /// Catch typos in content once at load time.
     fn check(&self) -> anyhow::Result<()> {
+        for (id, p) in &self.paths {
+            if self.buildings.get(&p.hall).is_none_or(|b| b.path.as_ref() != Some(id)) {
+                anyhow::bail!("path {id}: its hall '{}' is no building on it", p.hall);
+            }
+        }
         let item = |id: &str, ctx: &str| {
             if self.items.contains_key(id) || id == crate::state::COINS {
                 Ok(())
@@ -2045,6 +2086,9 @@ impl Content {
             }
             if let Some(r) = &b.resource {
                 item(&r.item, &format!("building {id}"))?;
+            }
+            if let Some(p) = b.path.as_ref().filter(|p| !self.paths.contains_key(*p)) {
+                anyhow::bail!("building {id}: unknown path '{p}'");
             }
             for r in b.requires.iter().chain(&b.replaces) {
                 if !self.buildings.contains_key(r) {

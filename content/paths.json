@@ -1,0 +1,104 @@
+{
+ "war": {
+  "name": "war",
+  "icon": "⚔",
+  "skills": [
+   "blades",
+   "axes",
+   "spears",
+   "archery",
+   "throwing"
+  ],
+  "hall": "war_college"
+ },
+ "forge": {
+  "name": "forge",
+  "icon": "⚒",
+  "skills": [
+   "mining",
+   "digging",
+   "smithing",
+   "goldsmithing"
+  ],
+  "hall": "smiths_guild"
+ },
+ "craft": {
+  "name": "craft",
+  "icon": "🪚",
+  "skills": [
+   "carpentry",
+   "weaving",
+   "leatherwork",
+   "carving",
+   "pottery",
+   "glazing",
+   "painting"
+  ],
+  "hall": "craft_guild"
+ },
+ "land": {
+  "name": "land",
+  "icon": "🌾",
+  "skills": [
+   "farming",
+   "husbandry",
+   "beekeeping",
+   "milling",
+   "baking",
+   "cooking",
+   "brewing",
+   "foraging",
+   "woodcutting",
+   "hunting"
+  ],
+  "hall": "harvest_hall"
+ },
+ "trade": {
+  "name": "trade",
+  "icon": "⚖",
+  "skills": [
+   "trading"
+  ],
+  "hall": "merchants_guild"
+ },
+ "shadow": {
+  "name": "shadow",
+  "icon": "🗝",
+  "skills": [
+   "stealth",
+   "stealing",
+   "forgery",
+   "poisoning"
+  ],
+  "hall": "thieves_guild"
+ },
+ "court": {
+  "name": "court",
+  "icon": "📜",
+  "skills": [
+   "investigation",
+   "performing"
+  ],
+  "hall": "envoys_court"
+ },
+ "faith": {
+  "name": "faith",
+  "icon": "✝",
+  "skills": [
+   "devotion",
+   "necromancy",
+   "herbalism"
+  ],
+  "hall": "sanctum"
+ },
+ "sea": {
+  "name": "sea",
+  "icon": "⚓",
+  "skills": [
+   "seafaring",
+   "fishing",
+   "exploring"
+  ],
+  "hall": "admiralty"
+ }
+}

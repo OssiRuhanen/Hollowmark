@@ -652,7 +652,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     // session, told "use it" of the watchtower he stood under (session 69):
     // a finished wall or tower here is done, its next step an upgrade.
     let mine_here = world.places[&c.place].buildings.iter()
-        .filter(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && x.level < MAX_LEVEL)
+        .filter(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && x.level < def.top_level())
         .min_by_key(|x| x.level);
     if let Some(x) = mine_here.filter(|_| !def.stacks()) {
         // Severine was told "UPGRADE IT NOW" of her bone shrine and failed 8 times
@@ -3607,10 +3607,22 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let v = actions::build_view(world, content, &c.faction);
         let wished: Vec<String> = v["kinds"].as_array().into_iter().flatten().filter(|k| k["wish"] == true).map(|k| {
             let state = k["why"].as_str().map_or(format!("the store holds {}% of it", k["cover"]), |w| format!("not yet: {w}"));
-            format!("a {} at {} ({}; {state})", k["name"].as_str().unwrap_or(""), k["at"].as_str().unwrap_or(""), k["cost"].as_str().unwrap_or(""))
+            let what = match k["up"].as_u64() { Some(l) => format!("the {} to level {l}", k["name"].as_str().unwrap_or("")), None => format!("a {}", k["name"].as_str().unwrap_or("")) };
+            format!("{what} at {} ({}; {state})", k["at"].as_str().unwrap_or(""), k["cost"].as_str().unwrap_or(""))
         }).collect();
         if !wished.is_empty() {
             let _ = writeln!(s, "The voice would have your people's builders raise {}.", wished.join("; "));
+        }
+    }
+    // The paths the folk are made for, to builders alone: what deepening them opens.
+    if actions::set_aside(content, c, "build").is_none() && !content.paths.is_empty() {
+        let v = actions::build_view(world, content, &c.faction);
+        let made: Vec<String> = v["paths"].as_array().into_iter().flatten().filter(|p| p["suited"] == true).map(|p| {
+            let next = p["next"].as_array().and_then(|n| n.first()).and_then(|n| n.as_str()).map_or(String::new(), |n| format!(", next opens {n}"));
+            format!("{} (rank {}{next}; its {} at level {})", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"])
+        }).collect();
+        if !made.is_empty() {
+            let _ = writeln!(s, "Your folk's trades are made for the paths of {}: each kind of a path's buildings adds its level to the rank, its hall rises without end, and work at its skills goes faster at home as it rises.", made.join(" and "));
         }
     }
     if let Some(line) = crate::economy::wagons_line(world, content, &c.faction) {

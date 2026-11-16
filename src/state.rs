@@ -3430,6 +3430,30 @@ impl World {
             .is_some_and(|r| self.places[place].resources.iter().any(|x| x.building.is_none() && !x.found && x.def.item == r.item))
     }
 
+    /// A people's rank on a path: the highest level of each kind of its buildings on it, wherever
+    /// they stand, so a path deepens by raising its many kinds and its hall, not by twenty shrines.
+    pub fn path_rank(&self, content: &crate::content::Content, fid: &str, path: &str) -> u32 {
+        let mut top: BTreeMap<&str, u32> = BTreeMap::new();
+        for b in self.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid) && content.buildings.get(&b.kind).and_then(|d| d.path.as_deref()) == Some(path)) {
+            let l = top.entry(b.kind.as_str()).or_default();
+            *l = (*l).max(b.level);
+        }
+        top.values().sum()
+    }
+
+    /// How much faster one works at a skill of a path on one's people's own ground: x1.33 at
+    /// rank 10, x1.5 at 20, x1.75 at 60, so a path is worth deepening without end.
+    pub fn path_pace(&self, content: &crate::content::Content, c: &Character, skill: &str) -> f32 {
+        let Some(path) = content.path_of(skill) else { return 1.0 };
+        let own = self.places.get(&c.place).is_some_and(|p| p.owner.as_deref() == Some(c.faction.as_str()))
+            || self.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+        if !own {
+            return 1.0;
+        }
+        let r = self.path_rank(content, &c.faction, path) as f32;
+        1.0 + r / (r + 20.0)
+    }
+
     /// An upgrade costs the base times the building's current level; one that adds
     /// plots doubles each level, since room is what a full village is short of.
     pub fn upgrade_cost(def: &crate::content::BuildingDef, level: u32) -> Bag {

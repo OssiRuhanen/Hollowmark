@@ -76,18 +76,28 @@ function realmWorkers(fid, f) {
 // sorted by a recommended value): the engine tries each kind with its best builder (actions::build_view).
 function realmBuildings(fid, f) {
   const bv = f.build_view || {}, all = bv.kinds || [], find = (realm.find || "").trim().toLowerCase();
+  const paths = bv.paths || [], icon = Object.fromEntries(paths.map((p) => [p.path, p.icon]));
   const builders = (bv.builders || []).map((b) => `<li>${pref(b.id)} <b>${b.level}</b> <span class="muted">at ${esc(b.at)}</span></li>`).join("");
   const can = all.filter((k) => !k.why || k.wish), shown = (realm.allKinds ? all : can).filter((k) => !find || k.name.toLowerCase().includes(find));
   const rows = shown.map((k, i) => {
     const status = k.why ? `<span class="bad" title="${esc(k.why)}">not now</span>` : `<span class="good">✓</span>`;
     const why = k.why ? `<div class="muted small">${esc(k.why)}</div>` : "";
-    return `<tr title="${esc(k.note)}"><td class="left">${i < 3 && !k.why && !find ? "★ " : ""}${bref(k.kind, `<b>${esc(k.name)}</b>`)}${k.standing ? ` <span class="muted">(${k.standing} stand)</span>` : ""}${k.min_skill ? ` <span class="muted">· building ${k.min_skill}</span>` : ""}${k.crafts ? ` <span class="muted">· ${k.crafts} of your crafts</span>` : ""}<div class="muted small">${esc(k.cost)} · at ${esc(k.at)}</div>${why}</td><td>${meter(k.cover, 100, k.cover >= 100 ? "#7a9a5a" : "#b8925a")} ${k.cover}%</td><td>${status}</td><td><button class="${k.wish ? "on" : ""}" data-act="build" data-arg="${esc(k.kind)}=${k.wish ? "off" : "want"}" title="${k.wish ? "no longer wish it" : "wish your builders raise it"}">🏗</button></td></tr>`;
+    return `<tr title="${esc(k.note)}"><td class="left">${i < 3 && !k.why && !find ? "★ " : ""}${k.path ? `<span title="${esc(k.path)} path">${esc(icon[k.path] || "")}</span> ` : ""}${bref(k.kind, `<b>${esc(k.name)}</b>`)}${k.standing ? ` <span class="muted">(${k.standing} stand)</span>` : ""}${k.min_skill ? ` <span class="muted">· building ${k.min_skill}</span>` : ""}${k.crafts ? ` <span class="muted">· ${k.crafts} of your crafts</span>` : ""}<div class="muted small">${esc(k.cost)} · at ${esc(k.at)}</div>${why}</td><td>${meter(k.cover, 100, k.cover >= 100 ? "#7a9a5a" : "#b8925a")} ${k.cover}%</td><td>${status}</td><td><button class="${k.wish ? "on" : ""}" data-act="build" data-arg="${esc(k.kind)}=${k.wish ? "off" : "want"}" title="${k.wish ? "no longer wish it" : "wish your builders raise it"}">🏗</button></td></tr>`;
   }).join("");
-  const wishes = (bv.wishes || []).map((w) => esc(all.find((k) => k.kind === w)?.name || w)).join(", ");
-  return `<h4>Builders <span class="muted">building level; a builder lays the foundation, anyone may help after</span></h4>
+  const wishes = (bv.wishes || []).map((w) => esc(all.find((k) => k.kind === w)?.name || paths.find((p) => p.hall === w)?.hall_name || w)).join(", ");
+  const pathRow = (p) => `<tr><td class="left">${p.suited ? "★ " : ""}${esc(p.icon)} <b>${esc(p.name)}</b> <span class="muted">rank</span> <b>${p.rank}</b>${p.pace ? ` <span class="good" title="work at its skills on your own ground">+${p.pace}% work</span>` : ""}
+      <div class="muted small">${p.folk.length ? `made for it: ${esc(p.folk.join(", "))}` : "none of your folk keeps its trades"}</div>
+      ${p.open.length ? `<div class="small">open: ${esc(p.open.join(", "))}</div>` : ""}${p.next.length ? `<div class="muted small">opens at rank: ${esc(p.next.join(", "))}</div>` : ""}</td>
+      <td class="left">${bref(p.hall, esc(p.hall_name))} ${p.hall_level ? `level ${p.hall_level}` : `<span class="muted">none yet</span>`}<div class="muted small">${p.hall_level ? `level ${p.hall_level + 1}` : "laid"}: ${esc(p.next_cost)}</div></td>
+      <td><button class="${p.wish ? "on" : ""}" data-act="build" data-arg="${esc(p.hall)}=${p.wish ? "off" : "want"}" title="${p.wish ? "no longer wish it" : "wish your builders raise the hall (or its next level)"}">🏗</button></td></tr>`;
+  const near = paths.filter((p) => p.suited || p.rank > 0 || p.wish), far = paths.filter((p) => !near.includes(p));
+  const pathRows = near.map(pathRow).join("") + (far.length ? `<tr><td colspan="3" class="left"><details><summary class="muted">${far.length} more paths: ${far.map((p) => esc(p.icon + " " + p.name)).join(", ")}</summary><table class="grid">${far.map(pathRow).join("")}</table></details></td></tr>` : "");
+  return `<h4>Paths <span class="muted">what your people grows into: each kind of a path's buildings adds its level to the rank, and its hall rises without end; work at its skills goes faster on your own ground, and its best goods open at ranks. ★ what your folk's trades are made for</span></h4>
+    ${pathRows ? `<table class="grid"><tr><th></th><th>hall</th><th></th></tr>${pathRows}</table>` : ""}
+    <h4>Builders <span class="muted">building level; a builder lays the foundation, anyone may help after</span></h4>
     ${builders ? `<ul class="plain">${builders}</ul>` : `<p class="muted">None of your people keeps the builder's trade.</p>`}
     <p>🏗 ${wishes ? `Your builders are asked to raise: <b>${wishes}</b> (they read it at night; at most 3)` : `<span class="muted">Mark up to 3 with 🏗 and your builders read it at night.</span>`}</p>
-    <h4>Could raise <span class="muted">recommended first: your wishes, then what can go up now, the store holding its cost, none yet, a station your crafts need, defence at war</span></h4>
+    <h4>Could raise <span class="muted">recommended first: your wishes, then what can go up now, the store holding its cost, none yet, a station your crafts need, a path your folk are made for, defence at war</span></h4>
     <div class="row"><input name="find" data-input="find" placeholder="Find a building…" value="${esc(realm.find || "")}" autocomplete="off"> <label class="muted"><input type="checkbox" data-change="allkinds"${realm.allKinds ? " checked" : ""}> also those not possible now (${all.length - can.length})</label></div>
     ${rows ? `<table class="grid"><tr><th></th><th>store holds</th><th></th><th></th></tr>${rows}</table>` : `<p class="muted">Nothing ${find ? "by that name" : "your builders can raise now"}.</p>`}`;
 }
