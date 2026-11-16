@@ -685,5 +685,6 @@
   "wither_the_fields": "sow_blight",
   "kiln_bricks": "fire_bricks",
   "slake_mortar": "burn_lime",
-  "quicklime": "lime_mortar"
+  "quicklime": "lime_mortar",
+  "strike_false_crowns": "draw_bill"
 }
