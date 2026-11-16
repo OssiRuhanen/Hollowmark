@@ -15774,11 +15774,13 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             });
         }
     }
-    let open: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && !o.ready).map(|o| format!("#{}", o.id)).collect();
+    let open: Vec<u64> = world.orders.iter().filter(|o| o.by == c.id && !o.ready).map(|o| o.id).collect();
     if !open.is_empty() {
+        // A lone order is the option's own: Bennet and Adanneon sent {} for "#86513" and were told of "order #0" (session 1644).
+        let one = if open.len() == 1 { open[0] } else { 0 };
         out.push(Choice {
-            label: format!("call off an order of yours ({}); its pay comes back", open.join(", ")),
-            template: json!({"verb":"unorder","order":0}),
+            label: format!("call off an order of yours ({}); its pay comes back", open.iter().map(|id| format!("#{id}")).collect::<Vec<_>>().join(", ")),
+            template: json!({"verb":"unorder","order":one}),
             args: "order (#id)",
         });
     }
@@ -22885,6 +22887,10 @@ mod tests {
         let ch = Choice { label: String::new(), template: json!({"verb":"unorder","order":0}), args: "order (#id)" };
         let Ok(Action::Unorder { order }) = resolve(&ch, &json!({"order":"#8420"})) else { panic!() };
         assert_eq!(order, 8420);
+        // Session 1644: Bennet sent {} for his one order #86513.
+        let ch = Choice { label: String::new(), template: json!({"verb":"unorder","order":86513}), args: "order (#id)" };
+        let Ok(Action::Unorder { order }) = resolve(&ch, &json!({})) else { panic!() };
+        assert_eq!(order, 86513);
     }
 
     // Bug found in review: "vel" (the faction) resolved to Lord Mordekai Vel.
