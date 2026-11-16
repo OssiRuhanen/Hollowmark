@@ -135,7 +135,7 @@ while [ ! -e "$T/STOP" ]; do
 
   # 3. Judge.
   sed "s|{OUT}|$o|g" logos/TRIAL_JUDGE.md > "$run/judge.md"
-  opus "$run/judge.md" "$o" "Read Glob Grep Write(/$o/verdict.json) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(wc:*)"
+  opus "$run/judge.md" "$o" "Read Glob Grep Edit(/$o/verdict.json) Write(/$o/verdict.json) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(wc:*)"
   cp "$o/opus.log" "$run/judge.log" 2>/dev/null; cp "$o/verdict.json" "$run/" 2>/dev/null
   verdict=$(jq -r '.live // false' "$run/verdict.json" 2>/dev/null || echo false)
   why=$(jq -r '.why // "no verdict"' "$run/verdict.json" 2>/dev/null || echo "no verdict")
