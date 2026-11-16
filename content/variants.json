@@ -521,7 +521,14 @@
     "id": "no_far_sites",
     "born": 1615,
     "note": "A cut of the far-sites line (session 1615): 'Your unfinished work elsewhere: stone_pit #76303 at Cairn Ridge (13h away; still wants 22 plank, 4 iron tools)' in Jack's day at Bloodbriar, where Jaquki's house wants 91 plank before his own door, while 75 travel bounces (A->B->A) came in 1,096 decisions, 0 buildings were finished and three sites were planned three or four nights running. Built on no_asks (won, a cut of what fellows ask). The night's view keeps every site. Does a day not reminded of work half a valley away do more where it stands?",
-    "cut": ["Your unfinished work elsewhere"]
+    "cut": ["Your unfinished work elsewhere"],
+    "ended": "lost: deeds 45.0% vs plain 47.7% (-2.7), idle 16.1% vs 14.3%, failed 8.5% vs 7.7%, with others 31.8% vs 31.0%, 1% shorter, 3,112 decisions (session 1632); the second cut of far work (no_far_work even at 1471): the line is worth its length"
+  },
+  {
+    "id": "evens_again",
+    "born": 1632,
+    "note": "Three cuts that each played even, together (session 1632), as evens_together won at 1446 when its parts had each been even: the tool hint (no_tool_hint, even at 1617, failed -0.5), the word going round (no_word_round, even at 1531, 3% shorter) and the reputation number (half of no_here_roll, even at 1489). Nick's day at Bloodbriar carries 'Reputation: 207.' and a tool line for a grindstone he sells on his own stall. Does a day without the three play as well, and shorter by 5%?",
+    "cut": ["A tool would speed", "Word going round here: ", "Reputation: "]
   },
   {
     "id": "here_first",

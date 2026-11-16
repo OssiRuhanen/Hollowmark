@@ -1056,7 +1056,8 @@ impl<'a> Sim<'a> {
             // A creditor's counting house takes what is owed from the debtor's purse, pack and chest
             // (Seraphine's Nightjar's Bank: 6 debts broke in session 1304 and loans bound no one).
             let mut taken = Bag::new();
-            if self.world.collects(&k.creditor, self.content) {
+            let collects = self.world.collects(&k.creditor, self.content);
+            if collects {
                 if let Some(d) = self.world.characters.get_mut(&k.debtor) {
                     for (item, n) in k.owed.iter_mut() {
                         let got = if item == COINS {
@@ -1109,7 +1110,14 @@ impl<'a> Sim<'a> {
             }
             // No counting house was ever laid (session 1305-1328), while 5 debts broke in session 1328
             // and deals were 28% of the lessons: the creditor learns of it when the loss comes.
-            let house = if taken.is_empty() { " No counting house of theirs stood to take it from the debtor's purse, pack and chest (a builder at 30 lays one, over a storehouse even at a full home)." } else { "" };
+            // The Pact's house stood while Bob was told none did (Beard's 2 wheat, session 1632).
+            let house = if !taken.is_empty() {
+                ""
+            } else if collects {
+                " Their counting house found none of it in the debtor's purse, pack or chest."
+            } else {
+                " No counting house of theirs stood to take it from the debtor's purse, pack and chest (a builder at 30 lays one, over a storehouse even at a full home)."
+            };
             let text = format!(
                 "{} failed to repay {} what was owed ({}). The debt is broken; given by {}, it is made good.{house}",
                 self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &k.owed), clock(k.due + LATE_HOURS)
@@ -4592,6 +4600,11 @@ mod tests {
         assert!(owes(&w, "edda").is_none(), "paid by giving");
         // Rule: a creditor's counting house takes what the debtor holds; only the rest breaks.
         w.characters.get_mut("wren").unwrap().inventory = Bag::from([("wood".to_string(), 4)]);
+        // Bug: Fuocanti's own Cancellaria took bonds for him alone (session 1632); a notary's house serves its people.
+        let f = w.characters["edda"].faction.clone();
+        w.places.get_mut(&place).unwrap().buildings.push(Building { id: 996, kind: "cancellaria".into(), owner: Some("wren".into()), faction: Some(f), ..Default::default() });
+        assert!(w.collects("edda", &content));
+        w.places.get_mut(&place).unwrap().buildings.pop();
         w.places.get_mut(&place).unwrap().buildings.push(Building { id: 997, kind: "counting_house".into(), owner: Some("edda".into()), ..Default::default() });
         let wood = w.characters["edda"].inventory.get("wood").copied().unwrap_or(0);
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);

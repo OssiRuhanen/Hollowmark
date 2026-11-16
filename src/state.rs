@@ -3203,7 +3203,9 @@ impl World {
     pub fn collects(&self, cid: &str, content: &crate::content::Content) -> bool {
         let f = self.characters.get(cid).map(|c| c.faction.as_str());
         self.places.values().flat_map(|p| &p.buildings).any(|b| {
-            content.buildings.get(&b.kind).is_some_and(|d| d.collects) && (b.owner.as_deref() == Some(cid) || (b.owner.is_none() && b.faction.as_deref() == f))
+            // A notary's house is its people's office, whoever laid it: Fuocanti's Cancellaria (session
+            // 1632) took bonds for him alone, while its text binds every debt owed one of the League.
+            content.buildings.get(&b.kind).is_some_and(|d| d.collects && (b.owner.as_deref() == Some(cid) || ((b.owner.is_none() || d.notary > 0) && b.faction.as_deref() == f)))
         })
     }
 
