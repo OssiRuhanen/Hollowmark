@@ -6797,28 +6797,38 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 // Corvin posted 2 sleeping draughts on the board 25 times in sessions 1533-1536 at 0 to 266
                 // coins, Rufus a glass bottle 18 times, an hour each (chat note 309.1): a new price on the
                 // board draws no one who does not come by. A named maker or another board still takes it.
-                if o.maker.is_empty() && maker.is_empty() && o.place == here && tick < o.tick + 24 {
-                    // A dearer bid is a market's signal, not churn: Seraphine raised 2 honey from 40 to 50 and 100,
-                    // Rufus 2 glass bottles from 10 to 200, all refused (8 of 87 failures, session 1545).
-                    // A raise in each one's pay stands in place; a lower price is still refused.
-                    if pay as u64 * o.count as u64 > o.pay as u64 * count as u64 {
-                        if pay > c.coins + o.pay {
-                            return Err(format!("raising it holds {pay} coins from your purse, and {}", purse_short(world, content, &c, c.coins + o.pay)));
-                        }
-                        let (id, was) = (o.id, o.pay);
-                        world.characters.get_mut(cid).unwrap().coins = c.coins + was - pay;
-                        if let Some(x) = world.orders.iter_mut().find(|x| x.id == id) {
-                            (x.count, x.pay) = (count, pay);
-                        }
-                        log.push(tick, "order", Some(&here), &[cid], format!("{me} raises order #{id} on the board at {} to {count} {} for {pay} coins (was {was}).", world.place_name(&here), content.item_name(&item)));
-                        start(world, cid, action, "raising an order".into(), 1, why, Bag::new());
-                        return Ok(());
-                    }
+                // Session 1635: Fuocanti called off and re-placed his valley steel 8 times in 30 hours between the
+                // board and Raivo, a day's road off, at 8 to 420 coins ("the board has already failed me" an hour
+                // in), Vittoria and Seraphine the same: an order of any kind stands its day, unless raised or
+                // first taken from the board to a named maker.
+                let (raise, lower) = (pay as u64 * o.count as u64 > o.pay as u64 * count as u64, (pay as u64 * o.count as u64) < o.pay as u64 * count as u64);
+                if o.place == here && tick < o.tick + 24 && !raise && (lower || !o.maker.is_empty() || maker.is_empty()) {
                     let mut src = crate::view::missing_sources(world, content, &c, &item);
                     src.retain(|s| !s.starts_with("your order"));
                     crate::view::rank_sources(&c, &mut src);
                     let ways = if src.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(&item), src.into_iter().take(3).collect::<Vec<_>>().join(", ")) };
-                    return Err(format!("your order #{} for {} {} has stood on the board here since {} at {} coins: posting it again for less draws no one who does not come by; raise its pay, leave it standing and do other work, name a maker, or get it another way{ways}", o.id, o.count, content.item_name(&item), clock(o.tick), o.pay));
+                    let with = match world.characters.get(&o.maker) {
+                        Some(m) => format!("with {} (at {}, {}h away)", m.name, world.place_name(&m.place), world.route(&here, &m.place, cid).map_or(0, |r| r.0)),
+                        None if o.maker.is_empty() => "on the board here".into(),
+                        None => format!("with {}", world.factions.get(&o.maker).map_or(o.maker.clone(), |f| f.name.clone())),
+                    };
+                    return Err(format!("your order #{} for {} {} has stood {with} since {} at {} coins, and an order takes a day to find its maker: leave it standing and do other work, raise its pay, or get it another way{ways}", o.id, o.count, content.item_name(&item), clock(o.tick), o.pay));
+                }
+                // A dearer bid is a market's signal, not churn: Seraphine raised 2 honey from 40 to 50 and 100,
+                // Rufus 2 glass bottles from 10 to 200, all refused (8 of 87 failures, session 1545).
+                // A raise of a board order stands in place.
+                if raise && o.maker.is_empty() && maker.is_empty() && o.place == here && tick < o.tick + 24 {
+                    if pay > c.coins + o.pay {
+                        return Err(format!("raising it holds {pay} coins from your purse, and {}", purse_short(world, content, &c, c.coins + o.pay)));
+                    }
+                    let (id, was) = (o.id, o.pay);
+                    world.characters.get_mut(cid).unwrap().coins = c.coins + was - pay;
+                    if let Some(x) = world.orders.iter_mut().find(|x| x.id == id) {
+                        (x.count, x.pay) = (count, pay);
+                    }
+                    log.push(tick, "order", Some(&here), &[cid], format!("{me} raises order #{id} on the board at {} to {count} {} for {pay} coins (was {was}).", world.place_name(&here), content.item_name(&item)));
+                    start(world, cid, action, "raising an order".into(), 1, why, Bag::new());
+                    return Ok(());
                 }
             }
             let purse = c.coins + old.as_ref().map_or(0, |o| o.pay);
@@ -15536,14 +15546,15 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let mut held = false;
     let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id).map(|o| {
         let name = content.item_name(&o.item);
-        if o.maker.is_empty() && !o.ready && o.place == c.place && world.tick < o.tick + 24 {
+        if !o.ready && o.place == c.place && world.tick < o.tick + 24 {
             held = true;
-            format!("{name}, on the board till {}", clock(o.tick + 24))
+            let with = if o.maker.is_empty() { "on the board".to_string() } else { format!("of {}", world.characters.get(&o.maker).map_or_else(|| world.factions.get(&o.maker).map_or(o.maker.clone(), |f| f.name.clone()), |m| m.name.clone())) };
+            format!("{name}, {with} till {}", clock(o.tick + 24))
         } else { name }
     }).collect();
     if c.coins > 0 && mine.len() < 3 {
         // Session 228: Ansel picked this nine times "to wait for" his standing order of matched weights, and failed each time.
-        let again = if held { "it stands till then unless you raise its pay or name a maker" } else { "ordering again replaces it" };
+        let again = if held { "it stands till then unless you raise its pay" } else { "ordering again replaces it" };
         let standing = if mine.is_empty() { String::new() } else { format!(" (on order: {}; {again})", mine.join(", ")) };
         // Session 366: Lyra, 3 coins in purse, ordered 4 bread for 8 five times; Severine offered 89 with 4-10 three times.
         out.push(Choice {
@@ -17584,6 +17595,10 @@ mod tests {
         assert!(out[0].label.contains("on the board till") && !out[0].label.contains("ordering again replaces it"), "{}", out[0].label);
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: "brann".into() }, "", &mut log).unwrap();
         assert_eq!((w.orders.len(), w.orders[0].maker.as_str(), w.characters["edda"].coins), (1, "brann", 40));
+        // Session 1635: Fuocanti swung his steel between Raivo and the board 8 times in 30 hours; a maker's order stands its day too.
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap_err();
+        assert!(e.contains("has stood with"), "{e}");
     }
 
     // Bug seen in session 864: told "Ashford Folk [ashford] keeps 1 in store", Ted and Nick ordered
