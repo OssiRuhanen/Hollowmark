@@ -378,7 +378,23 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
         let kind = world.creatures.iter().find(|m| m.id == id).map_or(String::new(), |m| m.kind.clone());
         let whose = owner.as_ref().map(|o| world.char_name(o)).unwrap_or_else(|| world.factions[&fid].name.clone());
         let actors: Vec<&str> = owner.iter().map(String::as_str).collect();
-        log.push(tick, "leave", Some(&place), &actors, format!("{whose}'s {kind} #{id} goes unpaid ({} a day) and leaves; another will each dawn its keep is short.", actions::bag_text_coins(content, &cost)));
+        let keep = actions::bag_text_coins(content, &cost);
+        // A tamed beast unfed runs wild where it stands, to be tamed again or slain: the Pact's
+        // wyrmling hatched at Bloodbriar with 2 of its 3 raw meat in store and was gone from the
+        // valley at the dawn six hours on, ten dawns of charcoal and every plot on the egg for nothing (session 1640).
+        if let Some((wild, d)) = content.wild.iter().find(|(_, d)| d.tame.as_ref().is_some_and(|t| t.into == kind)) {
+            let bait = actions::bag_text_coins(content, &d.tame.as_ref().unwrap().bait);
+            log.push(tick, "leave", Some(&place), &actors, format!("{whose}'s {kind} #{id} goes unpaid ({keep} a day) and runs wild at {}, to be tamed again with {bait} or slain.", world.place_name(&place)));
+            let m = world.creatures.iter_mut().find(|m| m.id == id).unwrap();
+            let carried = std::mem::take(&mut m.carrying);
+            *m = Creature { health: m.health, ..Creature::new(id, wild, None, &place) };
+            let ground = &mut world.places.get_mut(&place).unwrap().ground;
+            for (k, v) in &carried {
+                bag_add(ground, k, *v);
+            }
+            continue;
+        }
+        log.push(tick, "leave", Some(&place), &actors, format!("{whose}'s {kind} #{id} goes unpaid ({keep} a day) and leaves; another will each dawn its keep is short."));
         // What it carried stays on the ground, as with one that falls: it went with it (Oct 29 2026).
         let m = world.creatures.iter_mut().find(|m| m.id == id).unwrap();
         let carried = std::mem::take(&mut m.carrying);

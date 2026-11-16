@@ -21498,6 +21498,12 @@ mod tests {
         crate::creatures::upkeep(&mut w, &c, &mut log);
         assert!(w.creatures.iter().any(|m| m.id == id));
         assert!(!w.places[&home].buildings.iter().any(|b| b.id == 995 && b.stash.contains_key("jerky")));
+        // Bug: the Pact's wyrmling, unfed at its first dawn, was gone from the valley (session 1640);
+        // a tamed beast unfed runs wild where it stands.
+        w.creatures.iter_mut().find(|m| m.id == id).unwrap().carrying.insert("bones".into(), 1);
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        let t = w.creatures.iter().find(|m| m.id == id).unwrap();
+        assert_eq!((t.kind.as_str(), t.faction.as_deref(), t.owner.as_deref(), t.carrying.is_empty()), ("wolf", None, None, true));
     }
 
     // Rule: bark-tanning vats tan from their people's store at dawn, 3 batches a level, never more
