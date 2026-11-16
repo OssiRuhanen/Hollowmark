@@ -660,6 +660,7 @@ impl<'a> Sim<'a> {
         crate::creatures::herds(&mut self.world, self.content, &mut self.log);
         actions::fill_traps(&mut self.world, self.content, &mut self.log);
         actions::cure_vats(&mut self.world, self.content, &mut self.log);
+        crate::wyrm::warm_egg(&mut self.world, self.content, &mut self.log);
         for (pid, fid) in self.world.claim_lands() {
             let text = format!("{} is now the land of {}: their watch stands there, a road from their land.", self.world.place_name(&pid), self.world.factions[&fid].name);
             self.log.push(self.world.tick, "council", Some(&pid), &[], text);

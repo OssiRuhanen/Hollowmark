@@ -82,6 +82,9 @@ pub struct Wyrm {
     /// Where its sated hoard washes out each dawn: the world file's `seep` place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outflow: Option<String>,
+    /// Dawns its egg has been kept warm at a people's fire; at HATCH it hatches.
+    #[serde(default)]
+    pub egg_warmth: u32,
 }
 
 /// Coins a sated hoard spills each dawn into the stream under its hall, while it stays sated: it
@@ -822,8 +825,9 @@ pub fn line(world: &World, content: &Content, c: &Character, day: bool) -> Strin
     if is(c) {
         return String::new();
     }
-    let Some(w) = world.characters.values().find(|o| is(o) && o.alive) else { return String::new() };
-    let mut s = if day { String::new() } else { seals_line(world, c) };
+    let egg = if day { String::new() } else { egg_line(world, content, c) };
+    let Some(w) = world.characters.values().find(|o| is(o) && o.alive) else { return egg };
+    let mut s = if day { String::new() } else { seals_line(world, c) + &egg };
     if let Some(st) = &world.wyrm.strike {
         let f = &world.factions[&st.people];
         if c.faction == st.people {
@@ -1247,6 +1251,81 @@ fn slain(world: &mut World, content: &Content, id: &str, band: &[String], log: &
     actions::hurt(world, content, id, 1.0e6, &who.join(" and "), log);
     let text = format!("The Old Wyrm is slain! In its lair {} bring {name} down at last, as the kings' wardens could not. Its hoard of {hoard} coins goes to {}, {share} each{}, and {SLAYER_GLORY} renown for good; among the bones and gold lies {}, warm.", who.join(", "), folk.join(" and "), if goods.is_empty() { String::new() } else { format!(", and the goods it tore from stores ({}) to {}", content.bag_text(&goods), folk[0]) }, content.item_name(EGG));
     log.push(tick, "world_event", Some(&here), &[], text);
+}
+
+/// Dawns its egg must lie warm at a people's fire before it hatches, and the charcoal each dawn burns.
+const HATCH: u32 = 10;
+const FIRE: u32 = 5;
+
+/// The people whose home holds the egg, in their store or in the pack of one of them standing
+/// there, and that one. The Pact slew the wyrm and Archeon carried its egg about (session 1637).
+fn egg_home(world: &World) -> Option<(String, Option<String>)> {
+    world.factions.iter().find_map(|(fid, f)| {
+        let carrier = world.characters.values().find(|c| c.alive && &c.faction == fid && c.place == f.home && c.inventory.get(EGG).copied().unwrap_or(0) > 0).map(|c| c.id.clone());
+        (f.stockpile.get(EGG).copied().unwrap_or(0) > 0 || carrier.is_some()).then(|| (fid.clone(), carrier))
+    })
+}
+
+/// A forge or hearth of the people's at home, to warm the egg in.
+fn egg_fire(world: &World, content: &Content, fid: &str) -> Option<String> {
+    let home = &world.factions.get(fid)?.home;
+    world.places.get(home)?.buildings.iter().find(|b| b.faction.as_deref() == Some(fid) && (b.kind == "forge" || b.kind == "hearth")).map(|b| content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone()))
+}
+
+/// Dawn: the egg at a people's home, by their fire, burns FIRE charcoal from the store and warms a
+/// dawn; at HATCH it hatches a wyrmling that is theirs (wild, if they have no room for it).
+pub fn warm_egg(world: &mut World, content: &Content, log: &mut Log) {
+    let Some((fid, carrier)) = egg_home(world) else { return };
+    let Some(fire) = egg_fire(world, content, &fid) else { return };
+    let f = world.factions.get_mut(&fid).unwrap();
+    if f.stockpile.get("charcoal").copied().unwrap_or(0) < FIRE {
+        return;
+    }
+    bag_take(&mut f.stockpile, "charcoal", FIRE);
+    let (folk, home) = (f.name.clone(), f.home.clone());
+    world.wyrm.egg_warmth += 1;
+    let n = world.wyrm.egg_warmth;
+    if n < HATCH {
+        let text = format!("At {}, the Old Wyrm's egg lies in {folk}'s {fire} and burns {FIRE} charcoal: it rocks and ticks, warm {n} of the {HATCH} dawns it wants to hatch.", world.place_name(&home));
+        log.push(world.tick, "world_event", Some(&home), &[], text);
+        if n == 1 {
+            actions::word_goes_round(world, &home);
+        }
+        return;
+    }
+    world.wyrm.egg_warmth = 0;
+    match carrier.as_ref().and_then(|c| world.characters.get_mut(c)) {
+        Some(c) => bag_take(&mut c.inventory, EGG, 1),
+        None => bag_take(&mut world.factions.get_mut(&fid).unwrap().stockpile, EGG, 1),
+    };
+    let id = world.new_id();
+    let tamed = world.minion_room(&fid, content) > 0;
+    let text = if tamed {
+        let owner = carrier.or_else(|| world.characters.values().find(|c| c.alive && c.faction == fid && c.place == home).map(|c| c.id.clone()));
+        world.creatures.push(Creature { owner, ..Creature::new(id, "tamed_wyrmling", Some(&fid), &home) });
+        format!("At {} the Old Wyrm's egg cracks in {folk}'s {fire}: a wyrmling #{id} crawls out hissing and takes the hand that fed the fire. It is {folk}'s, to guard, raid and fight; the valley will hear of it.", world.place_name(&home))
+    } else {
+        world.creatures.push(Creature::new(id, "wyrmling", None, &home));
+        format!("At {} the Old Wyrm's egg cracks in {folk}'s {fire}: a wyrmling #{id} crawls out, and with no room among {folk}'s beasts it runs wild, to be tamed with raw meat or slain.", world.place_name(&home))
+    };
+    log.push(world.tick, "world_event", Some(&home), &[], text);
+    actions::word_goes_round(world, &home);
+}
+
+/// The egg's line in the night of those whose people hold it, or who carry it.
+fn egg_line(world: &World, content: &Content, c: &Character) -> String {
+    let mine = c.inventory.get(EGG).copied().unwrap_or(0) > 0 || world.factions.get(&c.faction).is_some_and(|f| f.stockpile.get(EGG).copied().unwrap_or(0) > 0);
+    if !mine {
+        return String::new();
+    }
+    let want = match egg_fire(world, content, &c.faction) {
+        None => "no forge or hearth of your people's stands at home".to_string(),
+        Some(_) => {
+            let coal = world.factions[&c.faction].stockpile.get("charcoal").copied().unwrap_or(0);
+            if coal < FIRE { format!("your store holds only {coal} charcoal") } else { "your fire and charcoal are ready".to_string() }
+        }
+    };
+    format!("The Old Wyrm's egg, warm {} of {HATCH} dawns: it warms each dawn it lies at your home, in the store or carried there, by a forge or hearth of your people's, burning {FIRE} charcoal from the store, and then hatches a wyrmling of your people's ({want}). Thieves will want it.\n", world.wyrm.egg_warmth)
 }
 
 /// The lair's options for one who came in by the whole chart.
@@ -2100,5 +2179,30 @@ mod tests {
             w.note("edda", Intel { tick: i, about: "x".into(), text: format!("news {i}"), pacts: vec![], from: None, guard: None }, false, &content);
         }
         assert!(knows(&w.characters["edda"], 1));
+    }
+
+    // Rule: the egg hatches only warm at its people's fire, burning charcoal each dawn; carried
+    // about it stays an egg (Archeon carried it from the lair, session 1637).
+    #[test]
+    fn the_egg_hatches_after_warm_dawns_at_a_peoples_fire() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        let fid = w.characters["edda"].faction.clone();
+        let home = w.factions[&fid].home.clone();
+        w.characters.get_mut("edda").unwrap().place = "nowhere".into();
+        w.characters.get_mut("edda").unwrap().inventory.insert(EGG.into(), 1);
+        w.factions.get_mut(&fid).unwrap().stockpile.insert("charcoal".into(), 100);
+        let id = w.new_id();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id, kind: "forge".into(), faction: Some(fid.clone()), ..Default::default() });
+        warm_egg(&mut w, &content, &mut log);
+        assert_eq!(w.wyrm.egg_warmth, 0, "carried away from home it stays cold");
+        w.characters.get_mut("edda").unwrap().place = home.clone();
+        assert!(egg_line(&w, &content, &w.characters["edda"]).contains("fire and charcoal are ready"));
+        for _ in 0..HATCH {
+            warm_egg(&mut w, &content, &mut log);
+        }
+        assert!(!w.characters["edda"].inventory.contains_key(EGG));
+        assert_eq!(w.factions[&fid].stockpile["charcoal"], 100 - FIRE * HATCH);
+        assert!(w.creatures.iter().any(|m| m.kind.contains("wyrmling") && m.place == home));
     }
 }
