@@ -88,7 +88,6 @@
   "boots": {"name": "waxed road boots", "kind": "tool", "value": 16, "work": 1.5, "skills": ["travel"], "wear": 0.05},
   "lantern": {"name": "watch lantern", "kind": "ward", "value": 28, "power": 3, "wear": 0.25},
   "whetstone": {"name": "whetstone", "kind": "ammo", "value": 5, "power": 2, "wear": 0.25, "with": ["sword", "kings_blade", "longsword", "masters_sword", "greataxe", "silver_headsman", "stone_hatchet", "hand_axe"]},
-  "quicklime": {"name": "quicklime", "kind": "material", "value": 4},
   "lime_mortar": {"name": "tub of lime mortar", "kind": "material", "value": 8},
   "lime_pot": {"arm": "throwing", "ranged": true, "name": "lime pot", "kind": "weapon", "value": 7, "power": 8, "wear": 0.5},
   "rope": {"name": "flax rope", "kind": "material", "value": 4, "binds": 8},

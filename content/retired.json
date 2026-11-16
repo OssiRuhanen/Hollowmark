@@ -682,5 +682,8 @@
   "fit_poison_kit": "hollow_mortar",
   "howl_berserkergang": "ring_war_horn",
   "unhallow_grave_earth": "raise_skeleton",
-  "wither_the_fields": "sow_blight"
+  "wither_the_fields": "sow_blight",
+  "kiln_bricks": "fire_bricks",
+  "slake_mortar": "burn_lime",
+  "quicklime": "lime_mortar"
 }

@@ -562,14 +562,16 @@ pub fn rank_sources(c: &Character, src: &mut Vec<String>) {
 
 /// What one can make that stands for a site's wants, not made of the want itself: the Brotherhood's
 /// harbour and watchtower at Spice Isle wanted 316 stone, the Pact held none, and no one in 14 days
-/// made a wattle panel of wood, wheat and water that stands for 5 (session 1561).
+/// made a wattle panel of wood, wheat and water that stands for 5 (session 1561). One that takes some
+/// of the want but stands for more counts by what it gains: 13 great quoins (12 stone for 40) lay unhewn
+/// while the masons who could hew them were told only of wattle (session 1624).
 fn stand_ins(content: &Content, c: &Character, needed: &Bag) -> String {
     let ways: Vec<String> = needed.iter().filter_map(|(k, &v)| {
         content.recipes.iter()
-            .filter(|(_, r)| !r.inputs.contains_key(k) && skill_level(c, &r.skill) >= r.min_skill && (r.species.is_empty() || r.species.contains(&c.species)) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
+            .filter(|(_, r)| skill_level(c, &r.skill) >= r.min_skill && (r.species.is_empty() || r.species.contains(&c.species)) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
             .filter_map(|(rid, r)| r.outputs.iter().find_map(|(o, n)| Some((rid, r, o, n * content.items.get(o)?.stands_for.get(k)?))))
-            .filter(|x| x.3 <= v)
-            .min_by_key(|x| x.1.min_skill)
+            .filter(|x| x.3 <= v && x.3 > x.1.inputs.get(k).copied().unwrap_or(0))
+            .max_by_key(|x| x.3 - x.1.inputs.get(k).copied().unwrap_or(0))
             .map(|(rid, r, o, n)| format!("craft {rid} from {} ({} stands for {n} {})", content.bag_text(&r.inputs), content.item_name(o), content.item_name(k)))
     }).collect();
     if ways.is_empty() { String::new() } else { format!("; or {}", ways.join("; or ")) }
