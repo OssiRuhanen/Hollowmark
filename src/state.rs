@@ -2437,6 +2437,9 @@ impl World {
                     r.def.regen_per_day = d.regen_per_day;
                     r.def.hours_per_unit = d.hours_per_unit;
                     r.def.skill = d.skill;
+                    // The source's words follow the file too: the Raft-Jam's planks would still
+                    // say "never refill" after its weir began to catch drift (wake 1631).
+                    r.def.source = d.source;
                     r.def.held = r.building.is_none() && def.places.get(pid).is_some_and(|p| p.resources.iter().any(|x| x.item == r.def.item && x.held));
                     // Stock above max stays until gathered: an event's windfall is not cut back
                     // to the cap on load (Grey Quarry's +300 stone shrank to 100, session 398).
