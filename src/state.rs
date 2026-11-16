@@ -645,8 +645,9 @@ pub enum Motion {
     /// Another people's offer to answer (`give` and `ask` as they offered them); `treaty`, one
     /// in peace with neither peace nor alliance in it.
     Accept { from: String, ally: bool, give: u32, ask: u32, #[serde(default, skip_serializing_if = "is_false")] secret: bool, #[serde(default, skip_serializing_if = "is_plain")] clauses: Clauses, #[serde(default, skip_serializing_if = "std::ops::Not::not")] treaty: bool },
-    /// An ally's call to its war; refused, the alliance is broken.
-    JoinWar { ally: String, against: String },
+    /// An ally's call to its war. Made war on, its allies must come or the alliance is broken; to a
+    /// war it made itself (`free`), each chooses and saying no keeps the alliance (the user, Nov 16 2026).
+    JoinWar { ally: String, against: String, #[serde(default, skip_serializing_if = "is_false")] free: bool },
     /// A law in their own words, for their people and their land; the engine enforces none.
     /// With `replaces` (from 1) it rewrites that law in place.
     Law { text: String, #[serde(default)] replaces: Option<usize> },

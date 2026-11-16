@@ -118,7 +118,7 @@ pub fn balance_line(world: &World, content: &Content, fid: &str) -> String {
     }
     let foes: Vec<String> = world.factions[&top].hostile.iter().filter(|h| *h != fid).map(|h| world.people_name(h)).collect();
     let foes = if foes.is_empty() { String::new() } else { format!(" At war with it now: {}.", foes.join(", ")) };
-    format!("{} stands mightiest in the valley ({p} in folk and guards, the next {q}, yours {}): fear of it warms the other peoples to one another each day, and allied, each answers the other's call to war.{foes}\n", world.people_name(&top), power(world, content, fid))
+    format!("{} stands mightiest in the valley ({p} in folk and guards, the next {q}, yours {}): fear of it warms the other peoples to one another each day, and allied, each comes to the other's defense.{foes}\n", world.people_name(&top), power(world, content, fid))
 }
 
 /// Each dawn: wars begun are counted from now, a day wearies both sides, a siege counts, and a war
