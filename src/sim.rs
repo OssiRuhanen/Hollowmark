@@ -874,6 +874,7 @@ impl<'a> Sim<'a> {
         for st in self.world.stalls.values_mut() {
             rot(&mut st.goods, 1.0);
         }
+        crate::economy::hoards_rot(&mut self.world, self.content, &mut self.log);
     }
 
     /// Free housing and food in the stockpile draw one newcomer per faction per day,

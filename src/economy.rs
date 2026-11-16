@@ -7,6 +7,73 @@ use crate::content::{Bag, Content};
 use crate::events::Log;
 use crate::state::*;
 
+/// Past this many of a kind, a store, chest or home loses a tenth of the rest to rats, rust and
+/// damp each dawn: stores held years of everything (the Brotherhood 4,102 water, the Pact 634 clay,
+/// the Library 1,584 wheat) and only 11 buys a session crossed peoples (health 1647).
+pub const HOARD: u32 = 40;
+
+/// What a pile of `n` of `k` kept at home loses at dawn: a tenth of what passes HOARD, at least 1.
+/// Coins, treasures, relics, building parts (`stands_for`) and beasts keep.
+pub fn hoard_loss(content: &Content, k: &str, n: u32) -> u32 {
+    let keeps = k == COINS || content.items.get(k).is_some_and(|d| d.treasure || d.renown > 0 || !d.stands_for.is_empty() || d.kind == "livestock");
+    if n <= HOARD || keeps { 0 } else { ((n - HOARD) / 10).max(1) }
+}
+
+/// A bag's wasting piles, the dearest loss first: (kind, held, lost each dawn).
+pub fn rotting(content: &Content, bag: &Bag) -> Vec<(String, u32, u32)> {
+    let mut r: Vec<(String, u32, u32)> = bag.iter().map(|(k, n)| (k.clone(), *n, hoard_loss(content, k, *n))).filter(|x| x.2 > 0).collect();
+    r.sort_by_key(|(k, _, l)| std::cmp::Reverse((l * content.items.get(k).map_or(1, |d| d.value.max(1)), *l)));
+    r
+}
+
+/// Dawn: every people's store, chest and home stash loses what it hoards past HOARD of a kind; one
+/// `spoiled` event for each people and each keeper of a chest or home.
+pub fn hoards_rot(world: &mut World, content: &Content, log: &mut Log) {
+    let tick = world.tick;
+    let take = |bag: &mut Bag| -> Bag {
+        let lost: Bag = rotting(content, bag).into_iter().map(|(k, _, l)| (k, l)).collect();
+        for (k, l) in &lost {
+            bag_take(bag, k, *l);
+        }
+        lost
+    };
+    let worth = |lost: &Bag| lost.iter().map(|(k, n)| n * content.items.get(k).map_or(0, |d| d.value)).sum::<u32>();
+    let tell = |lost: &Bag| {
+        let mut l: Vec<(&String, &u32)> = lost.iter().collect();
+        l.sort_by_key(|(k, n)| std::cmp::Reverse(**n * content.items.get(*k).map_or(1, |d| d.value.max(1))));
+        let mut t: Vec<String> = l.iter().take(5).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect();
+        if l.len() > 5 {
+            t.push(format!("{} more kinds", l.len() - 5));
+        }
+        t.join(", ")
+    };
+    for (fid, f) in world.factions.iter_mut() {
+        let lost = take(&mut f.stockpile);
+        if lost.is_empty() {
+            continue;
+        }
+        let text = format!("{}'s store lost to rats, rust and damp what it held past {HOARD} of a kind: {}.", f.name, tell(&lost));
+        log.push_data(tick, "spoiled", Some(&f.home.clone()), &[], text, serde_json::json!({"news_for": fid, "faction": fid, "lost": lost, "value": worth(&lost)}));
+    }
+    let mut own: std::collections::BTreeMap<String, Bag> = Default::default();
+    for c in world.characters.values_mut() {
+        for (k, n) in take(&mut c.chest) {
+            bag_add(own.entry(c.id.clone()).or_default(), &k, n);
+        }
+    }
+    for b in world.places.values_mut().flat_map(|p| p.buildings.iter_mut()) {
+        let Some(who) = b.owner.clone() else { continue };
+        for (k, n) in take(&mut b.stash) {
+            bag_add(own.entry(who.clone()).or_default(), &k, n);
+        }
+    }
+    for (id, lost) in own {
+        let Some(c) = world.characters.get(&id) else { continue };
+        let text = format!("{}'s chest and home lost to rats, rust and damp what they held past {HOARD} of a kind: {}.", c.name, tell(&lost));
+        log.push_data(tick, "spoiled", Some(&c.place.clone()), &[&id], text, serde_json::json!({"faction": c.faction, "lost": lost, "value": worth(&lost)}));
+    }
+}
+
 /// What a wagon carries before any carts are added, and what each added cart carries.
 pub const WAGON_LOAD: u32 = 200;
 pub const CART_LOAD: u32 = 100;
@@ -1169,4 +1236,21 @@ pub fn reseat(world: &mut World, content: &Content, log: &mut Log) {
         }
         log.push(world.tick, "council", Some(&to), &[], format!("{} move their seat from {} to {}: their council meets there now, and their store and market are there.", world.people_name(&fid), world.place_name(&from), world.place_name(&to)));
     }
+}
+
+#[cfg(test)]
+mod tests {
+    // Rule: hoards rot past HOARD, but coins, building parts (a plank stands for wood) and treasures keep.
+    #[test]
+    fn hoards_rot_but_coins_and_parts_keep() {
+        let content = Content::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content")).unwrap();
+        assert_eq!(super::hoard_loss(&content, "clay", 671), 63);
+        assert_eq!(super::hoard_loss(&content, "clay", 41), 1);
+        assert_eq!(super::hoard_loss(&content, "clay", 40), 0);
+        assert_eq!(super::hoard_loss(&content, COINS, 5000), 0);
+        assert_eq!(super::hoard_loss(&content, "plank", 500), 0);
+        let treasure = content.items.iter().find(|(_, d)| d.treasure).unwrap().0;
+        assert_eq!(super::hoard_loss(&content, treasure, 500), 0);
+    }
+    use super::*;
 }
