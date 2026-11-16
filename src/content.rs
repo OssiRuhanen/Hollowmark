@@ -2376,6 +2376,12 @@ pub fn load_world_def(dir: &Path, content: &Content) -> anyhow::Result<WorldDef>
     if let Some(k) = content.retired.keys().find(|k| def.places.contains_key(*k) || def.places.values().any(|p| p.kind == **k)) {
         anyhow::bail!("retired.json: '{k}' is also a place or a kind of place in world.json, and folding it would rename that in every saved world; leave this good unfolded");
     }
+    // A new good or recipe given an old folded id is folded away on every load: the path openings of
+    // Nov 2026 (horn_bow, brigandine, theriac, compound_theriac, lace_lamellar) would have turned into
+    // a longbow, mail, hartshorn salts the first time anyone made them, and never counted as made.
+    if let Some(k) = content.retired.keys().find(|k| content.items.contains_key(*k) || content.recipes.contains_key(*k) || content.buildings.contains_key(*k)) {
+        anyhow::bail!("retired.json: '{k}' is folded away, yet content still defines it; drop the fold or give the new one another id");
+    }
     let place = |p: &str, ctx: &str| if def.places.contains_key(p) { Ok(()) } else { Err(anyhow::anyhow!("world.json {ctx}: unknown place '{p}'")) };
     let item = |i: &str, ctx: &str| if content.items.contains_key(i) || i == crate::state::COINS { Ok(()) } else { Err(anyhow::anyhow!("world.json {ctx}: unknown item '{i}'")) };
     for (a, b) in &def.routes {
