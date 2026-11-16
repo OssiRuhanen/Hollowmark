@@ -130,6 +130,14 @@ fn heap(world: &mut World, id: &str, coins: u32) {
     }
 }
 
+/// All seven seals broken, it sleeps on in its lair for good: no waking for raids, and a thief or a
+/// band's blows only stir it there. Woken by Archeon's blow it flew to Isola Ardente the next hour
+/// and mended its wounds abroad, while bands went in to fight it (session 1630; the user, Nov 16
+/// 2026: now it should lie in its lair for them to kill).
+pub fn homebound(world: &World) -> bool {
+    world.wyrm.seals.len() == 7 && world.wyrm.seals.iter().all(|x| x.opened.is_some())
+}
+
 /// A lift from the sleeping wyrm's hoard (`sly` from the thief's stealth): it may wake. Woken, it
 /// scorches the thief, who drops the take and flees, learns who they are, and their people's turn comes first.
 pub fn stirs(world: &mut World, content: &Content, cid: &str, id: &str, sly: f64, log: &mut Log) -> bool {
@@ -148,10 +156,12 @@ pub fn stirs(world: &mut World, content: &Content, cid: &str, id: &str, sly: f64
     let tick = world.tick;
     let (thief, fid, place) = (world.true_name(cid), world.characters[cid].faction.clone(), world.characters[cid].place.clone());
     let folk = people(world, &fid);
-    world.wyrm.sleeps_until = tick;
-    world.wyrm.wronged = Some(fid).filter(|f| world.factions.contains_key(f));
+    if !homebound(world) {
+        world.wyrm.sleeps_until = tick;
+        world.wyrm.wronged = Some(fid).filter(|f| world.factions.contains_key(f));
+        world.characters.get_mut(id).unwrap().activity = None;
+    }
     let w = world.characters.get_mut(id).unwrap();
-    w.activity = None;
     w.mind.knowledge.push(format!("{thief} of {folk} crept into my lair and reached for my hoard (Day {}).", day_of(tick)));
     // It kills no one: scorched, never below 5, never healed.
     let t = world.characters.get_mut(cid).unwrap();
@@ -312,7 +322,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) -> Option<Strin
         seep(world, &id, log);
     }
     let w = &world.wyrm;
-    if sated && w.sleeps_until > 0 && tick >= w.sleeps_until {
+    if (sated || homebound(world)) && w.sleeps_until > 0 && tick >= w.sleeps_until {
         if world.characters[&id].activity.is_none() {
             slumber(world, &id, log);
         }
@@ -1151,8 +1161,8 @@ pub fn assail(world: &mut World, content: &Content, cid: &str, log: &mut Log) ->
     for d in &band {
         actions::interrupt(world, content, d, log);
     }
-    // Woken in its hoard, it fights.
-    if world.wyrm.sleeps_until > tick {
+    // Woken in its hoard, it fights; once homebound it sleeps on after.
+    if world.wyrm.sleeps_until > tick && !homebound(world) {
         world.wyrm.sleeps_until = tick;
     }
     let mut fighters: Vec<combat::Fighter> = band.iter().map(|d| combat::person(&world.characters[d], content, 0, "bold", "kill")).collect();
@@ -1519,7 +1529,7 @@ fn lair_within(world: &World) -> Option<(String, String, String)> {
     let hoard = wyrm.and_then(|w| world.factions.get(&w.faction)).map_or(0, |f| f.treasury);
     // The Brotherhood bore the whole chart as the wyrm woke and swore to set out "only if the Wyrm
     // sleeps" (session 1280), as this line said a lift works while it sleeps; none wakes what is awake.
-    let sleep = wyrm.map_or(String::new(), |w| if w.place != lair || actions::travelling(w) { " The wyrm is abroad now: its heap lies unwatched, and no lift wakes it till it flies home.".into() } else if world.wyrm.sleeps_until > world.tick { format!(" The wyrm sleeps there until {}.", clock(world.wyrm.sleeps_until)) } else { " The wyrm is awake there now: no lift wakes it, but it sees who comes and may bargain or threaten.".into() });
+    let sleep = wyrm.map_or(String::new(), |w| if w.place != lair || actions::travelling(w) { " The wyrm is abroad now: its heap lies unwatched, and no lift wakes it till it flies home.".into() } else if homebound(world) { " The wyrm sleeps there for good now: a lift or a blow only stirs it.".into() } else if world.wyrm.sleeps_until > world.tick { format!(" The wyrm sleeps there until {}.", clock(world.wyrm.sleeps_until)) } else { " The wyrm is awake there now: no lift wakes it, but it sees who comes and may bargain or threaten.".into() });
     // What the fall brings: the Brotherhood lifted 810 coins beside the carving and left it unread (session 1263).
     // The Pact held the whole chart nine sessions beside a 243k hoard, its aims barring any
     // expedition "without agreed limits", as "a lift may wake it" said nothing of what waking costs
@@ -2048,6 +2058,26 @@ mod tests {
         assert_eq!(w.factions[&mine].treasury, before + hoard);
         assert!(w.factions[&mine].glory.values().any(|g| *g == SLAYER_GLORY));
         assert!(band.iter().any(|d| w.characters[d].inventory.get(EGG).is_some()));
+    }
+
+    // Rule: with all seven seals broken it never wakes for raids (woken by a blow it flew off to
+    // Isola Ardente and mended abroad, session 1630).
+    #[test]
+    fn all_seals_broken_it_sleeps_in_its_lair_for_good() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        for n in 1..=7 {
+            birth(&mut w, &content, n);
+        }
+        for s in w.wyrm.seals.iter_mut() {
+            s.opened = Some(("edda".into(), 0));
+        }
+        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
+        w.factions.get_mut(&w.characters[&id].faction.clone()).unwrap().treasury = 1000;
+        w.wyrm.sleeps_until = w.tick;
+        w.characters.get_mut(&id).unwrap().activity = None;
+        assert!(step(&mut w, &content, &mut log).is_none());
+        assert!(w.wyrm.sleeps_until > w.tick && w.wyrm.awake_until == 0 && w.wyrm.strike.is_none());
     }
 
     // Rule: a seal's riddle among one's findings is not pushed out by newer ones.

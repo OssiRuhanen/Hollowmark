@@ -1355,7 +1355,8 @@ fn wyrm_hoard(world: &World, content: &Content, c: &Character) -> String {
     let door = if crate::wyrm::sealed(world, &c.id, &f.home) { format!(", but {}", crate::wyrm::DOOR) } else { String::new() };
     let way = if world.knows_way(&c.id, &f.home) { format!("you know the way [{}]{door}", f.home) } else { format!("a hidden way runs to it from the Kings' Barrow [kingsbarrow], found by exploring there (a survey lantern by night shows it at once){door}") };
     if world.wyrm.sleeps_until > 0 {
-        return format!("The Old Wyrm sleeps on {} coins in its lair until {}; {way}. Stolen from there ({fid}), a lift carries off up to {} coins, and any lift, great or small, may wake it: a poppy-fume pot lit keeps it under.\n", f.treasury, clock(world.wyrm.sleeps_until), actions::hoard_cut(c, content, f.treasury));
+        let till = if crate::wyrm::homebound(world) { "for good".to_string() } else { format!("until {}", clock(world.wyrm.sleeps_until)) };
+        return format!("The Old Wyrm sleeps on {} coins in its lair {till}; {way}. Stolen from there ({fid}), a lift carries off up to {} coins, and any lift, great or small, may wake it: a poppy-fume pot lit keeps it under.\n", f.treasury, actions::hoard_cut(c, content, f.treasury));
     }
     // Awake and away, its heap is the safest it will ever be (session 1280).
     let abroad = world.characters.values().find(|o| crate::wyrm::is(o) && o.alive).is_some_and(|w| w.place != f.home || actions::travelling(w));
