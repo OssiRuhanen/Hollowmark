@@ -1863,6 +1863,51 @@ pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
     [arms, rest].concat()
 }
 
+/// Whether one of `item` would be what one fights with, over what one carries now: the engine
+/// tells it beside a ware (the user, Nov 16 2026: folk sell gear good for them and do not see
+/// which pieces are better for them).
+pub fn betters(c: &Character, content: &Content, item: &str) -> bool {
+    if c.inventory.get(item).is_some_and(|n| *n > 0) || !content.items.get(item).is_some_and(|d| d.power > 0 && matches!(d.kind.as_str(), "weapon" | "armor" | "shield" | "ward")) {
+        return false;
+    }
+    // Better than a piece one has, not a slot one leaves empty: every bow and firepot was "better"
+    // for those who fight near and carry nothing far (w1, Nov 16 2026).
+    let mut t = c.clone();
+    bag_add(&mut t.inventory, item, 1);
+    let (now, then) = (gear(c, content), gear(&t, content));
+    then.iter().any(|(k, _)| *k == item) && now.iter().any(|old| !then.contains(old))
+}
+
+/// The one piece one fights with of its kind, not a treasure and not of a trade of one's own: no
+/// market, caravan or stall takes what one wears (handed to someone, it goes). Nick the Neck sold
+/// his iron mail for 16 coins and Bob his at the market among odds and ends (sessions 1630-1639).
+pub fn worn_kept(content: &Content, c: &Character, item: &str) -> bool {
+    c.inventory.get(item).copied().unwrap_or(0) == 1
+        && content.items.get(item).is_some_and(|d| d.kind != "ammo" && !d.treasure) && !unique(content, item)
+        && gear(c, content).iter().any(|(k, _)| *k == item)
+        && !content.recipes.values().any(|r| r.outputs.contains_key(item) && skill_level(c, &r.skill) >= r.min_skill)
+}
+
+/// Of wares on offer, the two best pieces better than one's own, the strongest of each kind:
+/// every arm and coat on a market was better than the weak gear most folk carry (w1, Nov 16 2026).
+pub fn upgrades<'a>(c: &Character, content: &Content, wares: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
+    let mut best: BTreeMap<&str, (i32, &String)> = BTreeMap::new();
+    for k in wares.filter(|k| betters(c, content, k)) {
+        let d = &content.items[k.as_str()];
+        if best.get(d.kind.as_str()).is_none_or(|b| d.power > b.0) {
+            best.insert(d.kind.as_str(), (d.power, k));
+        }
+    }
+    let mut v: Vec<(i32, &String)> = best.into_values().collect();
+    v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
+    v.into_iter().take(2).map(|(_, k)| k.clone()).collect()
+}
+
+/// A ware's name as a buyer sees it: "(better than yours)" when it is one of their `ups`.
+pub fn ware_name(content: &Content, ups: &BTreeSet<String>, item: &str) -> String {
+    if ups.contains(item) { format!("{} (better than yours)", content.item_name(item)) } else { content.item_name(item) }
+}
+
 /// Tools and gear wear out: a job may break the tool used for `skill`, a
 /// fight (no skill) the weapon or armor. Smiths and leatherworkers stay busy.
 pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>, log: &mut Log) {
@@ -6547,6 +6592,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if let Some(k) = items.iter().find(|(k, n)| { let l = c.lent.get(*k).copied().unwrap_or(0).min(has(k)); l > 0 && **n + l > has(k) }).map(|(k, _)| k) {
                 return Err(format!("the {} is your people's, lent you by their armoury: the caravan buys none of it; put it back in their store if you have no use for it", content.item_name(k)));
             }
+            if let Some(k) = items.keys().find(|k| worn_kept(content, &c, k)) {
+                return Err(format!("you fight with your {}: the caravan buys nothing you wear (a better one carried takes its place, and then it sells); hand it to someone if you mean to part with it", content.item_name(k)));
+            }
             let (mut sold, mut got) = (Bag::new(), 0);
             for (k, n) in &items {
                 for _ in 0..*n {
@@ -8425,7 +8473,8 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, mut pric
     let store = world.factions.get(&c.faction).filter(|f| f.home == here && tick >= c.barred)
         .map(|f| f.stockpile.iter().filter(|(k, _)| !st.goods.contains_key(*k)).map(|(k, n)| (k.clone(), *n)).collect::<Bag>());
     // What the armoury lent is the people's: it goes on no stall (chat note 302.1).
-    let mut have: Bag = c.inventory.iter().map(|(k, n)| (k.clone(), n.saturating_sub(c.lent.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+    // Nor what one fights with (worn_kept).
+    let mut have: Bag = c.inventory.iter().map(|(k, n)| (k.clone(), n.saturating_sub(c.lent.get(k).copied().unwrap_or(0) + worn_kept(content, &c, k) as u32))).filter(|(_, n)| *n > 0).collect();
     for (k, n) in home.iter().flat_map(|(_, s)| s).chain(store.iter().flatten()) {
         bag_add(&mut have, k, *n);
     }
@@ -11619,7 +11668,7 @@ pub fn kept_back(world: &World, content: &Content, c: &Character, goods: &Bag) -
 /// What in a pack the caravan would buy one of now, with its price: "bread 2c, hide 1c".
 fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
     let kept = kept_back(world, content, c, &c.inventory);
-    c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0) && !last_ride(content, c, k) && !kept.contains(*k)).map(|(k, _)| k)
+    c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0) && !last_ride(content, c, k) && !kept.contains(*k) && !worn_kept(content, c, k)).map(|(k, _)| k)
         .map(|k| (k, caravan_pays(world, content, k)))
         .filter(|(_, p)| *p > 0 && *p <= world.caravan.purse)
         .map(|(k, p)| format!("{} {p}c", content.item_name(k)))
@@ -14470,7 +14519,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 label: {
                     // The boats' few overseas wares are why one comes to the cove: name them all.
-                    let (shown, rest): (Bag, Bag) = stock.iter().map(|(k, n)| (k.clone(), *n)).partition(|(k, _)| port || wanted(content, &aims, &top, k));
+                    let ups = upgrades(c, content, stock.keys());
+                    let (shown, rest): (Bag, Bag) = stock.iter().map(|(k, n)| (k.clone(), *n)).partition(|(k, _)| port || wanted(content, &aims, &top, k) || ups.contains(k));
                     let rest = if rest.is_empty() { String::new() } else { format!(" and {} other wares (name any)", rest.len()) };
                     // Named apart as at stalls: Nick asked thrice for a 90c cut garnet with 49-58 coins,
                     // and 17 caravan buys failed on the purse in session 1182.
@@ -14478,7 +14528,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                     let dear = if dear.is_empty() { String::new() } else {
                         format!("; beyond your purse: {}", dear.keys().map(|k| format!("{} {}c", content.item_name(k), caravan_asks(content, k))).collect::<Vec<_>>().join(", "))
                     };
-                    format!("buy from the caravan (you have {} coins){stall}: {}{dear}{rest}", c.coins, caravan_wares(content, &can))
+                    format!("buy from the caravan (you have {} coins){stall}: {}{dear}{rest}", c.coins, can.iter().map(|(k, n)| format!("{} {}c ({n} left)", ware_name(content, &ups, k), caravan_asks(content, k))).collect::<Vec<_>>().join(", "))
                 },
                 template: json!({"verb":"buy","items":{}}),
                 args: "items {\"<item>\": n}",
@@ -14500,8 +14550,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // Hesk's stall alone listed seven wares; only what one's work or aims want is named.
     let mut best: BTreeMap<&str, (u32, &str, u32)> = BTreeMap::new();
     let sellers = stalls_here(world, c);
+    let ups = upgrades(c, content, sellers.iter().flat_map(|(_, st, _)| st.goods.keys()));
     for (o, st, _) in &sellers {
-        for (k, n) in st.goods.iter().filter(|(k, _)| wanted(content, &aims, &top, content.sold_as(k))) {
+        for (k, n) in st.goods.iter().filter(|(k, _)| wanted(content, &aims, &top, content.sold_as(k)) || ups.contains(*k)) {
             let p = st.prices[k];
             let e = best.entry(content.sold_as(k)).or_insert((p, o.as_str(), *n));
             if p < e.0 {
@@ -14514,7 +14565,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // An abacus carried names what the caravan asks for the same, to buy where it is cheaper.
     let carried = if world.caravan.kept { &world.caravan.stock } else { &content.caravan.sells };
     let vs = |k: &str| if haggle(content, c) > 0 && carried.get(k).is_some_and(|n| *n > 0) { format!(", caravan {}c", caravan_asks(content, k)) } else { String::new() };
-    let mut wares: Vec<String> = can.iter().map(|(k, (p, o, n))| format!("{} {p}c from {o} ({n} left{})", content.item_name(k), vs(k))).collect();
+    let mut wares: Vec<String> = can.iter().map(|(k, (p, o, n))| format!("{} {p}c from {o} ({n} left{})", ware_name(content, &ups, k), vs(k))).collect();
     if !dear.is_empty() {
         wares.push(format!("beyond your purse: {}", dear.iter().map(|(k, (p, o, _))| format!("{} {p}c from {o}", content.item_name(k))).collect::<Vec<_>>().join(", ")));
     }
@@ -16807,7 +16858,7 @@ mod tests {
         // down to half the price.
         let sword = crate::economy::pays(&w, &c, &home, "sword");
         w.markets.get_mut(&home).unwrap().purse = sword - 1;
-        w.characters.get_mut("edda").unwrap().inventory.insert("sword".into(), 1);
+        w.characters.get_mut("edda").unwrap().inventory.insert("sword".into(), 2);
         let coins = w.characters["edda"].coins;
         begin(&mut w, &c, "edda", Action::Market { sell: Bag::from([("sword".into(), 1)]), buy: Bag::new() }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].coins, w.markets[&home].purse), (coins + sword - 1, 0));
@@ -16817,7 +16868,7 @@ mod tests {
         w.factions.values_mut().for_each(|f| f.tax = 20);
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.coins, edda.activity) = (0, None);
-        edda.inventory.insert("sword".into(), 1);
+        edda.inventory.insert("sword".into(), 2);
         begin(&mut w, &c, "edda", Action::Market { sell: Bag::from([("sword".into(), 1)]), buy: Bag::from([("bread".into(), 50)]) }, "", &mut log).unwrap();
         assert!(w.characters["edda"].coins < sword);
     }
@@ -21768,9 +21819,9 @@ mod tests {
         assert!(err.contains("lent you"), "{err}");
         // Nor does it spoil the rest of a sale: Father Cain's nine goods went unsold over a lent mail (session 1464).
         w.markets.get_mut(&w.characters["edda"].place.clone()).unwrap().purse = 1000;
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "mail", 1);
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "mail", 2);
         crate::economy::trade(&mut w, &c, "edda", &Bag::from([("sword".to_string(), 1), ("mail".to_string(), 1)]), &Bag::new(), &mut log).unwrap();
-        assert_eq!((w.characters["edda"].inventory.get("sword"), w.characters["edda"].inventory.get("mail")), (Some(&1), None));
+        assert_eq!((w.characters["edda"].inventory.get("sword"), w.characters["edda"].inventory.get("mail")), (Some(&1), Some(&1)));
         // Nor does a fellow it is given to sell it (chat note 261.1: Beard gave Pete a lent greataxe, Pete sold it).
         let pete = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
         let here = w.characters["edda"].place.clone();
@@ -21779,6 +21830,29 @@ mod tests {
         hand_over(&mut w, &c, "edda", &pete, &sell, &mut log).unwrap();
         let err = crate::economy::trade(&mut w, &c, &pete, &sell, &Bag::new(), &mut log).unwrap_err();
         assert!(err.contains("lent you"), "{err}");
+    }
+
+    #[test]
+    // Bug: Nick the Neck sold his iron mail for 16 coins and Bob his among odds and ends (sessions
+    // 1630-1639): the one piece one fights with goes to no market (a second one does, as does what
+    // one's own trade makes), and a better piece on the market is said to be so.
+    fn no_market_buys_what_one_fights_with() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.factions["ashford"].home.clone();
+        w.markets.get_mut(&home).unwrap().purse = 1000;
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction, e.inventory, e.skills) = (home.clone(), "ashford".into(), Bag::from([("dagger".to_string(), 1), ("hide".to_string(), 3)]), Default::default());
+        let sell = Bag::from([("dagger".to_string(), 1)]);
+        let err = crate::economy::trade(&mut w, &c, "edda", &sell, &Bag::new(), &mut log).unwrap_err();
+        assert!(err.contains("you fight with"), "{err}");
+        bag_add(&mut w.markets.get_mut(&home).unwrap().stock, "sword", 3);
+        let label = crate::economy::market_label(&w, &c, &w.characters["edda"]).unwrap().0;
+        assert!(label.contains("sword (better than yours)") && !label.contains("dagger"), "{label}");
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "dagger", 1);
+        crate::economy::trade(&mut w, &c, "edda", &sell, &Bag::new(), &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("dagger"), Some(&1));
     }
 
     #[test]
@@ -21791,7 +21865,7 @@ mod tests {
         let home = w.factions["ashford"].home.clone();
         w.markets.get_mut(&home).unwrap().purse = 1000;
         let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("skiff".to_string(), 1), ("sword".to_string(), 1)]));
+        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("skiff".to_string(), 1), ("sword".to_string(), 2)]));
         let label = |w: &World| crate::economy::market_label(w, &c, &w.characters["edda"]).unwrap().0;
         assert!(!label(&w).contains("fishing skiff") && label(&w).contains("sword"), "{}", label(&w));
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "skiff", 1);
@@ -21814,7 +21888,7 @@ mod tests {
         let home = w.factions["ashford"].home.clone();
         w.markets.get_mut(&home).unwrap().purse = 1000;
         let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("sword".to_string(), 1), ("hide".to_string(), 3)]));
+        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("sword".to_string(), 2), ("hide".to_string(), 3)]));
         e.mind.goals = vec![Goal { text: "Keep my swords for the raid on the lair.".into(), ..Default::default() }];
         let label = |w: &World| crate::economy::market_label(w, &c, &w.characters["edda"]).unwrap().0;
         assert!(!label(&w).contains("sword") && label(&w).contains("hide"), "{}", label(&w));

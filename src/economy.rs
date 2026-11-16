@@ -135,7 +135,7 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     }
     let own = actions::own_goods(world, c);
     let kept = actions::kept_back(world, content, c, &own);
-    let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k) && !actions::last_ride(content, c, k) && !kept.contains(*k)).map(|(k, _)| k).filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
+    let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k) + actions::worn_kept(content, c, k) as u32 && !actions::last_ride(content, c, k) && !kept.contains(*k)).map(|(k, _)| k).filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
     pays_v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
     let pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
     // What one's goals lack is named first, then what it holds most of: the list was its glut alone
@@ -143,8 +143,10 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     // bought 17 (Nov 10 2026).
     let lacks = actions::goal_short(world, content, c);
     let mut sells: Vec<(bool, u32, String)> = m.stock.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (!lacks.contains_key(k), *n, k.clone())).collect();
-    sells.sort_by_key(|(other, n, _)| (*other, std::cmp::Reverse(*n)));
-    let sells_t: Vec<String> = sells.iter().take(8).map(|(_, n, k)| format!("{} {}c ({n})", content.item_name(k), asks(world, content, &c.place, k))).collect();
+    // A piece better than what one fights with is named first and said so (actions::betters).
+    let ups = actions::upgrades(c, content, sells.iter().map(|(_, _, k)| k));
+    sells.sort_by_key(|(other, n, k)| (!ups.contains(k), *other, std::cmp::Reverse(*n)));
+    let sells_t: Vec<String> = sells.iter().take(8).map(|(_, n, k)| format!("{} {}c ({n})", actions::ware_name(content, &ups, k), asks(world, content, &c.place, k))).collect();
     // With nothing it would pay for, selling is not offered: 66 of 131 failed sales came under
     // "its purse 0c; pays for yours: nothing you have", and 22 named what the market itself sold.
     // "when no one here will deal" names the market as the fallback, not the first resort: folk_first
@@ -189,7 +191,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     // one's stall (Archeon's 159 nightshade), the people's store (Bennet's 39 garnets) or a price
     // (Pete's 90 oak hearts); and where none is one's own, it says where it lies.
     let own = actions::own_goods(world, &c);
-    let have = |k: &str| own.get(k).copied().unwrap_or(0).saturating_sub(lent(&c, k));
+    let have = |k: &str| own.get(k).copied().unwrap_or(0).saturating_sub(lent(&c, k) + actions::worn_kept(content, &c, k) as u32);
     // What lies only in the people's store at home is sold for them, the price to their treasury: the
     // Brotherhood's voice bade them sell common iron, star iron and grave gold "and bank the coins", and
     // 7 such sales failed in session 1596 before 13 withdraw-and-sell pairs (Seraphine Vex 3 tries).
@@ -199,13 +201,15 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
         let stall = world.stalls.get(cid).filter(|st| st.place == here).and_then(|st| st.goods.get(k)).copied().unwrap_or(0);
         if lent(&c, k) > 0 {
             format!("the {name} is your people's, lent you by their armoury: no market buys it; put it back in their store if you have no use for it")
+        } else if actions::worn_kept(content, &c, k) {
+            format!("you fight with your {name}: no market buys what you wear (a better one carried takes its place, and then it sells); hand it to someone if you mean to part with it")
         } else if stall > 0 {
             format!("your {stall} {name} stand on your stall: take them back from it (stall, take) to sell them here")
         } else {
             format!("you have no {name} here to sell")
         }
     };
-    let common: Bag = sell.iter().filter(|(k, _)| have(k) == 0 && lent(&c, k) == 0 && store(k) > 0).map(|(k, n)| (k.clone(), (*n).min(store(k)))).collect();
+    let common: Bag = sell.iter().filter(|(k, _)| have(k) == 0 && lent(&c, k) == 0 && !actions::worn_kept(content, &c, k) && store(k) > 0).map(|(k, n)| (k.clone(), (*n).min(store(k)))).collect();
     // One good that cannot be sold no longer spoils the rest: Father Cain's nine goods and Ilyra's
     // ingot and planks went unsold over a lent iron mail and sling (session 1464); it is told after.
     let unsold: Vec<&String> = sell.keys().filter(|k| have(k) == 0 && !common.contains_key(*k)).collect();
