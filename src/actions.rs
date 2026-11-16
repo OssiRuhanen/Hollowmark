@@ -7593,6 +7593,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             stash(world, content, cid, put, take, log)?;
             start(world, cid, action, "seeing to their home".into(), 1, why, Bag::new());
         }
+        // Sessions 1610-1620: Ilyra put the tearing down of her own ossuary #83873 to the council 10
+        // times (27 tries by her people), and no vote may touch what one owns: the owner just does it.
+        Action::Propose { ref motion, building, .. } if motion == "demolish" && world.places[&here].buildings.iter().any(|b| b.id == building && b.owner.as_deref() == Some(cid)) => {
+            return begin(world, content, cid, Action::Demolish { building }, why, log);
+        }
         Action::Propose { motion, building, to, coins, faction, why: reason, rule, wage, law, ask, ref clauses } => {
             propose(world, content, cid, motion, building, to, coins, faction, reason, rule, wage, law, ask, clauses.clone(), log)?;
             start(world, cid, action, "putting a motion to the council".into(), 1, why, Bag::new());
@@ -9644,7 +9649,17 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             return Err(format!("name the other people (faction, its name will do): {}", others.join(", ")));
         }
         "demolish" => {
-            world.places[&here].buildings.iter().find(|b| b.id == building && b.faction.as_deref() == Some(&c.faction) && b.owner.is_none()).ok_or(format!("your faction holds no building #{building} here in common"))?;
+            if !world.places[&here].buildings.iter().any(|b| b.id == building && b.faction.as_deref() == Some(&c.faction) && b.owner.is_none()) {
+                // Name whose it is, where it stands, or what may be put to the vote here.
+                let at = world.places.iter().find(|(_, p)| p.buildings.iter().any(|b| b.id == building && b.faction.as_deref() == Some(&c.faction))).map(|(p, _)| p.clone());
+                let ours: Vec<String> = world.places[&here].buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.owner.is_none()).map(|b| format!("{} #{}", content.building_name(&b.kind), b.id)).collect();
+                return Err(match at {
+                    Some(p) if p != here => format!("#{building} stands at {}: its tearing down is proposed there", world.place_name(&p)),
+                    Some(_) => format!("{}; only its owner tears it down, so ask them in talk", not_common(building)),
+                    None if ours.is_empty() => "your people hold no building here in common".to_string(),
+                    None => format!("your people hold no building #{building} here in common; name one of: {}", ours.join(", ")),
+                });
+            }
             Motion::Demolish { building }
         }
         "terms" => {
@@ -19588,6 +19603,19 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Demolish { building: house }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].coins, 50);
         assert_eq!(w.places["ashford"].ground.get("bread"), Some(&3));
+    }
+
+    // Bug: Ilyra put her own ossuary's tearing down to the council 10 times (sessions 1610-1620),
+    // always refused as "no building here in common": an owner's motion tears it down.
+    #[test]
+    fn an_owners_demolish_motion_tears_it_down() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let house = w.places["ashford"].buildings.iter().find(|b| b.kind == "house").unwrap().id;
+        w.places.get_mut("ashford").unwrap().buildings.iter_mut().find(|b| b.id == house).unwrap().owner = Some("edda".into());
+        let propose = Action::Propose { motion: "demolish".into(), building: house, to: String::new(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
+        begin(&mut w, &c, "edda", propose, "", &mut log).unwrap();
+        assert!(!w.places["ashford"].buildings.iter().any(|b| b.id == house));
     }
 
     // Rule: in a council a building comes down only by the evening vote, and
