@@ -514,7 +514,14 @@
     "id": "no_asks",
     "born": 1600,
     "note": "A cut of the asks line (session 1600): 'Your people ask of you: Adanneon [adanneon] at Spice Isle: \"Seraphine: hideout on waking for our shield...\"; Alban Morina ...', some 900 chars in Corvin's day, five brothers' night notes of meetings and watch relief, while 59 travel bounces came in 1,156 decisions and 'X is not here' was among the top failures. Built on no_crew_line (won, a cut of who works at what). The night's view keeps what each asks. Does a day not read out every fellow's wishes act more on its own plan?",
-    "cut": ["Your people ask of you: "]
+    "cut": ["Your people ask of you: "],
+    "ended": "won: with others 33.1% vs plain 30.9% (+2.2), failed 8.9% vs 9.3%, idle 13.7% vs 14.6%, deeds 44.1% vs 45.6% (under 2 fewer), 2% shorter (11,158 vs 11,352), 3,051 decisions (session 1615); to be written into the plain day at the next fix wake (1617)"
+  },
+  {
+    "id": "no_far_sites",
+    "born": 1615,
+    "note": "A cut of the far-sites line (session 1615): 'Your unfinished work elsewhere: stone_pit #76303 at Cairn Ridge (13h away; still wants 22 plank, 4 iron tools)' in Jack's day at Bloodbriar, where Jaquki's house wants 91 plank before his own door, while 75 travel bounces (A->B->A) came in 1,096 decisions, 0 buildings were finished and three sites were planned three or four nights running. Built on no_asks (won, a cut of what fellows ask). The night's view keeps every site. Does a day not reminded of work half a valley away do more where it stands?",
+    "cut": ["Your unfinished work elsewhere"]
   },
   {
     "id": "here_first",
