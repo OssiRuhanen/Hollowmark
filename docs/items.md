@@ -173,6 +173,11 @@ koskematta koodiin.
   nyt (hit, nopat, AC) + resistanssit + elementit.
 - Yöllä hahmo, jonka ammatti tekee aseita tai panssaria, näkee rivin: paras tekemänsä
   esine ja mitä rare vaatii (80).
+- **Toivottavuus:** mainissa (5652b59) "better than yours" ja käytössä olevan varusteen
+  myyntikielto nojaavat `gear()`-valintaan, joka vertaa vain `power`-arvoa. Kun modifierit
+  tulevat, `gear()` tarvitsee pisteytyksen: odotettu vahinko kierroksessa ja selviytyminen
+  hahmon taidoilla, resistanssit uhkien mukaan. Sama luku valitsee käytettävän esineen,
+  merkitsee paremmat kaupassa ja estää myymästä parasta.
 - Kauppa: esineen arvo kasvaa modifierien mukaan, joten markkina ja kauppiaat hinnoittelevat sen
   itse. Sivustolla esineen kortti näyttää kaikki modifierit ja värin.
 
