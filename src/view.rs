@@ -1678,6 +1678,11 @@ fn walls_line(world: &World, content: &Content, c: &Character) -> String {
         Some(d) if guards > 1 && actions::tower(c, content).is_none() => format!(" A {} rolled up counts their guards ({guards}) half; used up.", d.name),
         _ => String::new(),
     };
+    // The ram went unnamed here, hewn only at a cart shed that stood nowhere (session 1633).
+    let tower = match (content.items.values().find(|d| d.rams), world.strongest_wall(&c.place, content)) {
+        (Some(d), Some((_, w))) if actions::ram(c, content).is_none() => format!("{tower} A {} carried takes {w} off their walls before the count and batters one a level down; used up.", d.name),
+        _ => tower,
+    };
     let tower = if folk > 0 { format!("{tower} Of it, {folk} is {} awake; who sleeps does not stand.", awake.len()) } else { tower };
     if wall == 0 || times == 0 {
         return if tower.is_empty() { String::new() } else { format!("A raid on {}'s store fails as things stand: you and your people here {atk} vs their defense {def}.{tower}\n", world.factions[&fid].name) };

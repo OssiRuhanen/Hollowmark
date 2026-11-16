@@ -686,5 +686,7 @@
   "kiln_bricks": "fire_bricks",
   "slake_mortar": "burn_lime",
   "quicklime": "lime_mortar",
-  "strike_false_crowns": "draw_bill"
+  "strike_false_crowns": "draw_bill",
+  "hoist": "cart",
+  "rig_hoist": "build_cart"
 }

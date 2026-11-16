@@ -548,7 +548,14 @@
     "id": "bare_wait",
     "born": 1617,
     "note": "The wait option said bare (session 1617): 'wait: does no work; only sleep eases tiredness; at 17h awake your hands are fresh...' reads like a rest with reasons, while idle stands at 13.8% of plain's decisions. Does a wait called only what it is, doing nothing, get chosen less?",
-    "replace": [["wait: does no work; only sleep eases tiredness", "wait, doing nothing"]]
+    "replace": [["wait: does no work; only sleep eases tiredness", "wait, doing nothing"]],
+    "ended": "lost: deeds 45.2% vs plain 47.4% (-2.2), idle 15.3% vs 14.4%, failed 6.9% vs 7.5%, with others 32.1% vs 31.2%, +1% longer, 3,026 decisions (session 1633); the third wait wording (wait_lost even at 1516): the wait's gloss is worth its length"
+  },
+  {
+    "id": "no_moved_today",
+    "born": 1633,
+    "note": "A cut of what one fetched today (session 1633): Mikey's day at Bloodbriar carries 'Goods you moved today (done already): 02:00 took from the store {\"items\":{\"stone\":7}}', raw JSON kept when no_past won (1353) so a day would not fetch twice; withdraw is 38 of 1,087 decisions and its failures are now few (27 failed in all, 2%). Does a day without its own fetching log play as well, and shorter?",
+    "cut": ["Goods you moved today"]
   },
   {
     "id": "make_lacked",

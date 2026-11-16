@@ -92,7 +92,6 @@
   "lime_pot": {"arm": "throwing", "ranged": true, "name": "lime pot", "kind": "weapon", "value": 7, "power": 8, "wear": 0.5},
   "rope": {"name": "flax rope", "kind": "material", "value": 4, "binds": 8},
   "net": {"name": "fishing net", "kind": "tool", "value": 14, "work": 2.5, "skills": ["fishing"], "wear": 0.05},
-  "hoist": {"name": "rope hoist", "kind": "tool", "value": 22, "work": 2.2, "skills": ["building", "mining"], "wear": 0.03},
   "crossbow": {"two_hands": true, "pierce": 3, "arm": "archery", "ranged": true, "name": "crossbow", "kind": "weapon", "value": 30, "power": 7, "wear": 0.03},
   "bolts": {"name": "quiver of iron bolts", "kind": "ammo", "value": 6, "power": 3, "wear": 0.3, "with": ["crossbow", "arbalest"]},
   "arbalest": {"two_hands": true, "pierce": 4, "arm": "archery", "ranged": true, "name": "steel arbalest", "kind": "weapon", "value": 70, "power": 9, "wear": 0.02},
