@@ -33,6 +33,21 @@ repaired:
   2, bows and the heaviest `two_hands`, a few `pierce` armor); medicine
   `heal`; gear wears out (`wear`). A craft that needs a new verb or rule may
   change the engine (up to about 150 lines).
+  **Paths** (content/paths.json; the health report's "## Paths"): a people grows
+  into what its folk are made for, and a path must never run out of things to
+  grow into (the user, Nov 16 2026: weeks of building one's own path, or longer;
+  peoples should have to specialise). A craft wake with no fold worth doing
+  deepens one path instead: the one where some people's rank is nearest or past
+  its last opening, or one the folk are made for (*) with nothing opened. Add an
+  opening or two: a recipe at its skills, or a building on it, with `path_rank`
+  a few ranks past the highest people's rank there (5, 10, 15, then wider: 20,
+  30, 50, 80...). Make it a better form of what the path's folk already do, not
+  a new chain nobody asked for (supply without demand went unused,
+  docs/walk-2026-11-16.md), and let it need goods another path makes (steel
+  from the forge, linen from craft) so deep peoples need each other. A building
+  may use any generic field (hides, sight, storage, station, gaol, anchor...).
+  An opening never made in 10 sessions while a people stands at its rank is
+  fixed (why is it not made?) before more are added to that path.
 - {N} two more, a **world** wake: be the game master. A new beast, place,
   resource, danger or opportunity, or an event that gives people something
   to react to, plot over or fight for. While no band has formed and no raid

@@ -22,6 +22,10 @@ Read, as you need:
 - `git log origin/main -30` for what changed lately (Logos changes content every hour; your idea
   should not be one Logos would do anyway: a recipe fold or a hint line).
 
+Paths (content/paths.json, Nov 16 2026) are new: whether peoples specialise, raise halls and make
+what a rank opens is open (health "## Paths"). Ossi accepted a price rise for buildings off a
+people's top two paths, not built: try it if peoples keep building a little of everything.
+
 Prefer an idea that changes why characters choose, not what they are told: a rule, a cost, a
 reward, a need, a danger. One idea, buildable within a day's work, whose effect can show within
 one session (96 hours of play). The Diablo-style itemisation and combat overhaul is being made

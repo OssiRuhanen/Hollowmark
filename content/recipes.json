@@ -380,5 +380,7 @@
   "lace_lamellar": {"inputs": {"steel": 5, "leather": 3, "rope": 1}, "outputs": {"lamellar": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 35, "path_rank": 15},
   "rivet_brigandine": {"inputs": {"leather": 3, "iron_ingot": 2, "linen": 2}, "outputs": {"brigandine": 1}, "hours": 4, "skill": "blades", "min_skill": 20, "path_rank": 5},
   "glue_horn_bow": {"inputs": {"plank": 2, "bones": 2, "leather": 1, "rope": 1}, "outputs": {"horn_bow": 1}, "hours": 5, "skill": "archery", "min_skill": 30, "path_rank": 10},
-  "shoe_war_lance": {"inputs": {"steel": 2, "plank": 3, "leather": 1}, "outputs": {"war_lance": 1}, "hours": 5, "skill": "spears", "min_skill": 35, "path_rank": 15}
+  "shoe_war_lance": {"inputs": {"steel": 2, "plank": 3, "leather": 1}, "outputs": {"war_lance": 1}, "hours": 5, "skill": "spears", "min_skill": 35, "path_rank": 15},
+  "set_master_picks": {"inputs": {"steel": 1, "hide": 1, "whetstone": 1}, "outputs": {"master_picks": 1}, "hours": 3, "skill": "stealing", "min_skill": 30, "path_rank": 10},
+  "sew_night_mantle": {"inputs": {"shadow_cloak": 1, "silk": 1, "lampblack": 2}, "outputs": {"night_mantle": 1}, "hours": 4, "skill": "stealth", "min_skill": 35, "path_rank": 15}
 }

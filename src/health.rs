@@ -546,6 +546,23 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     if !stuck.is_empty() {
         let _ = writeln!(s, "- In need (hunger or thirst > 80): {}", stuck.join(", "));
     }
+    // What the craft wakes deepen: each people's paths, and whether what a rank opens is made.
+    let _ = writeln!(s, "\n## Paths (rank; hall level; * what the folk are made for; open: last made)\n");
+    for fid in world.factions.keys() {
+        let v = crate::actions::build_view(&world, content, fid);
+        let ps: Vec<String> = v["paths"].as_array().into_iter().flatten().filter(|p| p["rank"].as_u64() > Some(0) || p["suited"] == true).map(|p| {
+            format!("{}{} {} (hall {})", if p["suited"] == true { "*" } else { "" }, p["name"].as_str().unwrap_or(""), p["rank"], p["hall_level"])
+        }).collect();
+        let _ = writeln!(s, "- {}: {}", world.factions[fid].name, ps.join(", "));
+    }
+    let gated: Vec<String> = content.recipes.iter().filter(|(_, r)| r.path_rank > 0).map(|(id, r)| {
+        let when = world.made.get(id).map_or("never made".to_string(), |t| format!("{}h ago", world.tick.saturating_sub(*t)));
+        format!("{id} ({} {}: {when})", content.path_of(&r.skill).unwrap_or("?"), r.path_rank)
+    }).collect();
+    let built: Vec<String> = content.buildings.iter().filter(|(_, d)| d.path_rank > 0 || d.max_level > 0).map(|(id, _)| {
+        format!("{id} x{}", world.places.values().flat_map(|p| &p.buildings).filter(|b| &b.kind == id).count())
+    }).collect();
+    let _ = writeln!(s, "- Opened by rank: {}\n- Halls and rank buildings standing: {}", gated.join(", "), built.join(", "));
     // What the craft wakes deepen or fold away: recipes nobody has carried out in 14 days.
     let mut idle: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (id, r) in content.recipes.iter().filter(|_| world.made_since + 14 * 24 < world.tick) {
