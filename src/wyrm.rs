@@ -103,7 +103,15 @@ fn seep(world: &mut World, id: &str, log: &mut Log) {
     let lying = ground.get("coins").copied().unwrap_or(0);
     let text = format!("At dawn {} runs yellow: {n} of the Old Wyrm's coins wash out of the dark under its hoard-hall into the silt, where {lying} now lie for whoever comes.", world.place_name(&p));
     log.push(world.tick, "world_event", Some(&p), &[id], text);
+    // The mere's eel-fishers see the sluice run yellow: 6,000 coins lay there unknown 12 days
+    // (sessions 1616-1619), as the dawn spill was seen only by whoever stood at the hidden sluice.
+    if lying / TOLD > (lying - n) / TOLD {
+        crate::actions::word_goes_round(world, &p);
+    }
 }
+
+/// Each time the coins lying at the outflow pass a multiple of this, the word goes round.
+const TOLD: u32 = 2000;
 
 /// A thief at the hoard carries off this many times a purse's coins: gold lies heaped.
 pub const HEAP: u32 = 10;

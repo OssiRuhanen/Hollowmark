@@ -10472,7 +10472,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
 }
 
 /// All who know the way to a place hear what lies and grows there now.
-fn word_goes_round(world: &mut World, p: &str) {
+pub fn word_goes_round(world: &mut World, p: &str) {
     let mut stock = Bag::new();
     for r in world.places[p].resources.iter().filter(|r| r.def.stock >= 1.0) {
         bag_add(&mut stock, &r.def.item, r.def.stock.floor() as u32);
