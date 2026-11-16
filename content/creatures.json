@@ -65,5 +65,6 @@
   "yellow_jack": {"glory": 100,  "name": "Yellow Jack", "species": "undead", "strength": 125, "aggressive": true, "keeps": true, "sickens": 0.3, "tithe": 1500, "seeks": "jack_log", "rests": "timberhulk", "haunts": [], "loot": { "coins": 80, "salt_fish": 8, "bones": 8 }, "drops": { "plague_rag": 40 } },
   "drowned_reeve": {"glory": 100,  "name": "Drowned Reeve", "species": "undead", "strength": 125, "aggressive": true, "keeps": true, "drags": 0.25, "seeks": "reeve_key", "rests": "reevesluice", "haunts": [], "loot": { "coins": 80, "grave_gold": 8, "bones": 10 }, "drops": { "harpoon": 40 } },
   "magpie_queen": {"glory": 100,  "name": "Magpie Queen", "beast": true, "strength": 120, "aggressive": true, "keeps": true, "hoards": true, "covets": 0.3, "seeks": "magpie_claw", "rests": "burntmint", "haunts": [], "loot": { "coins": 60, "grave_gold": 4, "bones": 6 } },
+  "carrion_drake": {"glory": 100,  "name": "Carrion Drake", "beast": true, "strength": 125, "aggressive": true, "keeps": true, "carrion": true, "covets": 0.25, "seeks": "drake_tooth", "rests": "wyrmbed", "haunts": [], "loot": { "coins": 60, "wyrm_scale": 10, "hide": 6, "bones": 10 } },
   "bounty_hunter": {"glory": 20, "name": "bounty hunter", "strength": 45, "aggressive": true, "bounty": true, "haunts": [], "loot": { "coins": 60, "rope": 2 }, "drops": { "fetters": 40, "bola": 40 } }
 }

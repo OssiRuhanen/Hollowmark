@@ -914,14 +914,14 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
             let spilt = m.carrying.get(COINS).copied().unwrap_or(0) * pct / 100;
             bag_take(&mut m.carrying, COINS, spilt);
             f.treasury += spilt;
-            let drop = if spilt > 0 { format!("; it bursts open in her claws and {spilt} coins of her hoard rain down into the treasury") } else { String::new() };
+            let drop = if spilt > 0 { format!("; it bursts open in its claws and {spilt} coins of its hoard rain down into the treasury") } else { String::new() };
             format!("The {name} swoops out of {lair_name} over {home_name} at dawn, but carries off only a {}{drop}.", content.item_name(&k))
         } else {
             let n = (f.treasury / 40).min(COVET_MAX);
             if n < 50 { continue }
             f.treasury -= n;
             bag_add(&mut m.carrying, COINS, n);
-            format!("The {name} swoops out of {lair_name} over {home_name} at dawn, the fattest treasury in the valley, and carries {n} coins back to her nest, where {} now lie for whoever slays her or a thief who lifts them unseen. She will come again until a band slays her; a decoy strongbox in the store draws her grab, and a rigged one makes her drop part of her hoard.", m.carrying.get(COINS).copied().unwrap_or(0))
+            format!("The {name} swoops out of {lair_name} over {home_name} at dawn, the fattest treasury in the valley, and carries {n} coins back to its nest, where {} now lie for whoever slays it or a thief who lifts them unseen. It will come again until a band slays it; a decoy strongbox in the store draws its grab, and a rigged one makes it drop part of its hoard.", m.carrying.get(COINS).copied().unwrap_or(0))
         };
         log.push_data(world.tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }

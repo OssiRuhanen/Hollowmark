@@ -572,8 +572,15 @@
     "replace": [["your mask put on as you set out, past its guards' toll; your minions stay on guard at home", "masked"], ["with no blow struck each raider carries off", "each carries off"]]
   },
   {
+    "id": "bare_investigate",
+    "born": 1649,
+    "note": "The theft trail said bare (session 1649): 'investigate who took' is the fourth longest option (345 chars a prompt), Aki's reading 'investigate who took 20 coins from the Ashford Folk stockpile here this week (2h; your investigation 23, your the Fen-Witch's Listening Shell x3; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)'; 15 investigate choices in 1,359 while masked companies robbed Ashford, the Pact and the League in one session. Does the option without its glosses play as well, and shorter?",
+    "replace": [["; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep", ""]]
+  },
+  {
     "id": "spend_to_do",
     "born": 1634,
+    "ended": "even: failed 10.2% vs plain 8.6%, idle 13.4% vs 14.9%, deeds 42.6% vs 43.5%, with others 33.2% vs 31.8% (all within 2), +2% longer, 3,220 decisions (session 1649)",
     "add": "Coins lying in a chest do nothing: spend them on what your goals still need, buying it, ordering it, or paying others to gather, haul or build.",
     "note": "A line above the options against hoarding (session 1634): Mikey carries 4 coins with 17,414 in his chest at Bloodbriar while his goal wants 6 wood and 5 of his hired hands stand idle; Aki keeps 1,927 in his chest, Seraphine Voss 5,236 coins of pay; the Pact's and Ashford's treasuries hold 0 and the markets' purses 6 coins, so 'its purse holds only 6 coins' fails sales. Does a day told its coins should work trade, order and hire more, with others up and idle down?"
   },

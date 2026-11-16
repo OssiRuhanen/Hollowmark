@@ -826,7 +826,12 @@ pub fn line(world: &World, content: &Content, c: &Character, day: bool) -> Strin
         return String::new();
     }
     let egg = if day { String::new() } else { egg_line(world, content, c) };
-    let Some(w) = world.characters.values().find(|o| is(o) && o.alive) else { return egg };
+    // Slain, it is gone: twelve sessions after Vharrun fell the Pact drilled a Wyrm company and
+    // passed a council aim to slay it, its nights silent on its death (session 1649).
+    let Some(w) = world.characters.values().find(|o| is(o) && o.alive) else {
+        let dead = world.characters.values().find(|o| is(o)).filter(|_| !day).map_or(String::new(), |w| format!("{} is dead, slain by {} on {}: no wyrm is left to hunt, and a goal or aim against it is spent.\n", w.name, w.died_of, clock(w.died)));
+        return egg + &dead;
+    };
     let mut s = if day { String::new() } else { seals_line(world, c) + &egg };
     if let Some(st) = &world.wyrm.strike {
         let f = &world.factions[&st.people];
