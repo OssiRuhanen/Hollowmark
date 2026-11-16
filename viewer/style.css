@@ -306,6 +306,12 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
   .chat:not([hidden]) ~ .stage-hud { bottom: 84px; }
   .chat:not(.min) { height: 35vh; }
 }
+/* On a phone an open card and the chat share the bottom: the chat shrinks to its line and the card stands above it. */
+@media (max-width: 700px) {
+  .stage-card:has(~ .chat:not([hidden])) { bottom: 84px; max-height: calc(55% - 40px); }
+  .stage-card:not([hidden]) ~ .chat { height: auto; }
+  .stage-card:not([hidden]) ~ .chat :is(.chat-head, .chat-log, #ask-result) { display: none; }
+}
 
 /* The map's key, top left of the valley. */
 .legend-open { position: absolute; left: 12px; top: 12px; z-index: 4; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(33,28,22,.92); color: var(--ink); font-family: var(--serif); cursor: pointer; }

@@ -1446,7 +1446,7 @@ function drawMine(ids) {
     return `<div class="mine-char${c && !c.alive ? " dead" : ""}" data-id="${esc(id)}">
       ${portrait(id, "portrait big") || `<div class="portrait big empty">?</div>`}
       <div><h4>${esc(c?.name || id)}${c && !c.alive ? " ☠️" : ""}</h4>
-        ${!c ? "" : c.alive ? `<div class="muted">${esc(`${c.activity?.label || (c.asleep ? "asleep" : "idle")} at ${state.places[c.place]?.name}`)}</div>` : `<div class="died">☠️ ${deathOf(c)}</div>`}
+        ${!c ? "" : c.alive ? `<div class="muted">${veiledWhere(c)}</div>` : `<div class="died">☠️ ${deathOf(c)}</div>`}
         ${riseOf(c)}
         <label class="button">Upload a picture<input type="file" accept="image/*" hidden></label>
         <button type="button" class="paint">Paint from who they are</button>

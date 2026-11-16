@@ -225,7 +225,7 @@ function realmPeople(fid) {
 // Motions waiting for the council, the people's aims and laws, and the form to put a motion of any kind.
 function realmCouncil(fid, f) {
   const who = (id) => esc(state.characters[id]?.name || id);
-  const waits = (f.proposals || []).map((p) => { const { motion, said, ...rest } = p.motion || {}; return `<li>#${p.id} <b>${esc(said || String(motion).replace(/_/g, " "))}</b> ${esc(said ? "" : Object.entries(rest).filter(([, v]) => v && typeof v !== "object").map(([k, v]) => `${k} ${v}`).join(", "))} <span class="muted">by ${who(p.by)}${p.why ? `: “${esc(p.why)}”` : ""}</span></li>`; }).join("");
+  const waits = (f.proposals || []).map((p) => { const { id, by, motion, said, why, tick, ballots, ...rest } = p; return `<li>#${id} <b>${esc(said || String(motion).replace(/_/g, " "))}</b> ${esc(said ? "" : Object.entries(rest).filter(([, v]) => v && typeof v !== "object").map(([k, v]) => k === "text" ? v : `${k} ${v}`).join(", "))} <span class="muted">by ${who(p.by)}${p.why ? `: “${esc(p.why)}”` : ""}</span></li>`; }).join("");
   const list = (title, xs) => (xs?.length ? `<h4>${title}</h4><ol class="plain">${xs.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ol>` : "");
   return `<p class="muted">${esc(f.governance || "")}${f.governance_note ? ` · ${esc(f.governance_note)}` : ""}. You are its voice, not its ruler: a motion is put in a member's name and the council votes.</p>
     <h4>Waiting for the council</h4>${waits ? `<ul class="plain">${waits}</ul>` : `<p class="muted">No motion waits.</p>`}
