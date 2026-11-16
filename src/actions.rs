@@ -7380,7 +7380,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 return Ok(());
             }
             // A mask under one's own name hides nothing: Bob went as "Bob", Mara as "Mara Quill (masked)" (session 1439).
-            let words = |s: &str| s.split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.chars().count() >= 3).map(str::to_lowercase).collect::<Vec<_>>();
+            // "the" is no one's name: Ted the slave was refused "Jack Sparrow The Captain" and "The Silent
+            // One" as his own (sessions 1500-1647, some 15 masks).
+            let words = |s: &str| s.split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.chars().count() >= 3).map(str::to_lowercase).filter(|w| w != "the" && w != "and").collect::<Vec<_>>();
             let own = words(c.name.split(" — ").next().unwrap_or(&c.name));
             if words(&name).iter().any(|w| own.contains(w)) {
                 return Err(format!("'{name}' carries your own name, and a mask under it hides nothing: go as a name not yours (a stranger's, or another's to lay the blame on them)"));
@@ -19208,6 +19210,10 @@ mod tests {
         // Bug (session 1439): Bob went masked as "Bob"; one's own name is refused.
         let own = format!("{} (masked)", w.characters["brann"].name);
         assert!(begin(&mut w, &c, "brann", Action::Disguise { name: own, people: String::new() }, "", &mut log).unwrap_err().contains("your own name"));
+        // Bug (session 1647): "Ted the slave" was refused "Jack Sparrow The Captain" for the shared "the".
+        w.characters.get_mut("brann").unwrap().name = "Brann the Smith".into();
+        begin(&mut w, &c, "brann", Action::Disguise { name: "Jasper the Silent".into(), people: String::new() }, "", &mut log).unwrap();
+        w.characters.get_mut("brann").unwrap().activity = None;
         begin(&mut w, &c, "brann", Action::Disguise { name: "Brother Anselm".into(), people: "vel".into() }, "", &mut log).unwrap();
         let alias = w.characters["brann"].guise.as_ref().unwrap().alias.clone();
         let view = crate::view::day_prompt(&w, &c, &w.characters["edda"], &choices(&w, &c, "edda"));

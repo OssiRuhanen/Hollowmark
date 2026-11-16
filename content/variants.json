@@ -528,7 +528,8 @@
     "id": "evens_again",
     "born": 1632,
     "note": "Three cuts that each played even, together (session 1632), as evens_together won at 1446 when its parts had each been even: the tool hint (no_tool_hint, even at 1617, failed -0.5), the word going round (no_word_round, even at 1531, 3% shorter) and the reputation number (half of no_here_roll, even at 1489). Nick's day at Bloodbriar carries 'Reputation: 207.' and a tool line for a grindstone he sells on his own stall. Does a day without the three play as well, and shorter by 5%?",
-    "cut": ["A tool would speed", "Word going round here: ", "Reputation: "]
+    "cut": ["A tool would speed", "Word going round here: ", "Reputation: "],
+    "ended": "won: with others 34.5% vs plain 31.4% (+3.1), deeds 46.6% vs 43.9% (+2.7), idle 13.1% vs 15.1%, failed 8.4% vs 8.6%, +1% longer (a cut, so the length is who drew it; 3 points met all the same), 3,200 decisions (session 1647); to be written into the plain prompt on the next fix wake (1650)"
   },
   {
     "id": "here_first",
@@ -555,7 +556,20 @@
     "id": "no_moved_today",
     "born": 1633,
     "note": "A cut of what one fetched today (session 1633): Mikey's day at Bloodbriar carries 'Goods you moved today (done already): 02:00 took from the store {\"items\":{\"stone\":7}}', raw JSON kept when no_past won (1353) so a day would not fetch twice; withdraw is 38 of 1,087 decisions and its failures are now few (27 failed in all, 2%). Does a day without its own fetching log play as well, and shorter?",
-    "cut": ["Goods you moved today"]
+    "cut": ["Goods you moved today"],
+    "ended": "even: deeds 46.2% vs plain 43.9% (+2.3), idle 13.0% vs 15.1%, failed 8.9% vs 8.6%, with others 32.8% vs 31.4%, +1% longer (would need 3 points), 3,059 decisions (session 1647); the fetching log neither helps nor hurts"
+  },
+  {
+    "id": "bare_command",
+    "born": 1647,
+    "note": "The minion order said bare (session 1647): 'command your minions' is the second longest option (378 chars a prompt), its orders glossed: 'mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk)'; 23 command choices in 1,191. Does the option with its orders only named play as well, and shorter?",
+    "replace": [["mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk)", "mend, patrol (at war)"]]
+  },
+  {
+    "id": "short_steal_in",
+    "born": 1647,
+    "note": "The night steal-in said shorter (session 1647): 'set out now' is the third longest option (345 chars a prompt), and a thief at home sees it three times, each with 'your mask put on as you set out, past its guards' toll; your minions stay on guard at home' and 'with no blow struck each raider carries off'; 1 raid and 3 raid events this session while masked companies emptied Ashford's store twice. Do the odds and the loot, said plainer, send more companies out?",
+    "replace": [["your mask put on as you set out, past its guards' toll; your minions stay on guard at home", "masked"], ["with no blow struck each raider carries off", "each carries off"]]
   },
   {
     "id": "spend_to_do",
