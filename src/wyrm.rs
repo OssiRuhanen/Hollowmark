@@ -305,7 +305,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) -> Option<Strin
         }
         return None;
     }
-    let sated = world.factions.get(&world.characters[&id].faction).is_some_and(|f| f.treasury >= SATED);
+    // Above SATED, not at it: the seep stops at SATED exactly, and `>=` kept it asleep there for
+    // good, the dawn spill dry and no swoop (200,000 from session 1627).
+    let sated = world.factions.get(&world.characters[&id].faction).is_some_and(|f| f.treasury > SATED);
     if sated && world.wyrm.sleeps_until > 0 && hour_of(tick) == crate::sim::DAWN_HOUR {
         seep(world, &id, log);
     }
@@ -1799,6 +1801,18 @@ mod tests {
         w.wyrm.raided.insert("ashford".into(), w.tick);
         assert!(choices(&w, &content, &id).iter().any(|o| o.template["verb"] == "slumber"));
         begin(&mut w, &content, &id, Action::Slumber, &mut log).unwrap();
+    }
+
+    // Bug: the seep left the hoard at exactly SATED and the wyrm slept on it for good (session 1627).
+    #[test]
+    fn a_hoard_seeped_down_to_sated_wakes_the_wyrm() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
+        w.factions.get_mut(&w.characters[&id].faction.clone()).unwrap().treasury = SATED;
+        w.wyrm.sleeps_until = w.tick;
+        step(&mut w, &content, &mut log);
+        assert_eq!((w.wyrm.sleeps_until, w.wyrm.awake_until), (0, w.tick + AWAKE));
     }
 
     // Rule: a seal breaks only by its whole rite (place, things, hour, skill); a wrong rite spends
