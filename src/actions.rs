@@ -15295,7 +15295,12 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     // 30 pries in 30 w1 sessions (Oct 31-Nov 3 2026) failed on a name, a people or a place for whom,
     // told only the dead: a name word picks one here, a people one of its folk here.
     let said: Vec<String> = whom.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() > 2).map(str::to_string).collect();
-    let folk = world.factions.iter().find(|(id, f)| *id == whom || f.name.eq_ignore_ascii_case(whom)).map(|(id, _)| id.clone());
+    // Corvin Thorne pried "black_library" twice (the_black_library), others "ashford_folk", "The Whispering
+    // Fen", "The Ashen Ruins" (13 of 36 failed pries since tick 140000): a people loosely named, or the place
+    // one stands in, picks one of those here, a stranger first.
+    let folk = Some(find_faction(world, whom)).filter(|f| world.factions.contains_key(f));
+    let key = |x: &str| norm(x).trim_start_matches("the_").replace('_', "");
+    let this_place = key(whom) == key(&place) || key(whom) == key(&world.place_name(&place));
     let by_word = || world.characters.values().filter(near).find(|o| o.name.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).any(|w| w.len() > 2 && said.iter().any(|a| a == w)));
     let exact = world.characters.get(whom).filter(|o| o.id != cid);
     // Session 1263: Corvin Thorne pried "seraphine" three times meaning Seraphine Voss, whose home is
@@ -15304,6 +15309,7 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
         Some(o) => o.id.clone(),
         None => by_word()
             .or_else(|| world.characters.values().filter(near).find(|o| folk.as_deref() == Some(o.faction.as_str())))
+            .or_else(|| world.characters.values().filter(near).filter(|_| this_place).min_by_key(|o| o.faction == mine))
             .or_else(|| dead().find(|o| o.name.to_lowercase().split_whitespace().any(|w| w.len() > 3 && asked.iter().any(|a| a == w))))
             .map(|o| o.id.clone()).ok_or_else(|| {
             let here: Vec<String> = world.characters.values().filter(near).map(|o| format!("{} [{}]", o.name, o.id)).collect();
@@ -17753,6 +17759,10 @@ mod tests {
         let (first, folk) = (o.name.split_whitespace().next().unwrap().to_string(), o.faction.clone());
         assert!(pry(&mut w, &c, "edda", &format!("{first} Shadeblade"), "the gold", &mut log).is_ok());
         assert!(folk.is_empty() || pry(&mut w, &c, "edda", &folk, "the gold", &mut log).is_ok());
+        // Corvin Thorne pried "black_library" for the_black_library twice (session 1626); or the place one stands in.
+        assert!(folk.is_empty() || pry(&mut w, &c, "edda", folk.trim_start_matches("the_"), "the gold", &mut log).is_ok());
+        let here = w.place_name(&w.characters["edda"].place);
+        assert!(pry(&mut w, &c, "edda", &here, "the gold", &mut log).is_ok());
         w.characters.get_mut(&other).unwrap().place = "nowhere".into();
         assert!(pry(&mut w, &c, "edda", "the ruins", "the gold", &mut log).is_err_and(|e| e.contains("spying")));
     }
