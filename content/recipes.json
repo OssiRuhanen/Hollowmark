@@ -382,5 +382,6 @@
   "glue_horn_bow": {"inputs": {"plank": 2, "bones": 2, "leather": 1, "rope": 1}, "outputs": {"horn_bow": 1}, "hours": 5, "skill": "archery", "min_skill": 30, "path_rank": 10},
   "shoe_war_lance": {"inputs": {"steel": 2, "plank": 3, "leather": 1}, "outputs": {"war_lance": 1}, "hours": 5, "skill": "spears", "min_skill": 35, "path_rank": 15},
   "set_master_picks": {"inputs": {"steel": 1, "hide": 1, "whetstone": 1}, "outputs": {"master_picks": 1}, "hours": 3, "skill": "stealing", "min_skill": 30, "path_rank": 10},
-  "sew_night_mantle": {"inputs": {"shadow_cloak": 1, "silk": 1, "lampblack": 2}, "outputs": {"night_mantle": 1}, "hours": 4, "skill": "stealth", "min_skill": 35, "path_rank": 15}
+  "sew_night_mantle": {"inputs": {"shadow_cloak": 1, "silk": 1, "lampblack": 2}, "outputs": {"night_mantle": 1}, "hours": 4, "skill": "stealth", "min_skill": 35, "path_rank": 15},
+  "compound_theriac": {"inputs": {"salve": 2, "hartshorn": 1, "honey": 2, "spice": 1}, "outputs": {"theriac": 2}, "hours": 4, "skill": "herbalism", "station": "infirmary", "min_skill": 35, "path_rank": 25}
 }
