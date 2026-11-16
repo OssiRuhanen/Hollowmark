@@ -1618,6 +1618,29 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "Your people keep no livestock. Hens, pigs, sheep and cows bought from the caravan or tamed, put in the store at home, live in pens raised there (hen coop, pigsty, sheepfold, byre): hens and pigs eat a little wheat from the store at dawn, sheep and cows graze; they lay eggs, give milk and grow fleece in their pens to gather by husbandry, breed while there is room, and are butchered for meat.");
         } else {
             let _ = writeln!(s, "Your people's livestock in the store at home: {}. Each dawn the penned lay, give milk or grow fleece in their pens to gather by husbandry and breed while there is room; hens and pigs eat wheat from the store; wolves and bears next door take them where nobody guards home.", herds.join(", "));
+            // Empty pens said only "0 sheep (room for 32)": the valley's 6 folds, 3 byres and 2 coops
+            // stood empty from Day 6100 while 3 fell sheep grazed at Highfold, an aurochs on the Downs
+            // and the Library held 1,623 wheat to bait them (session 1636). Name where each comes from.
+            let empty: Vec<String> = content.items.iter().filter_map(|(k, d)| Some((k, d, d.herd.as_ref()?)))
+                .filter(|(k, _, h)| f.stockpile.get(*k).copied().unwrap_or(0) == 0 && room(&h.pen) > 0)
+                .filter_map(|(k, d, _)| {
+                    let mut from = vec![];
+                    if let Some(n) = world.caravan.stock.get(k).filter(|n| **n > 0) {
+                        from.push(format!("the caravan has {n}"));
+                    }
+                    for (wk, w) in content.wild.iter().filter(|(_, w)| w.tame.as_ref().is_some_and(|t| &t.into == k)) {
+                        let mut at: Vec<String> = world.creatures.iter().filter(|m| m.faction.is_none() && &m.kind == wk).map(|m| world.place_name(&m.place)).collect();
+                        at.sort();
+                        at.dedup();
+                        if !at.is_empty() {
+                            from.push(format!("tame a {} at {} (bait {})", w.name, at.join(", "), w.tame.as_ref().unwrap().bait_text(content)));
+                        }
+                    }
+                    (!from.is_empty()).then(|| format!("{}: {}", d.name, from.join(", or ")))
+                }).collect();
+            if !empty.is_empty() {
+                let _ = writeln!(s, "Empty pens, filled by two that breed: {}.", empty.join("; "));
+            }
         }
     }
     // The roll of beasts to tame, the ground seen and the crews' rule left the night with the won
