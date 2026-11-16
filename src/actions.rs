@@ -11255,6 +11255,13 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
     log.push_data(tick, "raid", Some(&here), &[cid], format!("{name}{with} slips into {fname}'s store at {at} by dark, unseen, and carries off {took}!"), json!({"success": true, "quiet": true}));
     log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}."), json!({"news_for": fid}));
+    // Unseen is not untraceable here either: masked companies emptied Ashford's store 46 times
+    // (sessions 1600-1643, 7,462 coins in 1643 alone) and its folk had nothing to investigate.
+    world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
+    if !world.places[&here].lawless && !all.is_empty() {
+        let the = if fname.starts_with("The ") { "" } else { "the " };
+        world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![] });
+    }
     true
 }
 
