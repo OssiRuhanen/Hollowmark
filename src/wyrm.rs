@@ -1034,9 +1034,12 @@ pub fn whole_chart(world: &World, who: &str) -> bool {
 
 // ---- The lair: the wardens' last carving and the wyrm's fall (phase 3, docs/dragon.md) ----
 
-/// Harm it takes to fall, and what of it mends in an hour (100 a day).
-pub const LIFE: f32 = 3000.0;
-const MENDS: f32 = 100.0 / 24.0;
+/// Harm it takes to fall, and what of it mends in an hour (a month to mend whole). At 3,000 the
+/// bands of two or three that went in dealt 41-125 a fall and it mended 100 a day: eight falls in
+/// sessions 1620-1630 came to nothing; at 400 such a band brings it down in two or three falls
+/// (the user, Nov 16 2026).
+pub const LIFE: f32 = 400.0;
+const MENDS: f32 = LIFE / 30.0 / 24.0;
 /// Renown its slaying wins every people of the band, kept for good, and its egg's.
 pub const SLAYER_GLORY: u32 = 300;
 pub const EGG: &str = "wyrm_egg";
@@ -1124,13 +1127,20 @@ fn bane(world: &mut World, content: &Content) -> Option<String> {
     world.wyrm.bane.clone()
 }
 
+/// The last carving's words: its numbers are said afresh when shown, so they follow the engine's
+/// (LIFE fell from 3,000 to 400 after ten had read it).
+const MENDING: &str = " and mends ";
+fn mending() -> String {
+    format!("{MENDING}{:.0} harm a day of the {LIFE:.0} it takes to fall.\"", MENDS * 24.0)
+}
+
 pub fn read_bane(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
     if !in_lair(world, &c) || knows_bane(&c) {
         return Err("no carving of the wardens you have not read is here".into());
     }
     let b = bane(world, content).ok_or("the carving is worn past reading")?;
-    let text = format!("The wardens' last carving, deep in the Old Wyrm's lair: \"We could not kill it, so we bound it. Its scales part only to {} [{b}]: blows of anything else glance off. Let a band that bears it fall on the wyrm here, in its lair, and it may be brought down; it fights to kill here, as it does not abroad, and mends {MENDS:.0} harm an hour of the {LIFE:.0} it takes to fall.\"", content.item_name(&b));
+    let text = format!("The wardens' last carving, deep in the Old Wyrm's lair: \"We could not kill it, so we bound it. Its scales part only to {} [{b}]: blows of anything else glance off. Let a band that bears it fall on the wyrm here, in its lair, and it may be brought down; it fights to kill here, as it does not abroad,{}", content.item_name(&b), mending());
     let tick = world.tick;
     world.note(cid, Intel { tick, about: BANE_KEY.to_string(), text, pacts: vec![], from: None, guard: None }, true, content);
     let here = c.place.clone();
@@ -1534,7 +1544,7 @@ fn lair_within(world: &World) -> Option<(String, String, String)> {
     // The Pact held the whole chart nine sessions beside a 243k hoard, its aims barring any
     // expedition "without agreed limits", as "a lift may wake it" said nothing of what waking costs
     // (session 1343).
-    let within = format!("its door opens to the bearer and the company that sets off with them (who follows them goes in too). Within lie the wyrm's hoard ({hoard} coins, heaped: a thief lifts a 3000th of it for each level of stealing, some {} coins at stealing 50, and while it sleeps there a lift may wake it, less often the stealthier the thief: woken, it kills no one, but scorches the lifter (20 health), who flees empty-handed, and wakes with their people first on its list for a swoop; each lift is shared by itself, a fifth to the lifter's people and the rest alike to the lifter and each of their folk and company awake beside them, so no share wants settling first) and the wardens' last carving, which names what wounds it, so a band bearing that may fall on it there: slain, its whole hoard goes to the peoples of those who stood at the end, each winning {SLAYER_GLORY} renown for good.{sleep}", hoard / 60);
+    let within = format!("its door opens to the bearer and the company that sets off with them (who follows them goes in too). Within lie the wyrm's hoard ({hoard} coins, heaped: a thief lifts a 3000th of it for each level of stealing, some {} coins at stealing 50, and while it sleeps there a lift may wake it, less often the stealthier the thief: woken, it kills no one, but scorches the lifter (20 health), who flees empty-handed{}; each lift is shared by itself, a fifth to the lifter's people and the rest alike to the lifter and each of their folk and company awake beside them, so no share wants settling first) and the wardens' last carving, which names what wounds it, so a band bearing that may fall on it there: slain, its whole hoard goes to the peoples of those who stood at the end, each winning {SLAYER_GLORY} renown for good.{sleep}", hoard / 60, if homebound(world) { ", and it sleeps on" } else { ", and wakes with their people first on its list for a swoop" });
     Some((place, lair, within))
 }
 
@@ -1608,7 +1618,8 @@ fn seals_line(world: &World, c: &Character) -> String {
     }
     if let Some(i) = c.intel.iter().find(|i| i.about == BANE_KEY) {
         let alive = world.characters.values().find(|o| is(o) && o.alive);
-        let _ = writeln!(s, "{}{}", i.text, if alive.is_some() { format!(" It has borne {:.0} of {LIFE:.0} now.", world.wyrm.wounds) } else { String::new() });
+        let text = i.text.find(MENDING).map_or_else(|| i.text.clone(), |k| format!("{}{}", &i.text[..k], mending()));
+        let _ = writeln!(s, "{text}{}", if alive.is_some() { format!(" It has borne {:.0} of {LIFE:.0} now.", world.wyrm.wounds) } else { String::new() });
         // Roadman read this and went in alone, 24 harm of 3000, while nine of the Pact bore fourteen
         // greataxes at Bloodbriar (session 1542): who of one's people bear it, and how they come in.
         if let (Some(w), Some(b)) = (alive, world.wyrm.bane.as_ref()) {
