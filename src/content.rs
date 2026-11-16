@@ -976,6 +976,9 @@ pub struct PlaceDef {
     /// proposal, session 663: Smugglers' Stair, the one place where everything goes).
     #[serde(default)]
     pub lawless: bool,
+    /// Where a sated wyrm's hoard washes out, a little each dawn (wyrm::seep).
+    #[serde(default)]
+    pub seep: bool,
 }
 
 pub fn default_plots() -> u32 {

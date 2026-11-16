@@ -79,6 +79,30 @@ pub struct Wyrm {
     /// Harm dealt to it in its lair, mending day by day; at LIFE it falls.
     #[serde(default)]
     pub wounds: f32,
+    /// Where its sated hoard washes out each dawn: the world file's `seep` place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outflow: Option<String>,
+}
+
+/// Coins a sated hoard spills each dawn into the stream under its hall, while it stays sated: it
+/// slept on 229,000 of the valley's ~273,000 coins, every treasury but one under 400, and the hoard-seep
+/// trial found no verdict (session 1616). Some 60 days take it down to SATED, when it wakes hungry.
+const SEEP: u32 = 500;
+
+fn seep(world: &mut World, id: &str, log: &mut Log) {
+    let Some(p) = world.wyrm.outflow.clone().filter(|p| world.places.contains_key(p)) else { return };
+    let fid = world.characters[id].faction.clone();
+    let Some(f) = world.factions.get_mut(&fid) else { return };
+    let n = SEEP.min(f.treasury.saturating_sub(SATED));
+    if n == 0 {
+        return;
+    }
+    f.treasury -= n;
+    let ground = &mut world.places.get_mut(&p).unwrap().ground;
+    bag_add(ground, "coins", n);
+    let lying = ground.get("coins").copied().unwrap_or(0);
+    let text = format!("At dawn {} runs yellow: {n} of the Old Wyrm's coins wash out of the dark under its hoard-hall into the silt, where {lying} now lie for whoever comes.", world.place_name(&p));
+    log.push(world.tick, "world_event", Some(&p), &[id], text);
 }
 
 /// A thief at the hoard carries off this many times a purse's coins: gold lies heaped.
@@ -215,6 +239,7 @@ pub fn awake(world: &World, c: &Character) -> bool {
 
 /// The wyrm of the world file comes to a world that has none (w1, Nov 2026).
 pub fn come(world: &mut World, def: &WorldDef) {
+    world.wyrm.outflow = def.places.iter().find(|(_, p)| p.seep).map(|(k, _)| k.clone());
     if world.characters.values().any(is) {
         return;
     }
@@ -272,8 +297,11 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) -> Option<Strin
         }
         return None;
     }
-    let w = &world.wyrm;
     let sated = world.factions.get(&world.characters[&id].faction).is_some_and(|f| f.treasury >= SATED);
+    if sated && world.wyrm.sleeps_until > 0 && hour_of(tick) == crate::sim::DAWN_HOUR {
+        seep(world, &id, log);
+    }
+    let w = &world.wyrm;
     if sated && w.sleeps_until > 0 && tick >= w.sleeps_until {
         if world.characters[&id].activity.is_none() {
             slumber(world, &id, log);

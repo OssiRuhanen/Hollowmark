@@ -314,8 +314,8 @@
                  "resources": [ { "item": "stone", "stock": 120, "max": 120, "regen_per_day": 1, "hours_per_unit": 0.4, "skill": "mining", "source": "the drowned town's dressed stone" },
                                 { "item": "fish", "stock": 30, "max": 30, "regen_per_day": 3, "hours_per_unit": 0.5, "skill": "fishing", "source": "fish stranded in the last pools" },
                                 { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "the town well, clear again" } ] },
-    "reevesluice": { "name": "The Reeve's Sluice", "x": 11, "y": 8.5, "kind": "lowwater", "plots": 1, "hidden": true,
-                 "description": "At the mere's foot stands the sluice-house that once watered every field in the valley, its gates rusted shut and its reeve drowned at his post with the key to them; below it the reeve's old fields, silted rich, have run to wild wheat.",
+    "reevesluice": { "name": "The Reeve's Sluice", "x": 11, "y": 8.5, "kind": "lowwater", "plots": 1, "hidden": true, "seep": true,
+                 "description": "At the mere's foot stands the sluice-house that once watered every field in the valley, its gates rusted shut and its reeve drowned at his post with the key to them; below it the reeve's old fields, silted rich, have run to wild wheat. A black stream from under the Old Wyrm's hoard-hall comes out here: while the hoard lies heaped past what the hall holds, each dawn it washes a few hundred of the wyrm's coins into the silt for whoever is there to take them.",
                  "resources": [ { "item": "wheat", "stock": 30, "max": 30, "regen_per_day": 2, "hours_per_unit": 0.5, "skill": "farming", "source": "the reeve's fields run wild in the silt" },
                                 { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "the sluice's last pool" } ] }
   },
