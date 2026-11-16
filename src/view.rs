@@ -1587,6 +1587,12 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
     let guards = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.place == f.home && m.order == Order::Guard).count();
     let keep = format!(", {} a day each now (each one more raises every one's keep; short of a month of it in the treasury, the newest leaves)", actions::bag_text_coins(content, &world.upkeep_of(fid, kind)));
     let slain = if slain.is_empty() { String::new() } else { format!("; slain this week: {}", slain.join(", ")) };
+    // The trail too: masked companies took 6,038 coins from Ashford's store in session 1646 and its
+    // nights read only the count, so no plan ever went to investigate the clues wake 1643 left.
+    let slain = match thefts.iter().filter(|k| k.solved_by.is_empty()).map(|k| k.tick).max() {
+        Some(t) => format!("{slain}; the thieves' trail lies there till Day {}: investigate at home by day to learn who", day_of(t + actions::CLUE_DAYS * 24)),
+        None => slain,
+    };
     // The Brotherhood, 122,575 coins in its treasury and its inn's one bed taken, proposed guards
     // five times in session 795, each refused for want of room.
     if world.minion_room(fid, content) == 0 {
