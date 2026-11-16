@@ -1011,7 +1011,8 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
             let what = offer_what(*ally, *secret, *treaty);
             format!("accept the offer of {what} from {}{}{}", people_name(world, from), terms_text(*give, *ask, "us"), clauses_text(world, content, clauses, "us", "they"))
         }
-        Motion::JoinWar { ally, against } => format!("answer our ally {}'s call to war against {} (no breaks the alliance)", people_name(world, ally), people_name(world, against)),
+        Motion::JoinWar { ally, against, free: true } => format!("join our ally {}'s war against {}, which they made (no keeps the alliance)", people_name(world, ally), people_name(world, against)),
+        Motion::JoinWar { ally, against, free: false } => format!("come to our ally {}'s defense against {}, who made war on them (no breaks the alliance)", people_name(world, ally), people_name(world, against)),
         Motion::Law { text, replaces: None } => format!("make it law: \"{text}\""),
         Motion::Law { text, replaces: Some(n) } => format!("rewrite law {n} as: \"{text}\""),
         Motion::Repeal { law } => format!("strike law {law} off the book"),
@@ -1177,16 +1178,23 @@ fn break_truce(world: &mut World, by: &str, other: &str, log: &mut Log) {
 }
 
 /// A war's allies on both sides are called to it: each one's council (or ruler) answers; one in
-/// truce with the foe is not called.
+/// truce with the foe is not called. An alliance is for defense: the allies of `b`, made war on by
+/// `a`, must come or break it; `a`'s own allies choose freely (the user, Nov 16 2026: the
+/// Brotherhood's allies loved the Pact it fought, and Ashford's refusal broke their alliance).
 fn call_allies(world: &mut World, a: &str, b: &str, by: &str, log: &mut Log) {
     let tick = world.tick;
-    for (side, foe) in [(a, b), (b, a)] {
+    for (side, foe, free) in [(a, b, true), (b, a, false)] {
         let called: Vec<String> = world.factions[side].allies.iter().filter(|x| *x != foe && world.truce(x, foe).is_none() && diplomacy_bar(world, x, foe, "war").is_none()).cloned().collect();
         for x in called {
             let id = world.new_id();
-            let call = Motion::JoinWar { ally: side.to_string(), against: foe.to_string() };
+            let call = Motion::JoinWar { ally: side.to_string(), against: foe.to_string(), free };
             world.factions.get_mut(&x).unwrap().proposals.push(Proposal { id, by: by.to_string(), motion: call, why: String::new(), tick, ballots: BTreeMap::new() });
-            log.push_data(tick, "council", None, &[], format!("Your allies {} call you to their war against {}: your {} answers, and refusing breaks the alliance.", people_name(world, side), people_name(world, foe), council_of(&world.factions[&x].name)), json!({"news_for": x}));
+            let text = if free {
+                format!("Your allies {} made war on {} and ask you to join it: your {} answers, and refusing keeps the alliance.", people_name(world, side), people_name(world, foe), council_of(&world.factions[&x].name))
+            } else {
+                format!("{} made war on your allies {}, who call you to their defense: your {} answers, and refusing breaks the alliance.", people_name(world, foe), people_name(world, side), council_of(&world.factions[&x].name))
+            };
+            log.push_data(tick, "council", None, &[], text, json!({"news_for": x}));
         }
     }
 }
@@ -1214,8 +1222,11 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
             log.push_data(tick, "council", Some(&home), &[&p.by], format!("{} rejects motion #{} to {what} ({yes} for, {no} against).", head, p.id), json!({"news_for": fid}));
             match &p.motion {
                 Motion::Accept { from, .. } => log.push_data(tick, "council", None, &[], format!("The {name} refuse your offer."), json!({"news_for": from})),
-                // A call refused breaks the alliance, and the valley hears of it.
-                Motion::JoinWar { ally, against } => {
+                Motion::JoinWar { ally, against, free: true } => {
+                    log.push_data(tick, "council", None, &[], format!("The {name} stay out of your war against {}; the alliance stands.", people_name(world, against)), json!({"news_for": ally}));
+                }
+                // A call to defense refused breaks the alliance, and the valley hears of it.
+                Motion::JoinWar { ally, against, free: false } => {
                     let text = format!("The {name} refuse {}'s call to war against {}, and their alliance is broken.", people_name(world, ally), people_name(world, against));
                     tell_pact(world, fid, ally, text, log);
                     world.ally(fid, ally, false, false);
@@ -1381,7 +1392,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     }
                 }
             }
-            Motion::JoinWar { ally, against } => match diplomacy_bar(world, fid, against, "war") {
+            Motion::JoinWar { ally, against, .. } => match diplomacy_bar(world, fid, against, "war") {
                 Some(why) => done += &format!(" But {why}."),
                 None => {
                     // Marching breaks a treaty with the foe as declaring war does: it once ran on, tribute and all, between enemies.
@@ -3961,7 +3972,7 @@ fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> 
     let mut found: BTreeSet<(u64, String)> = BTreeSet::new();
     for (pid, p) in &world.places {
         let Some(h) = hours.get(pid).copied().or((*pid == c.place).then_some(0)) else { continue };
-        for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && !crate::creatures::stock_plenty(world, content, &c.faction, &r.def.item)) {
+        for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && world.factions.get(&c.faction).is_some_and(|f| f.stockpile.get(&r.def.item).copied().unwrap_or(0) < crate::creatures::STOCK_ENOUGH)) {
             if mine.iter().any(|m| world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(&r.def.skill))) && beyond_leash(world, content, c, pid).is_ok() {
                 found.insert((h as u64, format!("{} at {} [{pid}]", r.def.item, p.name)));
             }
@@ -8613,21 +8624,13 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 }
                 return Err(s);
             }
-            // Mordekai sent his knights for bones four times while the stockpile held 105; each time they
-            // stopped within the hour and he never learned why (session 315).
-            if crate::creatures::stock_plenty(world, content, &c.faction, &item) {
-                let held = world.factions.get(&c.faction).and_then(|f| f.stockpile.get(&item)).copied().unwrap_or(0);
-                // Then Severine tried stone, bones, iron ore and wood at Grey Quarry, 6 times, with the stores
-                // full of all but wood, which grows elsewhere (session 618): name what they could gather.
-                let lacks = minion_wants(world, content, &c, &kind);
-                let lacks = if lacks.is_empty() { "nothing it lacks grows within their reach".to_string() } else { format!("it lacks {}", lacks.join(", ")) };
+            // A full store takes nothing more: Mordekai sent his knights for bones four times and each time
+            // they stopped within the hour, never told why (session 315).
+            if crate::creatures::no_room(world, content, &c.faction, &item) {
+                let f = &world.factions[&c.faction];
                 let (n, cap) = (world.stock_held(&c.faction, content), world.stock_capacity(&c.faction, content));
-                if held < crate::creatures::STOCK_ENOUGH && n >= cap {
-                    let f = &world.factions[&c.faction];
-                    let most = f.stockpile.iter().filter(|(k, _)| *k != COINS).max_by_key(|(_, v)| **v).map_or(String::new(), |(k, v)| format!(", most of it {v} {}", content.item_name(k)));
-                    return Err(format!("your people's stockpile is full ({n} of {cap} items{most}), so they would quit within the hour: build a storehouse, or use or sell what it holds; a site at home that wants {} takes it past full", content.item_name(&item)));
-                }
-                return Err(format!("your people's stockpile already holds {held} {item} (minions stop gathering at {}, or when it is full), so they would quit within the hour; {lacks}; or hold a road or raid", crate::creatures::STOCK_ENOUGH));
+                let most = f.stockpile.iter().filter(|(k, _)| *k != COINS).max_by_key(|(_, v)| **v).map_or(String::new(), |(k, v)| format!(", most of it {v} {}", content.item_name(k)));
+                return Err(format!("your people's stockpile is full ({n} of {cap} items{most}), so they would quit within the hour: build a storehouse, or use or sell what it holds; a site at home that wants {} takes it past full", content.item_name(&item)));
             }
             if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
                 // The Brotherhood's 7 minions sat at the spent Saw-Mill (6 plank a day) and three leaders
@@ -10911,7 +10914,8 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
     let mine = if world.is_hostile(&fid, &me.faction) { at_hand(world, &me.faction, here) } else { vec![] };
     // The Brotherhood asked to plan a heist (session 279): no thief alone could ever beat a store's defense.
     let atk = strength(me, content) + crate::creatures::band_strength(world, content, &raid_crew(world, content, me, here, &fid)) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
-    let defenders = crate::creatures::band(world, &fid, here);
+    // A masked raider's own people do not stand against their unseen kin at an ally's home.
+    let defenders: Vec<String> = crate::creatures::home_guard(world, &fid, here).into_iter().filter(|d| world.characters[d].faction != me.faction).collect();
     let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(|m| world.minion_strength(m)).sum();
     // The Pact sought the Brotherhood's 354,000 coins behind nine sellswords (w1, session 1099): a siege tower halves them.
     let guards = if tower(me, content).is_some() { guards / 2 } else { guards };
@@ -10934,13 +10938,16 @@ pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &s
 /// stand, as against a person's raid. Minions are 10-26 strong and counted every folk, so the Stair
 /// stood some 640 against the Pact's ten (about 120) and no minion raid was made (w1, session 1364).
 pub fn minion_raid_defense(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
-    settlement_defense(world, content, fid, place) - home_folk(world, content, fid, place) + crate::creatures::band_strength(world, content, &crate::creatures::band(world, fid, place))
+    settlement_defense(world, content, fid, place) - home_folk(world, content, fid, place) + crate::creatures::band_strength(world, content, &crate::creatures::home_guard(world, fid, place))
 }
 
 /// What a people's folk at `place` stand in its defense, awake or asleep, as anywhere: no home
 /// ground (the user, Nov 15 2026: the defenders' edge at home was a bad move, even rules are better).
+/// At its home its allies' folk there stand too (crate::creatures::home_guard).
 fn home_folk(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
-    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum()
+    let f = &world.factions[fid];
+    let side = |x: &str| x == fid || (f.home == place && f.allies.iter().any(|a| a == x));
+    world.characters.values().filter(|c| c.alive && c.place == place && side(&c.faction) && !travelling(c)).map(|c| strength(c, content)).sum()
 }
 
 /// A people's home as counted now. A raid passes the asleep by (creatures::band), but every count
@@ -16590,10 +16597,11 @@ mod tests {
         assert!(w.characters["edda"].inventory.get("iron_ore").copied().unwrap_or(0) > ore, "unpaid, they keep what they dug");
     }
 
-    // Rule (regions, Nov 8 2026): the voice's "more" sends labourers to work past a store's plenty,
-    // "less" keeps them off it.
+    // Rule (regions, Nov 8 2026): the voice's "less" keeps labourers off a good. Bug (Nov 16 2026):
+    // they stopped at 30 in store and stood idle with no works of their people at hand; now they
+    // gather on past it, and on the open land when their people has no works.
     #[test]
-    fn the_voice_steers_what_labourers_make() {
+    fn labourers_gather_on_and_the_voice_steers_them() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let f = w.characters["edda"].faction.clone();
@@ -16603,20 +16611,16 @@ mod tests {
         let q = w.places.get_mut("quarry").unwrap();
         q.buildings.push(Building { id: 995, kind: "iron_mine".into(), faction: Some(f.clone()), level: 1, ..Default::default() });
         q.resources.push(Resource { def, building: Some(995), found: false, used: 0, sown: 0 });
-        w.factions.get_mut(&f).unwrap().stockpile.insert("iron_ore".into(), crate::creatures::STOCK_ENOUGH);
+        w.factions.get_mut(&f).unwrap().stockpile.insert("iron_ore".into(), crate::creatures::STOCK_ENOUGH + 5);
         w.creatures.push(Creature::new(9101, "quarryman", Some(&f), &home));
         crate::creatures::step(&mut w, &c, &mut log);
-        assert!(matches!(w.creatures.iter().find(|m| m.id == 9101).unwrap().order, Order::Idle));
-        w.factions.get_mut(&f).unwrap().produce.insert("iron_ore".into(), 1);
-        w.tick += 1;
-        crate::creatures::step(&mut w, &c, &mut log);
-        assert!(matches!(&w.creatures.iter().find(|m| m.id == 9101).unwrap().order, Order::Gather { item, .. } if item == "iron_ore"));
-        w.factions.get_mut(&f).unwrap().stockpile.insert("iron_ore".into(), 0);
+        assert!(matches!(&w.creatures.iter().find(|m| m.id == 9101).unwrap().order, Order::Gather { item, .. } if item == "iron_ore"), "past 30 in store they still work the mine: {:?}", w.creatures.iter().find(|m| m.id == 9101).unwrap().order);
         w.factions.get_mut(&f).unwrap().produce.insert("iron_ore".into(), -1);
         w.creatures.push(Creature::new(9102, "quarryman", Some(&f), &home));
         w.tick += 1;
         crate::creatures::step(&mut w, &c, &mut log);
-        assert!(matches!(w.creatures.iter().find(|m| m.id == 9102).unwrap().order, Order::Idle));
+        let o = &w.creatures.iter().find(|m| m.id == 9102).unwrap().order;
+        assert!(matches!(o, Order::Gather { item, .. } if item != "iron_ore"), "less keeps them off the ore; with no other works they gather on the open land: {o:?}");
     }
 
     // Bug (session 1548): the League's store was full of iron ore while its forge wanted stone, and
@@ -16628,9 +16632,9 @@ mod tests {
         let home = w.factions[&f].home.clone();
         let cap = w.stock_capacity(&f, &c);
         w.factions.get_mut(&f).unwrap().stockpile.insert("iron_ore".into(), cap + 5);
-        assert!(crate::creatures::stock_plenty(&w, &c, &f, "stone"), "a full store wants no more");
+        assert!(crate::creatures::no_room(&w, &c, &f, "stone"), "a full store wants no more");
         w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("stone".into(), 193)]), materials: 0, hands: vec![], purse: 0 });
-        assert!(!crate::creatures::stock_plenty(&w, &c, &f, "stone"), "the site at home draws it from the store");
+        assert!(!crate::creatures::no_room(&w, &c, &f, "stone"), "the site at home draws it from the store");
     }
 
     // Bug (session 1551): the League's home had no plot free and its store was full, but a storehouse,
@@ -18351,6 +18355,18 @@ mod tests {
         let call = w.factions[&x].proposals.iter().find(|p| matches!(p.motion, Motion::JoinWar { .. })).unwrap().id;
         settle_motions(&mut w, &c, &x, &BTreeMap::from([(call, (0, 9))]), &mut log);
         assert!(!w.factions[&a].allies.contains(&x) && !w.is_hostile(&x, &b));
+        // An alliance is for defense: Vel's ally, asked to join the war Vel made, may say no and stay allied.
+        w.factions.get_mut(&x).unwrap().proposals.clear();
+        w.ally(&b, &x, true, false);
+        w.factions.get_mut(&a).unwrap().hostile.clear();
+        w.factions.get_mut(&b).unwrap().hostile.clear();
+        w.factions.get_mut(&b).unwrap().truces.clear();
+        w.factions.get_mut(&a).unwrap().truces.clear();
+        let id = motion(&mut w, &b, Motion::War { faction: a.clone() });
+        settle_motions(&mut w, &c, &b, &BTreeMap::from([(id, (9, 0))]), &mut log);
+        let call = w.factions[&x].proposals.iter().find(|p| matches!(p.motion, Motion::JoinWar { free: true, .. })).unwrap().id;
+        settle_motions(&mut w, &c, &x, &BTreeMap::from([(call, (0, 9))]), &mut log);
+        assert!(w.factions[&b].allies.contains(&x) && !w.is_hostile(&x, &a));
     }
 
     // Rule: an ally who answers the call to war breaks its own treaty with the foe, as a declared
@@ -19942,6 +19958,24 @@ mod tests {
         assert_eq!(raid_sides(&w, &c, &w.characters["grist"], "ashford").unwrap().2, g.defense - g.folk);
         // Session 1364: minions raiding counted every folk, asleep or not, and none ever raided.
         assert_eq!(minion_raid_defense(&w, &c, &fid, "ashford"), g.defense - g.folk);
+    }
+
+    // Rule: at a people's home its allies' folk there stand against a raid, war or none (the user,
+    // Nov 16 2026: in peace an alliance meant nothing).
+    #[test]
+    fn allies_stand_at_a_raided_home() {
+        let (mut w, c) = world();
+        w.creatures.clear();
+        w.characters.get_mut("grist").unwrap().place = "ashford".into();
+        let (fid, x) = ("ashford".to_string(), "wardens".to_string());
+        let mut third = w.factions[&fid].clone();
+        (third.hostile, third.proposals, third.allies, third.home) = (vec![], vec![], vec![], "fields".into());
+        w.factions.insert(x.clone(), third);
+        w.characters.get_mut("brann").unwrap().faction = x.clone();
+        let alone = raid_sides(&w, &c, &w.characters["grist"], "ashford").unwrap();
+        w.ally(&fid, &x, true, false);
+        let allied = raid_sides(&w, &c, &w.characters["grist"], "ashford").unwrap();
+        assert!(!alone.4.contains(&"brann".to_string()) && allied.4.contains(&"brann".to_string()) && allied.2 > alone.2);
     }
 
     // Rule: a won raid tells only the raiders one secret of the raided people.

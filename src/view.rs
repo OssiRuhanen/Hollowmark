@@ -3278,7 +3278,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
     if let Some(f) = world.factions.get(&c.faction) {
-        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide, and only peoples at war fight: nobody attacks another people's folk or joins a band against them without a war, though stealing needs none; peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep, and a union, by which two peoples become one, the smaller folding into the larger with its folk, store, lands and home; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction, &c.id), if f.governance == "despot" { "ruler" } else { "council" });
+        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide, and only peoples at war fight: nobody attacks another people's folk or joins a band against them without a war, though stealing needs none; peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is for defense: made war on, each of you calls the other, and refusing breaks the alliance; a war you make yourselves your ally may join or not, the alliance standing; at your home, your ally's folk there stand with you against a raid, and you at theirs; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep, and a union, by which two peoples become one, the smaller folding into the larger with its folk, store, lands and home; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction, &c.id), if f.governance == "despot" { "ruler" } else { "council" });
         s.push_str(&standing(world, content, c));
         s.push_str(&crate::war::balance_line(world, content, &c.faction));
         if f.governance != "despot" || c.leader {
@@ -3502,7 +3502,7 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
             let hands = world.creatures.iter().filter(|m| labourer(m) && matches!(&m.order, Order::Gather { place, item, .. } if place == pid && *item == r.def.item)).count();
             if hands > 0 {
                 *busy.entry(at).or_default() += hands;
-            } else if crate::creatures::stock_plenty(world, content, fid, &r.def.item) {
+            } else if crate::creatures::no_room(world, content, fid, &r.def.item) {
                 *plenty.entry(content.building_name(&b.kind)).or_default() += 1;
             } else if r.def.stock >= 1.0 {
                 *want.entry(at).or_default() += 1;
@@ -3531,7 +3531,7 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
         parts.push(format!("wanting hands: {}", want.iter().map(|(k, v)| n(k, *v)).collect::<Vec<_>>().join(", ")));
     }
     if !plenty.is_empty() {
-        parts.push(format!("still, the store holding plenty: {}", plenty.iter().map(|(k, v)| n(k, *v)).collect::<Vec<_>>().join(", ")));
+        parts.push(format!("idle, the store full: {}", plenty.iter().map(|(k, v)| n(k, *v)).collect::<Vec<_>>().join(", ")));
     }
     let mut s = if parts.is_empty() { String::from("Your people have no works at hand.") } else { format!("Your people's works (the engine sets your labourers to them): {}.", parts.join("; ")) };
     if !hire.is_empty() {

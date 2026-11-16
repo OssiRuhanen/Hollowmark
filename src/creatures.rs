@@ -10,29 +10,38 @@ use crate::state::*;
 use rand::seq::SliceRandom;
 use rand::Rng;
 
-/// Stockpile amount at which gathering minions stop.
+/// What a store holds of a good before characters are told it has enough of it (hints, a mill's
+/// grinding). Minions gather on past it (the user, Nov 16 2026: Velora's five sent for wood stopped
+/// at 30 and she had to find them other work; "I want resources gathered").
 pub const STOCK_ENOUGH: u32 = 30;
 
-/// Whether a people's stockpile holds plenty of an item, or is full. A site at home still wanting it
-/// draws the stockpile, so that is not plenty: Petra's eight sellswords stopped at 30 stone while the
-/// Crossroads quarter wanted 2949 (w1, session 162). Nor does a full store stop it: the League's
-/// held 65 of 60 (46 iron ore) while its forge wanted 193 stone, and Stellari's two hired
-/// quarrymen stood idle, told 6 times the store "already holds 0 stone" (session 1548).
-pub fn stock_plenty(world: &World, content: &Content, fid: &str, item: &str) -> bool {
+/// Whether a people's stockpile has no room for an item: it is full, and no site of theirs at home
+/// still wants it, for that draws the store (Petra's sellswords stopped while the Crossroads quarter
+/// wanted 2949 stone, w1 session 162; Stellari's quarrymen stood idle at a full store while the
+/// League's forge wanted 193 stone, session 1548). A drawn good (well water) takes no room, so it is
+/// enough at STOCK_ENOUGH: the Brotherhood's hands went to draw water over 3,917 held (Nov 16 2026).
+pub fn no_room(world: &World, content: &Content, fid: &str, item: &str) -> bool {
     world.factions.get(fid).is_some_and(|f| {
         let wanted = world.places[&f.home].sites.iter().any(|s| s.faction.as_deref() == Some(fid) && s.needed.contains_key(item));
-        !wanted && (f.stockpile.get(item).copied().unwrap_or(0) >= STOCK_ENOUGH || world.stock_held(fid, content) >= world.stock_capacity(fid, content))
+        let enough = content.items.get(item).is_some_and(|d| d.drawn) && f.stockpile.get(item).copied().unwrap_or(0) >= STOCK_ENOUGH;
+        !wanted && (enough || world.stock_held(fid, content) >= world.stock_capacity(fid, content))
     })
 }
+
+/// How far from where it stands an idle labourer goes to gather on the open land.
+const WORK_REACH: u64 = 8;
 
 /// Hands a production building takes a level.
 pub const JOBS: usize = 2;
 
 /// Where an idle labourer of a people goes to work: the nearest of its people's production
-/// buildings (an iron mine, a coppice, a farm) whose yield it can work, that has some to give,
-/// whose goods the store still wants and that has a free hand's place. The engine sets its
-/// people's labourers to work (the user, Nov 8 2026: no agent should keep ordering them; in w1
-/// five of nine quarrymen and hired hands stood idle at home).
+/// buildings (an iron mine, a coppice, a farm) whose yield it can work, that has some to give
+/// and a free hand's place. The engine sets its people's labourers to work (the user, Nov 8 2026:
+/// no agent should keep ordering them; in w1 five of nine quarrymen and hired hands stood idle at
+/// home). With no such work, the open land within WORK_REACH, its own people's or no one's: what
+/// the store holds least of, so their gathering goes round the goods (the user, Nov 16 2026: two of
+/// the Brotherhood's eight stood idle, as it had no works). What the voice wants more of comes
+/// first, less of never.
 fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate::content::CreatureDef>) -> Option<(String, String)> {
     let f = m.faction.as_deref()?;
     let k = kind.filter(|k| k.gathers.is_some() && k.gather_rate > 0.0)?;
@@ -43,7 +52,7 @@ fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate
         for r in &p.resources {
             let Some(b) = r.building.and_then(|id| p.buildings.iter().find(|b| b.id == id)) else { continue };
             let want = world.factions[f].produce.get(&r.def.item).copied().unwrap_or(0);
-            if b.faction.as_deref() != Some(f) || r.def.stock < 1.0 || !k.can_gather(&r.def.skill) || want < 0 || (want == 0 && stock_plenty(world, content, f, &r.def.item)) || world.stock_held(f, content) >= world.stock_capacity(f, content) {
+            if b.faction.as_deref() != Some(f) || r.def.stock < 1.0 || !k.can_gather(&r.def.skill) || want < 0 || no_room(world, content, f, &r.def.item) {
                 continue;
             }
             let hands = world.creatures.iter().filter(|o| o.id != m.id && o.faction.as_deref() == Some(f) && matches!(&o.order, Order::Gather { place, item, .. } if place == pid && item == &r.def.item)).count();
@@ -52,6 +61,28 @@ fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate
                 best = Some((-want, h, pid.clone(), r.def.item.clone()));
             }
         }
+    }
+    if best.is_none() {
+        let store = &world.factions[f].stockpile;
+        let mut land: Option<(i8, u32, u64, String, String)> = None;
+        for (pid, p) in &world.places {
+            let Some(h) = far.get(pid).copied().or((pid == &m.place).then_some(0)).filter(|h| *h <= WORK_REACH) else { continue };
+            if p.owner.as_deref().is_some_and(|o| o != f) {
+                continue;
+            }
+            for r in p.resources.iter().filter(|r| r.building.is_none() && r.def.stock >= 10.0 && k.can_gather(&r.def.skill)) {
+                let item = &r.def.item;
+                let want = world.factions[f].produce.get(item).copied().unwrap_or(0);
+                if want < 0 || !content.items.contains_key(item) || no_room(world, content, f, item) {
+                    continue;
+                }
+                let key = (-want, store.get(item).copied().unwrap_or(0), h);
+                if land.as_ref().is_none_or(|(w, n, lh, ..)| key < (*w, *n, *lh)) {
+                    land = Some((key.0, key.1, key.2, pid.clone(), item.clone()));
+                }
+            }
+        }
+        return land.map(|(.., p, i)| (p, i));
     }
     best.map(|(_, _, p, i)| (p, i))
 }
@@ -103,6 +134,13 @@ pub fn band(world: &World, faction: &str, place: &str) -> Vec<String> {
     world.characters.values()
         .filter(|c| c.place == place && c.faction == faction && !actions::travelling(c) && !crate::wyrm::is(c) && actions::able(world, c))
         .map(|c| c.id.clone()).collect()
+}
+
+/// Who stands when a people's home is raided: its own able folk there and, at its home, its
+/// allies' (the user, Nov 16 2026: an alliance meant nothing in peace while all stood at 100).
+pub fn home_guard(world: &World, faction: &str, place: &str) -> Vec<String> {
+    let allies = world.factions.get(faction).filter(|f| f.home == place).map_or(&[][..], |f| &f.allies[..]);
+    allies.iter().fold(band(world, faction, place), |mut all, a| { all.extend(band(world, a, place)); all })
 }
 
 pub fn band_strength(world: &World, content: &Content, band: &[String]) -> i32 {
@@ -547,7 +585,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         let lure = content.items.values().filter(|d| d.decoy == Some(0)).map(|d| format!("; a {} in the store would have drawn his grab{rigged}", d.name)).next().unwrap_or_default();
         battered += &format!("The {name} gets over the walls and carries off {}{from}{lure}. ", actions::bag_text_coins(content, &[(k, n)].into()));
     }
-    let defenders = band(world, fid, place);
+    let defenders = home_guard(world, fid, place);
     let def = actions::raid_roll(actions::settlement_defense(world, content, fid, place), rng.gen_range(1..=20));
     let atk = actions::raid_roll(pack.iter().map(|x| content.wild[&x.kind].strength).sum::<i32>(), rng.gen_range(1..=20));
     let names = pack.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
@@ -1101,8 +1139,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
         match m.order.clone() {
             Order::Idle => {
                 if let Some((place, item)) = find_work(world, content, &m, kind.as_ref()) {
-                    let what = world.places[&place].buildings.iter().find(|b| world.places[&place].resources.iter().any(|r| r.building == Some(b.id) && r.def.item == item)).map_or(String::new(), |b| content.building_name(&b.kind));
-                    log.push(tick, "minion_work", Some(&m.place), &[], format!("A {} of {} goes to work the {what} at {}.", m.kind, world.factions[m.faction.as_ref().unwrap()].name, world.places[&place].name));
+                    let what = world.places[&place].buildings.iter().find(|b| world.places[&place].resources.iter().any(|r| r.building == Some(b.id) && r.def.item == item)).map_or(format!("gather {}", content.item_name(&item)), |b| format!("work the {}", content.building_name(&b.kind)));
+                    log.push(tick, "minion_work", Some(&m.place), &[], format!("A {} of {} goes to {what} at {}.", m.kind, world.factions[m.faction.as_ref().unwrap()].name, world.places[&place].name));
                     m.order = Order::Gather { place: place.clone(), item, mend: false };
                     travel(world, &mut m, &place);
                 }
@@ -1129,15 +1167,14 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             Order::Gather { place, item, mend } => {
                 // Spies may stir a people's labourers to half pace (spy.rs).
                 let stirred = if m.faction.as_deref().is_some_and(|f| crate::spy::slowed(world, f)) { 0.5 } else { 1.0 };
-                // Minions stop when the stockpile already holds plenty; the leader re-tasks them. Sent by
-                // mending, they go back to it: the Pact's five fetched bones for the wall of skulls, then
-                // idled, and Handyman ordered mending five times in a day, never done (w1, session 1362).
-                // One the voice wants more of goes on past plenty, till the store is full.
-                let more = |f: &str| world.factions[f].produce.get(&item).is_some_and(|w| *w > 0) && world.stock_held(f, content) < world.stock_capacity(f, content);
-                if m.faction.as_deref().is_some_and(|f| stock_plenty(world, content, f, &item) && !more(f)) {
+                // Minions gather till the store is full. Sent by mending, they go back to it once it holds
+                // what mending wanted: the Pact's five fetched bones for the wall of skulls, then idled, and
+                // Handyman ordered mending five times in a day, never done (w1, session 1362).
+                let done = mend && m.faction.as_deref().is_some_and(|f| world.factions[f].stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH);
+                if done || m.faction.as_deref().is_some_and(|f| no_room(world, content, f, &item)) {
                     m.order = if mend { Order::Mend } else { Order::Idle };
-                    let then = if mend { "; it goes back to mending" } else { "" };
-                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the stockpile holds plenty{then}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
+                    let why = if done { "the stockpile holds enough; it goes back to mending" } else if mend { "the stockpile is full; it goes back to mending" } else { "the stockpile is full" };
+                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: {why}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if m.place != place {
                     travel(world, &mut m, &place);
                 // A dry source sends them on to the nearest place that holds some: Nagash's four skeletons
@@ -1203,7 +1240,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         // Short, they go and gather what is lacking: Nagash ordered his knights to mend 30 times
                         // in a day while they idled for want of 2 stone, 5h from stone (w1, session 780).
                         let far = if short.is_empty() { BTreeMap::new() } else { world.distances(&m.place, guide(&m)) };
-                        let fetch = short.keys().filter(|item| !stock_plenty(world, content, &f, item)).find_map(|item| {
+                        let fetch = short.keys().filter(|item| !no_room(world, content, &f, item)).find_map(|item| {
                             let can = |r: &Resource| &r.def.item == item && r.def.stock >= 10.0 && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill));
                             far.iter().filter(|(p, _)| world.places[*p].resources.iter().any(can)).min_by_key(|(_, h)| **h).map(|(p, _)| (p.clone(), item.clone()))
                         });
