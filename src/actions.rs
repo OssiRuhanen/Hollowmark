@@ -8549,6 +8549,20 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     if !can_command(world, &c) {
         return Err("you cannot command any minions".into());
     }
+    // Jaquki sent kind "stone" to a militia and a sellsword, others "minions", "hired", "hire_hand", "quarry",
+    // "fish": no minion matched, so ~30 orders since tick 140000 failed "none has the wits", each kind
+    // listed as gathering anything (session 1629). A kind one commands none of is the one sharing a word
+    // ("hired" is a hired hand), else all of them; dismissing still names one.
+    let mine: BTreeSet<String> = world.creatures.iter().filter(|m| commands(world, &c, m)).map(|m| m.kind.clone()).collect();
+    let kind = if kind.is_empty() || mine.contains(&kind) { kind } else {
+        let words = |s: &str| s.split('_').map(|w| w.trim_end_matches('s').to_string()).filter(|w| w.len() > 2).collect::<Vec<_>>();
+        let asked = words(&kind);
+        match mine.iter().find(|k| words(k).iter().any(|w| asked.iter().any(|a| w.starts_with(a.as_str()) || a.starts_with(w.as_str())))) {
+            Some(k) => k.clone(),
+            None if order == "dismiss" => return Err(format!("you command no {kind}; your minions are {}", mine.iter().map(|k| k.replace('_', " ")).collect::<Vec<_>>().join(", "))),
+            None => String::new(),
+        }
+    };
     // Petra and Cerys re-sent "idle" to four sellswords 13 times, each costing 12 coins a dawn,
     // since nothing let them go (session 201).
     if order == "dismiss" {
@@ -21425,6 +21439,13 @@ mod tests {
         begin(&mut w, &c, "mordekai", order(), "", &mut log).unwrap();
         assert!(w.creatures.iter().find(|m| m.id == id).unwrap().order == Order::Idle);
         assert!(matches!(w.creatures.iter().find(|m| m.id == id + 1).unwrap().order, Order::Gather { .. }));
+        // Bug (session 1629): kind "stone" or "skeletons" matched no minion and failed "none has the wits".
+        for kind in ["stone", "skeletons"] {
+            w.characters.get_mut("mordekai").unwrap().activity = None;
+            w.creatures.iter_mut().for_each(|m| m.order = Order::Idle);
+            begin(&mut w, &c, "mordekai", Action::Command { order: "gather".into(), place: quarry.clone(), item: "stone".into(), count: 0, kind: kind.into() }, "", &mut log).unwrap();
+            assert!(matches!(w.creatures.iter().find(|m| m.id == id + 1).unwrap().order, Order::Gather { .. }));
+        }
     }
 
     // Rule: a building nobody needs (a second oven, a source unworked for a week) is anyone's to pull
