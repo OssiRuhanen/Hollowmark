@@ -3708,9 +3708,15 @@ mod tests {
         let seen = |tick| crate::state::Seen { tick, ground: [("coins".to_string(), 1800)].into(), ..Default::default() };
         world.characters.get_mut("edda").unwrap().seen.insert(pid.clone(), seen(1500));
         let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
-        assert!(night.contains("A fortune you saw") && night.contains("1800 coins"));
-        world.characters.get_mut("edda").unwrap().seen.insert(pid, seen(100));
-        assert!(!view::night_prompt(&world, &content, &world.characters["edda"], false).contains("A fortune you saw"));
+        assert!(night.contains("A fortune, or what your goals lack") && night.contains("1800 coins"));
+        world.characters.get_mut("edda").unwrap().seen.insert(pid.clone(), seen(100));
+        assert!(!view::night_prompt(&world, &content, &world.characters["edda"], false).contains("A fortune, or what"));
+        // Bug: the pilgrim cog's 40 candles (worth 430) lay at the Pearl Shoals three sessions while
+        // Aurelia's goal sought two, named in no night (session 1625). A pile one's goals lack stands too.
+        let edda = world.characters.get_mut("edda").unwrap();
+        edda.seen.insert(pid, crate::state::Seen { tick: 1500, ground: [("candle".to_string(), 40)].into(), ..Default::default() });
+        edda.mind.goals = vec![crate::state::Goal { text: "Get candles".into(), targets: vec![crate::state::Target { have: Some([("candle".to_string(), 2)].into()), ..Default::default() }] }];
+        assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains("40 wax candle"));
     }
 
     // Rule: once a character has a story, the night shows only the last three days' memories and

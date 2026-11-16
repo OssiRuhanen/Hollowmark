@@ -156,10 +156,26 @@ fn ground_worth(content: &Content, s: &Seen) -> u64 {
 /// 1,800 coins lay at the Wolf-Queen's Cairn six sessions, known to all 29 living and named in no
 /// night (sessions 1562-1568).
 pub fn fortune_lines(world: &World, content: &Content, c: &Character, max: usize) -> Vec<String> {
-    let recent = |s: &Seen| world.tick.saturating_sub(s.tick) <= 30 * 24 && ground_worth(content, s) >= 1000;
-    let mut f: Vec<(u64, &String, &Seen)> = c.seen.iter().filter(|(_, s)| recent(s)).map(|(pid, s)| (fresh_worth(world, content, s), pid, s)).collect();
-    f.sort_by_key(|x| std::cmp::Reverse(x.0));
-    f.into_iter().take(max).map(|(_, pid, s)| seen_text(world, content, pid, &Seen { tick: s.tick, ground: s.ground.clone(), ..Default::default() }, false)).collect()
+    // So is a pile holding what one's goals lack, first: the pilgrim cog's 40 candles, 30 tanned leather
+    // and 8 holy water (worth 430) lay at the Pearl Shoals three sessions, seen by all 30 living, while
+    // Aurelia's goal sought two candles to bless holy water and no night named the wreck (session 1625).
+    let have = actions::usable_bag(world, c);
+    let mut lack = Bag::new();
+    for t in c.mind.goals.iter().flat_map(|g| &g.targets) {
+        let need: Bag = t.craft.as_ref().and_then(|r| content.recipes.get(r)).map(|r| r.inputs.clone())
+            .or_else(|| t.have.clone())
+            .or_else(|| t.build.as_ref().and_then(|b| content.buildings.get(b)).map(|b| b.cost.iter().map(|(k, n)| (k.clone(), (*n).min(20))).collect()))
+            .unwrap_or_default();
+        for (k, n) in need {
+            let short = n.saturating_sub(have.get(&k).copied().unwrap_or(0));
+            if short > 0 { lack.insert(k.clone(), short.max(lack.get(&k).copied().unwrap_or(0))); }
+        }
+    }
+    let wanted = |s: &Seen| s.ground.iter().any(|(k, n)| lack.get(k).is_some_and(|l| n >= l));
+    let recent = |s: &Seen| world.tick.saturating_sub(s.tick) <= 30 * 24 && (ground_worth(content, s) >= 1000 || wanted(s));
+    let mut f: Vec<(bool, u64, &String, &Seen)> = c.seen.iter().filter(|(_, s)| recent(s)).map(|(pid, s)| (!wanted(s), fresh_worth(world, content, s), pid, s)).collect();
+    f.sort_by_key(|x| (x.0, std::cmp::Reverse(x.1)));
+    f.into_iter().take(max).map(|(_, _, pid, s)| seen_text(world, content, pid, &Seen { tick: s.tick, ground: s.ground.clone(), ..Default::default() }, false)).collect()
 }
 
 /// How much of `item` `c` knows is left to gather at a place, and since which tick: now where
@@ -3300,7 +3316,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
     let fortunes = fortune_lines(world, content, c, 3);
     if !fortunes.is_empty() {
-        let _ = writeln!(s, "A fortune you saw lying on the ground, or were told of, for whoever picks it up (others may have taken it since; what guarded it may guard it still): {}.", fortunes.join("; "));
+        let _ = writeln!(s, "A fortune, or what your goals lack, you saw lying on the ground or were told of, for whoever picks it up (others may have taken it since; what guarded it may guard it still): {}.", fortunes.join("; "));
     }
     // A hold no one can break alone: the night is when people plan to go together.
     let holds: Vec<(String, String)> = world.places.keys().flat_map(|pid| world.factions.keys().filter(|f| world.is_hostile(f, &c.faction)).map(move |f| (f.clone(), pid.clone()))).filter(|(f, pid)| !crate::creatures::holders(world, f, pid).is_empty()).collect();
