@@ -7316,7 +7316,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // A falconer of another people where the bird is loosed or lands brings it down and reads it (session 1051).
             let hawks = |f: &Character| f.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.hawks));
             let hawk = world.characters.values().find(|f| f.alive && f.id != cid && f.id != oid && f.faction != c.faction && (f.place == here || f.place == o.place) && hawks(f)).map(|f| (f.id.clone(), f.place.clone()));
-            let sealed = c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.tells)).map(|(k, _)| k.clone());
+            // A cipher wheel carried writes the message in cipher: a hawk reads it only with a wheel of its own
+            // (the courier's tell-seal, pressed 18 times in all and unmade since, folded into the wheel, session 1642).
+            let ciphers = |f: &Character| f.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.ciphers));
+            let sealed = ciphers(&c);
+            let hawk_reads = hawk.as_ref().is_none_or(|(fid, _)| !sealed || ciphers(&world.characters[fid]));
             // A sleuth's eye (investigation 10 over the forger's forgery) sees the hand is wrong.
             // A ledger of hands names the forger outright, as Mara Quill wished (session 919).
             let attests = o.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
@@ -7340,10 +7344,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 bag_take(inv, l, 1);
             }
             let tied = letter.as_ref().map_or(String::new(), |l| format!(" and a {} sealed in wax", content.item_name(l)));
-            if let Some(s) = &sealed {
-                bag_take(inv, s, 1);
-            }
-            let tied = if sealed.is_some() { format!("{tied} under a tell-tale seal") } else { tied };
+            let tied = if sealed { format!("{tied} in cipher") } else { tied };
             let tied = format!("{tied}{carried}");
             let shown = forged.as_ref().map(|(_, v)| v.clone());
             // No place: only the two of them hear of it.
@@ -7365,10 +7366,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if let Some((fid, at)) = &hawk {
                 let shown = shown.map_or(me.clone(), |v| world.char_name(&v));
                 let (fname, at) = (world.char_name(fid), world.place_name(at));
-                let broke = if sealed.is_some() { ", breaking its tell-tale seal and pressing it again," } else { "" };
-                log.push(tick, "letter", None, &[fid], format!("{fname}'s hawk brings down {shown}'s {bird} at {at} on its way to {oname}; {fname} reads it{broke} and looses it on: \"{text}\""));
-                if sealed.is_some() {
-                    log.push(tick, "letter", None, &[&oid], format!("The tell-tale seal on {shown}'s message was broken and pressed again: someone read it on the road, by {at}."));
+                if hawk_reads {
+                    let wheel = if sealed { ", its cipher read by a wheel of their own," } else { "" };
+                    log.push(tick, "letter", None, &[fid], format!("{fname}'s hawk brings down {shown}'s {bird} at {at} on its way to {oname}; {fname} reads it{wheel} and looses it on: \"{text}\""));
+                } else {
+                    log.push(tick, "letter", None, &[fid], format!("{fname}'s hawk brings down {shown}'s {bird} at {at} on its way to {oname}, but its message is in cipher: without a cipher wheel {fname} reads nothing of it and looses it on."));
                 }
             }
             for i in counts {
@@ -19043,22 +19045,27 @@ mod tests {
         assert!(got.guard.is_some() && got.from.as_deref() == Some("edda"));
     }
 
-    // Rule: another people's falconer where a bird lands reads it, and a tell-tale seal tells its reader so (session 1051).
+    // Rule: another people's falconer where a bird lands reads it (session 1051), unless it flies in cipher
+    // and the falconer carries no wheel; the wheel is not spent (session 1642).
     #[test]
-    fn a_hawk_reads_a_bird_and_a_tell_seal_shows_it() {
+    fn a_hawk_reads_a_bird_but_not_its_cipher() {
         let (mut w, c) = world();
-        let mut log = Log::default();
         let fac = w.characters["edda"].faction.clone();
         let f = w.characters.values().find(|o| o.faction != fac && o.id != "brann").unwrap().id.clone();
         let there = w.characters["brann"].place.clone();
         let hawk = w.characters.get_mut(&f).unwrap();
         (hawk.place, hawk.alive) = (there, true);
         hawk.inventory.insert("goshawk".into(), 1);
-        w.characters.get_mut("edda").unwrap().inventory.extend([("pigeon".to_string(), 1), ("tell_seal".to_string(), 1)]);
-        begin(&mut w, &c, "edda", Action::Send { to: "brann".into(), text: "the vault at dusk".into(), under: String::new() }, "", &mut log).unwrap();
-        assert!(log.events.iter().any(|e| e.actors == [f.clone()] && e.text.contains("the vault at dusk")));
-        assert!(log.events.iter().any(|e| e.actors == ["brann".to_string()] && e.text.contains("seal on")));
-        assert_eq!(w.characters["edda"].inventory.get("tell_seal").copied().unwrap_or(0), 0);
+        let send = |w: &mut World, wheel: u32| {
+            let mut log = Log::default();
+            let e = w.characters.get_mut("edda").unwrap();
+            (e.activity, e.inventory) = (None, Bag::from([("pigeon".to_string(), 1), ("cipher_wheel".to_string(), wheel)]));
+            begin(w, &c, "edda", Action::Send { to: "brann".into(), text: "the vault at dusk".into(), under: String::new() }, "", &mut log).unwrap();
+            log.events.iter().any(|e| e.actors == [f.clone()] && e.text.contains("the vault at dusk"))
+        };
+        assert!(send(&mut w, 0));
+        assert!(!send(&mut w, 1));
+        assert_eq!(w.characters["edda"].inventory.get("cipher_wheel").copied(), Some(1));
     }
 
     // Rule: an offer to one away goes only by bird, unheard, and is settled across the valley.

@@ -353,8 +353,8 @@
   "pluck_pigeons": "butcher_hen",
   "cheese_wheel": "cheese",
   "rind_cheese": "press_cheese",
-  "prize_boar": "bloodhound",
-  "breed_prize_boar": "train_bloodhound",
+  "prize_boar": "boarhound",
+  "breed_prize_boar": "train_boarhound",
   "fatten_hog": "butcher_pig",
   "metheglin": "berserker_mead",
   "brew_metheglin": "brew_berserker_mead",
@@ -545,8 +545,8 @@
   "bind_phylactery": "cast_death_mask",
   "mastiff": "boarhound",
   "keep_mastiff": "train_boarhound",
-  "sheepdog": "bloodhound",
-  "train_sheepdog": "train_bloodhound",
+  "sheepdog": "boarhound",
+  "train_sheepdog": "train_boarhound",
   "hammerbeam": "timber_frame",
   "frame_hammerbeam": "peg_frame",
   "road_litter": "litter",
@@ -688,5 +688,9 @@
   "quicklime": "lime_mortar",
   "strike_false_crowns": "draw_bill",
   "hoist": "cart",
-  "rig_hoist": "build_cart"
+  "rig_hoist": "build_cart",
+  "bloodhound": "boarhound",
+  "train_bloodhound": "train_boarhound",
+  "tell_seal": "cipher_wheel",
+  "press_tell_seals": "cut_cipher_wheel"
 }
