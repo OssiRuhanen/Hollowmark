@@ -2126,6 +2126,9 @@ impl Content {
             format!(" (left on the ground where the land's {} food is gathered, draws {} of it beside it each dawn, for whoever lifts it)", i.skills.first().map_or("", |s| s.as_str()), i.fills)
         } else if i.shelves {
             " (kept in your people's store at home, the treatises stored there teach each of you there as if carried, and never wear)".to_string()
+        } else if i.token {
+            // A gold ring read only "for set_garnet_ring, set_toadstone_ring" (session 1630).
+            " (a love token: given or sent by bird, its receiver trusts you more, up to fondness, and keeps it)".to_string()
         } else if i.stores > 0 {
             format!(" (kept in your people's store, keeps {} of its food from rotting)", i.stores)
         } else if i.work > 0.0 {

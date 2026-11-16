@@ -13669,6 +13669,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     // Pact's wyrm greataxes among them, wanted leather and the Pact held 1 (session 1582).
     let trade: BTreeSet<&String> = c.professions.iter().filter_map(|p| content.professions.get(p)).flat_map(|d| d.skills.iter()).collect();
     let scarce = |k: &str| lacks.contains_key(k) || site_wants(k) || home.is_some_and(|f| f.stockpile.get(k).copied().unwrap_or(0) < 5);
+    let mut leads = 0;
     for (rid, r) in &content.recipes {
         if marked_down(c, &r.skill) || craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
             continue;
@@ -13732,7 +13733,11 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         let fee = at.map_or(0, |b| b.fee_for(c));
         let fee = if fee > 0 { format!(", {fee} coins to use the {}", content.building_name(&at.unwrap().kind)) } else { String::new() };
         let named = r.outputs.keys().any(|k| planned(k));
-        let rank = (!(named || meets_need), !(first_work || r.outputs.keys().any(|k| short(k))), !(r.creature.is_some() || r.feast || r.rite.is_some()), std::cmp::Reverse(r.min_skill));
+        // A trade's first work sorted last of what is short (min skill 0) and fell to the ids, so no
+        // smith ever twisted a gold ring and goldsmithing stood at 0-1 in all 30 living, its 6
+        // recipes unmade, while 72 grave gold lay in stores (session 1630): two lead the lacking.
+        let lead = first_work && { leads += 1; leads <= 2 };
+        let rank = (!(named || meets_need), !(first_work || r.outputs.keys().any(|k| short(k))), !lead, !(r.creature.is_some() || r.feast || r.rite.is_some()), std::cmp::Reverse(r.min_skill));
         full.push((rank, rid.as_str(), Choice {
             label: format!(
                 "craft {rid}: {} -> {} ({hours}h each{fee}, max {})",
