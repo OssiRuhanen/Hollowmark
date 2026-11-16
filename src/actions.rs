@@ -17158,7 +17158,7 @@ mod tests {
         w.characters.get_mut("grist").unwrap().faction = "ashford".into();
         let m = w.characters.get_mut("mordekai").unwrap();
         m.skills.insert("necromancy".into(), 100.0);
-        m.inventory = Bag::from([("bones".into(), 18), ("candle".into(), 4), ("grave_gold".into(), 1)]);
+        m.inventory = Bag::from([("bones".into(), 18), ("grave_gold".into(), 2)]);
         let before: i32 = w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum();
         for rite in ["rite_of_dread", "wasting_curse"] {
             w.characters.get_mut("mordekai").unwrap().activity = None;

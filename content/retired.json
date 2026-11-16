@@ -372,7 +372,7 @@
   "star_blade": "longsword",
   "forge_star_blade": "temper_longsword",
   "grave_balm": "bones",
-  "steep_grave_balm": "unhallow_grave_earth",
+  "steep_grave_balm": "raise_skeleton",
   "foxfire_jar": "tallow_lamp",
   "jar_foxfire": "pour_tallow_lamp",
   "carrion_crow": "pigeon",
@@ -680,5 +680,7 @@
   "forge_troll_shoe": "cut_troll_nails",
   "poison_kit": "mortar",
   "fit_poison_kit": "hollow_mortar",
-  "howl_berserkergang": "ring_war_horn"
+  "howl_berserkergang": "ring_war_horn",
+  "unhallow_grave_earth": "raise_skeleton",
+  "wither_the_fields": "sow_blight"
 }
