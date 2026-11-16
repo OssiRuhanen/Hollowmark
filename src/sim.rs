@@ -1716,6 +1716,7 @@ impl<'a> Sim<'a> {
                                 _ => false,
                             };
                             let before = held(&self.world, &id, &action);
+                            let from = self.world.characters[&id].place.clone();
                             let r = if joined { Ok(()) } else { begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log) };
                             let c = &self.world.characters[&id];
                             let (health, met) = (c.health, goals_met(&self.world, c));
@@ -1733,6 +1734,15 @@ impl<'a> Sim<'a> {
                                 let mut a = a.clone();
                                 actions::name_building(&self.world, self.content, c, ch, &mut a);
                                 let next = actions::normalize(&self.world, self.content, actions::resolve(ch, &a).ok()?);
+                                // Nor is the road back: Ted set off for the Thornwold's wood with "then" the way home
+                                // and turned round on arrival with nothing gathered, 4 times, as Bob from the Eel-Garth
+                                // and Beard from the Raft-Jam (session 1638); at the road's end they are asked anew.
+                                // Home is the exception: arriving there unpacks, and the store sends one out with more.
+                                if let (Action::Move { to, .. }, Action::Move { to: back, .. }) = (&action, &next) {
+                                    if *back == from && !self.world.factions.get(&c.faction).is_some_and(|f| f.home == *to) {
+                                        return None;
+                                    }
+                                }
                                 // Changing sides is one's own choice, never a next deed: Rufus Slyshread's
                                 // "then" meant a bird to Bob and named option 25, forswearing the Brotherhood
                                 // for the Crimson Pact (session 879).
