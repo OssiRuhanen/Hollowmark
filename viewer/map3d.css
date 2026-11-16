@@ -53,6 +53,8 @@
 #realm table.grid td:first-child, #realm table.grid th:first-child { text-align: left; }
 #realm table.grid th { color: #a89878; font-weight: normal; }
 #realm .pick3 button { padding: 0 7px; border-radius: 0; margin: 0 -1px 0 0; }
+#realm td.pick3 { white-space: nowrap; }
+#realm table.grid td.left { text-align: left; }
 #realm .meter { display: inline-block; position: relative; width: 110px; height: 8px; background: #2c251d; border: 1px solid #5a4a36; border-radius: 4px; vertical-align: middle; overflow: hidden; }
 #realm .meter i { position: absolute; top: 0; bottom: 0; }
 #realm .bad { color: #e08a72; } #realm .good { color: #9fcf7f; }

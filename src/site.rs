@@ -404,6 +404,7 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         v["factions"][fid]["renown"] = json!(world.renown(fid, content));
         // What it wants, what others want of it, what its wagons sell: its own voice's Trade panel (fog keeps it from others).
         v["factions"][fid]["trade_view"] = crate::economy::trade_view(&world, content, fid);
+        v["factions"][fid]["work_view"] = crate::creatures::work_view(&world, content, fid);
         v["factions"][fid]["renown_from"] = json!(world.renown_parts(fid, content));
     }
     for (id, c) in world.characters.iter().filter(|(_, c)| c.alive) {

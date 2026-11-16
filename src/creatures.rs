@@ -38,7 +38,8 @@ pub const JOBS: usize = 2;
 /// buildings (an iron mine, a coppice, a farm) whose yield it can work, that has some to give
 /// and a free hand's place. The engine sets its people's labourers to work (the user, Nov 8 2026:
 /// no agent should keep ordering them; in w1 five of nine quarrymen and hired hands stood idle at
-/// home). With no such work, the open land within WORK_REACH, its own people's or no one's: what
+/// home). With no such work, the open land within WORK_REACH (anywhere for a good the voice wants
+/// more of), its own people's or no one's: what
 /// the store holds least of, so their gathering goes round the goods (the user, Nov 16 2026: two of
 /// the Brotherhood's eight stood idle, as it had no works). What the voice wants more of comes
 /// first, less of never.
@@ -66,14 +67,14 @@ fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate
         let store = &world.factions[f].stockpile;
         let mut land: Option<(i8, u32, u64, String, String)> = None;
         for (pid, p) in &world.places {
-            let Some(h) = far.get(pid).copied().or((pid == &m.place).then_some(0)).filter(|h| *h <= WORK_REACH) else { continue };
+            let Some(h) = far.get(pid).copied().or((pid == &m.place).then_some(0)) else { continue };
             if p.owner.as_deref().is_some_and(|o| o != f) {
                 continue;
             }
             for r in p.resources.iter().filter(|r| r.building.is_none() && r.def.stock >= 10.0 && k.can_gather(&r.def.skill)) {
                 let item = &r.def.item;
                 let want = world.factions[f].produce.get(item).copied().unwrap_or(0);
-                if want < 0 || !content.items.contains_key(item) || no_room(world, content, f, item) {
+                if want < 0 || (want == 0 && h > WORK_REACH) || !content.items.contains_key(item) || no_room(world, content, f, item) {
                     continue;
                 }
                 let key = (-want, store.get(item).copied().unwrap_or(0), h);
@@ -85,6 +86,69 @@ fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate
         return land.map(|(.., p, i)| (p, i));
     }
     best.map(|(_, _, p, i)| (p, i))
+}
+
+/// A people's hands as its voice's Workers panel shows them (the user, Nov 16 2026: a window to
+/// steer the workers, so they do not just vanish): what its labourers can gather and which they
+/// take next, what each kind costs and how long the store keeps it, and who leaves at dawn.
+pub fn work_view(world: &World, content: &Content, fid: &str) -> serde_json::Value {
+    use serde_json::json;
+    let Some(f) = world.factions.get(fid) else { return json!({}) };
+    let mine: Vec<&Creature> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).collect();
+    let kinds: Vec<&crate::content::CreatureDef> = mine.iter().filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.gathers.is_some() && k.gather_rate > 0.0).collect();
+    // What they could gather: its works anywhere, the open land within reach of home; nearest of each.
+    let far = world.distances(&f.home, fid);
+    let mut at: BTreeMap<String, (bool, u64, String)> = BTreeMap::new();
+    for (pid, p) in &world.places {
+        let Some(h) = far.get(pid).copied().or((pid == &f.home).then_some(0)) else { continue };
+        for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && kinds.iter().any(|k| k.can_gather(&r.def.skill))) {
+            let works = r.building.and_then(|id| p.buildings.iter().find(|b| b.id == id)).is_some_and(|b| b.faction.as_deref() == Some(fid));
+            let wanted = f.produce.get(&r.def.item).is_some_and(|w| *w > 0) || mine.iter().any(|m| matches!(&m.order, Order::Gather { item, .. } if *item == r.def.item));
+            if !works && (r.building.is_some() || (h > WORK_REACH && !wanted) || p.owner.as_deref().is_some_and(|o| o != fid)) {
+                continue;
+            }
+            let e = at.entry(r.def.item.clone()).or_insert((works, h, p.name.clone()));
+            if (!works, h) < (!e.0, e.1) {
+                *e = (works, h, p.name.clone());
+            }
+        }
+    }
+    let hands = |item: &str| mine.iter().filter(|m| matches!(&m.order, Order::Gather { item: i, .. } if i == item)).count();
+    let mut gather: Vec<(i8, u32, serde_json::Value)> = at.into_iter().map(|(item, (works, h, place))| {
+        let want = f.produce.get(&item).copied().unwrap_or(0);
+        let held = f.stockpile.get(&item).copied().unwrap_or(0);
+        let full = no_room(world, content, fid, &item);
+        (-want, held, json!({"item": item, "held": held, "want": want, "works": works, "at": place, "hours": h, "hands": hands(&item), "full": full}))
+    }).collect();
+    gather.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+    // Each kind's keep a day and the days its people's stores and treasury bear it (masters pay first).
+    let mut by_kind: BTreeMap<&str, u32> = BTreeMap::new();
+    for m in &mine {
+        *by_kind.entry(m.kind.as_str()).or_default() += 1;
+    }
+    let mut leaves: Vec<String> = vec![];
+    let (coins, purse) = (coin_keep(world, fid), keep_purse(world, fid, ""));
+    let keep: Vec<serde_json::Value> = by_kind.iter().map(|(kind, n)| {
+        let options = world.upkeeps_of(fid, kind);
+        let days = options.iter().filter(|b| !b.is_empty()).map(|b| b.iter().map(|(k, v)| {
+            let have = if k == COINS { purse } else { f.stockpile.get(k).copied().unwrap_or(0) };
+            have / (v * n).max(1)
+        }).min().unwrap_or(u32::MAX)).max();
+        if days == Some(0) {
+            leaves.push(format!("a {kind} goes unpaid and leaves at dawn, unless its master carries its keep ({}); then one a dawn, the newest first", options.iter().map(|b| actions::bag_text_coins(content, b)).collect::<Vec<_>>().join(" or ")));
+        }
+        json!({"kind": kind, "n": n, "keep": options.iter().map(|b| actions::bag_text_coins(content, b)).collect::<Vec<_>>(), "days": days})
+    }).collect();
+    if coins > 0 && purse < RESERVE_DAYS * coins {
+        let newest = mine.iter().filter(|m| world.upkeep_of(fid, &m.kind).contains_key(COINS)).max_by_key(|m| m.id);
+        leaves.push(format!("the newest hired{} leaves at dawn: its people keep {coins} coins a day of hired hands and must hold a month of it ({}), but hold {purse}; one leaves each dawn until they do", newest.map_or(String::new(), |m| format!(" ({} #{})", m.kind, m.id)), RESERVE_DAYS * coins));
+    }
+    let (count, lodging) = (world.minion_count(fid), world.minion_capacity(fid, content));
+    if count > lodging {
+        leaves.push(format!("{} crumble or walk off at dawn, the idle first: your buildings lodge only {lodging}", count - lodging));
+    }
+    let hold = if coins > 0 { Some(purse / coins) } else { None };
+    json!({"gather": gather.into_iter().map(|g| g.2).collect::<Vec<_>>(), "keep": keep, "coins_a_day": coins, "purse": purse, "coin_days": hold, "reserve_days": RESERVE_DAYS, "count": count, "lodging": lodging, "leaves": leaves, "reach": WORK_REACH})
 }
 
 /// Whose knowledge of hidden ways a creature goes by: its master's, else its people's; a beast knows none.
