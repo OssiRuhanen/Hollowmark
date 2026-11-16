@@ -3096,6 +3096,56 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
     build_blocker_for(world, content, c, at, bid, None)
 }
 
+/// A people's builders and what they could raise, as its voice's Buildings panel shows them (the
+/// user, Nov 16 2026: builder skills, buildable buildings, sorted by a recommended value). Each kind
+/// its folk may raise is tried by its best builder at home, or on its own land where the land
+/// yields what the kind needs; it is told why not where it cannot. Recommended: what the voice
+/// wishes, then what can go up now, with the store holding its cost, standing nowhere of theirs,
+/// a station its folk's crafts need, defence at war, a work that yields.
+pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Value {
+    use serde_json::json;
+    let Some(f) = world.factions.get(fid) else { return json!({}) };
+    let folk: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.faction == fid).collect();
+    let mut builders: Vec<&Character> = folk.iter().copied().filter(|c| set_aside(content, c, "build").is_none()).collect();
+    builders.sort_by_key(|c| std::cmp::Reverse(skill_level(c, "building")));
+    let Some(best) = builders.first().copied().or(folk.first().copied()) else { return json!({}) };
+    let lands: Vec<&String> = world.places.keys().filter(|pid| world.places[*pid].owner.as_deref() == Some(fid) || **pid == f.home).collect();
+    let at_war = !f.hostile.is_empty();
+    let mut rows: Vec<(i32, serde_json::Value)> = vec![];
+    for (bid, d) in &content.buildings {
+        if (!d.factions.is_empty() && !d.factions.iter().any(|x| x == fid)) || (!d.species.is_empty() && !folk.iter().any(|c| d.species.contains(&c.species))) || d.cost.is_empty() {
+            continue;
+        }
+        let tries: Vec<&String> = match &d.needs_land {
+            Some(item) => lands.iter().copied().filter(|pid| world.places[*pid].resources.iter().any(|r| r.building.is_none() && &r.def.item == item)).collect(),
+            None => vec![&f.home],
+        };
+        let found = tries.iter().map(|pid| (*pid, build_blocker(world, content, best, pid, bid))).min_by_key(|(_, why)| why.is_some());
+        let (at, why) = match found {
+            Some((pid, why)) => (world.place_name(pid), why),
+            None => (String::new(), Some(format!("it goes only where the land yields {}, and none of your land does", content.item_name(d.needs_land.as_deref().unwrap_or_default())))),
+        };
+        let need: u32 = d.cost.values().sum();
+        let have: u32 = d.cost.iter().map(|(k, n)| if k == COINS { f.treasury.min(*n) } else { f.stockpile.get(k).copied().unwrap_or(0).min(*n) }).sum();
+        let cover = (100 * have / need.max(1)) as i32;
+        let standing = world.places.values().flat_map(|p| &p.buildings).filter(|b| b.kind == *bid && b.faction.as_deref() == Some(fid)).count();
+        let crafts = d.station.as_ref().map_or(0, |st| content.recipes.values().filter(|r| r.station.as_deref() == Some(st.as_str()) && folk.iter().any(|c| c.professions.iter().any(|p| content.professions.get(p).is_some_and(|t| t.skills.contains(&r.skill))) && skill_level(c, &r.skill) >= r.min_skill)).count());
+        let wish = f.build.iter().position(|k| k == bid);
+        let mut score = if why.is_none() { 40 + cover * 3 / 10 } else { cover / 10 };
+        if why.is_none() {
+            score += if standing == 0 { 10 } else { 0 } + (crafts.min(5) as i32) * 3 + if at_war && d.defense > 0 { 15 } else { 0 } + if d.resource.is_some() { 5 } else { 0 };
+        }
+        if let Some(i) = wish {
+            score += 200 - i as i32;
+        }
+        let able = builders.iter().filter(|c| skill_level(c, "building") >= d.min_skill).count();
+        rows.push((score, json!({"kind": bid, "name": d.name, "cost": content.bag_text(&d.cost), "cover": cover, "at": at, "why": why, "score": score, "wish": wish.is_some(), "standing": standing, "min_skill": d.min_skill, "able": able, "crafts": crafts, "note": d.note.chars().take(220).collect::<String>()})));
+    }
+    rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["name"].as_str().cmp(&b.1["name"].as_str())));
+    let builders: Vec<serde_json::Value> = builders.iter().map(|c| json!({"id": c.id, "name": c.name, "level": skill_level(c, "building"), "at": world.place_name(&c.place)})).collect();
+    json!({"builders": builders, "kinds": rows.into_iter().map(|r| r.1).collect::<Vec<_>>(), "wishes": f.build})
+}
+
 /// The foundation this character laid at `at` that still waits on materials: one each at a time.
 /// Jaquki's keep, wanting 842 stone, kept the rest of the Pact from laying any at Bloodbriar,
 /// while Beard was told to lay his forge's for free five nights running (session 621).

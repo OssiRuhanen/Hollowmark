@@ -521,6 +521,10 @@ pub struct Faction {
     /// sets its labourers to work by it (regions, Nov 8 2026).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub produce: BTreeMap<String, i8>,
+    /// What the voice would have its builders raise next (building kinds, at most BUILD_WISHES): its
+    /// builders read it at night (the user, Nov 16 2026: a buildings window with recommended ones).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub build: Vec<String>,
     /// Its wagons, and what the voice would have them sell (negative: keep that many at home, sell
     /// the rest) or buy (positive: up to that many at home).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2129,6 +2133,7 @@ impl World {
                         wish: BTreeMap::new(),
                         toward: BTreeMap::new(),
                     produce: BTreeMap::new(),
+                    build: vec![],
                     wagons: vec![],
                     trade: BTreeMap::new(),
                     wagon_given: false,
@@ -3617,6 +3622,7 @@ impl World {
                     wish: BTreeMap::new(),
                     toward: BTreeMap::new(),
                     produce: BTreeMap::new(),
+                    build: vec![],
                     wagons: vec![],
                     trade: BTreeMap::new(),
                     wagon_given: false,

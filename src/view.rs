@@ -3602,6 +3602,17 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     if let Some(line) = works_line(world, content, &c.faction) {
         let _ = writeln!(s, "{line}");
     }
+    // What the voice would have raised, to its builders alone (its Buildings panel, Nov 16 2026).
+    if world.factions.get(&c.faction).is_some_and(|f| !f.build.is_empty()) && actions::set_aside(content, c, "build").is_none() {
+        let v = actions::build_view(world, content, &c.faction);
+        let wished: Vec<String> = v["kinds"].as_array().into_iter().flatten().filter(|k| k["wish"] == true).map(|k| {
+            let state = k["why"].as_str().map_or(format!("the store holds {}% of it", k["cover"]), |w| format!("not yet: {w}"));
+            format!("a {} at {} ({}; {state})", k["name"].as_str().unwrap_or(""), k["at"].as_str().unwrap_or(""), k["cost"].as_str().unwrap_or(""))
+        }).collect();
+        if !wished.is_empty() {
+            let _ = writeln!(s, "The voice would have your people's builders raise {}.", wished.join("; "));
+        }
+    }
     if let Some(line) = crate::economy::wagons_line(world, content, &c.faction) {
         let _ = writeln!(s, "{line}");
     }

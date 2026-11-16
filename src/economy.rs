@@ -974,7 +974,9 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
 /// "wood=off"), "route" ("1=mirelake,smugglers", "1=" for the engine's own), "wagon" ("1=capacity").
 /// The levers of a realm, each written "what=how": the map's panel sends them by the mailbox, and a
 /// council sets them by motion. Says what was set, as "have its works make more wheat".
-pub const LEVERS: [&str; 9] = ["produce", "trade", "route", "wagon", "spy", "war_aim", "war_plan", "expand", "seat"];
+pub const LEVERS: [&str; 10] = ["produce", "build", "trade", "route", "wagon", "spy", "war_aim", "war_plan", "expand", "seat"];
+/// Buildings the voice may wish raised at once.
+pub const BUILD_WISHES: usize = 3;
 pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: &str, log: &mut Log) -> Result<String, String> {
     let (a, b) = text.split_once('=').ok_or("write it as what=how")?;
     let (a, b) = (a.trim(), b.trim().to_lowercase());
@@ -1035,6 +1037,23 @@ pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: 
             let f = world.factions.get_mut(fid).unwrap();
             if want == 0 { f.produce.remove(&item); } else { f.produce.insert(item.clone(), want); }
             format!("have its works make {b} {}", content.item_name(&item))
+        }
+        // What its builders should raise next ("watchtower=want", "=off"): read by its builders at night.
+        "build" => {
+            let key = actions::norm(a);
+            let kind = content.buildings.iter().find(|(id, d)| actions::norm(id) == key || actions::norm(&d.name) == key).map(|(id, _)| id.clone()).ok_or(format!("no building called {a}"))?;
+            let name = content.building_name(&kind);
+            let f = world.factions.get_mut(fid).unwrap();
+            f.build.retain(|k| *k != kind);
+            match b.as_str() {
+                "off" => format!("no longer wish a {name} raised"),
+                "want" => {
+                    f.build.insert(0, kind);
+                    f.build.truncate(BUILD_WISHES);
+                    format!("have its builders raise a {name}")
+                }
+                _ => return Err("how is want or off".into()),
+            }
         }
         // Its spies among another ("vel=on", "=off", "=unrest", "=claim the old delving").
         "spy" => {

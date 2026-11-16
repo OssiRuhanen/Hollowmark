@@ -3,12 +3,13 @@
 // works make, rates, course), Trade (wagons, their routes picked on the map, what they buy and sell,
 // the markets' prices), Diplomacy (how it stands with each people, stance, trade, war and peace), War
 // (each war's tally and what one would have at its end, land held, who patrols), Workers (its hands:
-// what they gather next, their keep, who leaves at dawn), Spies (webs among
+// what they gather next, their keep, who leaves at dawn), Buildings (its builders and what they could raise,
+// the recommended first; 🏗 wishes one for its builders' nights), Spies (webs among
 // others and what they open) and People (one's own folk: follow, whisper, patrol, share). Everything
 // goes out as the mailbox takes it (sendMessage), so it is the same on the mirror and on a world served here.
 
 const realm = { tab: "", fid: "", html: "", pick: null, good: "", sent: [], out: Object.assign(document.createElement("span"), { id: "realm-result", className: "muted" }) };
-const REALM_TABS = [["economy", "⚒ Economy"], ["workers", "👷 Workers"], ["trade", "⚖ Trade"], ["diplomacy", "🤝 Diplomacy"], ["war", "⚔ War"], ["spies", "🕵 Spies"], ["people", "👥 People"], ["council", "📜 Council"]];
+const REALM_TABS = [["economy", "⚒ Economy"], ["workers", "👷 Workers"], ["buildings", "🏗 Buildings"], ["trade", "⚖ Trade"], ["diplomacy", "🤝 Diplomacy"], ["war", "⚔ War"], ["spies", "🕵 Spies"], ["people", "👥 People"], ["council", "📜 Council"]];
 // The windows over the map, opened from the same menu: each is a tab of the page.
 const WORLD_TABS = [["people", "🧑 Everyone"], ["realms", "🏛 Peoples"], ["chronicle", "📖 Chronicle"], ["logos", "💡 Logos"], ["wiki", "📚 Wiki"], ["join", "🔑 Players"]];
 const gname = (k) => wiki?.items?.[k]?.name || String(k).replace(/_/g, " ");
@@ -69,6 +70,26 @@ function realmWorkers(fid, f) {
     ${kinds ? `<table class="grid"><tr><th>hands</th><th>doing</th><th>keep each a day</th><th>stores keep them</th></tr>${kinds}</table>` : `<p class="muted">Your people keeps no hands: a builder hires them (hired hands, quarrymen), others raise, swear or tame them.</p>`}
     <h4>Gathering <span class="muted">idle labourers take the top (→): what you want more of, then what the store holds least of, within ${wv.reach ?? 8}h of home; they gather till the store is full</span></h4>
     ${finder}${rows ? `<table class="grid"><tr><th></th><th>in store</th><th>nearest</th><th>hands</th><th>gather</th></tr>${rows}</table>` : all.length ? `<p class="muted">No good by that name.</p>` : `<p class="muted">None of your hands gathers.</p>`}`;
+}
+
+// What a people could raise (the user, Nov 16 2026: builders' skills, the buildings one could build,
+// sorted by a recommended value): the engine tries each kind with its best builder (actions::build_view).
+function realmBuildings(fid, f) {
+  const bv = f.build_view || {}, all = bv.kinds || [], find = (realm.find || "").trim().toLowerCase();
+  const builders = (bv.builders || []).map((b) => `<li>${pref(b.id)} <b>${b.level}</b> <span class="muted">at ${esc(b.at)}</span></li>`).join("");
+  const can = all.filter((k) => !k.why || k.wish), shown = (realm.allKinds ? all : can).filter((k) => !find || k.name.toLowerCase().includes(find));
+  const rows = shown.map((k, i) => {
+    const status = k.why ? `<span class="bad" title="${esc(k.why)}">not now</span>` : `<span class="good">✓</span>`;
+    const why = k.why ? `<div class="muted small">${esc(k.why)}</div>` : "";
+    return `<tr title="${esc(k.note)}"><td class="left">${i < 3 && !k.why && !find ? "★ " : ""}${bref(k.kind, `<b>${esc(k.name)}</b>`)}${k.standing ? ` <span class="muted">(${k.standing} stand)</span>` : ""}${k.min_skill ? ` <span class="muted">· building ${k.min_skill}</span>` : ""}${k.crafts ? ` <span class="muted">· ${k.crafts} of your crafts</span>` : ""}<div class="muted small">${esc(k.cost)} · at ${esc(k.at)}</div>${why}</td><td>${meter(k.cover, 100, k.cover >= 100 ? "#7a9a5a" : "#b8925a")} ${k.cover}%</td><td>${status}</td><td><button class="${k.wish ? "on" : ""}" data-act="build" data-arg="${esc(k.kind)}=${k.wish ? "off" : "want"}" title="${k.wish ? "no longer wish it" : "wish your builders raise it"}">🏗</button></td></tr>`;
+  }).join("");
+  const wishes = (bv.wishes || []).map((w) => esc(all.find((k) => k.kind === w)?.name || w)).join(", ");
+  return `<h4>Builders <span class="muted">building level; a builder lays the foundation, anyone may help after</span></h4>
+    ${builders ? `<ul class="plain">${builders}</ul>` : `<p class="muted">None of your people keeps the builder's trade.</p>`}
+    <p>🏗 ${wishes ? `Your builders are asked to raise: <b>${wishes}</b> (they read it at night; at most 3)` : `<span class="muted">Mark up to 3 with 🏗 and your builders read it at night.</span>`}</p>
+    <h4>Could raise <span class="muted">recommended first: your wishes, then what can go up now, the store holding its cost, none yet, a station your crafts need, defence at war</span></h4>
+    <div class="row"><input name="find" data-input="find" placeholder="Find a building…" value="${esc(realm.find || "")}" autocomplete="off"> <label class="muted"><input type="checkbox" data-change="allkinds"${realm.allKinds ? " checked" : ""}> also those not possible now (${all.length - can.length})</label></div>
+    ${rows ? `<table class="grid"><tr><th></th><th>store holds</th><th></th><th></th></tr>${rows}</table>` : `<p class="muted">Nothing ${find ? "by that name" : "your builders can raise now"}.</p>`}`;
 }
 
 function realmTrade(fid, f) {
@@ -358,7 +379,7 @@ function realmSync(force) {
   const head = `<select>${mine.map((id) => `<option value="${esc(id)}"${id === fid ? " selected" : ""}>${esc(state.factions[id].name)}</option>`).join("")}</select>`;
   if (bar.dataset.html !== head && !bar.contains(document.activeElement)) { bar.innerHTML = head; bar.dataset.html = head; }
   if (!realm.tab) return;
-  const body = { economy: realmEconomy, workers: realmWorkers, trade: realmTrade, diplomacy: realmDiplomacy, war: realmWar, spies: realmSpies, people: realmPeople, council: realmCouncil }[realm.tab](fid, f);
+  const body = { economy: realmEconomy, workers: realmWorkers, buildings: realmBuildings, trade: realmTrade, diplomacy: realmDiplomacy, war: realmWar, spies: realmSpies, people: realmPeople, council: realmCouncil }[realm.tab](fid, f);
   const waits = (realm.sent = realm.sent.filter((w) => w.tick === state.tick));
   const html = `<div class="realm-head"><b>${REALM_TABS.find(([t]) => t === realm.tab)[1]}</b> <span id="realm-result" class="muted"></span>${waits.length ? ` <span class="waits" title="On the way, taken up the next hour played:\n${esc(waits.map((w) => w.what).join("\n"))}">⏳ ${waits.length}</span>` : ""}<button data-tab-close="1" title="Close">×</button></div>${body}`;
   const typing = panel.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
@@ -376,7 +397,7 @@ function realmClick(e) {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const act = b.dataset.act, arg = b.dataset.arg || "", row = b.closest(".row") || b.closest(".unit") || $("#realm"), val = (name) => row.querySelector(`[name=${name}]`)?.value ?? "";
-  if (act === "produce" || act === "trade" || act === "route" || act === "wagon" || act === "spy") return realmSend(act, arg);
+  if (act === "produce" || act === "build" || act === "trade" || act === "route" || act === "wagon" || act === "spy") return realmSend(act, arg);
   if (act === "course") return realmSend("course", val("course").trim());
   if (act === "levy") return (async () => { for (const i of row.querySelectorAll("input")) if (i.value !== i.dataset.was) await realmSend("levy", `${i.name}=${i.value}`); })();
   if (act === "trade-add") return realmSend("trade", `${val("item")}=${val("how")} ${val("n")}`);
@@ -400,6 +421,7 @@ function realmClick(e) {
 function realmChange(e) {
   const el = e.target, what = el.dataset.change;
   if (what === "good") { realm.good = el.value; return realmSync(true); }
+  if (what === "allkinds") { realm.allKinds = el.checked; return realmSync(true); }
   if (what === "war_aim") return realmSend("war_aim", `${el.dataset.other}=${el.value}`);
   if (what === "spy") { pendingSet(`spy:${realm.fid}>${el.dataset.other}`, el.checked); return realmSend("spy", `${el.dataset.other}=${el.checked ? "on" : "off"}`); }
   if (what === "patrol") { pendingSet(`patrol:${el.dataset.to}`, el.value); return realmSend("patrol", el.value, el.dataset.to); }
