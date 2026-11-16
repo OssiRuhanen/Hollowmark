@@ -6358,7 +6358,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     let have: Bag = carried.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
                     return Err(format!("you carry {}: nothing of it to store", bag_text_coins(content, &have)));
                 }
-                return Err(format!("your last {KEEP_COINS} coins never leave your pack; store goods, or coins above that"));
+                return Err(format!("your last {KEEP_COINS} coins never leave your pack; store goods, or coins above that; coins stored go to your own chest: for the treasury give them to {}, from pack or chest", c.faction));
             }
             let mut items = items;
             // Coins go into one's own chest, not the treasury, where only a council could spend them;
@@ -6378,7 +6378,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 let me_c = world.characters.get_mut(cid).unwrap();
                 me_c.coins -= n;
                 bag_add(&mut me_c.chest, COINS, n);
-                log.push(tick, "stash", None, &[cid], format!("{me} puts away {n} coins in their chest."));
+                log.push(tick, "stash", None, &[cid], format!("{me} puts away {n} coins in their own chest, not the treasury (coins for it are given to {}).", c.faction));
                 if items.is_empty() {
                     start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
                     return Ok(());
@@ -9420,7 +9420,7 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     }
     // Session 378: Enna carried 444 coins out and back 14 times: what went in or out within six hours stays put.
     if (put > 0 && lately(false, 6)) || (take > 0 && lately(true, 6)) {
-        return Err(format!("you moved {} coins the other way within the last few hours: leave them where they are and do the next thing; coins at home are spent as if carried while you stand here: give, buy or pay straight from it", put.max(take)));
+        return Err(format!("you moved {} coins the other way within the last few hours: leave them where they are and do the next thing; coins at home are spent as if carried while you stand here: give, buy or pay straight from it (for the treasury, give them to {})", put.max(take), c.faction));
     }
     let take = take.min(stored + put);
     if put == 0 && take == 0 {
@@ -14225,7 +14225,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // own winter wheat in it seven times "to keep it from Edda".
             if !c.inventory.is_empty() && room > 0 && !stored_twice(world, c) {
                 out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile (you may store any of what you carry; room {room})", f.name),
+                    // Coins deposited go to one's own chest: Aki put 200 meant for the treasury in and out of
+                    // the chest 13 times over 80 hours (session 1614), as did some 35 decisions in sessions 1610-1614.
+                    label: format!("deposit items into {the}{} stockpile (any goods you carry; coins go to your own chest, give them to {} for its treasury; room {room})", f.name, c.faction),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
