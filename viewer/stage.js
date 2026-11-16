@@ -1486,9 +1486,12 @@ function boat(ctx, x, y, col, now, k) {
 }
 
 // The Old Wyrm, drawn large: gold scales, a crest of horns, wings that beat on the wing and fold
-// at rest; asleep it lies curled with its tail round it. (x, y) is where its feet (or shadow) are.
+// at rest; asleep it lies curled with its tail round it, only on its hoard: awake it waits over a
+// village with a rest too, and was drawn asleep in other peoples' lands (the user, Nov 16 2026).
+// (x, y) is where its feet (or shadow) are.
 function wyrm(ctx, s, x, y, now, k) {
-  const c = s.c, verb = c.activity?.action?.verb, flying = verb === "move" || s.circling !== undefined, asleep = c.asleep || (verb === "rest" && !flying);
+  const c = s.c, verb = c.activity?.action?.verb, flying = verb === "move" || s.circling !== undefined;
+  const asleep = c.asleep || (verb === "rest" && !flying && c.place === state.factions[c.faction]?.home);
   const face = s.circling !== undefined ? (Math.sin(s.circling) > 0 ? -1 : 1) : verb === "move" && state.places[c.activity.action.to] && state.places[c.activity.action.to].x < state.places[c.place].x ? -1 : (s.face || 1);
   s.face = face;
   const u = k, lift = flying ? (30 + 4 * Math.sin(now / 260)) * u : 0;
