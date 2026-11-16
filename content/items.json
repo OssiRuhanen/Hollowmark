@@ -322,6 +322,7 @@
   "spyglass": {"name": "spyglass", "kind": "tool", "value": 48, "work": 2.4, "skills": ["exploring", "hunting"], "wear": 0.03, "sees": 4},
   "rose_window": {"weight": 6, "name": "rose window", "kind": "material", "value": 160, "treasure": true, "nave": 0.5},
   "tilt_wagon": {"carry": 400, "name": "linen-tilted wagon", "kind": "tool", "value": 110, "work": 3.0, "skills": ["farming", "foraging", "woodcutting", "mining", "fishing", "building"], "wear": 0.01},
+  "fire_pump": {"name": "harbour fire pump", "kind": "material", "value": 70, "weight": 3, "pumps": 4},
   "smugglers_girdle": {"name": "smuggler's girdle", "kind": "material", "value": 40, "belt": 250, "wear": 0.1},
   "fleece": {"name": "fleece", "kind": "material", "value": 2},
   "wool_blanket": {"weight": 2, "name": "woollen blanket", "kind": "material", "value": 24, "beds": 2.5, "wear": 0.03},

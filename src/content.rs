@@ -127,6 +127,10 @@ pub struct ItemDef {
     /// once. Lost if the thief is caught.
     #[serde(default)]
     pub picks: u32,
+    /// A fire pump: carried, or in the burning people's store, an hour of dousing counts this
+    /// many hands, no water needed (Artefici's harbour pump, session 1639).
+    #[serde(default)]
+    pub pumps: u32,
     /// Thief's gloves: carried, one steals as if this many levels of stealing higher
     /// (hauls more, picks locks surer); a deed of stealth may wear them.
     #[serde(default)]
@@ -2203,6 +2207,8 @@ impl Content {
             " (carried, thrown as a fight with people opens at the foe likeliest to run: struck, they get away a third as often, smoke or not; a throw spends one)".into()
         } else if i.scales {
             " (a raid with it counts the walls once, not x3)".into()
+        } else if i.pumps > 0 {
+            format!(" (carried, or in the store of the people whose home burns, an hour of dousing counts {} hands, no water needed)", i.pumps)
         } else if i.picks > 0 {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
         } else if i.rouses {

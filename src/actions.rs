@@ -4394,7 +4394,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         });
     }
     if let Some(b) = world.fires.iter().find(|b| b.place == c.place) {
-        let wet = if c.inventory.get("water").copied().unwrap_or(0) >= 2 { "; your 2 water make it count twice" } else { "" };
+        let wet = match fire_pump(world, content, c, &b.faction) {
+            Some((k, n)) => format!("; the {} makes it count {n}", content.item_name(&k)),
+            None if c.inventory.get("water").copied().unwrap_or(0) >= 2 => "; your 2 water make it count twice".into(),
+            None => String::new(),
+        };
+        // Fires burned out unquenched at the League's, the Library's and Ashford's (sessions 1620-1639).
+        let pump = content.items.values().filter(|d| d.pumps > 0).max_by_key(|d| d.pumps).filter(|_| !wet.contains(" makes it count"))
+            .map_or(String::new(), |d| format!("; a {} kept in the store would make each hour count {}", d.name, d.pumps));
+        let wet = format!("{wet}{pump}");
         // First, not 43rd of 44 where no one took it (session 1478).
         out.insert(0, Choice {
             label: format!("douse the fire burning {}'s home (1h{wet}): {} of {} hours of hands so far; unquenched it burns until {}", world.people_name(&b.faction), b.hands, world.weather.fire.hands, crate::state::clock(b.until)),
@@ -7242,19 +7250,20 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
         Action::Douse => {
             let i = world.fires.iter().position(|b| b.place == here).ok_or("no fire burns here")?;
             let need = world.weather.fire.hands;
-            let wet = c.inventory.get("water").copied().unwrap_or(0) >= 2;
-            if wet {
+            let pump = fire_pump(world, content, &c, &world.fires[i].faction.clone());
+            let wet = pump.is_some() || c.inventory.get("water").copied().unwrap_or(0) >= 2;
+            if wet && pump.is_none() {
                 bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, "water", 2);
             }
             let b = &mut world.fires[i];
-            b.hands += if wet { 2 } else { 1 };
+            b.hands += pump.as_ref().map_or(if wet { 2 } else { 1 }, |p| p.1);
             let (owner, done) = (b.faction.clone(), b.hands >= need);
             if owner != c.faction && !b.helpers.contains(&c.faction) {
                 b.helpers.push(c.faction.clone());
                 world.relate(&c.faction, &owner, world.weather.fire.warmth);
             }
             let name = world.people_name(&owner);
-            log.push(tick, "douse", Some(&here), &[cid], format!("{me} fights the fire at {}{}.", world.place_name(&here), if wet { " with buckets of water" } else { "" }));
+            log.push(tick, "douse", Some(&here), &[cid], format!("{me} fights the fire at {}{}.", world.place_name(&here), match (&pump, wet) { (Some((k, _)), _) => format!(" with a {}", content.item_name(k)), (None, true) => " with buckets of water".into(), _ => String::new() }));
             if done {
                 let b = world.fires.remove(i);
                 let lost = if b.lost.is_empty() { "nothing of the store".to_string() } else { content.bag_text(&b.lost) };
@@ -13649,6 +13658,13 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
 }
 
 /// The rare things `c` is master enough to turn up while gathering `item` by `skill`, with their chance an hour.
+/// The best fire pump at hand for a fire at `owner`'s home: in one's pack or that people's store.
+fn fire_pump(world: &World, content: &Content, c: &Character, owner: &str) -> Option<(String, u32)> {
+    let store = world.factions.get(owner).map(|f| &f.stockpile);
+    let held = |k: &str| c.inventory.get(k).is_some_and(|n| *n > 0) || store.is_some_and(|s| s.get(k).is_some_and(|n| *n > 0));
+    content.items.iter().filter(|(k, d)| d.pumps > 0 && held(k)).max_by_key(|(_, d)| d.pumps).map(|(k, d)| (k.clone(), d.pumps))
+}
+
 fn finds<'a>(content: &'a Content, c: &Character, item: &str, skill: &str) -> impl Iterator<Item = (&'a String, f32)> {
     let lvl = skill_level(c, skill);
     content.items.iter().filter_map(move |(k, d)| {
