@@ -6109,6 +6109,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
                 return Ok(());
             }
+            if crate::wyrm::of_people(world, &to).is_some() {
+                return Err("the Old Wyrm's hoard takes no gifts: what is laid there buys nothing; tribute is paid to the wyrm itself while it circles over a people's home".into());
+            }
             if world.factions.contains_key(&to) {
                 // Aki "gave" the Pact's store 5 plank four times, carrying none, to take them from it (session 1056).
                 if items.iter().all(|(k, _)| k != COINS && c.inventory.get(k).is_none_or(|n| *n == 0)) {
@@ -14187,7 +14190,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         });
     }
     let givable: Vec<&str> = others.iter().map(|o| o.id.as_str()).collect();
-    let stockpile_here = world.factions.iter().find(|(fid, f)| f.home == c.place && (**fid != c.faction || !stored_twice(world, c)));
+    // Velora gave her whole purse, 6,604 coins, into the sleeping wyrm's hoard "for tribute" (chat 406.1,
+    // session 1623): its hoard is no store to give to; tribute goes to the circling wyrm itself.
+    let stockpile_here = world.factions.iter().find(|(fid, f)| f.home == c.place && (**fid != c.faction || !stored_twice(world, c)) && crate::wyrm::of_people(world, fid).is_none());
     if !givable.is_empty() {
         out.push(Choice {
             // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
