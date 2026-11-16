@@ -98,9 +98,25 @@ $(git log -1 --format=%b)" && scripts/gate.sh "$world" > /dev/null && git push -
   done
 }
 
+# With the queue empty, Opus thinks up a trial itself from the world, the past trials and players'
+# feedback (logos/TRIAL_IDEAS.md), at most once in TRIAL_THINK_MIN minutes (the user, Nov 16
+# 2026: the loop as free as it can be; ideas self-*). Off while <world>/trials/NOTHINK exists.
+think() {
+  [ -e "$T/NOTHINK" ] && return
+  [ -n "$(find "$T/thought" -mmin -"${TRIAL_THINK_MIN:-120}" 2>/dev/null)" ] && return
+  touch "$T/thought"; fresh
+  local o=$tree.think bin=$main/target/release/hollowmark; rm -rf "$o"; mkdir -p "$o"
+  "$bin" site feedback 2>/dev/null | tail -60 > "$o/feedback.txt" || true
+  sed "s|{WORLD}|$world|g; s|{OUT}|$o|g" logos/TRIAL_IDEAS.md > "$o/prompt.md"
+  opus "$o/prompt.md" "$o" "Read Glob Grep Edit(/$o/**) Write(/$o/**) Bash(git log:*) Bash(git show:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*)"
+  for f in "$o"/trial-*.md; do [ -e "$f" ] && cp "$f" "$T/queue/self-$(basename "$f")" && say "thought up $(basename "$f")"; done
+  [ -e "$o/nothing.md" ] && say "thought of nothing: $(head -c 200 "$o/nothing.md")"
+}
+
 while [ ! -e "$T/STOP" ]; do
   enlist; watch_live
   idea=$(ls "$T"/queue/*.md 2>/dev/null | head -1)
+  [ -n "$idea" ] || { think; idea=$(ls "$T"/queue/*.md 2>/dev/null | head -1); }
   [ -n "$idea" ] || { sleep 600; continue; }
   id=$(date +%m%d-%H%M)-$(basename "$idea" .md | tr -c 'a-z0-9-\n' '-' | cut -c1-40)
   run=$T/runs/$id; mkdir -p "$run"; mv "$idea" "$run/idea.md"

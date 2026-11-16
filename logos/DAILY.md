@@ -42,7 +42,10 @@ Check a number before you write it. Say so when you could not.
    X kuoli" every day.
 3. **Logosin päivä**: wakes, changes live and not applied; one line on each
    live change worth knowing, and whether it took (used in the sessions
-   after it) where that can already be seen.
+   after it) where that can already be seen. End with one line on how much
+   of development ran without Ossi: {OUT}/autonomy.txt (commits and lines by
+   Logos, trials and sessions with Ossi; the trial loop's ideas by origin,
+   `self` being its own) against the week before.
 4. **Näkymä**: look at the screenshots in {OUT}/look/ (desk-, half-, phone-:
    map, card, war, trade, economy, council, people, join; errors.txt holds
    page errors). Name at most 3 things a player cannot read or use: text cut
