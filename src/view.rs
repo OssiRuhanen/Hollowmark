@@ -2531,7 +2531,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&named_away(world, c));
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
-    s.push_str(&crew_word(world, content, c));
+    // What each fellow asks is the night's (variant no_asks won: with others 33.1% vs plain 30.9%,
+    // failed 8.9% vs 9.3%, idle 13.7% vs 14.6%, 2% shorter, 3,051 decisions, session 1615).
     s.push_str(&meetings(world, c));
     // No "need N more X: sources" under each goal: the night plans where goods come from (variant
     // no_need_lines won, with others 27.3% vs 24.3%, deeds 46.6% vs 47.8%, 9% shorter, session 1459).

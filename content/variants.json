@@ -515,7 +515,7 @@
     "born": 1600,
     "note": "A cut of the asks line (session 1600): 'Your people ask of you: Adanneon [adanneon] at Spice Isle: \"Seraphine: hideout on waking for our shield...\"; Alban Morina ...', some 900 chars in Corvin's day, five brothers' night notes of meetings and watch relief, while 59 travel bounces came in 1,156 decisions and 'X is not here' was among the top failures. Built on no_crew_line (won, a cut of who works at what). The night's view keeps what each asks. Does a day not read out every fellow's wishes act more on its own plan?",
     "cut": ["Your people ask of you: "],
-    "ended": "won: with others 33.1% vs plain 30.9% (+2.2), failed 8.9% vs 9.3%, idle 13.7% vs 14.6%, deeds 44.1% vs 45.6% (under 2 fewer), 2% shorter (11,158 vs 11,352), 3,051 decisions (session 1615); to be written into the plain day at the next fix wake (1617)"
+    "ended": "won: with others 33.1% vs plain 30.9% (+2.2), failed 8.9% vs 9.3%, idle 13.7% vs 14.6%, deeds 44.1% vs 45.6% (under 2 fewer), 2% shorter (11,158 vs 11,352), 3,051 decisions (session 1615); written into the plain day at fix wake 1617 (the night keeps what each asks)"
   },
   {
     "id": "no_far_sites",
@@ -527,13 +527,27 @@
     "id": "here_first",
     "born": 1600,
     "system": "Someone not listed under HERE is away: give, talk, offer or deliver to them only where they stand; until then do a deed here.",
-    "note": "A line in the system text against absent partners (session 1600): 'Mara Quill is not here' x5, 'Father Cain is not here' x4 among the top failures, and 59 travel bounces (A->B->A) in 1,156 decisions. fetch_first, a like line for goods, is mixed (deeds +2.2, with others -1.7). Does a day told to deal only with whom it sees fail less and work where it stands?"
+    "note": "A line in the system text against absent partners (session 1600): 'Mara Quill is not here' x5, 'Father Cain is not here' x4 among the top failures, and 59 travel bounces (A->B->A) in 1,156 decisions. fetch_first, a like line for goods, is mixed (deeds +2.2, with others -1.7). Does a day told to deal only with whom it sees fail less and work where it stands?",
+    "ended": "even: failed 7.9% vs plain 9.5%, idle 14.4% vs 13.8%, deeds 47.6% vs 46.9%, with others 32.6% vs 31.5% (all within 2), 1% shorter (not 5%), 3,153 decisions (session 1617); fewer failed by 1.6, short of a win"
   },
   {
     "id": "no_tool_hint",
     "born": 1601,
     "note": "A cut of the tool hint (session 1601): 'A tool would speed your herbalism: stone mortar x2 (building 0; best Ted the slave 82); make, order or buy one.', some 150 chars in most working days, while orders between people stay few (18 order choices in 1,033 decisions) and 322 of 395 recipes went unmade in 14 days. Built on no_crew_line (won, a cut of who works at what). Does the day trade and work as much without being told what tool it lacks?",
-    "cut": ["A tool would speed"]
+    "cut": ["A tool would speed"],
+    "ended": "even: failed 9.0% vs plain 9.5%, idle 14.4% vs 13.8%, deeds 46.4% vs 46.9%, with others 31.7% vs 31.5% (all within 2), 0% shorter (not 5%), 3,100 decisions (session 1617)"
+  },
+  {
+    "id": "bare_wait",
+    "born": 1617,
+    "note": "The wait option said bare (session 1617): 'wait: does no work; only sleep eases tiredness; at 17h awake your hands are fresh...' reads like a rest with reasons, while idle stands at 13.8% of plain's decisions. Does a wait called only what it is, doing nothing, get chosen less?",
+    "replace": [["wait: does no work; only sleep eases tiredness", "wait, doing nothing"]]
+  },
+  {
+    "id": "make_lacked",
+    "born": 1617,
+    "add": "What sells is what others lack: make what your people's store or the folk here are short of, not more of what lies unsold.",
+    "note": "A line above the options for makers (session 1617): 308 of 388 recipes went unmade in 14 days, 195 crafts and 43 buys at stalls came in 1,190 decisions, and the lessons the living hold say 'Finished tools are not profit until someone buys them' (selling and buying 21% of lessons). Does a day told to make what is short craft more different goods and trade more?"
   },
   {
     "id": "lean_night_lists",
