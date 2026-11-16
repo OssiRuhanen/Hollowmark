@@ -515,6 +515,12 @@ fn mirror_line(eyes: &BTreeMap<String, Eyes>, l: &str) -> String {
             *a = al.to_string();
         }
     }
+    // A fight's replay lists its fighters by id: a masked one's is the alias there too.
+    for f in e.data.get_mut("fighters").and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(al) = f["id"].as_str().and_then(|id| m[id].as_str()).map(str::to_string) {
+            f["id"] = al.into();
+        }
+    }
     if e.data.as_object().is_some_and(|d| d.is_empty()) {
         e.data = Value::Null;
     }

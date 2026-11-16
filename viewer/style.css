@@ -374,3 +374,30 @@ table.diplo tr th:first-child { text-align: left; }
 .glow3 { color: #ffb347; text-shadow: 0 0 8px rgba(255, 170, 60, 0.85), 0 0 2px rgba(255, 220, 150, 0.9); animation: glow3 2.4s ease-in-out infinite; }
 @keyframes glow3 { 50% { text-shadow: 0 0 14px rgba(255, 150, 40, 1), 0 0 3px rgba(255, 230, 170, 1); } }
 @media (prefers-reduced-motion: reduce) { .glow3 { animation: none; } }
+
+/* A fight played back blow by blow (fight.js), over whatever is open. */
+.fight-link { color: var(--gold); cursor: pointer; white-space: nowrap; font-size: .92em; }
+.fight { position: fixed; z-index: 50; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 24px)); max-height: min(80vh, 640px); display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--gold); border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.6); font-size: 13px; }
+.fight[hidden] { display: none; }
+.fight-head { display: flex; gap: 8px; align-items: baseline; }
+.fight-head button { margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; }
+.fight-sides { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start; }
+.fight-sides > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fight-sides .vs { align-self: center; color: var(--muted); font-style: italic; }
+.fighter { padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); overflow-wrap: anywhere; }
+.fighter .bar { height: 8px; margin: 3px 0 1px; }
+.fighter .bar i { display: block; height: 100%; transition: width .5s; }
+.fighter .small { font-size: 11px; }
+.fighter.striking { border-color: var(--gold); }
+.fighter.struck { animation: fight-hit .45s; border-color: var(--red); }
+.fighter.out { opacity: .55; }
+@keyframes fight-hit { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); background: #4a2620; } 60% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .fighter.struck { animation: none; } .fighter .bar i { transition: none; } }
+.fight-log { margin: 0; padding: 0 0 0 4px; list-style: none; overflow: auto; min-height: 60px; max-height: 30vh; display: flex; flex-direction: column; gap: 3px; }
+.fight-log li { color: var(--muted); }
+.fight-log li.now { color: var(--ink); }
+.fight-log .harm { color: var(--red); font-weight: 600; }
+.fight-end { margin: 0; padding-top: 6px; border-top: 1px solid var(--line); }
+.fight-go { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fight-go button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; }
+.fight-go button:focus-visible, .fight-head button:focus-visible { outline: 2px solid var(--gold); }

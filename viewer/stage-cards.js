@@ -345,7 +345,7 @@ function placeCard(pid) {
     <div class="why">${esc(p.description)}</div>
     ${pid === state.altar ? altarBlock() : ""}
     ${p.seen === undefined ? "" : `<div class="muted">🌫️ ${p.seen ? `As your people last saw it, ${clock(p.seen)}.` : "None of your people has been here."}</div>`}
-    ${(() => { const l = lately()[pid]; return l ? `<h3>Lately here</h3><ul class="plain">${l.slice(0, 8).map((m) => `<li>${m.icon} <span class="muted">${clock(m.e.tick)}</span> ${clip(m.e.text, 220)}</li>`).join("")}</ul>` : ""; })()}
+    ${(() => { const l = lately()[pid]; return l ? `<h3>Lately here</h3><ul class="plain">${l.slice(0, 8).map((m) => `<li>${m.icon} <span class="muted">${clock(m.e.tick)}</span> ${clip(m.e.text, 220)}${fightLink(m.e)}</li>`).join("")}</ul>` : ""; })()}
     ${p.buildings.length ? `<h3>Buildings · ${p.buildings.length}</h3><div>${Object.entries(kinds).map(([b, n]) => bref(b) + (n > 1 ? ` ×${n}` : "")).join(", ")}</div>` : ""}
     ${res ? `<h3>To gather</h3><table class="mini"><tbody>${res}</tbody></table>` : ""}
     ${p.sites.map((x) => `<h3>Going up: ${bref(x.kind)}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
@@ -447,7 +447,7 @@ function awayCard() {
     const said = events.filter((e) => e.kind === "say" && e.tick > since && e.actors?.[0] === c.id).length;
     return `<h3>${faceOf(c)} ${esc(c.name)}${c.alive ? "" : " ☠️"}</h3>
       <div>${Object.entries(counts).map(([k, n]) => `${EVENT_ICONS[k] || "•"} ${n}`).join(" · ") || "<span class='muted'>little of note</span>"}${said ? ` · 💬 ${said}` : ""}</div>
-      ${big.length ? `<ul class="plain">${big.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${EVENT_ICONS[e.kind] || "•"} ${clip(e.text, 140, linkText)}</li>`).join("")}</ul>` : ""}
+      ${big.length ? `<ul class="plain">${big.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${EVENT_ICONS[e.kind] || "•"} ${clip(e.text, 140, linkText)}${fightLink(e)}</li>`).join("")}</ul>` : ""}
       <div class="muted">Now: ${esc(c.alive ? (c.asleep ? "asleep" : c.activity?.label || "idle") + " at " + (state.places[c.place]?.name || "") : "dead")}</div>`;
   }).join("");
   return `<button class="close" onclick="cardClose()">×</button>

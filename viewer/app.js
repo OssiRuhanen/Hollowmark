@@ -276,7 +276,7 @@ const deadPeople = (fid) => !!lookOf(fid).dead;
 
 function eventRow(e) {
   const who = (e.actors || []).map((a) => state.characters[a]?.name).filter(Boolean);
-  return `<li class="ev ${e.kind}"><span class="t">${clock(e.tick)}</span><span class="i">${EVENT_ICONS[e.kind] || "·"}</span><span class="x">${linkText(e.text)}</span></li>`;
+  return `<li class="ev ${e.kind}"><span class="t">${clock(e.tick)}</span><span class="i">${EVENT_ICONS[e.kind] || "·"}</span><span class="x">${linkText(e.text)}${fightLink(e)}</span></li>`;
 }
 
 // ---------- people ----------
@@ -456,10 +456,10 @@ function deedLines(c, n) {
     const text = (e.text.startsWith(c.name + " ") ? e.text.slice(c.name.length + 1) : e.text).replace(/\.$/, "");
     const last = deeds[deeds.length - 1];
     if (last?.text === text) last.n++;
-    else deeds.push({ tick: e.tick, kind: e.kind, text, n: 1 });
+    else deeds.push({ tick: e.tick, kind: e.kind, text, n: 1, e });
   }
   return deeds.slice(-n).reverse().map((d) => {
-    return `<li><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${clip(d.text, 90, linkText)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
+    return `<li><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${clip(d.text, 90, linkText)}${fightLink(d.e)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
   }).join("");
 }
 

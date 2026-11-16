@@ -358,6 +358,8 @@ pub struct Fight {
     thrown: bool,
     /// Rounds before it ends unsettled: the Old Wyrm stays only for a rush at the treasury.
     pub rounds: u32,
+    /// Each fighter's health as it began, for the site's replay of the blows.
+    start: Vec<f32>,
 }
 
 impl Fight {
@@ -368,7 +370,8 @@ impl Fight {
         for f in fighters.iter_mut().filter(|f| f.person && !f.undead && blessed.contains(&f.side)) {
             f.hallowed = true;
         }
-        Fight { fighters, round: 0, blows: vec![], notes: vec![], thrown: false, rounds: ROUNDS }
+        let start = fighters.iter().map(|f| f.hp).collect();
+        Fight { fighters, round: 0, blows: vec![], notes: vec![], thrown: false, rounds: ROUNDS, start }
     }
 
     fn standing(&self, side: usize) -> Vec<usize> {
@@ -870,7 +873,8 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     let people: Vec<&str> = fight.fighters.iter().filter(|f| f.person).map(|f| f.id.as_str()).collect();
     let data = json!({
         "news_for": news,
-        "fighters": fight.fighters.iter().map(|f| json!({"id": f.id, "name": f.name, "side": f.side, "hp": f.hp, "max": f.max, "out": format!("{:?}", f.out)})).collect::<Vec<_>>(),
+        "fighters": fight.fighters.iter().zip(&fight.start).map(|(f, h0)| json!({"id": f.id, "name": f.name, "side": f.side, "hp0": h0, "hp": f.hp, "max": f.max, "out": format!("{:?}", f.out),
+            "hit": f.hit, "ac": f.ac, "dice": format!("{}d{}{}", f.dice.0, f.dice.1, if f.bonus == 0 { String::new() } else { format!("{:+}", f.bonus) })})).collect::<Vec<_>>(),
         "blows": fight.blows,
     });
     log.push_data(tick, "combat", Some(place), &people, text, data);
