@@ -21978,7 +21978,9 @@ mod tests {
         let mut log = Log::default();
         crate::economy::open_markets(&mut w, &mut log);
         let home = w.factions["ashford"].home.clone();
-        w.markets.get_mut(&home).unwrap().purse = 1000;
+        let m = w.markets.get_mut(&home).unwrap();
+        // Flax is bought at a coin until the market holds 200: this one is glutted.
+        (m.purse, m.stock) = (1000, Bag::from([("flax".to_string(), 200)]));
         let e = w.characters.get_mut("edda").unwrap();
         (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("flax".to_string(), 5)]));
         let sell = Bag::from([("flax".to_string(), 5)]);

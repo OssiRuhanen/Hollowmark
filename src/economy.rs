@@ -139,6 +139,12 @@ pub(crate) fn price_at(content: &Content, held: u32, item: &str) -> u32 {
         return 0;
     }
     let d = &content.caravan;
+    // A good worth a coin priced (1 - 1) = 0, so no market bought or sold water, wheat, wood or flax:
+    // 30 sales of wheat failed in sessions 1593-1653 ("trades nothing of that"), the Library made for
+    // land rotted 110 wheat a dawn with 12 coins in its treasury, and no market held a staple to buy.
+    if def.value == 1 {
+        return ((held as f32) < d.bulk) as u32;
+    }
     if d.bulk > 0.0 && def.value > 1 && def.kind == "material" {
         return (def.value as f32 * 0.5f32.powf((held as f32 - d.bulk).max(0.0) / d.bulk)).round() as u32;
     }
