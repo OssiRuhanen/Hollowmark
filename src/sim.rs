@@ -3358,7 +3358,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     }
     if let Some(k) = v.get("study").and_then(|t| t.as_str()) {
         let k = k.trim().to_lowercase();
-        if k.is_empty() || content.recipes.values().any(|r| r.skill == k) {
+        if k.is_empty() || (content.recipes.values().any(|r| r.skill == k) && !crate::actions::marked_down(c, &k)) {
             c.mind.study = k;
         }
     }

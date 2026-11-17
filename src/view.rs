@@ -2717,7 +2717,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     best.sort_by(|a, b| b.1.total_cmp(a.1));
     // Recipes in full for one's professions; before taking any up, for the four best skills.
     let mut best: Vec<&String> = if c.profession_skills.is_empty() { best.into_iter().take(4).map(|(k, _)| k).collect() } else { crate::actions::top_skills(c) };
-    if !c.mind.study.is_empty() && !best.contains(&&c.mind.study) {
+    if !c.mind.study.is_empty() && !best.contains(&&c.mind.study) && !crate::actions::marked_down(c, &c.mind.study) {
         best.push(&c.mind.study);
     }
     let builder = crate::actions::set_aside(content, c, "build").is_none();
@@ -2803,8 +2803,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     // Every other skill's recipe names ran to 5.9k characters a night (session 471). One needs
     // only to know the work is there and how to take it up.
-    let other: Vec<String> = other.iter().map(|(k, v)| format!("{k} {} ({})", v.len(), crate::actions::skill_level(c, k))).collect();
-    let _ = writeln!(s, "Other lines of work (recipes; your level): {}. To learn one, name its skill in \"study\" and its recipes stand here in full from tomorrow night; to make it your trade, change your trades.", other.join(", "));
+    let other: Vec<String> = other.iter().map(|(k, v)| format!("{k} {} ({}{})", v.len(), crate::actions::skill_level(c, k), if crate::actions::marked_down(c, k) { " ▼" } else { "" })).collect();
+    let fade = if other.iter().any(|o| o.ends_with("▼)")) { "; ▼ your voice lets it fade: no work or lesson teaches it, so do not study it" } else { "" };
+    let _ = writeln!(s, "Other lines of work (recipes; your level{fade}): {}. To learn one, name its skill in \"study\" and its recipes stand here in full from tomorrow night; to make it your trade, change your trades.", other.join(", "));
     s
 }
 

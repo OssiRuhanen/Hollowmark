@@ -6169,6 +6169,14 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if done_today(world, &c, "teach") >= 2 {
                 return Err("you have taught or taken a lesson twice today; again tomorrow".into());
             }
+            // Corvin Shadeblade paid Vex for investigation lessons his player had marked down, and they
+            // taught him nothing, unsaid (the user, Nov 17 2026); a mark is the player's, so it is told, not lifted.
+            if marked_down(&c, &skill) && mine < theirs {
+                return Err(format!("your voice lets {skill} fade: a lesson in it would teach you nothing"));
+            }
+            if marked_down(o, &skill) && mine > theirs {
+                return Err(format!("{}'s voice lets {skill} fade: a lesson in it would teach them nothing", o.name));
+            }
             // Asked of one who knows it better, the lesson goes the other way if they trust the
             // asker: Seraphine Vex, 70, "taught" Aki, 85, performing five times to take the lessons
             // she had paid him for, and Aki, trusting her 5, never thought to give them (session 909).
@@ -14481,7 +14489,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     best3.truncate(3);
     let mut pupils: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for o in others.iter().filter(|o| !o.asleep) {
-        let lead: Vec<&str> = best3.iter().filter(|k| skill_level(c, k) > skill_level(o, k)).map(|k| k.as_str()).collect();
+        let lead: Vec<&str> = best3.iter().filter(|k| skill_level(c, k) > skill_level(o, k) && !marked_down(o, k)).map(|k| k.as_str()).collect();
         if !lead.is_empty() {
             pupils.entry(lead.join(", ")).or_default().push(&o.id);
         }
@@ -21652,6 +21660,21 @@ mod tests {
         ask(&mut w, &mut log).unwrap();
         assert!(skill_level(&w.characters["edda"], "necromancy") > 10);
         assert_eq!(skill_level(&w.characters["aldric"], "necromancy"), 30);
+    }
+
+    // Bug (the user, Nov 17 2026): Corvin paid for investigation lessons his player had marked down,
+    // and they taught him nothing, unsaid; the lesson is refused with the reason.
+    #[test]
+    fn a_lesson_in_a_skill_marked_down_is_refused_with_why() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("aldric").unwrap().skills.insert("necromancy".into(), 30.0 * 30.0);
+        w.characters.get_mut("aldric").unwrap().mind.relations.entry("edda".into()).or_default().trust = 4;
+        w.characters.get_mut("edda").unwrap().marks.insert("necromancy".into(), "down".into());
+        let e = begin(&mut w, &c, "edda", Action::Teach { to: "aldric".into(), skill: "necromancy".into() }, "", &mut log).unwrap_err();
+        assert!(e.contains("fade"), "{e}");
+        let e = begin(&mut w, &c, "aldric", Action::Teach { to: "edda".into(), skill: "necromancy".into() }, "", &mut log).unwrap_err();
+        assert!(e.contains("fade"), "{e}");
     }
 
     // Bug seen in session 132: Mara stored 240 candles, tried again, took them out and stored them again.
