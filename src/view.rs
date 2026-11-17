@@ -943,7 +943,7 @@ fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
         let here: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.place == c.place && o.faction != c.faction && world.has_needs(o)).collect();
         if !here.is_empty() {
             let o = here[(world.tick / 6) as usize % here.len()];
-            let g = world.masked(c, o);
+            let g = world.masked(c, o); let g = g.as_deref();
             let _ = writeln!(s, "Heaven opens your eyes: {} [{}] is one of the risen dead wearing a living face.", g.map_or(&o.name, |g| &g.name), g.map_or(&o.id, |g| &g.alias));
         }
     }
@@ -1494,6 +1494,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let doing = if o.asleep { o.activity.as_ref().map_or("asleep".to_string(), |a| format!("asleep until {:02}:00", crate::state::hour_of(a.ends))) } else { o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone()) };
         // A mask shows its name and people, and nothing one knows of the face behind it.
         let g = world.masked(c, o);
+        let g = g.as_deref();
         let (name, id, faction) = g.map_or((&o.name, &o.id, &o.faction), |g| (&g.name, &g.alias, &g.faction));
         let rel = c.mind.relations.get(&o.id).filter(|_| g.is_none()).map(|r| {
             let feel = if r.feeling.is_empty() { String::new() } else { format!(", {}", r.feeling) };

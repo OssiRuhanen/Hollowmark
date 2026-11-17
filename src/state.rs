@@ -1500,6 +1500,11 @@ pub struct Character {
     /// engine, not the night, which rewrote pried finds away (at most INTEL, oldest first).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub intel: Vec<Intel>,
+    /// One's standing among other peoples, by people (0-100): dealings with their folk and time
+    /// among them unseen raise it, being caught spying or stealing on them burns it. A spy learns
+    /// only what it earns (the user, Nov 17 2026: a spy in a people's home saw everything at once).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub trust: BTreeMap<String, f32>,
     /// Blood one holds against someone, kept by the engine, as the night rewrote trust: Corvin
     /// trusted Rufus 5 after Rufus slew him, and Handyman Pete -2 (w1, Nov 2 2026).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1705,6 +1710,7 @@ impl Character {
             seen: BTreeMap::new(),
             sighted: BTreeMap::new(),
             intel: vec![],
+            trust: BTreeMap::new(),
             grudges: vec![],
         }
     }
@@ -2053,6 +2059,19 @@ pub fn clock(tick: u64) -> String {
 }
 
 /// Skill level from accumulated practice hours: 1h→1, 4h→2, 9h→3, 16h→4 …
+/// Standing a spy needs among a people: KNOWN tells whose homes hold coin; TRUSTED their aims and
+/// each one's plan today; INNER their secret allies and the offers before their council. A gift
+/// raises it 2, a trade 1, a delivered order 2, an hour at their home unmasked COVER.
+pub const STRANGER: &str = "a masked stranger";
+pub const KNOWN: f32 = 10.0;
+pub const TRUSTED: f32 = 30.0;
+pub const INNER: f32 = 60.0;
+pub const COVER: f32 = 0.02;
+
+pub fn trust_name(t: f32) -> &'static str {
+    if t >= INNER { "one of their inner circle" } else if t >= TRUSTED { "trusted" } else if t >= KNOWN { "known" } else { "a stranger" }
+}
+
 pub fn level(xp: f32) -> u32 {
     xp.max(0.0).sqrt().floor() as u32
 }
@@ -2666,9 +2685,17 @@ impl World {
 
     /// How `o` appears to `viewer`: their guise, unless the viewer's eye (investigation) is
     /// sharper by 5 than the wearer's craft (the better of performing and stealth).
-    pub fn masked<'a>(&self, viewer: &Character, o: &'a Character) -> Option<&'a Guise> {
+    /// A mask in the name of one of the viewer's own people is not their face: their kin see a masked
+    /// stranger (the user, Nov 17 2026: Bob went among the Brotherhood as their own Rufus).
+    pub fn masked<'a>(&self, viewer: &Character, o: &'a Character) -> Option<std::borrow::Cow<'a, Guise>> {
         let craft = ["performing", "stealth"].iter().map(|k| level(o.skills.get(*k).copied().unwrap_or(0.0))).max().unwrap_or(0);
-        self.guise(o).filter(|_| viewer.id != o.id && level(viewer.skills.get("investigation").copied().unwrap_or(0.0)) <= craft + 5)
+        let g = self.guise(o).filter(|_| viewer.id != o.id && level(viewer.skills.get("investigation").copied().unwrap_or(0.0)) <= craft + 5)?;
+        Some(if self.kin_of(&viewer.faction, &g.name, &o.id) { std::borrow::Cow::Owned(Guise { name: STRANGER.into(), faction: String::new(), ..g.clone() }) } else { std::borrow::Cow::Borrowed(g) })
+    }
+
+    /// Whether `name` is a living member of people `fid` other than `wearer`.
+    pub fn kin_of(&self, fid: &str, name: &str, wearer: &str) -> bool {
+        self.characters.values().any(|c| c.alive && c.id != wearer && c.faction == fid && c.name.eq_ignore_ascii_case(name.trim()))
     }
 
     /// What calling an undead spirit back at home costs.
@@ -3316,6 +3343,31 @@ impl World {
     /// The tick a truce between two peoples lasts until, if it still holds.
     pub fn truce(&self, a: &str, b: &str) -> Option<u64> {
         self.factions.get(a)?.truces.get(b).copied().filter(|t| *t > self.tick)
+    }
+
+    /// `cid`'s standing among people `fid`; a mask is a stranger's face, known to no one.
+    pub fn trust(&self, cid: &str, fid: &str) -> f32 {
+        self.characters.get(cid).filter(|c| self.guise(c).is_none()).and_then(|c| c.trust.get(fid)).copied().unwrap_or(0.0)
+    }
+
+    /// Two of different peoples dealt with each other unmasked: each stands a little better among the other's.
+    pub fn befriend(&mut self, a: &str, b: &str, by: f32) {
+        let (Some(x), Some(y)) = (self.characters.get(a), self.characters.get(b)) else { return };
+        if x.faction == y.faction || self.guise(x).is_some() || self.guise(y).is_some() {
+            return;
+        }
+        let (fa, fb) = (x.faction.clone(), y.faction.clone());
+        for (id, f) in [(a, fb), (b, fa)] {
+            let t = self.characters.get_mut(id).unwrap().trust.entry(f).or_default();
+            *t = (*t + by).min(100.0);
+        }
+    }
+
+    /// Caught at work against people `fid` with one's own face: their trust is gone.
+    pub fn burn(&mut self, cid: &str, fid: &str) {
+        if let Some(c) = self.characters.get_mut(cid).filter(|c| c.guise.as_ref().is_none_or(|g| self.tick >= g.until)) {
+            c.trust.remove(fid);
+        }
     }
 
     pub fn is_hostile(&self, a: &str, b: &str) -> bool {

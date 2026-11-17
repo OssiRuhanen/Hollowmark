@@ -1551,6 +1551,7 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
     let done = if o.pay_later_hours > 0 { format!("{from_name} gets {want} now and owes {to_name} {give} within {}h", o.pay_later_hours) } else { format!("{to_name} got {give}, {from_name} got {want}") };
     let (place, how) = if o.bird { (None, "seal it by bird") } else { (Some(here.as_str()), "shake on it") };
     log.push(tick, "trade", place, &[&o.from, &o.to], format!("{to_name} and {from_name} {how}; {done}."));
+    world.befriend(&o.from, &o.to, 1.0);
     Ok(())
 }
 
@@ -3071,7 +3072,7 @@ pub fn patrol_foe(world: &World, content: &Content, c: &Character) -> Option<Str
     };
     let mine = able(&c.faction, &c.id);
     others.iter()
-        .filter(|o| !senseless(o) && !in_sanctuary(o) && world.is_hostile(world.masked(c, o).map_or(&o.faction, |g| &g.faction), &c.faction))
+        .filter(|o| !senseless(o) && !in_sanctuary(o) && world.is_hostile(world.masked(c, o).as_deref().map_or(&o.faction, |g| &g.faction), &c.faction))
         .map(|o| (crate::combat::chance(&[side(&c.faction, c, 0, &mine), side(&o.faction, o, 1, &able(&o.faction, &o.id))].concat()), o.id.clone()))
         .filter(|(p, _)| *p >= PATROL_ODDS)
         .max_by(|a, b| a.0.total_cmp(&b.0))
@@ -5682,7 +5683,21 @@ fn stored_step(text: &mut String) {
 /// are delivered by `complete`. Talk is run by the simulation (it needs minds).
 pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
     let a = action.clone();
-    as_guest(world, cid, &a, |w| begin_here(w, content, cid, action, why, log))
+    let orderer = match &a { Action::Deliver { order } => world.orders.iter().find(|o| o.id == *order).map(|o| o.by.clone()), _ => None };
+    as_guest(world, cid, &a, |w| begin_here(w, content, cid, action, why, log))?;
+    if let Some(by) = orderer {
+        world.befriend(cid, &by, 2.0);
+    }
+    // Dealings across peoples build trust between them (a spy's way in).
+    match &a {
+        Action::Give { to, .. } if world.characters.contains_key(to) => world.befriend(cid, to, 2.0),
+        Action::Buy { from, .. } if !from.is_empty() => {
+            let from = find_char(world, from);
+            world.befriend(cid, &from, 1.0)
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
@@ -12227,6 +12242,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         let off = unmask(world, cid);
         let clanking = burden(&world.characters[cid], content).1.map_or(String::new(), |k| format!(" in clanking {}", content.item_name(k)));
         let held = held_or_slipped(world, content, cid, worth, log);
+        if let Some(f) = victim_faction.clone().or_else(|| world.characters.get(from).map(|v| v.faction.clone())) {
+            world.burn(cid, &f);
+        }
         log.push(tick, "steal", Some(&here), &seen_by, format!("{} catches {me}{clanking} trying to steal {} from {victim_name}{off}{tools}{pays}{barred}, and all will know them as a thief for a week{held}!", cap_first(&catcher_name), bag_text_coins(content, items)));
         let wronged: Vec<String> = match &victim_faction {
             Some(fid) => world.characters.values().filter(|c| &c.faction == fid).map(|c| c.id.clone()).collect(),
@@ -12808,6 +12826,8 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
             }
         }
         let (me, off) = (world.char_name(cid), unmask(world, cid));
+        let f = world.characters[&owner].faction.clone();
+        world.burn(cid, &f);
         let held = held_or_slipped(world, content, cid, worth, log);
         log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} breaking into {victim} for {}{off} and takes the {} off them; they pay {pay} coins for it, and all will know them as a thief for a week{held}!", world.char_name(&catcher), bag_text_coins(content, &items), content.item_name(&k)));
         return Ok(());
@@ -14843,7 +14863,7 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let (mut odds, mut down): (BTreeMap<String, Vec<&str>>, Vec<&str>) = (BTreeMap::new(), vec![]);
     let (mut together, mut allies): (BTreeMap<String, Vec<&str>>, Vec<&str>) = (BTreeMap::new(), vec![]);
     // A masked one is an enemy only if the people they pass as are.
-    for o in others.iter().filter(|o| world.is_hostile(world.masked(c, o).map_or(&o.faction, |g| &g.faction), &c.faction)) {
+    for o in others.iter().filter(|o| world.is_hostile(world.masked(c, o).as_deref().map_or(&o.faction, |g| &g.faction), &c.faction)) {
         if senseless(o) {
             down.push(&o.id);
             continue;
@@ -15641,7 +15661,10 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     // Those hidden in a hideout watch too: they see everyone (Oct 29 2026: they never caught a spy).
     let eyes: Vec<Character> = world.characters.values().filter(|o| o.alive && o.place == c.place && !travelling(o) && o.faction == fid && !o.asleep).cloned().collect();
     let sharp = eyes.iter().map(|o| skill_level(o, "investigation")).max().unwrap_or(0);
-    let odds = ((0.5 + 0.03 * (skill_level(&c, "stealth") + skill_level(&c, "investigation")) as f64 - 0.08 * eyes.len() as f64 - 0.02 * sharp as f64).clamp(0.15, 0.9) + insight(world, content, &c.faction)).min(0.95);
+    // A stranger is watched; one they know goes about their home unremarked.
+    let trust = world.trust(cid, &fid);
+    let eased = if trust >= INNER { 0.2 } else if trust >= TRUSTED { 0.1 } else if trust >= KNOWN { 0.0 } else { -0.15 };
+    let odds = ((0.5 + eased + 0.03 * (skill_level(&c, "stealth") + skill_level(&c, "investigation")) as f64 - 0.08 * eyes.len() as f64 - 0.02 * sharp as f64).clamp(0.15, 0.9) + insight(world, content, &c.faction)).min(0.95);
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "stealth", 2.0);
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "investigation", 1.0);
     let me = c.name.clone();
@@ -15649,7 +15672,9 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
         if let Some(o) = eyes.first() {
             let seen = world.masked(o, &c).map_or(c.name.clone(), |g| g.name.clone());
             log.push(world.tick, "pry", None, &[o.id.as_str()], format!("{} catches {seen} spying on {}'s stores and council.", o.name, f.name));
-            return Ok(format!("{me} spies on {} and {} catches them at it.", f.name, o.name));
+            let burnt = trust >= KNOWN && world.guise(&c).is_none();
+            world.burn(cid, &fid);
+            return Ok(format!("{me} spies on {} and {} catches them at it{}.", f.name, o.name, if burnt { "; the trust they had among them is gone" } else { "" }));
         }
         return Ok(format!("{me} spies on {} but learns little yet: doors shut, nobody talks.", f.name));
     }
@@ -15672,16 +15697,29 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     let sworn: Vec<&str> = f.secret.iter().filter(|_| !shut).map(|x| people_name(world, x)).collect();
     let offers: Vec<String> = f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })).map(|p| motion_text(world, content, &p.motion)).collect();
     let guard = guard_of(world, content, &fid);
-    let text = format!("{}, spied on {}: {}{}{guards} guards and minions, {home} at home; their store's defense about {} (walls {}, counted three times in a raid); coins in homes: {}; aims: {}; their plans: {}.",
+    // What one learns is what they let one near: a stranger counts guards and walls (the user, Nov 17 2026).
+    let inner = trust >= INNER;
+    let sworn: Vec<&str> = sworn.into_iter().filter(|_| inner).collect();
+    let offers: Vec<String> = offers.into_iter().filter(|_| inner).collect();
+    let mut text = format!("{}, spied on {}: {}{}{guards} guards and minions, {home} at home; their store's defense about {} (walls {}, counted three times in a raid)",
         f.name, clock(world.tick),
         if sworn.is_empty() { String::new() } else { format!("secretly sworn allies of {}; ", sworn.join(", ")) },
         if offers.is_empty() { String::new() } else { format!("before their council: {}; ", offers.join("; ")) },
-        guard.defense, guard.walls,
-        if purses.is_empty() { "none".into() } else { purses.join(", ") },
-        if aims.is_empty() { "none".into() } else { short(&aims.join("; "), 160) }, plans.join("; "));
-    let pacts = f.secret.iter().filter(|_| !shut).map(|x| pact_key(&fid, x)).collect();
+        guard.defense, guard.walls);
+    if trust >= KNOWN {
+        text += &format!("; coins in homes: {}", if purses.is_empty() { "none".into() } else { purses.join(", ") });
+    }
+    if trust >= TRUSTED {
+        text += &format!("; aims: {}; their plans: {}", if aims.is_empty() { "none".into() } else { short(&aims.join("; "), 160) }, plans.join("; "));
+    }
+    text += ".";
+    let more = if inner { String::new() } else {
+        let next = if trust >= TRUSTED { "their secret allies and council" } else if trust >= KNOWN { "their aims and plans" } else { "whose homes hold coin" };
+        format!(" You are {} to them (trust {:.0}); {next} you learn once they trust you more: deal with their folk unmasked, and keep among them uncaught.", trust_name(trust), trust)
+    };
+    let pacts = f.secret.iter().filter(|_| !shut && inner).map(|x| pact_key(&fid, x)).collect();
     world.note(cid, Intel { tick: world.tick, about: fid.clone(), text: text.clone(), pacts, from: None, guard: Some(guard) }, true, content);
-    Ok(format!("{me} spies unseen on {text}"))
+    Ok(format!("{me} spies unseen on {text}{more}"))
 }
 
 /// A theft here this week that this person may still unravel: not their own people's (they know that work,
@@ -15840,6 +15878,36 @@ mod tests {
         }
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Rule (the user, Nov 17 2026): a spy learns only what a people's trust lets it near, and one caught
+    // with its own face loses that trust; a mask in the name of one of a people's own fools none of them.
+    #[test]
+    fn a_spy_learns_what_trust_allows() {
+        let (mut w, c) = world();
+        let fid = w.characters["edda"].faction.clone();
+        let (host, home) = w.factions.iter().find(|(f, _)| **f != fid).map(|(f, p)| (f.clone(), p.home.clone())).unwrap();
+        for o in w.characters.values_mut().filter(|o| o.faction == host) {
+            o.asleep = true;
+        }
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home.clone();
+        e.skills.insert("stealth".into(), 1e4);
+        let mut log = Log::default();
+        let mut unseen = |w: &mut World| (0..500).map(|_| spy(w, &c, "edda", &mut log).unwrap()).find(|t| t.contains("spies unseen")).unwrap();
+        let t = unseen(&mut w);
+        assert!(!t.contains("coins in homes") && !t.contains("their plans") && t.contains("a stranger to them"), "{t}");
+        w.characters.get_mut("edda").unwrap().trust.insert(host.clone(), TRUSTED);
+        let t = unseen(&mut w);
+        assert!(t.contains("coins in homes") && t.contains("their plans") && !t.contains("a stranger"), "{t}");
+        w.burn("edda", &host);
+        assert_eq!(w.trust("edda", &host), 0.0);
+        let kin = w.characters.values().find(|o| o.faction == host).unwrap().clone();
+        w.characters.get_mut("edda").unwrap().guise = Some(Guise { name: kin.name.clone(), alias: "stranger1".into(), faction: host.clone(), until: u64::MAX });
+        let e = w.characters["edda"].clone();
+        assert_eq!(w.masked(&kin, &e).unwrap().name, STRANGER);
+        let other = w.characters.values().find(|o| o.faction != host && o.id != "edda").unwrap().clone();
+        assert_eq!(w.masked(&other, &e).unwrap().name, kin.name);
     }
 
     #[test]

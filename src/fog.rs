@@ -15,6 +15,11 @@ const PRIVATE: &[&str] = &[
     "whisper", "stash", "steal", "pry", "investigate", "spell", "invent", "failed", "council", "command", "minion_idle", "upkeep", "armoury", "poison",
     "meeting", "deal", "oath", "band", "secret", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_broken", "manage", "discovered",
 ];
+/// Lines at another people's home its folk keep to those they trust: their store's comings and goings
+/// to one KNOWN, their orders and minions' work to one TRUSTED (the user, Nov 17 2026: a spy standing
+/// in a home saw its whole store at once). A stranger there sees the rest: who comes, works, talks.
+const KNOWN_LINES: &[&str] = &["withdraw", "deposit", "supply", "wagon"];
+const TRUSTED_LINES: &[&str] = &["order", "minion_work", "minion_move", "company"];
 /// A character's whispers: only the people whose players send them read them.
 const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "paths"];
 /// What anyone may know of a stranger out of sight, and more when one of the people stands by them.
@@ -33,6 +38,8 @@ pub struct Eyes {
     /// Others at their own people's hideout, unseen as in play: the mirror showed them and their
     /// doings to any people standing there (Oct 29 2026).
     veiled: BTreeSet<String>,
+    /// Others' homes where the people's eyes stand: the hosts and the best trust of those there.
+    guests: BTreeMap<String, (BTreeSet<String>, f32)>,
 }
 
 impl Eyes {
@@ -55,7 +62,11 @@ impl Eyes {
             .map(|(pid, _)| pid.clone())
             .collect();
         let veiled = world.characters.values().filter(|c| Some(c.faction.as_str()) != people && world.hideout(&c.faction, &c.place)).map(|c| c.id.clone()).collect();
-        Eyes { people: people.map(String::from), members, here, known, veiled }
+        let guests = world.factions.iter().filter(|(f, h)| Some(f.as_str()) != people && here.contains(&h.home)).map(|(f, h)| {
+            let trust = members.iter().filter(|m| { let c = &world.characters[*m]; c.alive && c.place == h.home && !crate::actions::travelling(c) }).map(|m| world.trust(m, f)).fold(0.0, f32::max);
+            (h.home.clone(), (world.characters.values().filter(|c| &c.faction == f).map(|c| c.id.clone()).collect(), trust))
+        }).collect();
+        Eyes { people: people.map(String::from), members, here, known, veiled, guests }
     }
 
     fn ours(&self, id: &str) -> bool {
@@ -64,7 +75,10 @@ impl Eyes {
 
     /// Does this people see the line: its own did it, or it happened where they stand.
     pub fn sees(&self, e: &Event) -> bool {
-        let unseen = !e.actors.is_empty() && e.actors.iter().all(|a| self.veiled.contains(a));
+        let unseen = !e.actors.is_empty() && e.actors.iter().all(|a| self.veiled.contains(a))
+            || e.place.as_ref().and_then(|p| self.guests.get(p)).is_some_and(|(hosts, t)| {
+                e.actors.iter().any(|a| hosts.contains(a)) && (KNOWN_LINES.contains(&e.kind.as_str()) && *t < crate::state::KNOWN || TRUSTED_LINES.contains(&e.kind.as_str()) && *t < crate::state::TRUSTED)
+            });
         e.actors.iter().any(|a| self.ours(a)) || (!PRIVATE.contains(&e.kind.as_str()) && !unseen && e.place.as_ref().is_some_and(|p| self.here.contains(p)))
     }
 }
@@ -169,8 +183,10 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
                 let mut m = keep(c, IN_SIGHT);
                 m["activity"] = keep(&c["activity"], &["label", "action", "started", "ends"]);
                 m["id"] = json!(g.alias);
-                m["name"] = json!(g.name);
-                m["faction"] = json!(g.faction);
+                // A mask in the name of one of their own does not fool the people (state::masked).
+                let kin = eyes.people.as_deref().is_some_and(|p| world.kin_of(p, &g.name, id));
+                m["name"] = json!(if kin { crate::state::STRANGER } else { g.name.as_str() });
+                m["faction"] = json!(if kin { "" } else { g.faction.as_str() });
                 m["alive"] = json!(true);
                 m["species"] = c["species"].clone();
                 chars.insert(g.alias.clone(), m);
@@ -295,6 +311,28 @@ mod tests {
         let at = |kind: &str| Event { tick: 1, kind: kind.into(), place: Some("ashford".into()), actors: vec!["grist".into()], text: String::new(), data: Value::Null };
         assert!(eyes.shows(&at("crafted")) && !eyes.shows(&at("steal")));
         assert!(!Eyes::of(&w, None).shows(&at("crafted")));
+    }
+
+    // Rule (the user, Nov 17 2026: a spy in the Brotherhood's home saw all at once): at another people's
+    // home their store's comings and goings show only to one they know; a mask in the name of one of a
+    // people's own shows to that people as a masked stranger.
+    #[test]
+    fn a_guest_sees_a_hosts_store_only_by_its_trust() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("grist").unwrap().place = home.clone();
+        let at = |kind: &str| Event { tick: 1, kind: kind.into(), place: Some(home.clone()), actors: vec!["edda".into()], text: String::new(), data: Value::Null };
+        assert!(Eyes::of(&w, Some("vel")).shows(&at("crafted")) && !Eyes::of(&w, Some("vel")).shows(&at("withdraw")));
+        w.characters.get_mut("grist").unwrap().trust.insert("ashford".into(), crate::state::KNOWN);
+        assert!(Eyes::of(&w, Some("vel")).shows(&at("withdraw")) && !Eyes::of(&w, Some("vel")).shows(&at("order")));
+        let edda = w.characters["edda"].name.clone();
+        w.characters.get_mut("grist").unwrap().guise = Some(crate::state::Guise { name: edda.clone(), alias: "stranger1".into(), faction: "ashford".into(), until: u64::MAX });
+        let seen = |by: &str| view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some(by)))["characters"]["stranger1"]["name"].clone();
+        assert_eq!(seen("ashford"), crate::state::STRANGER);
+        let v = Eyes::of(&w, Some("vel"));
+        assert!(!v.shows(&at("withdraw")), "a masked guest is a stranger: its trust is not its face's");
     }
 
     // Rule: a secret alliance stays off every other people's page until one of them finds it out.

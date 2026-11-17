@@ -565,6 +565,15 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     if !stuck.is_empty() {
         let _ = writeln!(s, "- In need (hunger or thirst > 80): {}", stuck.join(", "));
     }
+    // Who stands well among other peoples: what a spy may learn of them (fog, actions::spy).
+    let _ = writeln!(s, "\n## Trust among other peoples (known 10, trusted 30, inner 60)\n");
+    for fid in world.factions.keys() {
+        let mut by: Vec<(f32, &str)> = world.characters.values().filter(|c| c.alive).filter_map(|c| c.trust.get(fid).filter(|t| **t >= 1.0).map(|t| (*t, c.name.as_str()))).collect();
+        by.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let top: Vec<String> = by.iter().take(6).map(|(t, n)| format!("{n} {t:.0}")).collect();
+        let known = by.iter().filter(|(t, _)| *t >= crate::state::KNOWN).count();
+        let _ = writeln!(s, "- among {}: {} known or better; {}", world.factions[fid].name, known, if top.is_empty() { "none".into() } else { top.join(", ") });
+    }
     // What the craft wakes deepen: each people's paths, and whether what a rank opens is made.
     let _ = writeln!(s, "\n## Paths (rank; hall level; * what the folk are made for; open: last made)\n");
     for fid in world.factions.keys() {

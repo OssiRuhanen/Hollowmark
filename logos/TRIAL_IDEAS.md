@@ -26,6 +26,11 @@ Paths (content/paths.json, Nov 16 2026) are new: whether peoples specialise, rai
 what a rank opens is open (health "## Paths"). Ossi accepted a price rise for buildings off a
 people's top two paths, not built: try it if peoples keep building a little of everything.
 
+Trust (Nov 17 2026) is new: a spy learns of a people only what its trust among them allows (known
+10, trusted 30, inner 60; state.rs KNOWN/TRUSTED/INNER/COVER, health "## Trust among other
+peoples"). Ossi wants a spy's cover to take weeks of real time to build and one catch to burn it.
+If no one reaches known in a few days, or spies reach inner in a day, the gains are the lever.
+
 Prefer an idea that changes why characters choose, not what they are told: a rule, a cost, a
 reward, a need, a danger. One idea, buildable within a day's work, whose effect can show within
 one session (96 hours of play). The Diablo-style itemisation and combat overhaul is being made

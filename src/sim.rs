@@ -486,6 +486,13 @@ impl<'a> Sim<'a> {
             }
             // Outside the needs: the dead never ate, so a feast's mend and vigour lasted them forever (Oct 29 2026).
             c.boons.retain(|_, n| { *n -= 1; *n > 0 });
+            // An hour among another people at their home, unmasked and not at war with them, builds their trust.
+            let host = self.world.factions.iter().find(|(f, p)| p.home == self.world.characters[&id].place && **f != self.world.characters[&id].faction).map(|(f, _)| f.clone());
+            if let Some(f) = host.filter(|f| { let c = &self.world.characters[&id]; !actions::travelling(c) && self.world.guise(c).is_none() && !self.world.is_hostile(f, &c.faction) }) {
+                let t = self.world.characters.get_mut(&id).unwrap().trust.entry(f).or_default();
+                *t = (*t + crate::state::COVER).min(100.0);
+            }
+            let c = self.world.characters.get_mut(&id).unwrap();
             if has_needs {
                 // The gaol feeds those it holds, bread and water enough to bring the starving round:
                 // one taken at hunger 100 starved in gaol, unable to act (review of Oct 23).
@@ -3139,6 +3146,7 @@ fn ask_turn(world: &World, brain: &dyn Brain, fight: &combat::Fight, i: usize, o
 fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> String {
     let o = &world.characters[other];
     let g = world.masked(c, o);
+    let g = g.as_deref();
     let mut rel = c.mind.relations.get(other).filter(|_| g.is_none()).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
     // What is owed and what already changed hands today, so a debt is not paid twice.
     for k in world.contracts.iter().filter(|k| k.status != Deal::Fulfilled) {
