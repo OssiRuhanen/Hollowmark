@@ -3764,23 +3764,12 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             theirs.entry(p).or_default().insert(world.factions.get(&o.faction).map_or("no people", |x| &x.name));
         }
     }
-    // What wastes past HOARD of a kind, dearest loss first: a reason to sell, give or work it up.
-    let rot = |bag: &Bag| crate::economy::rotting(content, bag).into_iter().take(3).map(|(k, n, l)| format!("{n} {} -{l}", content.item_name(&k))).collect::<Vec<_>>();
-    let plenty = rot(&f.stockpile);
-    let mut mine = c.chest.clone();
-    for b in world.places.values().flat_map(|p| &p.buildings).filter(|b| b.owner.as_deref() == Some(c.id.as_str())) {
-        for (k, n) in &b.stash {
-            bag_add(&mut mine, k, *n);
-        }
-    }
-    let mine = rot(&mine);
+    let mut plenty: Vec<(&String, &u32)> = f.stockpile.iter().filter(|(k, _)| *k != COINS).collect();
+    plenty.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+    let plenty: Vec<String> = plenty.into_iter().take(3).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect();
     let lack: Vec<String> = theirs.iter().map(|(p, by)| format!("{p} ({})", by.iter().copied().collect::<Vec<_>>().join(", "))).collect();
-    if !lack.is_empty() {
-        let _ = writeln!(s, "Trades only others keep: {}.", lack.join(", "));
-    }
-    if !plenty.is_empty() || !mine.is_empty() {
-        let at = |l: Vec<String>, w: &str| if l.is_empty() { String::new() } else { format!(" {w}: {}.", l.join(", ")) };
-        let _ = writeln!(s, "Rotting each dawn (past {} of a kind){}{}", crate::economy::HOARD, at(plenty, "in your people's store"), at(mine, "in your chest and home"));
+    if !lack.is_empty() || !plenty.is_empty() {
+        let _ = writeln!(s, "Trade: trades none of yours keeps, and who does: {}. Most plentiful in your store: {}.", if lack.is_empty() { "none".into() } else { lack.join(", ") }, if plenty.is_empty() { "nothing".into() } else { plenty.join(", ") });
     }
     s
 }

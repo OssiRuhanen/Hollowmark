@@ -448,25 +448,6 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let caravan = events.iter().filter(|e| e.kind == "market" && e.actors.len() == 1).count();
     let _ = writeln!(s, "- Finished: {} gathers, {} crafts, {} buildings, {} trades between people ({} buys at stalls and packs, {} offers taken), {} debts repaid, {} raids.", done("gathered"), done("crafted"), done("built"), buys.len() + done("trade") as usize, buys.len(), done("trade"), done("debt_paid"), done("raid"));
     let _ = writeln!(s, "- Market: {} buys from others' stalls and packs ({across} across peoples{}), {caravan} with the caravan; {} offers made, {} declined; {} wagon deliveries of wanted goods to other peoples ({} coins).", buys.len(), if coins > 0 { format!(", {coins} coins") } else { String::new() }, done("offer"), done("decline"), done("delivery") / 2, events.iter().filter(|e| e.kind == "delivery").filter_map(|e| e.data["coins"].as_u64()).sum::<u64>() / 2);
-    // Hoards rot (economy::HOARD): what each people lost, and whether its folk sold, listed or gave
-    // the wasting kinds (matched by name in the deed's text) rather than let them go.
-    let mut rotted: BTreeMap<String, (u64, u64, BTreeSet<String>)> = BTreeMap::new();
-    for e in events.iter().filter(|e| e.kind == "spoiled") {
-        let r = rotted.entry(e.data["faction"].as_str().unwrap_or("?").to_string()).or_default();
-        for (k, n) in e.data["lost"].as_object().into_iter().flatten() {
-            r.0 += n.as_u64().unwrap_or(0);
-            r.2.insert(content.item_name(k));
-        }
-        r.1 += e.data["value"].as_u64().unwrap_or(0);
-    }
-    if !rotted.is_empty() {
-        let line: Vec<String> = rotted.iter().map(|(fid, (n, v, kinds))| {
-            let theirs = |e: &&crate::events::Event| e.actors.first().and_then(|a| world.characters.get(a)).is_some_and(|c| &c.faction == fid) && kinds.iter().any(|k| e.text.contains(k.as_str()));
-            let moved = |k: &str| events.iter().filter(|e| e.kind == k).filter(theirs).count();
-            format!("{} {n} goods ({v} coins; their folk sold {}, listed {}, gave {} of those kinds)", world.factions.get(fid).map_or(fid.as_str(), |f| &f.name), moved("market"), moved("stall"), moved("give"))
-        }).collect();
-        let _ = writeln!(s, "- Hoards rotted: {}.", line.join("; "));
-    }
     // A building planned night after night and never finished (crafts recur by nature).
     let mut carried: BTreeMap<(String, String), u32> = BTreeMap::new();
     for n in &nights {

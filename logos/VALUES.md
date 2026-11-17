@@ -52,7 +52,9 @@ They change as he plays: a newer word of his outweighs an older line here.
 Diseases and plagues; regrowth rules the models will not grasp; diet systems (food boons yes);
 wandering masters; debt trading (removed Oct 28); robbing the caravan; nested day choices;
 gpt-oss; permanent death of players' characters; extra defender protection (Nov 15); stories
-tab and chronicler (removed Oct 29); training on Luna or Claude outputs.
+tab and chronicler (removed Oct 29); training on Luna or Claude outputs; hoards that rot or
+waste (Nov 17: gathering much is fun, and a people preparing for something may need thousands
+of wood).
 
 ## How he likes change
 
