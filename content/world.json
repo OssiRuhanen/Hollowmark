@@ -266,6 +266,11 @@
                  "resources": [ { "item": "stone", "stock": 240, "max": 240, "regen_per_day": 16, "hours_per_unit": 0.5, "skill": "mining", "held": true, "source": "the kings' fallen walls (the land's own, 16 a day)" },
                                 { "item": "ashlar", "stock": 24, "max": 24, "regen_per_day": 2, "hours_per_unit": 2, "skill": "mining", "held": true, "source": "whole dressed blocks of the hall (the land's own)" },
                                 { "item": "grave_gold", "stock": 20, "max": 20, "regen_per_day": 0.5, "hours_per_unit": 1.5, "skill": "digging", "held": true, "source": "the kings' gilding in the rubble (the land's own)" } ] },
+    "drownedcarrack": { "name": "The Drowned Carrack", "x": 5, "y": -15, "kind": "wreck", "plots": 1,
+                 "description": "The great winter ebb has bared the masts of a far-port carrack that went down on the reef south of the Whale-Fall long ago, her hold still sealed: waxed bales of linen, chests of sea-silk and pigs of iron ballast. The hold lies under the water: it is worked only from a boat or a diving bell, and what is raised is gone for good. Her drowned crew keep her still. No people holds her.",
+                 "resources": [ { "item": "linen", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 1.5, "skill": "seafaring", "tool": true, "source": "waxed bales of far-port linen in the drowned hold (never refill)" },
+                                { "item": "silk", "stock": 12, "max": 12, "regen_per_day": 0, "hours_per_unit": 4, "skill": "seafaring", "tool": true, "source": "chests of sea-silk in the captain's cabin (never refill)" },
+                                { "item": "iron_ingot", "stock": 30, "max": 30, "regen_per_day": 0, "hours_per_unit": 2, "skill": "seafaring", "tool": true, "source": "pigs of iron ballast in the bilge (never refill)" } ] },
     "smouldermoss": { "name": "The Smoulder-Moss", "x": 5.8, "y": 3.8, "kind": "bog", "plots": 1,
                  "description": "A peat moss south of the Crossroads and east of Mirelake where summer lightning set the peat alight, and the fire still creeps under it: where it burns out the moss is left as black peat-char a smith can fire a forge with, and as the bog sinks it bares the folk it swallowed long ago, torcs still at their throats. Some of the bared sleepers get up. It gives a little more every day: whoever holds the moss holds fuel, bones and a trickle of gold. No people holds it yet.",
                  "resources": [ { "item": "charcoal", "stock": 40, "max": 60, "regen_per_day": 6, "hours_per_unit": 4, "skill": "digging", "source": "peat-char cut where the fire has burned out (6 a day)" },
@@ -367,7 +372,8 @@
     ["greenwood", "oakmoss"], ["wolfcairn", "oakmoss"], ["eelgarth", "oakmoss"],
     ["kingsbarrow", "lowwater"], ["lowwater", "reevesluice"], ["barrow", "reevesluice"], ["redhand", "reevesluice"],
     ["kingsbarrow", "wyrmlair"],
-    ["mirelake", "sunderedhall"], ["wyrmbed", "sunderedhall"], ["splitcrag", "sunderedhall"]
+    ["mirelake", "sunderedhall"], ["wyrmbed", "sunderedhall"], ["splitcrag", "sunderedhall"],
+    ["whalefall", "drownedcarrack"], ["pearlshoals", "drownedcarrack"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
