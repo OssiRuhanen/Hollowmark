@@ -14,10 +14,17 @@ They change as he plays: a newer word of his outweighs an older line here.
   lack; diplomacy, war and peace each with weight. (Oct 25, Nov 8)
 - **Surprise and long arcs** over steady output: schemes, betrayals, weddings, secret pacts,
   quests that take months to solve. A world that only works is dull. (Oct 22, Nov 2, Nov 6)
-- **Scarcity is good.** A bottleneck (iron, planks, stone) makes people choose and trade;
+- **Scarcity is good** in rare things. A bottleneck (iron, planks, stone) makes people choose and trade;
   do not mend it away. Abundance is the more common fault. (Oct 17, Oct 21, Oct 25)
 - **Things have consequences**: a killing, a raid, a theft should leave something behind that
   others answer and players can trace. (Nov 2)
+- **Big piles want big sinks, not rot**: gathering much is fun, and a people preparing for
+  something may need thousands of wood. Answer a glut with late work that spends it and is worth
+  having: great works that rise without end at a rising price, each with its own effects beside
+  rank and renown, master works, other peoples' demand. Never rot, caps or waste. (Nov 17)
+- **New goods for high skill**: masters need things only they can get (finds at 50, 60, 80, 90...
+  of a gathering), each wanted by a great work or a master work, so a high skill is worth
+  reaching and its finds are traded. (Nov 17)
 - **Content up to skill 100**: masters need reachable late-game work just past their level, not
   more novice recipes; prune and deepen before adding. (Oct 29, Nov 5, Nov 10: polish, not new)
 

@@ -393,5 +393,7 @@
   "bind_mending_glamour": {"inputs": {"rough_garnet": 1, "candle": 3}, "outputs": {}, "rite": {"renew": 10}, "hours": 2, "skill": "magery", "min_skill": 25},
   "raise_ward_circle": {"inputs": {"rough_garnet": 1, "salt": 3, "candle": 2}, "outputs": {}, "rite": {"guard": 2, "hours": 12}, "hours": 1, "skill": "magery", "min_skill": 30},
   "call_stone_seam": {"inputs": {"garnet": 1, "salt": 2, "candle": 2}, "outputs": {}, "rite": {"seam": 80}, "hours": 4, "skill": "magery", "min_skill": 35},
-  "etch_rune_pick": {"inputs": {"pickaxe": 1, "rough_garnet": 1, "candle": 2}, "outputs": {"rune_pick": 1}, "hours": 3, "skill": "magery", "min_skill": 30}
+  "etch_rune_pick": {"inputs": {"pickaxe": 1, "rough_garnet": 1, "candle": 2}, "outputs": {"rune_pick": 1}, "hours": 3, "skill": "magery", "min_skill": 30},
+  "forge_deepsilver_blade": {"inputs": {"deepsilver": 2, "steel": 4, "amberheart": 1, "leather": 1, "charcoal": 20}, "outputs": {"deepsilver_blade": 1}, "hours": 8, "skill": "smithing", "station": "forge", "min_skill": 80},
+  "carve_stormwood_bow": {"inputs": {"stormwood": 1, "isinglass": 2, "rope": 2, "plank": 20}, "outputs": {"stormwood_bow": 1}, "hours": 8, "skill": "carpentry", "min_skill": 80}
 }

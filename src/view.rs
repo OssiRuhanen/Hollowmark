@@ -2744,11 +2744,15 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     // A builder read every building past their hand in full as well (Nov 2 2026): named only.
     let hand = crate::actions::skill_level(c, "building");
-    let beyond_b: Vec<String> = content.buildings.iter().filter(|(bid, b)| builder && ours(&b.factions) && !goal_build(bid) && !standing.contains(&bid.as_str()) && b.min_skill > hand).map(|(bid, b)| format!("{bid} ({})", b.min_skill)).collect();
+    // One a path's rank has not opened yet is named only, with the rank: nine great works in full
+    // would have added 2,700 characters to every builder's night (Nov 17 2026).
+    let shut = |b: &crate::content::BuildingDef| b.path_rank > 0 && b.path.as_ref().is_some_and(|p| world.path_rank(content, &c.faction, p) < b.path_rank);
+    let beyond_b: Vec<String> = content.buildings.iter().filter(|(bid, b)| builder && ours(&b.factions) && !goal_build(bid) && !standing.contains(&bid.as_str()) && (b.min_skill > hand || shut(b)))
+        .map(|(bid, b)| if shut(b) { format!("{bid} ({} rank {})", b.path.as_deref().unwrap_or(""), b.path_rank) } else { format!("{bid} ({})", b.min_skill) }).collect();
     if !beyond_b.is_empty() {
-        let _ = writeln!(s, "Beyond your building skill yet: {}.", beyond_b.join(", "));
+        let _ = writeln!(s, "Beyond your building skill or your people's path rank yet: {}.", beyond_b.join(", "));
     }
-    for (bid, b) in content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && (goal_build(bid) || builder && !standing.contains(&bid.as_str()) && b.min_skill <= hand)) {
+    for (bid, b) in content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && (goal_build(bid) || builder && !standing.contains(&bid.as_str()) && b.min_skill <= hand && !shut(b))) {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
             req.push(format!("building {}", b.min_skill));
@@ -2803,6 +2807,17 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     if !beyond.is_empty() {
         let _ = writeln!(s, "Master work beyond your hand yet: {}.", beyond.join(", "));
+    }
+    // Rare finds a master of one's gathering turns up: nobody at woodcutting 68 was told the
+    // amberheart and stormwood the great works ask for were in the trees (Nov 17 2026).
+    let gathers: BTreeMap<&str, &str> = world.places.values().flat_map(|p| &p.resources).map(|r| (r.def.item.as_str(), r.def.skill.as_str())).collect();
+    let finds: Vec<String> = content.items.iter().filter_map(|(_, d)| {
+        let f = d.found.as_ref()?;
+        let sk = if f.skill.is_empty() { f.with.iter().find_map(|w| gathers.get(w.as_str()).copied())? } else { f.skill.as_str() };
+        best.iter().any(|b| b.as_str() == sk).then(|| format!("{} ({sk} {}, gathering {})", d.name, f.min_skill, f.with.join(" or ")))
+    }).collect();
+    if !finds.is_empty() {
+        let _ = writeln!(s, "Rare finds of your gathering, now and then past the level: {}.", finds.join("; "));
     }
     // Every other skill's recipe names ran to 5.9k characters a night (session 471). One needs
     // only to know the work is there and how to take it up.

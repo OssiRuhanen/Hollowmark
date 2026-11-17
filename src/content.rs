@@ -860,6 +860,10 @@ pub struct BuildingDef {
     /// Its people's rank on its path it needs to be laid.
     #[serde(default)]
     pub path_rank: u32,
+    /// Ranks on its path each level counts (0: one). A great work counts 5 a level, so the
+    /// glut of stone, planks, wheat and fish has a late sink worth raising (the user, Nov 17 2026).
+    #[serde(default)]
+    pub ranks: u32,
     /// Highest level it rises to (0: MAX_LEVEL); a path's hall rises on and on, each level dearer.
     #[serde(default)]
     pub max_level: u32,
@@ -934,7 +938,7 @@ pub struct BuildingDef {
     pub archive: usize,
     #[serde(default)]
     pub insight: f64,
-    /// Standing, it adds this to its people's renown.
+    /// Standing, it adds this to its people's renown, again for each level.
     #[serde(default)]
     pub renown: u32,
     /// Its people may seal others' treaties: each side pays this at signing, and one who breaks

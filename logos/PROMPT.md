@@ -48,6 +48,14 @@ repaired:
   may use any generic field (hides, sight, storage, station, gaol, anchor...).
   An opening never made in 10 sessions while a people stands at its rank is
   fixed (why is it not made?) before more are added to that path.
+  **Sinks and finds** (the user, Nov 17 2026: big piles want big sinks; masters
+  want goods only they can get): each path has a great work (rank 10, rising
+  without end). When a good piles past a thousand in a store, or a great work
+  stands at a level nobody raises further, give the glut a late use worth it
+  (a great work's effect or cost, a master work at 60-100 that spends many of
+  it), or a path a second great work with other effects. When a gatherer nears
+  the top find of their gathering, add the next (`found`, 10-20 levels higher,
+  rarer) and something worth making of it. Never rot or cap a pile.
 - {N} two more, a **world** wake: be the game master. A new beast, place,
   resource, danger or opportunity, or an event that gives people something
   to react to, plot over or fight for. While no band has formed and no raid

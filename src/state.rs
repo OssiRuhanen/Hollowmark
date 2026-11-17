@@ -3487,7 +3487,8 @@ impl World {
         let Some(f) = self.factions.get(fid) else { return vec![] };
         let mut parts: Vec<(String, u32)> = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure && *n > 0).map(|d| (format!("{n} {}", d.name), (0..(*n).min(32)).map(|i| d.value >> i).sum::<u32>()))).collect();
         parts.extend(self.holdings(fid).iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.renown > 0 && *n > 0).map(|d| (format!("{} (relic)", d.name), d.renown * n))));
-        parts.extend(self.works(fid, content).filter(|d| d.renown > 0).map(|d| (d.name.clone(), d.renown)));
+        let works = self.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid));
+        parts.extend(works.filter_map(|b| content.buildings.get(&b.kind).filter(|d| d.renown > 0).map(|d| (d.name.clone(), d.renown * b.level))));
         parts.extend(f.glory.iter().map(|(k, n)| (k.clone(), *n)));
         parts.push(("treasury".into(), RENOWN_WEALTH * f.treasury.isqrt()));
         parts.retain(|x| x.1 > 0);
@@ -3547,7 +3548,7 @@ impl World {
         let mut top: BTreeMap<&str, u32> = BTreeMap::new();
         for b in self.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid) && content.buildings.get(&b.kind).and_then(|d| d.path.as_deref()) == Some(path)) {
             let l = top.entry(b.kind.as_str()).or_default();
-            *l = (*l).max(b.level);
+            *l = (*l).max(b.level * content.buildings[&b.kind].ranks.max(1));
         }
         top.values().sum()
     }

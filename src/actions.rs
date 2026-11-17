@@ -21311,6 +21311,18 @@ mod tests {
         assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
     }
 
+    // Rule (great works, the user, Nov 17 2026): each level of a great work counts its `ranks` on its
+    // path, and its renown again, so the late sink of stone and planks keeps paying as it rises.
+    #[test]
+    fn a_great_work_counts_its_ranks_and_renown_each_level() {
+        let (mut w, c) = world();
+        let before = w.renown("ashford", &c);
+        let d = &c.buildings["great_foundry"];
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 989, kind: "great_foundry".into(), faction: Some("ashford".into()), level: 2, ..Default::default() });
+        assert_eq!(w.path_rank(&c, "ashford", "forge"), 2 * d.ranks);
+        assert_eq!(w.renown("ashford", &c), before + 2 * d.renown);
+    }
+
     // Rule (paths, the user, Nov 16 2026): a path's hall rises past MAX_LEVEL without end, the rank
     // counts each kind's highest level (not every shrine), and a recipe waits for its rank.
     #[test]

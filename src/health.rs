@@ -572,7 +572,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         format!("{id} ({} {}: {when})", content.path_of(&r.skill).unwrap_or("?"), r.path_rank)
     }).collect();
     let built: Vec<String> = content.buildings.iter().filter(|(_, d)| d.path_rank > 0 || d.max_level > 0).map(|(id, _)| {
-        format!("{id} x{}", world.places.values().flat_map(|p| &p.buildings).filter(|b| &b.kind == id).count())
+        let standing: Vec<u32> = world.places.values().flat_map(|p| &p.buildings).filter(|b| &b.kind == id).map(|b| b.level).collect();
+        let top = standing.iter().max().filter(|l| **l > 1).map_or(String::new(), |l| format!(" (top level {l})"));
+        let laid = world.places.values().flat_map(|p| &p.sites).filter(|s| &s.kind == id).count();
+        format!("{id} x{}{top}{}", standing.len(), if laid > 0 { format!(", {laid} under way") } else { String::new() })
     }).collect();
     let _ = writeln!(s, "- Opened by rank: {}\n- Halls and rank buildings standing: {}", gated.join(", "), built.join(", "));
     // What the craft wakes deepen or fold away: recipes nobody has carried out in 14 days.
