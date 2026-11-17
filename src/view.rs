@@ -1153,7 +1153,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let _ = writeln!(s, "{alarm}: {when}{go}; rest and sleep do not feed you. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).map(|w| w.2.clone()).collect::<Vec<_>>().join("\n  - "));
     }
     let best = masters(world, content, c);
-    let mut known: Vec<(&String, &f32)> = c.skills.iter().filter(|(_, x)| level(**x) > 2).collect();
+    // One's own trades show even when low: alban_ brewed ten times on a brewing his voice had
+    // marked down at 0, unseen, and wondered why it taught him nothing (chat note 446.1).
+    let mut known: Vec<(&String, &f32)> = c.skills.iter().filter(|(k, x)| level(**x) > 2 || c.profession_skills.contains(*k)).collect();
     // Every skill a person had, some 30, ran 350 characters in each day prompt (w1 sessions 509-511):
     // by day, one's trades, what one is best in the valley at and the six best.
     let lesser = if all_skills { 0 } else {
@@ -1167,7 +1169,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     let skills: Vec<String> = known.iter().map(|(k, x)| {
         let top = if best.get(k.as_str()).is_some_and(|b| b.0.id == c.id) { " (best in the valley)" } else { "" };
         // A mark is the player's word: the night plans around a skill let go, and one held stays.
-        let mark = match c.marks.get(k.as_str()).map(String::as_str) { Some("down") => " (your voice lets it fade: you leave it be)", Some("lock") => " (held where it is)", _ => "" };
+        let mark = match c.marks.get(k.as_str()).map(String::as_str) { Some("down") => " (your voice lets it fade: using it teaches you nothing)", Some("lock") => " (held where it is)", _ => "" };
         format!("{k} {}{top}{mark}", level(**x))
     }).collect();
     let lesser = if lesser > 0 { format!(", and {lesser} lesser") } else { String::new() };
@@ -2667,6 +2669,24 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s
 }
 
+/// Night show on trial: for the goods one carries most of, what the market where one lies pays
+/// for one and which open market pays best. Stellari, Fuocanti and Ilyra sold to full markets 6
+/// times in session 1662 ("holds 46 stockfish and pays nothing for more"), while 482 goods rotted.
+fn where_it_sells(world: &World, content: &Content, c: &Character) -> String {
+    let mut held: Vec<(&String, u32)> = c.inventory.iter().filter(|(k, n)| **n >= 5 && !actions::unique(content, k) && content.items.get(*k).is_some_and(|d| d.value > 0)).map(|(k, n)| (k, *n)).collect();
+    held.sort_by_key(|(k, n)| std::cmp::Reverse(*n * content.items[*k].value));
+    let hours = world.distances(&c.place, &c.id);
+    let lines: Vec<String> = held.iter().take(3).map(|(k, n)| {
+        let here = if world.markets.contains_key(&c.place) { format!("{}c here", crate::economy::pays(world, content, &c.place, k)) } else { "no market here".into() };
+        let best = world.markets.keys().filter(|p| **p != c.place && crate::economy::open_to(world, &c.faction, p))
+            .filter_map(|p| Some((crate::economy::pays(world, content, p, k), *hours.get(p)?, p))).filter(|x| x.0 > 0).max_by_key(|x| (x.0, std::cmp::Reverse(x.1)));
+        let best = best.map_or(", no other market pays".into(), |(pay, h, p)| format!(", {pay}c at {} ({h}h)", world.place_name(p)));
+        format!("{} x{n}: {here}{best}", content.item_name(k))
+    }).collect();
+    if lines.is_empty() { return String::new() }
+    format!("What markets pay for one of what you carry most (less as they fill): {}.\n", lines.join("; "))
+}
+
 /// The prompt variant a character plays today (or tonight), if any: each game day the folk are
 /// dealt anew, evenly among the plain prompt and each running variant, so the arms compare
 /// prompts, not people; nights are dealt apart from days.
@@ -3259,6 +3279,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // No renown roll at night (variant no_renown_roll won, deeds 46.5% vs 44.9%, failed 8.1% vs
     // 8.8%, 5% shorter, 638 nights, session 1443).
     s.push_str(&watch_line(world, c));
+    if trying(world, content, c, true, "where_it_sells") {
+        s.push_str(&where_it_sells(world, content, c));
+    }
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {
         let _ = writeln!(s, "(nothing of note)");
