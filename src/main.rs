@@ -309,6 +309,9 @@ fn main() -> anyhow::Result<()> {
             let mut w = state::World::load(&world)?;
             w.read_hiding(&content);
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
+            if let Some(id) = &variant {
+                let _ = view::FORCED.set(id.clone());
+            }
             let (system, prompt) = if night {
                 (view::NIGHT_SYSTEM, view::night_prompt(&w, &content, c, false))
             } else {

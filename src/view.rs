@@ -1584,6 +1584,32 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
+/// Of what one holds, what the board and notices here ask for (code variant wanted_here, Nov 17
+/// 2026): Iven's notice asked for 30 flax rope beside Ilyra, who carried 4, and the HERE and
+/// YOU lines never met. Only what is posted here, no one's private wants.
+fn wanted_here(world: &World, content: &Content, c: &Character) -> String {
+    let mine = actions::own_goods(world, c);
+    let held: Vec<(&String, &u32, String)> = mine.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (k, n, content.item_name(k).to_lowercase())).collect();
+    // A whole word: "fish" is not asked for by a notice wanting stockfish.
+    let says = |text: &str, w: &str| text.match_indices(w).any(|(i, _)| {
+        !text[..i].ends_with(|ch: char| ch.is_alphanumeric()) && !text[i + w.len()..].starts_with(|ch: char| ch.is_alphanumeric() || ch == '_')
+    });
+    let mut asks = vec![];
+    for o in world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id) {
+        if let Some(n) = mine.get(&o.item).filter(|n| **n > 0) {
+            asks.push(format!("#{} {} wants {} {} for {} coins (you hold {n})", o.id, world.char_name(&o.by), o.count, content.item_name(&o.item), o.pay));
+        }
+    }
+    for x in world.places[&c.place].notices.iter().filter(|x| world.tick < x.tick + 48 && x.by != c.id) {
+        let text = x.text.to_lowercase();
+        let hits: Vec<String> = held.iter().filter(|(k, _, name)| says(&text, name) || says(&text, k)).map(|(_, n, name)| format!("{name} (you hold {n})")).collect();
+        if !hits.is_empty() {
+            asks.push(format!("{}'s notice asks for {}", world.char_name(&x.by), hits.join(", ")));
+        }
+    }
+    if asks.is_empty() { String::new() } else { format!("Asked for here, of what you hold: {}.\n", asks.join("; ")) }
+}
+
 /// A people's week of harm at home and to its own, and what guards from the treasury would cost,
 /// for those who decide on them: Ashford lost five to the Brotherhood's blades in two days with
 /// 26,605 coins in its treasury, and no one proposed a guard (lab treasury, Oct 25).
@@ -2607,6 +2633,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !hints.is_empty() {
         let _ = writeln!(s, "What your goals still need:\n{hints}");
     }
+    if trying(world, content, c, false, "wanted_here") {
+        s.push_str(&wanted_here(world, content, c));
+    }
     // No "a tool would speed your ..." line: the day played better without it (variant evens_again).
     // Said once is enough: the same failure stood twice, as last and as repeated.
     let rep = repeats(world, c);
@@ -2642,10 +2671,23 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
 /// dealt anew, evenly among the plain prompt and each running variant, so the arms compare
 /// prompts, not people; nights are dealt apart from days.
 pub fn variant<'a>(world: &World, content: &'a Content, id: &str, night: bool) -> Option<&'a crate::content::VariantDef> {
+    if let Some(f) = FORCED.get() {
+        return content.variants.iter().find(|v| v.id == *f && v.night == night);
+    }
     let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty() && v.night == night).collect();
     let day = world.tick.saturating_sub(crate::sim::DAWN_HOUR) / 24;
     let h = format!("{id}/{}{day}", if night { "n" } else { "" }).bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
     (!on.is_empty()).then(|| h % (on.len() as u64 + 1)).filter(|k| *k > 0).map(|k| on[k as usize - 1])
+}
+
+/// The variant `hollowmark prompt --variant` shows every character, its new view code too.
+pub static FORCED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Whether this character's day (or night) shows `feature`: new view code on trial, shown only
+/// to the arm whose `show` names it. Name the feature in the call's own line (scripts/gate.sh
+/// matches each against a running variant).
+pub fn trying(world: &World, content: &Content, c: &Character, night: bool, feature: &str) -> bool {
+    variant(world, content, &c.id, night).is_some_and(|v| v.show.iter().any(|s| s == feature))
 }
 
 /// The system text and prompt as a variant has them.

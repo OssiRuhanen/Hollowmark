@@ -15,6 +15,14 @@ if command -v node > /dev/null; then for f in viewer/*.js; do node --check "$f" 
 cargo test --release -q --no-run > "$tmp/test.out" 2>&1 || { tail -30 "$tmp/test.out"; exit 1; }
 ( ulimit -v 16000000; timeout 600 cargo test --release -q ) > "$tmp/test.out" 2>&1 || { tail -30 "$tmp/test.out"; exit 1; }
 bin=./target/release/hollowmark
+# Code variants: each feature view::trying names is shown by a running variant, and each running
+# variant's show has its code; an ended arm's code goes (won: shown to all, else taken out).
+tried=$(grep -rhoE 'trying\([^"]*"[a-z0-9_]+"\)' src | grep -oE '"[a-z0-9_]+"\)$' | tr -d '")' | sort -u)
+shown=$(jq -r '.[] | select((.ended // "") == "") | .show[]?' content/variants.json | sort -u)
+if [ "$tried" != "$shown" ]; then
+  echo "error: code variants out of step: view::trying names [$(echo $tried)], running variants show [$(echo $shown)]; an ended arm's code goes (won: shown to all, else taken out), a new one's is written beside it"
+  exit 1
+fi
 "$bin" new "$tmp/new" > /dev/null
 # A scripted run takes about a second; one that does not end has hung (Nov 17 2026: a skill fade that
 # never ended stood w1 still for 12 hours, and this gate with it).

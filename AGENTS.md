@@ -48,7 +48,7 @@ has said no to) are in `logos/VALUES.md`; a change that goes against one waits f
   lab with labels cut to that failed less, 9% vs 13%, and traded more, Oct 25,
   2026). The gate warns when the day prompt's median passes 15,000
   characters (median 9.2k on Oct 25, 2026). If you add something to
-  it, remove something less useful. Day and night prompt variants in `content/variants.json` are tried on random folk beside the plain prompt and compared in health; Logos keeps the winners. If the menu keeps growing, nested choices
+  it, remove something less useful. Day and night prompt variants in `content/variants.json` are tried on random folk beside the plain prompt and compared in health; Logos keeps the winners. A variant's `show` turns on new view code under `view::trying` (what nobody thought to show); the gate keeps the code and running variants in step. If the menu keeps growing, nested choices
   (a category opened by one more call) are the next step, not longer lists.
 
 ## Layout

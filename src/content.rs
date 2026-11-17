@@ -1388,6 +1388,10 @@ pub struct VariantDef {
     /// Words added to the day's system text.
     #[serde(default)]
     pub system: String,
+    /// New view code on trial: the features src/view.rs shows only to this arm (view::trying),
+    /// what the prompt might tell that nobody thought of (the user, Nov 17 2026).
+    #[serde(default)]
+    pub show: Vec<String>,
     /// A variant of the night's prompt, judged by the day after it, not of the day's.
     #[serde(default)]
     pub night: bool,

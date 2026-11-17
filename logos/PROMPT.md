@@ -182,18 +182,36 @@ wake; this is not your one change:
   better. A won one is the next fix wake's change: write it into the plain
   prompt for all (src/view.rs, DAY_SYSTEM, NIGHT_SYSTEM, option labels in
   src/actions.rs). Say in the commit what it scored.
-- Keep 3 day and 2 night variants running, one of each always a cut and
-  the others free to add: a
+- Keep 3 day and 2 night variants running: of the day's one a cut, one a
+  show and one free; of the night's one a cut and one a show. A cut: a
   section or lines left out, a wording made shorter, an old explanation
   dropped (options stay, so no deed is lost: only how much is said about
   it). When fewer run, add one with `born`: {N}. A variant tries one idea,
   its why in `note`: sections left out (`drop`, by how the heading begins), lines cut
   (`cut`, by how they begin), words reworded (`replace`: [from, to]), a
   line above the options (`add`; at night at the end), words in the system
-  text (`system`). Try what the report shows failing, idle or unused, what
+  text (`system`), new view code (`show`). Try what the report shows failing, idle or unused, what
   the longest sections and options are, a bolder wording, an old view rule
   turned off. See it with
   `./target/release/hollowmark prompt {WORLD} <character id> [--night] --variant <id>`.
+- A show is something the prompt has never told: cuts only trim, and the
+  user wants the world to find what nobody thought to show (Nov 17 2026).
+  It is code: a function in src/view.rs called under
+  `if trying(world, content, c, <night>, "<id>") { ... }` (the feature's
+  name on that line; the gate matches each against a running variant's
+  `show`), written in the wake that adds the variant (this is not your one
+  change). Find it in what characters lacked: the report's top failure
+  reasons (each failure message tells a fact the day did not show
+  before), the `why` and `plan` of a dozen day decisions in
+  {WORLD}/decisions-<session>.jsonl (what they guess at, ask for, walk
+  to see, or name wrongly), what the night knows and the day does not,
+  two facts the prompt shows apart that a deed needs together. It shows
+  only what the character could know (seen, heard, bought, told,
+  posted where they stand): never another's private goals, plans or
+  stores. One idea, one line or a few, for those it concerns. When it
+  ends, its code goes in the same wake: a won one stays for all (the
+  `trying` test taken off, a comment with its score), a lost or even one
+  is taken out.
 - Judge by what characters do, not what they say. Never a variant that
   tells them to be good, honest or careful: that makes a duller world.
 
