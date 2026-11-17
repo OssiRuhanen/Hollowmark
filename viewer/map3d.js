@@ -40,7 +40,7 @@ const KIND_LAND = {
   burn: "burn", lake: "shore", coast: "shore", strand: "shore", reef: "shore", wreck: "shore", isle: "shore",
 };
 const landOf = (kind) => LANDS[KIND_LAND[kind] || Object.entries(KIND_LAND).find(([k]) => kind.includes(k))?.[1] || "plain"];
-const SEASIDE = new Set(["coast", "strand", "reef", "wreck"]), ISLETS = new Set(["reef", "wreck"]);
+const SEASIDE = new Set(["coast", "strand", "reef", "wreck", "port", "isle"]);
 // Running water joins these, each to the nearest one further toward the sea, and the last runs out to it.
 const WATERS = new Set(["lake", "weir", "ford"]), BOGS = new Set(["bog", "marsh"]);
 
@@ -72,21 +72,29 @@ function projector(ps) {
   return (x, y) => [90 + (x - x0) * sx, 550 - (y - y0) * sy];
 }
 
-function buildField(places, roads, seedText) {
-  let seed = 7;
-  for (const ch of seedText) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
-  const { fbm, hash } = makeNoise(seed);
+// lanes: [[a, b]] sea lanes, indexes into places as roads are (roads hold no lane).
+function buildField(places, roads, seedText, lanes = []) {
+  const { fbm, hash } = noiseOf(seedText);
   const n = places.length, N = GW * GH;
   const land = places.map((p) => landOf(p.kind));
 
   const coast = places.filter((p) => SEASIDE.has(p.kind)), inland = places.filter((p) => !SEASIDE.has(p.kind));
   const mean = (ps) => [ps.reduce((s, p) => s + p.x, 0) / ps.length, ps.reduce((s, p) => s + p.y, 0) / ps.length];
+  // The sea is the parchment map's (terrain.js): land about the places and along the roads, isles their own,
+  // straits cut for the lanes; past the map's edge the same rule goes on. Rivers run the way the coasts lie.
+  // (One sea beyond the coasts on one side drowned no strait and raised no isle: a player, Nov 17 2026.)
   let sea = null;
   if (coast.length) {
     const [cx, cy] = mean(coast), [ox, oy] = inland.length ? mean(inland) : [500, 320];
-    const len = Math.hypot(cx - ox, cy - oy) || 1, dx = (cx - ox) / len, dy = (cy - oy) / len;
-    sea = { dx, dy, edge: Math.min(...coast.filter((p) => !ISLETS.has(p.kind)).map((p) => p.x * dx + p.y * dy)) + 30 };
+    const len = Math.hypot(cx - ox, cy - oy) || 1;
+    sea = { dx: (cx - ox) / len, dy: (cy - oy) / len };
   }
+  const chart = mapSea(places, roads, seedText, lanes), shore = shoreRule(places, fbm);
+  const toRoad = roadDistance(chart.roadPts, DOM.x0, DOM.y0, GW, GH, C), MX = -DOM.x0 / C, MY = -DOM.y0 / C;
+  const seaAt = (gx, gy, x, y, i) => {
+    const mx = gx - MX, my = gy - MY;
+    return mx >= 0 && my >= 0 && mx < 500 && my < 320 ? chart.sea[my * 500 + mx] : !shore(x, y, toRoad[i] * C);
+  };
 
   // A lake beside another is its bay: Mirelake and the barge sunk in its shallows are one water.
   const lakes = places.filter((p) => p.kind === "lake");
@@ -96,7 +104,7 @@ function buildField(places, roads, seedText) {
   for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
     const i = gy * GW + gx, x = DOM.x0 + gx * C + 1, y = DOM.y0 + gy * C + 1;
     const wx = x + (fbm(x / 90, y / 90) - 0.5) * 110, wy = y + (fbm(x / 90 + 40, y / 90 + 40) - 0.5) * 110;
-    let best = 1e12, bi = 0, raw = 1e12, ri = 0, dry = 1e12, pool = false, sw = 0, sh = 0, sr = 0, st = 0, cr = 0, cg = 0, cb = 0, guard = 0, lake = false;
+    let best = 1e12, bi = 0, raw = 1e12, ri = 0, dry = 1e12, pool = false, sw = 0, sh = 0, sr = 0, st = 0, cr = 0, cg = 0, cb = 0, lake = false;
     for (let k = 0; k < n; k++) {
       const p = places[k], dx = wx - p.x, dy = wy - p.y, d2 = dx * dx + dy * dy;
       if (d2 < best) { best = d2; bi = k; }
@@ -107,8 +115,6 @@ function buildField(places, roads, seedText) {
       if (lakeR[k]) lake ||= Math.hypot(rx + lakeR[k] * 0.4, ry + lakeR[k] * 0.55) < lakeR[k] * (1 + (fbm(x / 25, y / 25) - 0.5) * 0.8);
       else if (r2 < dry) dry = r2;
       if (BOGS.has(p.kind) && r2 > 144 && r2 < 2000) pool ||= fbm(x / 6 + k, y / 6) > 0.68;
-      if (lakeR[k]) continue;
-      else if (r2 < 12100) { const r = Math.sqrt(r2); guard += ISLETS.has(p.kind) ? Math.max(0, 14 - r) * 8 : SEASIDE.has(p.kind) ? Math.max(0, 34 - r) * 4 : (110 - r) * 1.6; }
     }
     const near = Math.sqrt(best), far = smooth(120, 260, near);
     const mix = (a, b) => a + (b - a) * far;
@@ -124,13 +130,7 @@ function buildField(places, roads, seedText) {
     height[i] = h; rawNear[i] = Math.sqrt(raw);
     if (near < 135 + (fbm(x / 40 + 3, y / 40) - 0.5) * 50) id[i] = bi;
     // Lakes and bog pools lie among the places, but not under one.
-    let w = (lake || pool) && dry > 200;
-    if (sea) {
-      let s = -guard + x * sea.dx + y * sea.dy - sea.edge + (fbm(x / 70, y / 70) - 0.5) * 90;
-      for (const c of coast) if (!ISLETS.has(c.kind)) s += 75 * Math.exp(-((x - c.x - sea.dx * 30) ** 2 + (y - c.y - sea.dy * 30) ** 2) / 2500);
-      w ||= s > 0;
-    }
-    wet[i] = w ? 1 : 0;
+    wet[i] = ((lake || pool) && dry > 200) || seaAt(gx, gy, x, y, i) ? 1 : 0;
   }
   // Rivers: drawn as lines on a small canvas and read back as water.
   const stream = new Uint8Array(N);
@@ -165,6 +165,8 @@ function buildField(places, roads, seedText) {
         const v = Math.hypot(vx, vy);
         x += (vx / v) * 10; y += (vy / v) * 10;
         pts.push([x, y]);
+        const gx = Math.floor((x - DOM.x0) / C), gy = Math.floor((y - DOM.y0) / C);
+        if (k > 2 && gx >= 0 && gy >= 0 && gx < GW && gy < GH && wet[gy * GW + gx]) break; // into the sea
       }
       run(pts, 9);
     }
@@ -253,8 +255,13 @@ function buildField(places, roads, seedText) {
     return height[i] * (1 - u) * (1 - v) + height[i + 1] * u * (1 - v) + height[i + GW] * (1 - u) * v + height[i + GW + 1] * u * v;
   };
   const cell = (x, y) => Math.min(GH - 1, Math.max(0, Math.floor((y - DOM.y0) / C))) * GW + Math.min(GW - 1, Math.max(0, Math.floor((x - DOM.x0) / C)));
-  // A point of the way between two places, along their road where there is one.
+  // A sea lane's way over the water, as the parchment map sails it.
+  const sailed = {};
+  lanes.forEach(([a, b], k) => { const pts = chart.ways[k].map((i) => [(i % 500) * 2 + 1, ((i / 500) | 0) * 2 + 1]); sailed[a + "|" + b] = pts; sailed[b + "|" + a] = pts.slice().reverse(); });
+  // A point of the way between two places, along their road or lane where there is one.
   const along = (a, b, t) => {
+    const way = sailed[a + "|" + b];
+    if (way?.length > 1) { const k = Math.min(way.length - 1.001, t * (way.length - 1)), j = Math.floor(k), f = k - j; return [way[j][0] + (way[j + 1][0] - way[j][0]) * f, way[j][1] + (way[j + 1][1] - way[j][1]) * f]; }
     const A = places[a], B = places[b], m = bends[a + "|" + b] || bends[b + "|" + a] || [(A.x + B.x) / 2, (A.y + B.y) / 2], u = 1 - t;
     return [u * u * A.x + 2 * u * t * m[0] + t * t * B.x, u * u * A.y + 2 * u * t * m[1] + t * t * B.y];
   };
@@ -922,6 +929,9 @@ function placeCamera(dt) {
   const el = (36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI / 180, y = (cam.lift += ((field ? liftAt(cam.x, cam.z) : 0) - cam.lift) * (1 - Math.exp(-dt / 1500)));
   camera.position.set(cam.x + Math.sin(cam.yaw) * Math.cos(el) * cam.dist, y + Math.sin(el) * cam.dist, cam.z + Math.cos(cam.yaw) * Math.cos(el) * cam.dist);
   camera.lookAt(cam.x, y, cam.z);
+  // The haze keeps its distance as the camera draws back, so the whole valley seen from far is not washed out.
+  const back = Math.max(0, cam.dist - 1000);
+  scene.fog.near = 900 + back; scene.fog.far = 3600 + back * 1.5;
 }
 
 // Where a point of the screen meets the land.
@@ -942,7 +952,7 @@ function groundAt(sx, sy) {
 function controls(canvas) {
   const pointers = new Map();
   let moved = 0, pinch = 0;
-  const clamp = () => { goal.x = Math.min(1040, Math.max(-40, goal.x)); goal.z = Math.min(680, Math.max(-40, goal.z)); goal.dist = Math.min(1500, Math.max(170, goal.dist)); };
+  const clamp = () => { goal.x = Math.min(1040, Math.max(-40, goal.x)); goal.z = Math.min(680, Math.max(-40, goal.z)); goal.dist = Math.min(2800, Math.max(170, goal.dist)); };
   const pan = (dx, dy) => {
     const per = (2 * cam.dist * Math.tan((FOV * Math.PI) / 360)) / view.h, el = (36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI / 180;
     const rx = -dx * per, rz = (-dy * per) / Math.sin(el), c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
@@ -1017,14 +1027,17 @@ function sync(world, trod, colors) {
   const now = performance.now();
   if (clock.at && state.tick > clock.tick) clock.rate = (state.tick - clock.tick) / (now - clock.at);
   if (state.tick !== clock.tick) { clock.at = now; clock.tick = state.tick; }
-  const key = places.map((pl) => pl.pid + pl.kind + pl.x.toFixed(0) + pl.y.toFixed(0)).join();
+  const key = places.map((pl) => pl.pid + pl.kind + pl.x.toFixed(0) + pl.y.toFixed(0)).join() + JSON.stringify(state.lanes || []);
   if (key !== field?.key) {
     // Trips along each road in the last month, in four steps of wear, as the old map has them.
     const trips = lives.roads, most = Math.max(1, ...Object.values(trips || {}));
     const wear = (a, b) => { if (!trips) return 2; const n = trips[a < b ? `${a}|${b}` : `${b}|${a}`] || 0; return n >= most / 6 ? 3 : n >= most / 25 ? 2 : n ? 1 : 0; };
-    const roads = (state.routes || []).filter(([a, b]) => a in index && b in index).map(([a, b]) => [index[a], index[b], wear(a, b)]);
+    // A sea lane is sailed, not walked: no road over the water, as on the parchment map.
+    const sea = new Set((state.lanes || []).flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]));
+    const roads = (state.routes || []).filter(([a, b]) => a in index && b in index && !sea.has(`${a}|${b}`)).map(([a, b]) => [index[a], index[b], wear(a, b)]);
+    const lanes = (state.lanes || []).filter(([a, b]) => a in index && b in index).map(([a, b]) => [index[a], index[b]]);
     const t0 = performance.now();
-    field = buildField(places, roads, state.name || "valley");
+    field = buildField(places, roads, state.name || "valley", lanes);
     field.key = key;
     buildScene();
     console.log(`land built in ${Math.round(performance.now() - t0)} ms`);
@@ -1165,7 +1178,7 @@ function start() {
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
   sun.position.set(-0.5, 0.72, -0.48);
   scene.add(sun);
-  camera = new THREE.PerspectiveCamera(FOV, 1, 5, 6000);
+  camera = new THREE.PerspectiveCamera(FOV, 1, 5, 9000);
   const at = query.get("cam")?.split(",").map(Number);
   if (at) { [goal.x, goal.z, goal.dist, goal.yaw = 0] = at; Object.assign(cam, goal); }
   if (!host) controls(canvas);

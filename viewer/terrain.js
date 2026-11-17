@@ -82,21 +82,25 @@ function seaway(water, W, H, a, b) {
   return path.reverse();
 }
 
-// places: [{x, y, kind, fid, col, occ}] in map pixels (fid and col: the people whose land it is; occ: its occupier's colour); roads: [[a, b, wear]] indexes into places, wear 0 (unused) to 3 (a main road); lanes: [[a, b]] sea lanes, likewise.
-// Returns each lane's way over the water, as points in map pixels.
-function drawTerrain(canvas, places, roads, seedText, lanes = []) {
+// Land lies about the places and along the roads between them; past it is the sea (one sea past all
+// the coasts flooded nothing where they lay on two sides of the valley, and the lanes ran over land).
+// The relief map (map3d.js) asks the same, so its isles and coasts are these.
+const landReach = (p) => (p.kind === "isle" ? 22 : SEASIDE.has(p.kind) ? 48 : p.kind === "lake" ? 0 : 100);
+function noiseOf(seedText) {
   let seed = 7;
   for (const ch of seedText) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
-  const { fbm, hash } = makeNoise(seed);
-  const C = 2, W = 500, H = 320; // the field is computed in 2px cells
-  const biome = (p) => BIOMES[p.kind] || PLAIN;
-
-  // Land lies about the places and along the roads between them; past it is the sea (one sea past all
-  // the coasts flooded nothing where they lay on two sides of the valley, and the lanes ran over land).
-  const reach = (p) => (p.kind === "isle" ? 22 : SEASIDE.has(p.kind) ? 48 : p.kind === "lake" ? 0 : 100);
-
-  // Roads wander a little; their points keep symbols off them.
-  const roadPts = roads.map(([a, b]) => {
+  return makeNoise(seed);
+}
+// Is (x, y) land, `road` map pixels from the nearest road?
+function shoreRule(places, fbm) {
+  return (x, y, road) => {
+    const wob = (fbm(x / 40, y / 40) - 0.5) * 60;
+    return road < 16 + wob * 0.25 || places.some((p) => Math.hypot(x - p.x, y - p.y) < landReach(p) * (1 + wob / 100) + (p.kind === "isle" ? 0 : wob * 0.4));
+  };
+}
+// Roads wander a little; their points keep symbols off them.
+function roadPoints(places, roads, hash) {
+  return roads.map(([a, b]) => {
     const A = places[a], B = places[b], len = Math.hypot(B.x - A.x, B.y - A.y);
     const bend = (hash(a * 31 + b, b * 17 + a) - 0.5) * 0.3 * len;
     const mx = (A.x + B.x) / 2 - ((B.y - A.y) / len) * bend, my = (A.y + B.y) / 2 + ((B.x - A.x) / len) * bend;
@@ -107,26 +111,31 @@ function drawTerrain(canvas, places, roads, seedText, lanes = []) {
     }
     return pts;
   });
+}
+// Distance in cells from each cell of a grid (x0, y0, W, H, C in map pixels) to the nearest road.
+function roadDistance(roadPts, x0, y0, W, H, C) {
+  const onRoad = new Uint8Array(W * H);
+  for (const pts of roadPts) for (const [x, y] of pts) { const gx = Math.round((x - x0) / C), gy = Math.round((y - y0) / C); if (gx >= 0 && gy >= 0 && gx < W && gy < H) onRoad[gy * W + gx] = 1; }
+  return distance(onRoad, W, H);
+}
 
-  const owner = new Int16Array(W * H), near = new Float32Array(W * H), water = new Uint8Array(W * H), onRoad = new Uint8Array(W * H);
-  for (const pts of roadPts) for (const [x, y] of pts) { const gx = Math.round(x / C), gy = Math.round(y / C); if (gx >= 0 && gy >= 0 && gx < W && gy < H) onRoad[gy * W + gx] = 1; }
-  const toRoad = distance(onRoad, W, H);
+// The map's water in 2px cells over its 1000x640: sea (with straits cut for the lanes) and lakes.
+// Returns { water, sea, roadPts, ways } (ways: each lane's cells, in order).
+function mapSea(places, roads, seedText, lanes = []) {
+  const { fbm, hash } = noiseOf(seedText);
+  const C = 2, W = 500, H = 320;
+  const roadPts = roadPoints(places, roads, hash), toRoad = roadDistance(roadPts, 0, 0, W, H, C), shore = shoreRule(places, fbm);
+  const water = new Uint8Array(W * H), sea = new Uint8Array(W * H);
   for (let gy = 0; gy < H; gy++) for (let gx = 0; gx < W; gx++) {
     const i = gy * W + gx, x = gx * C + 1, y = gy * C + 1;
-    const wx = x + (fbm(x / 90, y / 90) - 0.5) * 110, wy = y + (fbm(x / 90 + 40, y / 90 + 40) - 0.5) * 110;
-    let best = 1e9, bi = 0, guard = 0, lake = false, dry = false;
-    const wob = (fbm(x / 40, y / 40) - 0.5) * 60;
-    places.forEach((p, k) => {
-      const d = Math.hypot(wx - p.x, wy - p.y);
-      if (d < best) { best = d; bi = k; }
+    let guard = 0, lake = false;
+    for (const p of places) {
       const r = Math.hypot(x - p.x, y - p.y);
-      dry ||= r < reach(p) * (1 + wob / 100) + (p.kind === "isle" ? 0 : wob * 0.4);
       if (p.kind === "lake") lake ||= Math.hypot(x - p.x + 14, y - p.y - 8) < 62 + (fbm(x / 25, y / 25) - 0.5) * 40;
       else guard += Math.max(0, 110 - r) * 1.6;
-    });
-    owner[i] = bi; near[i] = best;
-    dry ||= toRoad[i] * C < 16 + wob * 0.25;
-    water[i] = (lake && guard < 100) || !dry ? 1 : 0;
+    }
+    sea[i] = shore(x, y, toRoad[i] * C) ? 0 : 1;
+    water[i] = (lake && guard < 100) || sea[i] ? 1 : 0;
   }
   // Each sea lane keeps to the water, a strait cut where it must cross land (a place itself stays dry).
   const cell = (p) => Math.min(H - 1, Math.max(0, Math.round(p.y / C))) * W + Math.min(W - 1, Math.max(0, Math.round(p.x / C)));
@@ -136,8 +145,30 @@ function drawTerrain(canvas, places, roads, seedText, lanes = []) {
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
       const nx = x + dx, ny = y + dy, j = ny * W + nx;
       if (nx < 0 || ny < 0 || nx >= W || ny >= H || dx * dx + dy * dy > 9) continue;
-      if (!places.some((p) => Math.hypot(nx * C - p.x, ny * C - p.y) < 9)) water[j] = 1;
+      if (!places.some((p) => Math.hypot(nx * C - p.x, ny * C - p.y) < 9)) water[j] = sea[j] = 1;
     }
+  }
+  return { water, sea, roadPts, ways };
+}
+
+// places: [{x, y, kind, fid, col, occ}] in map pixels (fid and col: the people whose land it is; occ: its occupier's colour); roads: [[a, b, wear]] indexes into places, wear 0 (unused) to 3 (a main road); lanes: [[a, b]] sea lanes, likewise.
+// Returns each lane's way over the water, as points in map pixels.
+function drawTerrain(canvas, places, roads, seedText, lanes = []) {
+  const { fbm, hash } = noiseOf(seedText);
+  const C = 2, W = 500, H = 320; // the field is computed in 2px cells
+  const biome = (p) => BIOMES[p.kind] || PLAIN;
+  const { water, roadPts, ways } = mapSea(places, roads, seedText, lanes);
+
+  const owner = new Int16Array(W * H), near = new Float32Array(W * H);
+  for (let gy = 0; gy < H; gy++) for (let gx = 0; gx < W; gx++) {
+    const i = gy * W + gx, x = gx * C + 1, y = gy * C + 1;
+    const wx = x + (fbm(x / 90, y / 90) - 0.5) * 110, wy = y + (fbm(x / 90 + 40, y / 90 + 40) - 0.5) * 110;
+    let best = 1e9, bi = 0;
+    places.forEach((p, k) => {
+      const d = Math.hypot(wx - p.x, wy - p.y);
+      if (d < best) { best = d; bi = k; }
+    });
+    owner[i] = bi; near[i] = best;
   }
   const lanePts = ways.map((way) => way.filter((_, k) => k % 3 === 0 || k === way.length - 1).map((i) => [(i % W) * C + 1, ((i / W) | 0) * C + 1]));
   const toLand = distance(water.map((w) => 1 - w), W, H), toWater = distance(water, W, H);
