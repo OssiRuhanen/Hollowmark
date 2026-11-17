@@ -3610,6 +3610,14 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         if !made.is_empty() {
             let _ = writeln!(s, "Your folk's trades are made for the paths of {}: each kind of a path's buildings adds its level to the rank, its hall rises without end, and work at its skills goes faster at home as it rises.", made.join(" and "));
         }
+        // The path a people stands deepest on, when it is not one they are made for: the Library stood
+        // at faith 23, two short of compound theriac, and no builder of theirs was ever told it, nor what
+        // its sanctum asks; no hall but the Pact's three ever stood (w1, session 1655).
+        let deep = v["paths"].as_array().into_iter().flatten().filter(|p| p["rank"].as_u64().unwrap_or(0) > 0).max_by_key(|p| p["rank"].as_u64());
+        if let Some(p) = deep.filter(|p| p["suited"] != true) {
+            let next = p["next"].as_array().and_then(|n| n.first()).and_then(|n| n.as_str()).map_or(String::new(), |n| format!(", next opens {n}"));
+            let _ = writeln!(s, "Your people stand deepest on the {} path (rank {}{next}): its {} at level {} rises a level for {}.", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"], p["next_cost"].as_str().unwrap_or(""));
+        }
     }
     if let Some(line) = crate::economy::wagons_line(world, content, &c.faction) {
         let _ = writeln!(s, "{line}");
