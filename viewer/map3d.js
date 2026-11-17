@@ -952,7 +952,7 @@ function groundAt(sx, sy) {
 function controls(canvas) {
   const pointers = new Map();
   let moved = 0, pinch = 0;
-  const clamp = () => { goal.x = Math.min(1040, Math.max(-40, goal.x)); goal.z = Math.min(680, Math.max(-40, goal.z)); goal.dist = Math.min(2800, Math.max(170, goal.dist)); };
+  const clamp = () => { goal.x = Math.min(1040, Math.max(-40, goal.x)); goal.z = Math.min(680, Math.max(-40, goal.z)); goal.dist = Math.min(1500, Math.max(170, goal.dist)); };
   const pan = (dx, dy) => {
     const per = (2 * cam.dist * Math.tan((FOV * Math.PI) / 360)) / view.h, el = (36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI / 180;
     const rx = -dx * per, rz = (-dy * per) / Math.sin(el), c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
@@ -1178,7 +1178,7 @@ function start() {
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
   sun.position.set(-0.5, 0.72, -0.48);
   scene.add(sun);
-  camera = new THREE.PerspectiveCamera(FOV, 1, 5, 9000);
+  camera = new THREE.PerspectiveCamera(FOV, 1, 5, 6000);
   const at = query.get("cam")?.split(",").map(Number);
   if (at) { [goal.x, goal.z, goal.dist, goal.yaw = 0] = at; Object.assign(cam, goal); }
   if (!host) controls(canvas);
