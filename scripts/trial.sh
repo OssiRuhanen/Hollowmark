@@ -152,7 +152,14 @@ while [ ! -e "$T/STOP" ]; do
   # 3. Judge.
   sed "s|{OUT}|$o|g" logos/TRIAL_JUDGE.md > "$run/judge.md"
   opus "$run/judge.md" "$o" "Read Glob Grep Edit(/$o/verdict.json) Write(/$o/verdict.json) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(wc:*)"
-  cp "$o/opus.log" "$run/judge.log" 2>/dev/null; cp "$o/verdict.json" "$run/" 2>/dev/null
+  cp "$o/opus.log" "$run/judge.log" 2>/dev/null
+  # A verdict that is not one JSON object is asked for again, not read as a no (the judge closed
+  # the object before "watch" and proven-thief-claim, judged live, was logged rejected, Nov 17 2026).
+  if [ -e "$o/verdict.json" ] && ! jq -e 'type == "object" and has("live")' "$o/verdict.json" > /dev/null 2>&1; then
+    printf 'Your verdict in %s/verdict.json is not valid JSON. Read it and write it again with the same judgement, as one object: {"live": true or false, "why": "...", "watch": "..."}. Change nothing else.\n' "$o" > "$o.fix.md"
+    opus "$o.fix.md" "$o" "Read Edit(/$o/verdict.json)"; rm -f "$o.fix.md"
+  fi
+  cp "$o/verdict.json" "$run/" 2>/dev/null
   verdict=$(jq -r '.live // false' "$run/verdict.json" 2>/dev/null || echo false)
   why=$(jq -r '.why // "no verdict"' "$run/verdict.json" 2>/dev/null || echo "no verdict")
   if [ "$verdict" != true ]; then record "$id" rejected "$why"; continue; fi
