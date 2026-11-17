@@ -116,7 +116,7 @@ async function cardWhisper(ev, id) {
 async function cardPath(ev, id, text) {
   ev?.preventDefault();
   const input = ev?.target.querySelector("input");
-  const sent = await sendMessage({ kind: "path", to: id, text: text ?? input.value }, "#card-path-out");
+  const sent = await sendPath(id, text ?? input.value, "#card-path-out");
   stage.pathNote = $("#card-path-out")?.textContent || "";
   if (sent && input) input.value = "";
 }
@@ -166,12 +166,12 @@ function nowTab(c) {
   // A whisper they carry steers what they do, so it stands first.
   const w = c.whisper;
   const { x, line } = lineOf(c, "#card-whisper-out");
-  const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}${heedText(c)}</span>${x(-1)}<div class="why">“${esc(w.text)}”</div>${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}${w.step ? `<div class="muted">Next step: ${esc(w.step)}</div>` : ""}${failedOf(w)}${line}</div>` : "";
+  const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}${heedText(c)}</span>${x(-1)}<div class="why">“${esc(w.text)}”</div>${downWarn(c.id, w.text)}${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}${w.step ? `<div class="muted">Next step: ${esc(w.step)}</div>` : ""}${failedOf(w)}${line}</div>` : "";
   // Their path, the voice's long way for them, held until their night says it is walked or let go.
   const mine = BASE && myIds.includes(c.id), p = c.path;
   const first = esc(c.name.split(" ")[0]);
   const pathForm = mine && c.alive ? `<form class="card-whisper" onsubmit="cardPath(event, '${esc(c.id)}')"><input data-keep="path" maxlength="300" placeholder="${p ? "A new path in its place" : `Who ${first} is to become, or what to win`}" required><div class="row"><button>🧭 ${p ? "Change path" : "Set path"}</button>${p ? ` <button type="button" title="set it down" onclick="cardPath(null, '${esc(c.id)}', '')">✕ Set down</button>` : ""} <span id="card-path-out" class="muted">${esc(stage.pathNote || "")}</span></div></form>` : "";
-  const path = p || pathForm ? `<div class="whisper-now">🧭 <b>${p ? "Their path" : "No path yet"}</b> <span class="muted">${p ? `since ${clock(p.tick)}` : "their long way: e.g. rise to lead the people, become the valley's master poisoner"}</span>${p ? `<div class="why">“${esc(p.text)}”</div>` : ""}${pathForm}<div class="muted" style="margin-top:4px">Their nights set goals toward it until they walk it or let it go; a whisper is one deed on the way.</div></div>` : "";
+  const path = p || pathForm ? `<div class="whisper-now">🧭 <b>${p ? "Their path" : "No path yet"}</b> <span class="muted">${p ? `since ${clock(p.tick)}` : "their long way: e.g. rise to lead the people, become the valley's master poisoner"}</span>${p ? `<div class="why">“${esc(p.text)}”</div>${downWarn(c.id, p.text)}` : ""}${pathForm}<div class="muted" style="margin-top:4px">Their nights set goals toward it until they walk it or let it go; a whisper is one deed on the way.</div></div>` : "";
   // Whisper takes the place of what they carry; Then adds a step in line after it; Path sets their long way.
   const whisperForm = BASE && c.alive && myIds.includes(c.id) ? `<form class="card-whisper" onsubmit="cardWhisper(event, '${esc(c.id)}')"><textarea data-keep="whisper" maxlength="400" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed works best)" required></textarea><div class="row"><button value="now">🤫 Whisper</button> <button value="then" title="after the one they carry, up to four in line">➕ Then</button> <span id="card-whisper-out" class="muted">${esc(stage.cardNote || "")}</span></div></form>` : "";
   // How one of one's own fights: 🛡 held to defence, ⚖ free, ⚔ on patrol (a player, Nov 15 2026:
@@ -442,12 +442,61 @@ function homeCard(p, cid) {
     ${d.stash ? `<div class="muted" style="margin-top:4px">Room for weight ${d.stash * b.level}; only ${esc(c.name.split(" ")[0])} opens it.</div>` : ""}`;
 }
 
-// Back after a while: what one's own characters did and went through since this browser last looked
-// (as far as the map has loaded the log).
-function awayCard() {
-  const since = stage.away, mine = myIds.map((id) => state.characters[id]).filter(Boolean);
-  if (!mine.length) return "";
-  const blocks = mine.map((c) => {
+// Back after a while: what one's own characters and their people went through since this browser last
+// looked, on four pages (a player, Nov 17 2026: the deeds and goods were there, the stories missing):
+// the people's story, each one's deeds, skills gained, and coin and goods. Skills, coin, store and trust
+// are told against what this browser saw last time (stage.awaySnap); the rest from the log, which is
+// loaded back to the hour one left (at most 8 more pages).
+const AWAY_TABS = [["story", "📜 Story"], ["folk", "👥 Folk"], ["skills", "📈 Skills"], ["coin", "💰 Coin & goods"]];
+function awayTab(t) { stage.awayTab = t; cardRefresh(true); $("#stage-card").scrollTop = 0; }
+
+// What a motion is about, its numbers dropped: "declare war on Ashford Folk", "pay coins from the treasury to Beard".
+const motionWhat = (t) => (t.match(/council: (.*?)(?: - "|: "|\. The council|$)/)?.[1] || "").replace(/\d+ /g, "").replace(/\.$/, "");
+// The people's news worth a line, the dearest first: war and peace, votes decided, raids, deaths, buildings.
+const STORY_KINDS = new Set(["council", "raid", "death", "built", "wagon_robbed", "raze", "defect", "arrival", "leave", "feast", "discovered", "combat", "gaol", "arrest"]);
+function storyWeight(e) {
+  const t = e.text;
+  if (/\bwar\b|peace|alliance|truce|treaty/i.test(t) && !t.includes("puts a motion") && !t.includes("withdraws")) return 0;
+  if (e.kind === "council" && /passes motion|rejects motion|aim is set down/.test(t)) return 1;
+  if (["raid", "death", "raze", "defect", "wagon_robbed"].includes(e.kind)) return 1;
+  if (e.kind === "council" && /puts a motion|withdraws|not put/.test(t)) return 9;
+  return 2;
+}
+
+function awayStory(since, mine, snap) {
+  const peoples = [...new Set(mine.map((c) => c.faction))].filter((f) => state.factions[f]);
+  return peoples.map((f) => {
+    const p = state.factions[f], ours = (a) => state.characters[a]?.faction === f;
+    const evs = events.filter((e) => e.tick > since && STORY_KINDS.has(e.kind) && (e.data?.news_for === f || (e.kind !== "council" && e.kind !== "combat" && e.actors?.some(ours))));
+    // The council in one line: what was put how often, then how the votes went.
+    const council = evs.filter((e) => e.kind === "council"), put = {};
+    for (const e of council) if (e.text.includes("puts a motion")) { const w = motionWhat(e.text); if (w) put[w] = (put[w] || 0) + 1; }
+    const n = (re) => council.filter((e) => re.test(e.text)).length;
+    const puts = Object.entries(put).sort((a, b) => b[1] - a[1]);
+    const councilLine = puts.length ? `<div>🏛 <b>Council</b>: ${puts.reduce((s, x) => s + x[1], 0)} motions put — ${puts.slice(0, 4).map(([w, k]) => `${k > 1 ? k + "× " : ""}${esc(w)}`).join("; ")}${puts.length > 4 ? "; …" : ""} · ${n(/passes motion/)} passed, ${n(/rejects motion/)} rejected, ${n(/withdraws motion/)} withdrawn</div>` : "";
+    const lines = evs.filter((e) => storyWeight(e) < 9).map((e, i) => [storyWeight(e), i, e]).sort((a, b) => a[0] - b[0] || b[1] - a[1]).slice(0, 10).map((x) => x[2]).sort((a, b) => a.tick - b.tick);
+    // Trust among one's own toward their fellows and others, against last time: what moved most.
+    const moves = [];
+    for (const c of mine) for (const [o, r] of Object.entries(c.mind?.relations || {})) {
+      const was = snap?.chars?.[c.id]?.trust?.[o];
+      if (c.faction === f && was != null && r.trust != null && r.trust !== was) moves.push([c, o, r.trust, r.trust - was]);
+    }
+    const kin = moves.filter((m) => ours(m[1])), avg = kin.length ? kin.reduce((s, m) => s + m[3], 0) / kin.length : 0;
+    const trust = moves.length ? `<div>🤝 <b>Trust</b>${kin.length ? ` among ${esc(p.name)}: ${avg > 0 ? "+" : ""}${avg.toFixed(1)} on the ties that moved` : ""} · ${moves.sort((a, b) => Math.abs(b[3]) - Math.abs(a[3])).slice(0, 4).map(([c, o, t, d]) => `${esc(c.name.split(" ")[0])} → ${esc(state.characters[o]?.name?.split(" ")[0] || o)} ${t} (${d > 0 ? "+" : ""}${d})`).join(", ")}</div>` : "";
+    const aims = (p.aims || []).map((a) => `<li>${a.since > since ? "🆕 " : ""}${esc(a.text)}</li>`).join("");
+    const plans = mine.filter((c) => c.faction === f && c.alive && c.mind?.plan).map((c) => `<li><b>${esc(c.name.split(" ")[0])}</b>: ${clip(c.mind.plan, 220)}</li>`).join("");
+    const words = mine.filter((c) => c.faction === f).flatMap((c) => (c.mind?.memories || []).filter((m) => m.tick > since).slice(-2).map((m) => `<li><b>${esc(c.name.split(" ")[0])}</b>: <i>${esc(m.text)}</i></li>`)).join("");
+    return `<h3>${esc(p.name)}</h3>
+      ${lines.length ? `<ul class="plain">${lines.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${EVENT_ICONS[e.kind] || "•"} ${clip(e.text, 200, linkText)}</li>`).join("")}</ul>` : "<div class='muted'>No great turns for the people.</div>"}
+      ${councilLine}${trust}
+      ${aims ? `<h3>🎯 Aims now</h3><ul class="plain">${aims}</ul>` : ""}
+      ${plans ? `<h3>🗺 What they mean to do</h3><ul class="plain">${plans}</ul>` : ""}
+      ${words ? `<h3>💭 In their own words</h3><ul class="plain">${words}</ul>` : ""}`;
+  }).join("");
+}
+
+function awayFolk(since, mine) {
+  return mine.map((c) => {
     const mineEv = events.filter((e) => e.tick > since && e.actors?.includes(c.id) && e.kind !== "say" && e.kind !== "failed");
     const counts = {};
     for (const e of mineEv) if (e.actors[0] === c.id && DEEDS.has(e.kind)) counts[e.kind] = (counts[e.kind] || 0) + 1;
@@ -458,17 +507,83 @@ function awayCard() {
       ${big.length ? `<ul class="plain">${big.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${EVENT_ICONS[e.kind] || "•"} ${clip(e.text, 140, linkText)}${fightLink(e)}</li>`).join("")}</ul>` : ""}
       <div class="muted">Now: ${esc(c.alive ? (c.asleep ? "asleep" : c.activity?.label || "idle") + " at " + (state.places[c.place]?.name || "") : "dead")}</div>`;
   }).join("");
+}
+
+const awayNoSnap = "<div class='muted'>Told against what this browser saw last time: from your next visit.</div>";
+function awaySkills(mine, snap) {
+  if (!snap) return awayNoSnap;
+  return mine.map((c) => {
+    const was = snap.chars?.[c.id]?.skills;
+    if (!was) return "";
+    const rows = Object.entries(c.skills || {}).map(([k, x]) => [k, level(was[k] || 0), level(x), x - (was[k] || 0)]).filter((r) => r[3] > 0.5).sort((a, b) => b[2] - b[1] - (a[2] - a[1]) || b[3] - a[3]);
+    const up = rows.filter((r) => r[2] > r[1]), down = Object.entries(was).filter(([k, x]) => level(c.skills?.[k] || 0) < level(x));
+    return `<h3>${faceOf(c)} ${esc(c.name)}</h3>
+      ${up.length ? `<div>${up.map(([k, a, b]) => `${SKILL_ICONS[k] || "·"} <b>${esc(k)}</b> ${a} → ${b}`).join(" · ")}</div>` : `<div class="muted">no new levels${rows.length ? `; practised most: ${rows.slice(0, 3).map((r) => esc(r[0])).join(", ")}` : ""}</div>`}
+      ${down.length ? `<div class="muted">gave way: ${down.map(([k, x]) => `${esc(k)} ${level(x)} → ${level(c.skills?.[k] || 0)}`).join(", ")}</div>` : ""}`;
+  }).join("") || "<div class='muted'>No skills moved.</div>";
+}
+
+function awayCoin(since, mine, snap) {
+  const sign = (d) => `${d > 0 ? "+" : ""}${d}`;
+  const peoples = [...new Set(mine.map((c) => c.faction))].filter((f) => state.factions[f]);
+  const folk = snap ? mine.map((c) => { const w = snap.chars?.[c.id]?.coins; return w == null ? "" : `<tr><td>${esc(c.name)}</td><td class="n">${c.coins}</td><td class="n">${sign(c.coins - w)}</td></tr>`; }).join("") : "";
+  const ppl = peoples.map((f) => {
+    const p = state.factions[f], was = snap?.peoples?.[f];
+    const evs = events.filter((e) => e.tick > since && e.data?.news_for === f);
+    const sum = (kind, get) => evs.filter((e) => e.kind === kind).reduce((s, e) => s + (get(e) || 0), 0);
+    const keep = sum("keep", (e) => +(e.text.match(/pays its townsfolk (\d+)/)?.[1] || 0)), spoiled = sum("spoiled", (e) => e.data.value);
+    const bought = evs.filter((e) => e.kind === "delivery" && e.text.includes(`brings ${p.name}`)).reduce((s, e) => s + (e.data.coins || 0), 0);
+    const robbed = events.filter((e) => e.tick > since && e.kind === "raid" && e.place === p.home && e.data?.success && !e.actors?.some((a) => state.characters[a]?.faction === f)).length;
+    let goods = "";
+    if (was?.stockpile) {
+      const worth = (k) => wiki?.items?.[k]?.value || 0;
+      const d = [...new Set([...Object.keys(was.stockpile), ...Object.keys(p.stockpile || {})])].map((k) => [k, (p.stockpile?.[k] || 0) - (was.stockpile[k] || 0)]).filter((x) => x[1]).map(([k, n]) => [k, n, n * worth(k)]);
+      const row = ([k, n, v]) => `<tr><td>${iref(k)}</td><td class="n">${sign(n)}</td><td class="n muted">${v ? sign(v) + "c" : ""}</td></tr>`;
+      const more = d.filter((x) => x[1] > 0).sort((a, b) => b[2] - a[2] || b[1] - a[1]).slice(0, 8), less = d.filter((x) => x[1] < 0).sort((a, b) => a[2] - b[2] || a[1] - b[1]).slice(0, 8);
+      const net = d.reduce((s, x) => s + x[2], 0);
+      goods = d.length ? `<div class="muted">Store: ${sign(net)} coins' worth in goods</div><table class="mini"><tbody>${more.map(row).join("")}${less.map(row).join("")}</tbody></table>` : "<div class='muted'>Store: as it was.</div>";
+    }
+    const flows = [keep && `🔧 ${keep} paid to keep buildings`, bought && `🛒 ${bought} paid for goods wagons brought`, spoiled && `🥀 ${spoiled} coins' worth spoiled`, robbed && `🗝 store robbed ${robbed}×`].filter(Boolean);
+    return `<h3>${esc(p.name)}</h3>
+      <div>🏦 Treasury <b>${p.treasury ?? "?"}</b>${was?.treasury != null && p.treasury != null ? ` (${sign(p.treasury - was.treasury)})` : ""}</div>
+      ${flows.length ? `<div class="muted">${flows.join(" · ")}</div>` : ""}${goods}`;
+  }).join("");
+  return `${ppl}${folk ? `<h3>Purses</h3><table class="mini"><tbody>${folk}</tbody></table>` : snap ? "" : awayNoSnap}`;
+}
+
+function awayCard() {
+  const since = stage.away, mine = myIds.map((id) => state.characters[id]).filter(Boolean), snap = stage.awaySnap;
+  if (!mine.length) return "";
+  if (events.length && events[0].tick > since && eventStart > 0 && (stage.awayLoads || 0) < 8 && !loadingOlder) { stage.awayLoads = (stage.awayLoads || 0) + 1; loadOlder(); }
+  const tab = AWAY_TABS.some(([t]) => t === stage.awayTab) ? stage.awayTab : "story";
+  const page = { story: () => awayStory(since, mine, snap), folk: () => awayFolk(since, mine), skills: () => awaySkills(mine, snap), coin: () => awayCoin(since, mine, snap) }[tab]();
+  const short = events.length && events[0].tick > since ? `<div class="muted">The log loaded reaches back to ${clock(events[0].tick)}.</div>` : "";
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who"><div class="face">⏳</div><div><b>While you were away</b><div class="muted">${state.tick - since} hours since you last looked</div></div></div>
-    ${blocks}`;
+    <div class="tabs">${AWAY_TABS.map(([t, label]) => `<button class="${t === tab ? "on" : ""}" onclick="awayTab('${t}')">${label}</button>`).join("")}</div>
+    ${short}${page}`;
+}
+
+// What one's own looked like, kept with the hour so the next visit can tell what changed.
+function awaySnapshot() {
+  const chars = {}, peoples = {};
+  for (const id of myIds) {
+    const c = state.characters[id];
+    if (!c) continue;
+    chars[id] = { skills: c.skills || {}, coins: c.coins, trust: Object.fromEntries(Object.entries(c.mind?.relations || {}).map(([o, r]) => [o, r.trust])) };
+    const p = state.factions[c.faction];
+    if (p && !peoples[c.faction]) peoples[c.faction] = { treasury: p.treasury, stockpile: p.stockpile || {} };
+  }
+  return { tick: state.tick, chars, peoples };
 }
 
 // The hour this browser last looked, kept; on coming back after six hours or more, with one's own
 // characters known (their code is looked up a moment after the page opens), the card above opens once.
 {
-  let seen = 0;
+  let seen = 0, snapAt = 0;
   const opened = Date.now();
   try { seen = +localStorage.getItem("hollowmark-seen") || 0; } catch {}
+  try { stage.awaySnap = JSON.parse(localStorage.getItem("hollowmark-snap") || "null"); } catch {}
   setInterval(() => {
     if (!state || (!myIds.length && Date.now() - opened < 8000)) return;
     if (!stage.awayChecked) {
@@ -476,6 +591,10 @@ function awayCard() {
       if (seen && myIds.length && state.tick - seen >= 6 && !stage.card) { stage.away = seen; cardOpen({ away: true }); }
     }
     try { localStorage.setItem("hollowmark-seen", String(state.tick)); } catch {}
+    if (myIds.length && state.tick !== snapAt) {
+      snapAt = state.tick;
+      try { localStorage.setItem("hollowmark-snap", JSON.stringify(awaySnapshot())); } catch {}
+    }
   }, 2000);
 }
 

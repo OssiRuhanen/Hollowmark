@@ -883,6 +883,20 @@ function hedgeNote(text, who) {
   return `\nnote: ${found.map((h) => `"${h}"`).join(", ")} is a condition or a ban, and ${who} take it as a reason to wait (the Crimson Pact's "no band until a verified target" whispers kept its fighters home for 20 sessions of war: 0 bands, 0 raids). It went as written; next time say the deed itself, e.g. "raise a band against rufus_ and rally it here".`;
 }
 
+// The skills marked down that a voice's words name ("investigate" names investigation): Corvin's path and
+// whisper bade him master investigation, his own mark let it fade, and his lessons taught nothing (Nov 17 2026).
+// The mark is the player's; the reply only tells. The viewer's downNamed is the same.
+function downNamed(c, text) {
+  const skills = new Set([...Object.keys(c?.skills || {}), ...Object.keys(c?.marks || {})]);
+  const stem = (k) => (k.length <= 5 ? k : k.slice(0, Math.max(5, k.length - 3)));
+  const words = String(text).toLowerCase().match(/[a-z]+/g) || [];
+  return Object.keys(c?.marks || {}).filter((k) => c.marks[k] === "down" && words.some((w) => w === k || (!skills.has(w) && w.startsWith(stem(k)))));
+}
+const downNote = (c, text) => {
+  const d = downNamed(c, text);
+  return d.length ? `\nnote: ${c.name}'s ${d.join(", ")} ${d.length > 1 ? "are" : "is"} marked down: it learns nothing, no lesson is given in it, and its work is not offered them. If you meant them to do it, mark_skill ${d.length > 1 ? "each" : "it"} up.` : "";
+};
+
 async function viaSite(env, fn, body) {
   const r = await fn(env, new Request("https://mcp/", { method: "POST", body: JSON.stringify(body) }));
   const v = await r.json();
@@ -1043,7 +1057,7 @@ async function mcpTool(env, code, g, name, a) {
     await viaSite(env, message, { code, kind: "whisper", to: a.to, text: a.text, hush: !a.then });
     const when = "it reaches them in the next hour the valley plays", past = c && record(c);
     const sent = !carried ? `sent: ${when}, and they carry it` : a.then ? `sent: ${when}, and waits ${waiting + 1}${["st", "nd", "rd"][waiting] || "th"} in line behind "${carried}"` : `sent: ${when}, in place of "${carried}"${waiting ? ` and the ${waiting} waiting` : ""}`;
-    return (past ? `${sent}\n${c.name}, ${past}` : sent) + hedgeNote(a.text, c?.name || "they");
+    return (past ? `${sent}\n${c.name}, ${past}` : sent) + hedgeNote(a.text, c?.name || "they") + downNote(c, a.text);
   }
   if (name === "gather") {
     const { lead, ...rest } = a;
@@ -1075,7 +1089,7 @@ async function mcpTool(env, code, g, name, a) {
     const c = (await lean())?.characters?.[a.to];
     if (c?.alive === false) throw new Error("the dead walk no path");
     await viaSite(env, message, { code, kind: "path", to: a.to, text: a.text || "" });
-    return a.text ? `set: ${c?.name || a.to} will plan by it from their next night` + hedgeNote(a.text, c?.name || "they") : "set down";
+    return a.text ? `set: ${c?.name || a.to} will plan by it from their next night` + hedgeNote(a.text, c?.name || "they") + downNote(c, a.text) : "set down";
   }
   if (name === "set_course") {
     const s = await lean();

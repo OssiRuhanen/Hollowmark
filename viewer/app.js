@@ -123,7 +123,7 @@ const veiledNote = `<div class="muted">Only what your people know of them: go an
 // The map polls the lean state (no thoughts or minds past the last few); a person's page,
 // the Players tab and the map card's pages of a mind take the whole.
 let leanServed = true;
-const wantWhole = () => ["tab-people", "tab-join"].includes(activeTab()) || (stage.card?.person && (["people", "mind", "deeds", "whispers"].includes(stage.cardTab) || state.characters[stage.card.person]?.veiled));
+const wantWhole = () => ["tab-people", "tab-join"].includes(activeTab()) || stage.card?.away || (stage.card?.person && (["people", "mind", "deeds", "whispers"].includes(stage.cardTab) || state.characters[stage.card.person]?.veiled));
 async function fetchState() {
   if (BASE && leanServed && !wantWhole()) {
     const r = await fetch(coded(API.lean), { cache: "no-cache" });
@@ -1509,7 +1509,41 @@ $("#gate-form").addEventListener("submit", async (ev) => {
 
 // A whisper takes the place of what they carry (the mailbox hushes them first, only if the whisper is taken),
 // or, then, waits in line behind it.
-const sendWhisper = (to, text, then, out) => sendMessage({ kind: "whisper", to, text, hush: !then && !!state?.characters[to]?.whisper }, out);
+const sendWhisper = async (to, text, then, out) => {
+  const lift = liftAsk(to, text), ok = await sendMessage({ kind: "whisper", to, text, hush: !then && !!state?.characters[to]?.whisper }, out);
+  if (ok) lifted(to, lift);
+  return ok;
+};
+const sendPath = async (to, text, out) => {
+  const lift = liftAsk(to, text), ok = await sendMessage({ kind: "path", to, text }, out);
+  if (ok) lifted(to, lift);
+  return ok;
+};
+
+// The skills marked ▼ that a player's words name ("investigate" names investigation). Corvin's path and whisper
+// bade him master investigation, his own ▼ let it fade, and the lessons he paid for taught nothing (the user,
+// Nov 17 2026). Sent, the player is asked whether to lift them; they may mean "stop investigating", so it is
+// asked, never done by the words alone. The worker's downNamed is the same.
+function downNamed(id, text) {
+  const c = state?.characters[id], marks = c?.marks || {};
+  const skills = new Set([...Object.keys(c?.skills || {}), ...Object.keys(marks)]);
+  const stem = (k) => (k.length <= 5 ? k : k.slice(0, Math.max(5, k.length - 3)));
+  const words = String(text || "").toLowerCase().match(/[a-z]+/g) || [];
+  return Object.keys(marks).filter((k) => shownSet(`mark:${id}:${k}`, marks[k]) === "down" && words.some((w) => w === k || (!skills.has(w) && w.startsWith(stem(k)))));
+}
+// Beside a whisper or path that names a skill marked ▼: why it may not come about.
+const downWarn = (id, text) => { const d = downNamed(id, text); return d.length ? `<div class="muted">⚠ names ${d.join(", ")}, marked ▼: ${d.length > 1 ? "they learn" : "it learns"} nothing and ${d.length > 1 ? "their" : "its"} work is not offered them (the Skills tab lifts it)</div>` : ""; };
+function liftAsk(id, text) {
+  const d = text ? downNamed(id, text) : [];
+  const who = state?.characters[id]?.name.split(" ")[0] || "they";
+  return d.length && confirm(`Your words name ${d.join(", ")}, which ${who} has marked ▼: it learns nothing, no lesson is given in it, and its work is not offered by day.\n\nOK: lift ${d.length > 1 ? "them" : "it"} to ▲ with this.\nCancel: send it and keep ▼.`) ? d : [];
+}
+function lifted(id, skills) {
+  for (const k of skills) {
+    pendingSet(`mark:${id}:${k}`, "");
+    sendMessage({ kind: "mark", to: id, text: `${k}=up` }, document.createElement("span"));
+  }
+}
 
 // The whisper carried (i -1, the next is taken up) or one waiting, taken back by its words.
 async function dropWhisper(id, i, out) {
