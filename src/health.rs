@@ -106,7 +106,7 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
 /// plan (`key`; "plain" for the plain prompt): how many, failed, idle (move, sleep, rest), successful
 /// deeds that change the world, deeds with or against others, and the prompt's characters.
 fn arms(decisions: &[Value], physical: &[&str], key: &str) -> BTreeMap<String, BTreeMap<String, u64>> {
-    let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison"];
+    let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "track", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison"];
     let mut arms: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
     // Asked ones only: a "then" or patrol carried on is no prompt's.
     for d in decisions.iter().filter(|d| d["prompt_chars"].is_u64()) {

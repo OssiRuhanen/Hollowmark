@@ -132,6 +132,8 @@ pub enum Action {
     Investigate,
     /// Pry into someone's affairs (here, at their home here, or dead) for what they know of something.
     Pry { whom: String, #[serde(default)] about: String },
+    /// Read someone's tracks where one stands: which way they went from here.
+    Track { whom: String },
     /// Spy on another people at their home: their treasury, stores, guards and aims.
     Spy,
     Raze { building: String },
@@ -4593,6 +4595,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "steal" => !marked_down(c, "stealing"),
         "poison" => !marked_down(c, "poisoning"),
         "investigate" | "pry" => !marked_down(c, "investigation"),
+        "track" => !marked_down(c, "tracking"),
         _ => true,
     });
     // What one's trade, skills, plan and goals never touch is not offered: in sessions 464-466 a
@@ -5400,6 +5403,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Fetter { target } => Action::Fetter { target: find_char(world, &target) },
         Action::Brand { target } => Action::Brand { target: find_char(world, &target) },
         Action::Pry { whom, about } => Action::Pry { whom: find_char(world, &whom), about },
+        Action::Track { whom } => Action::Track { whom: find_char(world, &whom) },
         Action::Tend { who, wake } => Action::Tend { who: find_char(world, &who), wake },
         Action::Order { item, count, pay, maker } => {
             // A recipe's name means what it makes: Severine ordered "lace_lamellar" (session 176).
@@ -8098,6 +8102,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let text = pry(world, content, cid, whom, about, log)?;
             log.push(tick, "pry", None, &[cid], text);
             start(world, cid, action, "asking around".into(), 2, why, Bag::new());
+        }
+        Action::Track { ref whom } => {
+            let text = track(world, content, cid, whom, log)?;
+            log.push(tick, "track", None, &[cid], text);
+            start(world, cid, action, "reading tracks".into(), 1, why, Bag::new());
         }
         Action::Spy => {
             let text = spy(world, content, cid, log)?;
@@ -15603,6 +15612,23 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "building (its kind)",
         });
     }
+    // Tracks of those one hunts, gone from here within a day: blood one holds, a people at war, or
+    // a stranger the plan or the voice names (the user, Nov 17 2026: a tracking skill). One's own
+    // people's whereabouts are known; offered them, 6 of the Brotherhood were shown their friends' tracks.
+    let will = will(world, c);
+    let hunted: Vec<String> = world.characters.values()
+        .filter(|t| t.alive && t.id != c.id && t.place != c.place && fresh_track(world, t, &c.place).is_some())
+        .filter(|t| c.grudges.iter().any(|g| g.against == t.id) || world.is_hostile(&c.faction, &t.faction)
+            || t.faction != c.faction && t.name.split_whitespace().next().is_some_and(|n| n.len() > 2 && will.contains(&n.to_lowercase())))
+        .take(4).map(|t| world.char_name(&t.id)).collect();
+    if !hunted.is_empty() {
+        out.push(Choice {
+            label: format!("track {}: gone from here within a day, their tracks tell which way (1h; your tracking {}{}; a stealthy one leaves fewer)", hunted.join(", "), skill_level(c, "tracking"),
+                tool(c, content, "tracking").map_or(String::new(), |t| format!(", your {} x{}", content.item_name(t.0), t.1))),
+            template: json!({"verb":"track","whom":""}),
+            args: "whom",
+        });
+    }
     // A theft nobody saw left nothing to find: an investigator works out who did it.
     // Session 382: Gareth was drugged asleep four times and nobody could ever say by whom.
     let case = assays(c, content);
@@ -15649,6 +15675,40 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "",
         });
     }
+}
+
+/// Where in `t`'s tracks they stood at `place` within TRACKS_KEEP hours, the latest.
+pub fn fresh_track(world: &World, t: &Character, place: &str) -> Option<usize> {
+    t.trail.iter().rposition(|s| s.place == place && s.tick + TRACKS_KEEP >= world.tick)
+}
+
+/// Tracks read where one stands: the next place someone went from here, not where they are now, so
+/// a hunt is walked hop by hop. Tracking, and a tool for it, against their stealth and the tracks' age.
+fn track(world: &mut World, content: &Content, cid: &str, whom: &str, log: &mut Log) -> Result<String, String> {
+    let c = world.characters[cid].clone();
+    let Some(t) = world.characters.get(whom).filter(|t| t.alive && t.id != cid).cloned() else {
+        return Err(format!("no one living called '{whom}' to track"));
+    };
+    let name = world.char_name(whom);
+    if t.place == c.place {
+        return Err(format!("{name} is here"));
+    }
+    let Some(i) = fresh_track(world, &t, &c.place) else {
+        return Err(format!("no tracks of {name} here younger than a day; read them where they last stood"));
+    };
+    let to = world.place_name(&t.trail.get(i + 1).map_or(t.place.clone(), |s| s.place.clone()));
+    let ago = world.tick - t.trail[i].tick;
+    let odds = ((0.3 + 0.05 * skill_level(&c, "tracking") as f64 - 0.03 * skill_level(&t, "stealth") as f64 - 0.01 * ago as f64) * tool_mult(&c, content, "tracking") as f64).clamp(0.1, 0.95);
+    practice(world.tick, world.characters.get_mut(cid).unwrap(), "tracking", 2.0);
+    wear(world, content, cid, Some("tracking"), log);
+    let at = format!("{:02}:00", hour_of(world.tick));
+    let me = world.characters.get_mut(cid).unwrap();
+    if !rand::thread_rng().gen_bool(odds) {
+        me.mind.today.push_back(format!("{at} You lose {name}'s tracks in the trodden ground here."));
+        return Ok(format!("{} looks for {name}'s tracks and loses them.", c.name));
+    }
+    me.mind.today.push_back(format!("{at} You read {name}'s tracks: {ago}h ago they went from here toward {to}."));
+    Ok(format!("{} reads {name}'s tracks: gone toward {to}.", c.name))
 }
 
 /// Prying into someone's affairs finds what they hold true themselves: the lines of their own
@@ -21755,6 +21815,29 @@ mod tests {
         assert!(e.contains("fade"), "{e}");
         let e = begin(&mut w, &c, "aldric", Action::Teach { to: "edda".into(), skill: "necromancy".into() }, "", &mut log).unwrap_err();
         assert!(e.contains("fade"), "{e}");
+    }
+
+    // Rule (the user, Nov 17 2026: a tracking skill): tracks read where one stands tell the next place
+    // the tracked went from there, not where they stand now, and are gone after a day.
+    #[test]
+    fn tracks_lead_one_place_on_and_fade() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 100;
+        let places: Vec<String> = w.places.keys().take(3).cloned().collect();
+        let (a, b, z) = (places[0].clone(), places[1].clone(), places[2].clone());
+        w.characters.get_mut("edda").unwrap().place = a.clone();
+        let al = w.characters.get_mut("aldric").unwrap();
+        al.place = z.clone();
+        al.trail = vec![Sighting { tick: 95, place: a.clone() }, Sighting { tick: 98, place: b.clone() }, Sighting { tick: 100, place: z.clone() }];
+        for _ in 0..12 {
+            track(&mut w, &c, "edda", "aldric", &mut log).unwrap();
+        }
+        let today: Vec<&String> = w.characters["edda"].mind.today.iter().collect();
+        assert!(today.iter().any(|l| l.contains(&format!("toward {}", w.place_name(&b)))), "{today:?}");
+        assert!(!today.iter().any(|l| l.contains(&format!("toward {}", w.place_name(&z)))), "{today:?}");
+        w.tick = 95 + TRACKS_KEEP + 1;
+        assert!(track(&mut w, &c, "edda", "aldric", &mut log).unwrap_err().contains("no tracks"));
     }
 
     // Bug seen in session 132: Mara stored 240 candles, tried again, took them out and stored them again.

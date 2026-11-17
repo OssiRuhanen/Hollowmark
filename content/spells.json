@@ -3,5 +3,8 @@
   "grave_whisper": {"name": "Grave-Whisper", "effect": "plant", "min_skill": 25, "reagents": {"bones": 4, "grave_gold": 1}, "note": "a thought of yours rises in them, and they take it for their own"},
   "veil_of_forgetting": {"name": "Veil of Forgetting", "effect": "forget", "min_skill": 35, "reagents": {"cerecloth": 2, "grave_gold": 2}, "note": "someone falls out of their mind: what they felt, knew and planned with them is gone"},
   "dread_gaze": {"name": "Dread Gaze", "effect": "terror", "min_skill": 15, "reagents": {"bones": 3, "candle": 1}, "note": "in a fight, a foe meets your eyes and flees"},
-  "soul_drain": {"name": "Soul Drain", "effect": "drain", "min_skill": 30, "power": 20, "reagents": {"bones": 4, "grave_gold": 1}, "note": "in a fight, you tear the life from a foe and take it for yourself"}
+  "soul_drain": {"name": "Soul Drain", "effect": "drain", "min_skill": 30, "power": 20, "reagents": {"bones": 4, "grave_gold": 1}, "note": "in a fight, you tear the life from a foe and take it for yourself"},
+  "scry": {"name": "Scrying", "effect": "read", "skill": "magery", "min_skill": 10, "reagents": {"candle": 2, "parchment": 1}, "note": "their secret aim, plan, goals and what is on their mind rise in the candle-smoke"},
+  "charm": {"name": "Charm", "effect": "plant", "skill": "magery", "min_skill": 20, "reagents": {"rough_garnet": 1, "candle": 2}, "note": "a thought of yours rises in them, and they take it for their own"},
+  "fear": {"name": "Fear", "effect": "terror", "skill": "magery", "min_skill": 15, "reagents": {"salt": 2, "candle": 1}, "note": "in a fight, a foe sees what they dread most and flees"}
 }

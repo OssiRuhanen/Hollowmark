@@ -384,6 +384,7 @@ impl<'a> Sim<'a> {
         self.decide_all(idle)?;
         self.handshakes()?;
         self.fights()?;
+        self.world.mark_trails();
         let first_event = self.dreams(first_event)?;
         self.witness(first_event);
         self.log.flush(&self.dir)?;

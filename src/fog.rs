@@ -12,7 +12,7 @@ const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake",
 /// Lines only the doers' peoples see, though others stand there: what goes on in a mind, a council,
 /// a whisper, a stash or a shadow.
 const PRIVATE: &[&str] = &[
-    "whisper", "stash", "steal", "pry", "investigate", "spell", "invent", "failed", "council", "command", "minion_idle", "upkeep", "armoury", "poison",
+    "whisper", "stash", "steal", "pry", "track", "investigate", "spell", "invent", "failed", "council", "command", "minion_idle", "upkeep", "armoury", "poison",
     "meeting", "deal", "oath", "band", "secret", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_broken", "manage", "discovered",
 ];
 /// Lines at another people's home its folk keep to those they trust: their store's comings and goings

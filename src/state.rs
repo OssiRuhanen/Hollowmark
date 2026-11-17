@@ -1496,6 +1496,10 @@ pub struct Character {
     /// for the mirror, what one's people know of someone (the user, Oct 29 2026).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sighted: BTreeMap<String, Sighting>,
+    /// Where one has lately stood, the last hour at each, newest last (at most TRAIL): the tracks a
+    /// tracker reads where they stand (the user, Nov 17 2026: a tracking skill).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trail: Vec<Sighting>,
     /// What one found out by spying and prying, or was told of it, true when learnt; kept by the
     /// engine, not the night, which rewrote pried finds away (at most INTEL, oldest first).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1515,6 +1519,10 @@ pub struct Character {
 }
 
 pub const INTEL: usize = 8;
+/// Places one's tracks remember.
+pub const TRAIL: usize = 6;
+/// Hours tracks can be read after one has gone.
+pub const TRACKS_KEEP: u64 = 24;
 /// What a blood price is, in coins given to one who holds the blood.
 pub const BLOOD_PRICE: u32 = 500;
 /// Days blood is held before it fades unavenged.
@@ -1712,6 +1720,7 @@ impl Character {
             faith: String::new(),
             seen: BTreeMap::new(),
             sighted: BTreeMap::new(),
+            trail: vec![],
             intel: vec![],
             trust: BTreeMap::new(),
             in_pay: None,
@@ -3115,6 +3124,22 @@ impl World {
         }
         let r = self.relations.entry(if a < b { format!("{a}|{b}") } else { format!("{b}|{a}") }).or_default();
         *r = (*r + by).clamp(-100, 100);
+    }
+
+    /// Each one's tracks: the place they stand marked for this hour.
+    pub fn mark_trails(&mut self) {
+        let tick = self.tick;
+        for c in self.characters.values_mut().filter(|c| c.alive) {
+            match c.trail.last_mut() {
+                Some(s) if s.place == c.place => s.tick = tick,
+                _ => {
+                    c.trail.push(Sighting { tick, place: c.place.clone() });
+                    if c.trail.len() > TRAIL {
+                        c.trail.remove(0);
+                    }
+                }
+            }
+        }
     }
 
     /// Trade and gifts warm two peoples by one, once a day at most: three wagons calling at Ashford's
