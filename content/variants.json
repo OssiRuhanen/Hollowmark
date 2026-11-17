@@ -576,6 +576,7 @@
   {
     "id": "bare_investigate",
     "born": 1649,
+    "ended": "even: failed 8.6% vs plain 9.2%, idle 14.2% vs 14.5%, deeds 43.4% vs 42.3%, with others 33.6% vs 33.3% (all within 2), 1% shorter (only those beside a theft see the cut), 3,039 decisions (session 1663); the trail's glosses neither help nor hurt",
     "note": "The theft trail said bare (session 1649): 'investigate who took' is the fourth longest option (345 chars a prompt), Aki's reading 'investigate who took 20 coins from the Ashford Folk stockpile here this week (2h; your investigation 23, your the Fen-Witch's Listening Shell x3; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)'; 15 investigate choices in 1,359 while masked companies robbed Ashford, the Pact and the League in one session. Does the option without its glosses play as well, and shorter?",
     "replace": [["; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep", ""]]
   },
