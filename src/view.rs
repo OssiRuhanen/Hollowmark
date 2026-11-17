@@ -1180,7 +1180,8 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let why = if actions::marked_down(c, &fading) { "the one your voice lets fade" } else { "the one you have used least lately" };
         let _ = writeln!(s, "Your skills total {total} levels of the {} a mind can hold; past it, {fading}, {why}, fades as you learn.", actions::SKILL_CAP);
     }
-    if c.reputation != 0 {
+    // The reputation number is the night's: the day played better without it (variant evens_again).
+    if all_skills && c.reputation != 0 {
         let _ = writeln!(s, "Reputation: {}.", c.reputation);
     }
     // What one's minions cost, so an army is a choice and not free for ever.
@@ -1422,7 +1423,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let took = if b.lost.is_empty() { String::new() } else { format!("; it has burned {} of the store so far", content.bag_text(&b.lost)) };
         let _ = writeln!(s, "FIRE: {whose} is burning here{took}, and burns more each hour until {} unless {} more hours of hands douse it.", crate::state::clock(b.until), world.weather.fire.hands.saturating_sub(b.hands));
     }
-    s.push_str(&rumours(world, c));
     // The buildings here are the night's to know: by day the options name what one may use,
     // mend or upgrade (the list ran 100-1,200 characters a prompt; lab min-new, Oct 25).
     // With no coin there is no buying, but one still knows what is sold here.
@@ -2593,7 +2593,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !hints.is_empty() {
         let _ = writeln!(s, "What your goals still need:\n{hints}");
     }
-    s.push_str(&tool_line(world, content, c));
+    // No "a tool would speed your ..." line: the day played better without it (variant evens_again).
     // Said once is enough: the same failure stood twice, as last and as repeated.
     let rep = repeats(world, c);
     let named = c.thoughts.back().and_then(|t| t.failed.as_ref()).is_some_and(|why| rep.contains(&format!("({why})")));
@@ -2907,25 +2907,6 @@ pub fn bonds(world: &World, c: &Character, here: Option<&str>) -> String {
     s
 }
 
-/// For each of one's trades, the nearest tool that would speed it beyond what one carries, and who makes it.
-/// The valley's best fisher never heard of fishhooks (fishing x2.2), nor its minstrels of flutes or its
-/// foragers of trugs, so no one carved them: carving, leatherwork and glazing grew no hours in 77 days (Oct 27 2026).
-/// The nearest tool that beats what one holds for a skill: its name, speed, maker's skill and the best hand at it.
-fn tool_step(world: &World, content: &Content, c: &Character, skill: &str) -> Option<String> {
-    let held = actions::tool_mult(c, content, skill);
-    let (id, i, r) = content.items.iter()
-        .filter(|(_, i)| i.work > held && i.only.is_empty() && i.skills.iter().any(|s| s == skill))
-        .filter_map(|(id, i)| content.recipes.values().filter(|r| r.outputs.contains_key(id) && r.creature.is_none()).min_by_key(|r| r.min_skill).map(|r| (id, i, r)))
-        .min_by(|a, b| a.2.min_skill.cmp(&b.2.min_skill).then(b.1.work.total_cmp(&a.1.work)))?;
-    // A maker one can deal with: the living were sent to Nagash, at war with them, for mauls and mortars (Oct 30 2026).
-    let dealable = |o: &Character| o.id == c.id || (!world.is_hostile(&o.faction, &c.faction));
-    let hand = world.characters.values().filter(|o| o.alive && actions::skill_level(o, &r.skill) > 0 && dealable(o)).max_by_key(|o| actions::skill_level(o, &r.skill))
-        .map_or("; anyone may learn it".to_string(), |o| format!("; best {} {}", if o.id == c.id { "you".to_string() } else { o.name.clone() }, actions::skill_level(o, &r.skill)));
-    Some(format!("{} x{} ({} {}{hand})", content.item_name(id), i.work, r.skill, r.min_skill))
-}
-
-/// At the work itself: a tool line in the night plan, for the week's skills, was read and never
-/// acted on (sessions 679-684: none of fishing net, flute, bellows, spade, trug made).
 /// What a spyglass shows by day: who comes this way. Who stands where within its reach is the
 /// night's and the site's to know (variant evens_together won without it, session 1446).
 fn glass_line(world: &World, content: &Content, c: &Character) -> String {
@@ -2949,11 +2930,6 @@ fn glass_line(world: &World, content: &Content, c: &Character) -> String {
         return String::new();
     }
     format!("Your spyglass sees coming this way (within {reach}h): {}.\n", coming.join(", "))
-}
-
-fn tool_line(world: &World, content: &Content, c: &Character) -> String {
-    let Some((skill, _)) = c.skill_used.iter().filter(|(_, t)| **t + 3 >= world.tick).max_by_key(|(_, t)| **t) else { return String::new() };
-    tool_step(world, content, c, skill).map_or(String::new(), |t| format!("A tool would speed your {skill}: {t}; make, order or buy one.\n"))
 }
 
 /// How a fight with an enemy one's goals or plan name would go, alone and with the living here at war
@@ -3200,6 +3176,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&heard(world, c));
+    // The word going round where one sleeps is the night's to weigh; the day played better
+    // without it (variant evens_again: with others +3.1, deeds +2.7, 3,200 decisions, session 1647).
+    s.push_str(&rumours(world, c));
     s.push_str(&talk(world, content, c));
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));

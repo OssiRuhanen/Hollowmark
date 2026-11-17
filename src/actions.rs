@@ -19330,7 +19330,8 @@ mod tests {
         assert!(w.characters["brann"].reputation <= rep - 15);
     }
 
-    // Rule: a rumour is heard at a talking place without its teller, but never by the teller as news.
+    // Rule: a rumour is heard (by night, where one sleeps) at a talking place without its teller,
+    // but never by the teller as news; the day sees none (variant evens_again).
     #[test]
     fn a_rumour_is_heard_without_its_teller() {
         let (mut w, c) = world();
@@ -19339,7 +19340,8 @@ mod tests {
             w.characters.get_mut(id).unwrap().place = "crossroads".into();
         }
         begin(&mut w, &c, "edda", Action::Rumor { text: "the Vel store lies unguarded tonight".into() }, "", &mut log).unwrap();
-        let heard = |w: &World, id: &str| crate::view::day_prompt(w, &c, &w.characters[id], &choices(w, &c, id));
+        assert!(!crate::view::day_prompt(&w, &c, &w.characters["brann"], &choices(&w, &c, "brann")).contains("Word going round here"));
+        let heard = |w: &World, id: &str| crate::view::night_prompt(w, &c, &w.characters[id], false);
         assert!(heard(&w, "brann").contains("Word going round here: \"the Vel store lies unguarded tonight\"\n"));
         assert!(!heard(&w, "edda").contains("Word going round here"));
         w.characters.get_mut("edda").unwrap().activity = None;

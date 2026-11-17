@@ -529,7 +529,7 @@
     "born": 1632,
     "note": "Three cuts that each played even, together (session 1632), as evens_together won at 1446 when its parts had each been even: the tool hint (no_tool_hint, even at 1617, failed -0.5), the word going round (no_word_round, even at 1531, 3% shorter) and the reputation number (half of no_here_roll, even at 1489). Nick's day at Bloodbriar carries 'Reputation: 207.' and a tool line for a grindstone he sells on his own stall. Does a day without the three play as well, and shorter by 5%?",
     "cut": ["A tool would speed", "Word going round here: ", "Reputation: "],
-    "ended": "won: with others 34.5% vs plain 31.4% (+3.1), deeds 46.6% vs 43.9% (+2.7), idle 13.1% vs 15.1%, failed 8.4% vs 8.6%, +1% longer (a cut, so the length is who drew it; 3 points met all the same), 3,200 decisions (session 1647); to be written into the plain prompt on the next fix wake (1650)"
+    "ended": "won: with others 34.5% vs plain 31.4% (+3.1), deeds 46.6% vs 43.9% (+2.7), idle 13.1% vs 15.1%, failed 8.4% vs 8.6%, +1% longer (a cut, so the length is who drew it; 3 points met all the same), 3,200 decisions (session 1647); written into the plain day at fix wake 1650 (rumours moved to the night where one sleeps, the reputation number kept at night, the tool hint gone)"
   },
   {
     "id": "here_first",
