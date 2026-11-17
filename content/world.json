@@ -261,6 +261,11 @@
                  "resources": [ { "item": "oak_bole", "stock": 8, "max": 8, "regen_per_day": 1, "hours_per_unit": 12, "skill": "woodcutting", "held": true, "source": "black bog oaks dragged from the peat (the land's own, 1 a day)" },
                                 { "item": "heartwood", "stock": 3, "max": 3, "regen_per_day": 0.1, "hours_per_unit": 32, "skill": "woodcutting", "source": "the iron-hard heart of the oldest bog oaks" },
                                 { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "brown moss pools" } ] },
+    "sunderedhall": { "name": "The Sundered Hall", "x": 4.2, "y": 8.8, "kind": "ruin", "plots": 4,
+                 "description": "When the Old Wyrm died the hills shook, and the slope between the Split Crag and the Wyrm's Bed slid away from a buried hall of the old kings: fallen walls of cut stone, whole dressed blocks and gilding in the rubble. Its stone, blocks and gold are the land's own: while no people holds it anyone may quarry it, and once a people's watch post stands here with a road to its land (Mirelake is the way in from Bloodbriar and the Old Barrow alike), only they and their allies may.",
+                 "resources": [ { "item": "stone", "stock": 240, "max": 240, "regen_per_day": 16, "hours_per_unit": 0.5, "skill": "mining", "held": true, "source": "the kings' fallen walls (the land's own, 16 a day)" },
+                                { "item": "ashlar", "stock": 24, "max": 24, "regen_per_day": 2, "hours_per_unit": 2, "skill": "mining", "held": true, "source": "whole dressed blocks of the hall (the land's own)" },
+                                { "item": "grave_gold", "stock": 20, "max": 20, "regen_per_day": 0.5, "hours_per_unit": 1.5, "skill": "digging", "held": true, "source": "the kings' gilding in the rubble (the land's own)" } ] },
     "smouldermoss": { "name": "The Smoulder-Moss", "x": 5.8, "y": 3.8, "kind": "bog", "plots": 1,
                  "description": "A peat moss south of the Crossroads and east of Mirelake where summer lightning set the peat alight, and the fire still creeps under it: where it burns out the moss is left as black peat-char a smith can fire a forge with, and as the bog sinks it bares the folk it swallowed long ago, torcs still at their throats. Some of the bared sleepers get up. It gives a little more every day: whoever holds the moss holds fuel, bones and a trickle of gold. No people holds it yet.",
                  "resources": [ { "item": "charcoal", "stock": 40, "max": 60, "regen_per_day": 6, "hours_per_unit": 4, "skill": "digging", "source": "peat-char cut where the fire has burned out (6 a day)" },
@@ -361,7 +366,8 @@
     ["thornwold", "elderholt"],
     ["greenwood", "oakmoss"], ["wolfcairn", "oakmoss"], ["eelgarth", "oakmoss"],
     ["kingsbarrow", "lowwater"], ["lowwater", "reevesluice"], ["barrow", "reevesluice"], ["redhand", "reevesluice"],
-    ["kingsbarrow", "wyrmlair"]
+    ["kingsbarrow", "wyrmlair"],
+    ["mirelake", "sunderedhall"], ["wyrmbed", "sunderedhall"], ["splitcrag", "sunderedhall"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
