@@ -562,12 +562,14 @@
   {
     "id": "bare_command",
     "born": 1647,
+    "ended": "even: failed 8.3% vs plain 9.2%, idle 14.8% vs 14.5%, deeds 43.3% vs 42.0%, with others 31.5% vs 33.2% (all within 2), 1% shorter (not 5%: only minion keepers see the cut), 3,073 decisions (session 1661); the third minion-gloss cut (bare_minions even at 1401): the glosses neither help nor hurt",
     "note": "The minion order said bare (session 1647): 'command your minions' is the second longest option (378 chars a prompt), its orders glossed: 'mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk)'; 23 command choices in 1,191. Does the option with its orders only named play as well, and shorter?",
     "replace": [["mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk)", "mend, patrol (at war)"]]
   },
   {
     "id": "short_steal_in",
     "born": 1647,
+    "ended": "even: failed 8.0% vs plain 9.2%, idle 13.8% vs 14.5%, deeds 42.4% vs 42.0%, with others 34.1% vs 33.2% (all within 2), 0% shorter (only thieves at home see it), 3,056 decisions (session 1661); 3 raids this session either way",
     "note": "The night steal-in said shorter (session 1647): 'set out now' is the third longest option (345 chars a prompt), and a thief at home sees it three times, each with 'your mask put on as you set out, past its guards' toll; your minions stay on guard at home' and 'with no blow struck each raider carries off'; 1 raid and 3 raid events this session while masked companies emptied Ashford's store twice. Do the odds and the loot, said plainer, send more companies out?",
     "replace": [["your mask put on as you set out, past its guards' toll; your minions stay on guard at home", "masked"], ["with no blow struck each raider carries off", "each carries off"]]
   },
@@ -576,6 +578,18 @@
     "born": 1649,
     "note": "The theft trail said bare (session 1649): 'investigate who took' is the fourth longest option (345 chars a prompt), Aki's reading 'investigate who took 20 coins from the Ashford Folk stockpile here this week (2h; your investigation 23, your the Fen-Witch's Listening Shell x3; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)'; 15 investigate choices in 1,359 while masked companies robbed Ashford, the Pact and the League in one session. Does the option without its glosses play as well, and shorter?",
     "replace": [["; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep", ""]]
+  },
+  {
+    "id": "no_awake_line",
+    "born": 1661,
+    "note": "A cut of the tiredness line (session 1661): 'Awake 17h: past 18h you will work slower. Sleep mends it; at 72h you drop asleep wherever you are.' stands in every day prompt, while the sleep option already names the hours awake and what a sleep rests ('sleep in your people's hideout: 12h rests only 16 of your 17h awake'); 61 sleep and 28 rest choices in 1,457, idle 14.5% in plain. Does the day play as well without it, and shorter?",
+    "cut": ["Awake "]
+  },
+  {
+    "id": "dark_and_day",
+    "born": 1661,
+    "note": "Deeds timed to the hour (session 1661): masked companies emptied Ashford's store three nights running and seven schemes went persuade -> steal, while 61 sleep and 28 rest choices filled the night for most and the day prompt at 02:00 tells only that night hides thieves. plunder (a store is a prize) lost and dare (a chance here) ended even; this one says nothing of whether to scheme, only when. Does a day that sets what must be unseen by dark and what must be seen by day do more deeds and more with others?",
+    "system": "Night hides you and day shows you: do by dark what no one must see (a theft, a mask, a poison, a raid), and by day what others must see (a sale, a deal, a sermon, a song)."
   },
   {
     "id": "spend_to_do",
