@@ -206,6 +206,7 @@
   "pearl_net": {"weight": 1, "name": "sea-silk pearl net", "kind": "tool", "value": 110, "work": 4.2, "skills": ["fishing"], "wear": 0.03},
   "ambergris": {"name": "ambergris", "kind": "material", "value": 70, "found": {"with": ["fish"], "min_skill": 50, "chance": 0.02, "tool": "pearl_net"}},
   "seine": {"weight": 2, "name": "seine net", "kind": "tool", "value": 40, "work": 3.6, "skills": ["fishing"], "wear": 0.02, "fills": 8},  "roe_cask": {"weight": 2, "name": "cask of brined roe", "kind": "material", "value": 120, "treasure": true},
+  "stockfish_tun": {"weight": 4, "name": "tun of island stockfish", "kind": "material", "value": 160},
   "sounding_reel": {"weight": 2, "name": "sevenfold sounding reel", "kind": "tool", "value": 45, "sounds": 8, "wear": 0.08},
   "skiff": {"sails": true, "weight": 3, "name": "fishing skiff", "kind": "tool", "value": 30, "work": 1.5, "skills": ["seafaring"], "wear": 0.01},
   "diving_bell": {"weight": 5, "name": "salvage diving bell", "kind": "tool", "value": 90, "work": 3.0, "skills": ["seafaring"], "handles": 10, "wear": 0.02},
