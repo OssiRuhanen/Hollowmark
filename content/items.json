@@ -417,7 +417,7 @@
   "watered_blade": {"parry": 2, "pierce": 3, "arm": "blades", "name": "watered-steel blade", "kind": "weapon", "value": 180, "power": 13, "wear": 0.015},
   "lamellar": {"look": "lamellar #8a8f86", "bulk": 2, "weight": 2, "name": "steel lamellar", "kind": "armor", "value": 160, "power": 10, "wear": 0.015},
   "brigandine": {"look": "brigandine #6b4a32", "bulk": 1, "weight": 1, "name": "riveted brigandine", "kind": "armor", "value": 90, "power": 8, "wear": 0.03},
-  "horn_bow": {"two_hands": true, "pierce": 2, "arm": "archery", "ranged": true, "name": "horn-backed bow", "kind": "weapon", "value": 120, "power": 10, "wear": 0.02},
+  "horn_bow": {"two_hands": true, "pierce": 2, "arm": "archery", "ranged": true, "name": "horn-backed bow", "kind": "weapon", "value": 120, "power": 10, "work": 4.0, "skills": ["hunting"], "wear": 0.02},
   "war_lance": {"reach": true, "two_hands": true, "pierce": 3, "weight": 2, "arm": "spears", "name": "steel-shod war lance", "kind": "weapon", "value": 140, "power": 13, "wear": 0.02},
   "master_picks": {"name": "steel master picks", "kind": "material", "value": 45, "picks": 9},
   "night_mantle": {"name": "night mantle", "kind": "tool", "value": 140, "work": 3.6, "skills": ["stealth"], "wear": 0.03},
