@@ -89,7 +89,7 @@ a world branches minds too.
 ## Controllers
 
 `Brain` has three calls: `decide`, `reflect`, `say`. `Llm` answers them
-with models (`gpt-6-luna` by day at low reasoning, `gpt-6.1-sol` at night at
+with models (`gpt-6-luna` by day at low reasoning, `gpt-6.2-sol` at night at
 medium) over a transport: `Codex` (default, `src/codex.rs`) posts straight
 to the Codex Responses API on the ChatGPT subscription; `Hermes` goes
 through the Hermes CLI (~4 s extra per call plus its own agent framing).

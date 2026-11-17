@@ -50,7 +50,7 @@ enum Cmd {
         #[arg(long, default_value = "gpt-6-luna")]
         day_model: String,
         /// A claude-* model runs through the Claude CLI, a local:* one on this machine.
-        #[arg(long, default_value = "gpt-6.1-sol")]
+        #[arg(long, default_value = "gpt-6.2-sol")]
         night_model: String,
         /// Day effort: low answers at once, higher thinks first (a local or OpenRouter teacher).
         #[arg(long, default_value = "low")]
