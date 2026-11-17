@@ -327,6 +327,10 @@ mod tests {
         assert!(Eyes::of(&w, Some("vel")).shows(&at("crafted")) && !Eyes::of(&w, Some("vel")).shows(&at("withdraw")));
         w.characters.get_mut("grist").unwrap().trust.insert("ashford".into(), crate::state::KNOWN);
         assert!(Eyes::of(&w, Some("vel")).shows(&at("withdraw")) && !Eyes::of(&w, Some("vel")).shows(&at("order")));
+        // Where one stands is their own people's to see (the card's 🤝 line), not the hosts'.
+        let whole = serde_json::to_value(&w).unwrap();
+        assert!(view(&w, &whole, &Eyes::of(&w, Some("vel")))["characters"]["grist"].get("trust").is_some());
+        assert!(view(&w, &whole, &Eyes::of(&w, Some("ashford")))["characters"]["grist"].get("trust").is_none());
         let edda = w.characters["edda"].name.clone();
         w.characters.get_mut("grist").unwrap().guise = Some(crate::state::Guise { name: edda.clone(), alias: "stranger1".into(), faction: "ashford".into(), until: u64::MAX });
         let seen = |by: &str| view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some(by)))["characters"]["stranger1"]["name"].clone();

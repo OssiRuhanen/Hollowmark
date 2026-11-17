@@ -469,6 +469,9 @@ const wedLine = (c) => c.spouse ? `<div class="wed">💍 wed to ${pref(c.spouse,
 const flawLine = (c) => wedLine(c) + (c.virtue_now ? `<div class="virtue">✦ ${esc(c.virtue_now)}${c.virtue_does ? `<span class="does"> – ${esc(c.virtue_does)}</span>` : ""}</div>` : "")
   + (c.flaw_now ? `<div class="flaw">⛓ ${esc(c.flaw_now)}${c.flaw_does ? `<span class="does"> – ${esc(c.flaw_does)}</span>` : ""}</div>` : "");
 
+// Where one of yours stands among other peoples: what their spying learns there, and what you see at that home.
+const standingLine = (c) => c.standing?.length ? `<div class="standing" title="Trust 0-100 with each other people: known at 10 (their store's comings and goings), trusted at 30 (their aims, plans and orders), inner circle at 60 (their secret pacts). Gifts, trade, delivered orders and time among them unmasked build it; caught spying or stealing unmasked loses it.">🤝 Among other peoples: ${c.standing.map((s) => `${sig(s.people)}${esc(state.factions[s.people]?.name || s.people)} <b>${esc(s.as === "one of their inner circle" ? "inner circle" : s.as.replace(/^a /, ""))}</b> <span class="muted">${Math.round(s.trust)}</span>`).join(" · ")}</div>` : "";
+
 function drawPerson() {
   const c = state.characters[selectedPerson];
   if (!c) return;
@@ -491,7 +494,7 @@ function drawPerson() {
   el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
     ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${sig(c.faction)}${esc(c.name)}${titleOf(c) ? `<span class="epithet">, ${esc(titleOf(c))}</span>` : ""}</h2>
     <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · ${c.alive ? `at ${esc(state.places[c.place]?.name)}` : `☠️ ${deathOf(c)}`} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
-    ${flawLine(c)}
+    ${flawLine(c)}${standingLine(c)}
     <p>${esc(c.persona)}</p>
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
     ${lifeOf(c)}

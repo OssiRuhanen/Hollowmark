@@ -1184,6 +1184,15 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     if all_skills && c.reputation != 0 {
         let _ = writeln!(s, "Reputation: {}.", c.reputation);
     }
+    // Where they stand among other peoples, as a spy's report counts it (the night's, like reputation).
+    if all_skills {
+        let mut st: Vec<(&String, &f32)> = c.trust.iter().filter(|(f, t)| **t >= 1.0 && world.factions.contains_key(*f)).collect();
+        st.sort_by(|a, b| b.1.total_cmp(a.1));
+        if !st.is_empty() {
+            let st: Vec<String> = st.iter().map(|(f, t)| format!("{} {} ({t:.0})", world.factions[*f].name, crate::state::trust_name(**t))).collect();
+            let _ = writeln!(s, "Among other peoples you are: {}.", st.join(", "));
+        }
+    }
     // What one's minions cost, so an army is a choice and not free for ever.
     let mut keep = Bag::new();
     let mut n = 0;

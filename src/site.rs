@@ -426,6 +426,13 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
             "weapon_look": weapon.map_or("", |d| d.look.as_str()),
             "shield": worn("shield").is_some(),
         });
+        // Where they stand among other peoples (state::trust), for their own people's card: best first.
+        let mut st: Vec<(&String, &f32)> = c.trust.iter().filter(|(f, t)| **t >= 0.5 && world.factions.contains_key(*f)).collect();
+        st.sort_by(|a, b| b.1.total_cmp(a.1));
+        v["characters"][id].as_object_mut().unwrap().remove("trust");
+        if !st.is_empty() {
+            v["characters"][id]["standing"] = json!(st.iter().map(|(f, t)| json!({"people": f, "trust": (f64::from(**t) * 10.0).round() / 10.0, "as": crate::state::trust_name(**t)})).collect::<Vec<_>>());
+        }
         if let Some(vt) = crate::actions::virtue_of(content, c) {
             v["characters"][id]["virtue_now"] = json!(if c.fading { format!("{} (fading)", vt.name) } else { vt.name.clone() });
             v["characters"][id]["virtue_does"] = json!(vt.effect);
