@@ -19,7 +19,11 @@ content knows in five stores, and every session panicked).
    than the gate's two ticks: `./target/release/hollowmark run {OUT}/try
    --brain scripted --ticks 24` plays a second copy with no model calls (it
    changes only that copy; it may not hit what the models chose, so read the
-   backtrace's line well).
+   backtrace's line well). A hang ("the world hung") is an endless loop with
+   no backtrace: run the copy as `timeout 60 ./target/release/hollowmark run
+   {OUT}/try --brain scripted --ticks 2` (it hangs there too), narrow it with
+   temporary `eprintln!`s, and look for a `while` or `loop` whose step can
+   stay put (a number wrapping below zero, a value read halved).
 2. Mend the cause in the code or content, the smallest change that does it,
    so the same kind of fault cannot stop the world again. Do not hide it with
    a guard that swallows every error. Add a test that names the bug (AGENTS.md).

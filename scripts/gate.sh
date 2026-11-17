@@ -16,12 +16,15 @@ cargo test --release -q --no-run > "$tmp/test.out" 2>&1 || { tail -30 "$tmp/test
 ( ulimit -v 16000000; timeout 600 cargo test --release -q ) > "$tmp/test.out" 2>&1 || { tail -30 "$tmp/test.out"; exit 1; }
 bin=./target/release/hollowmark
 "$bin" new "$tmp/new" > /dev/null
-"$bin" run "$tmp/new" --brain scripted --ticks 48 > /dev/null 2> "$tmp/new.err" || { cat "$tmp/new.err"; exit 1; }
+# A scripted run takes about a second; one that does not end has hung (Nov 17 2026: a skill fade that
+# never ended stood w1 still for 12 hours, and this gate with it).
+hung() { echo "error: the world hung: $1 did not end in 300 s (an endless loop in the engine; run it under gdb and interrupt)"; exit 1; }
+timeout 300 "$bin" run "$tmp/new" --brain scripted --ticks 48 > /dev/null 2> "$tmp/new.err" || { [ $? -eq 124 ] && hung "a fresh world's 48 ticks"; cat "$tmp/new.err"; exit 1; }
 mkdir "$tmp/live"
 cp "$live/state.json" "$tmp/live/"
 # Two quiet night ticks may emit no events; the live world already has an archive.
 touch "$tmp/live/events.jsonl"
-"$bin" run "$tmp/live" --brain scripted --ticks 2 > /dev/null 2> "$tmp/live.err" || { cat "$tmp/live.err"; exit 1; }
+timeout 300 "$bin" run "$tmp/live" --brain scripted --ticks 2 > /dev/null 2> "$tmp/live.err" || { [ $? -eq 124 ] && hung "the live world's 2 ticks"; cat "$tmp/live.err"; exit 1; }
 # The day view grows as content does (item uses, recipes, creeds leak into it): it went from
 # 10k to 20k characters in sessions 150-466. A warning, not a stop: cut it in the engine.
 sizes=$(for id in $(jq -r '.characters[] | select(.alive) | .id' "$tmp/live/state.json"); do "$bin" prompt "$tmp/live" "$id" | wc -c; done | sort -n)

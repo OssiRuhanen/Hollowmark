@@ -53,7 +53,7 @@ repair() {
   sed "s|{WORLD}|$world|g; s|{OUT}|$out|g" logos/REPAIR.md |
     timeout 2h claude -p --model claude-opus-5-5 --add-dir "$world" --add-dir "$out" \
       --settings "$out.settings.json" --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
-      --allowedTools "$tools Bash(./target/release/hollowmark run $out/try:*)" > "$world/repair-$ts.log" 2>&1
+      --allowedTools "$tools Bash(./target/release/hollowmark run $out/try:*) Bash(timeout 60 ./target/release/hollowmark run $out/try:*)" > "$world/repair-$ts.log" 2>&1
   if [ -s "$out/report.md" ]; then cp "$out/report.md" "$rep"; else printf '# Logos mending\n\nNo report written.\n' > "$rep"; fi
   git reset -q --hard HEAD && git clean -qfd
   if leashed "$before"; then
@@ -170,7 +170,16 @@ while [ ! -e "$world/STOP" ]; do
   extra=$(cat "$world/run-args" 2>/dev/null || true)
   case "$extra" in *local:*) setsid scripts/ft/watch.sh > /dev/null 2>&1 < /dev/null & ;; esac
   # shellcheck disable=SC2086
-  ./target/release/hollowmark run "$world" --ticks "$ticks" --publish $extra 2> >(tee "$tree.run.err" >&2)
+  ./target/release/hollowmark run "$world" --ticks "$ticks" --publish $extra 2> >(tee "$tree.run.err" >&2) &
+  pid=$!
+  # A tick ends in a minute or so; none in 45 minutes is a hang (Nov 17 2026: a skill fade that never
+  # ended held w1 still for 12 hours and nothing woke). It is aborted and mended like a panic.
+  ( while sleep 60 && kill -0 $pid 2> /dev/null; do
+      [ -n "$(find "$tree.run.err" -mmin +45)" ] || continue
+      echo "error: the world hung: no tick ended in 45 min after: $(grep 'tick done' "$tree.run.err" | tail -1)" >> "$tree.run.err"
+      kill -ABRT $pid; break
+    done ) &
+  wait $pid
   rc=$?
   if [ $rc -ne 0 ]; then
     # A panic (101, or an abort past 128) is a bug: Logos mends it; else the models are out of reach.

@@ -2005,7 +2005,9 @@ pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
     *c.skills.entry(skill.to_string()).or_insert(0.0) += hours / slow;
     while skill_total(c) > SKILL_CAP {
         let Some(old) = fading_skill(c).filter(|k| k != skill) else { break };
-        let l = skill_level(c, &old) - 1;
+        // Bug (w1 hung 12 h, Nov 17 2026): a starving person's skills count at half, so a fading level 1
+        // read as 0, 0 - 1 wrapped and set it back to 1 forever; the fade works on the real level.
+        let l = level(c.skills[&old]) - 1;
         // Bug (the user, Nov 15 2026: "a skill lowered goes back up"): at nothing the mark went with it,
         // and work still offered (water to a forager marked down) grew it again unmarked; it stays at 0, marked.
         if l == 0 && !marked_down(c, &old) {
@@ -15907,6 +15909,16 @@ mod tests {
         practice(4, edda, "performing", 50.0);
         practice(5, edda, "cooking", 300.0);
         assert_eq!(skill_level(edda, "performing"), p);
+        // Bug (w1 hung on Day 6479): starving at the cap with the fading skill at level 1, practice never returned.
+        edda.marks.insert("performing".into(), "down".into());
+        edda.skills.insert("performing".into(), 1.0);
+        edda.skill_used.insert("performing".into(), 0);
+        edda.hunger = 100.0;
+        edda.skills.insert("filler".into(), 0.0);
+        edda.skills.insert("filler".into(), ((SKILL_CAP - skill_total(edda)) as f32).powi(2));
+        practice(9, edda, "cooking", 300.0);
+        assert_eq!(level(edda.skills["performing"]), 0);
+        assert!(skill_total(edda) <= SKILL_CAP);
     }
 
     // Bug: Rufus and Corvin, foraging marked down, were never offered water and died of thirst (session 1563).
