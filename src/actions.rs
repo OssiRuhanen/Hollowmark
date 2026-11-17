@@ -1008,6 +1008,14 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
             format!("sell the {kind} #{building} to {} for {coins} coins", world.char_name(to))
         }
         Motion::Bounty { target, coins } => format!("set {coins} coins from the treasury on the head of {}", world.char_name(target)),
+        Motion::Redress { from, thief, coins, give_up } => {
+            let (them, t) = (people_name(world, from), world.true_name(thief));
+            if *give_up {
+                format!("answer {them}'s claim for what {t} stole from them ({coins} coins' worth) by giving {t} up to their gaol")
+            } else {
+                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury (refused or left unanswered, they hold a grievance: a cause of war on us, and {t} known to all as a thief)")
+            }
+        }
         Motion::War { faction } => format!("declare war on {}", world.factions.get(faction).map_or(faction.as_str(), |f| &f.name)),
         Motion::Peace { faction, give, ask, clauses } => format!("offer peace to {}{}{}", people_name(world, faction), terms_text(*give, *ask, "them"), clauses_text(world, content, clauses, "them", "we")),
         Motion::Ally { faction, give, ask, secret, clauses } => format!("offer {} to {}{}{}", if *secret { "a secret alliance" } else { "an alliance" }, people_name(world, faction), terms_text(*give, *ask, "them"), clauses_text(world, content, clauses, "them", "we")),
@@ -1301,6 +1309,39 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 }
                 _ => done += " But it cannot be paid now.",
             },
+            Motion::Redress { from, thief, coins, give_up } => match world.wrongs.iter().position(|w| w.from == *from && w.thief == *thief && w.against == fid && w.until == 0) {
+                None => done += " But that claim is answered already.",
+                Some(i) => {
+                    let t = world.true_name(thief);
+                    let paid = if *give_up {
+                        let home = world.factions.get(from).map(|o| o.home.clone()).unwrap_or_default();
+                        let alive = world.characters.get(thief).is_some_and(|c| c.alive && c.gaoled <= tick);
+                        if alive && gaol_at(world, content, &home).is_some() {
+                            // Led there under guard.
+                            world.characters.get_mut(thief).unwrap().place = home;
+                            let held = hold(world, content, thief, *coins, log).replacen(", and is put", " and is put", 1);
+                            Some(format!("{head} gives {t} up to {}{held}", people_name(world, from)))
+                        } else {
+                            done += &format!(" But {t} cannot be handed over now.");
+                            None
+                        }
+                    } else if world.factions[fid].treasury >= *coins {
+                        world.factions.get_mut(fid).unwrap().treasury -= coins;
+                        if let Some(o) = world.factions.get_mut(from) {
+                            o.treasury += coins;
+                        }
+                        Some(format!("{head} pays {} {coins} coins back for what {t} stole from them", people_name(world, from)))
+                    } else {
+                        done += &format!(" But the treasury holds only {} coins.", world.factions[fid].treasury);
+                        None
+                    };
+                    if let Some(text) = paid {
+                        world.wrongs.remove(i);
+                        world.factions.get_mut(fid).unwrap().proposals.retain(|q| !matches!(&q.motion, Motion::Redress { from: x, thief: y, .. } if x == from && y == thief));
+                        log.push_data(tick, "claim", None, &[thief], format!("{text}: the claim is settled."), json!({"news_for": from}));
+                    }
+                }
+            },
             Motion::Terms { building, rule, fee, wage } => match world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).find(|b| b.id == *building && b.owner.is_none()) {
                 Some(b) => (b.rule, b.fee, b.wage) = (rule.clone(), *fee, *wage),
                 None => done += " But it is no longer theirs in common.",
@@ -1326,8 +1367,12 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     // A war with no cause (no claim to their land, no blood owed) sets every other people against its maker.
                     let owed = blood_between(world, fid, faction);
                     let claim = world.claims.iter().any(|(pid, by)| by == fid && world.places.get(pid).is_some_and(|p| p.owner.as_deref() == Some(faction.as_str())));
+                    let grieved: Vec<String> = world.wrongs.iter().filter(|w| w.from == fid && w.against == *faction && w.until > tick).map(|w| world.true_name(&w.thief)).collect();
                     world.war(fid, faction);
-                    if owed.is_empty() && !claim {
+                    if !grieved.is_empty() {
+                        done += &format!(" It is war for the thefts of {} they would not answer for.", grieved.join(", "));
+                    }
+                    if owed.is_empty() && !claim && grieved.is_empty() {
                         for o in world.factions.keys().filter(|o| *o != fid && *o != faction).cloned().collect::<Vec<_>>() {
                             world.relate(fid, &o, -10);
                         }
@@ -1420,6 +1465,111 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
         }
         log.push_data(tick, "council", Some(&home), &[&p.by], done, json!({"news_for": fid}));
     }
+    // A claim whose every answer was voted down stands refused.
+    let refused: Vec<usize> = world.wrongs.iter().enumerate().filter(|(_, w)| w.against == fid && w.until == 0 && !world.factions.get(fid).is_some_and(|f| f.proposals.iter().any(|q| matches!(&q.motion, Motion::Redress { from, thief, .. } if *from == w.from && *thief == w.thief)))).map(|(i, _)| i).collect();
+    for i in refused {
+        grieve(world, i, "refuse", log);
+    }
+}
+
+/// The tick of the council meeting that answers a claim laid at `tick` (a ruler answers before it).
+pub fn claim_due(tick: u64) -> u64 {
+    let mut day = day_of(tick);
+    if hour_of(tick) >= COUNCIL_HOUR {
+        day += 1;
+    }
+    (day.div_ceil(COUNCIL_EVERY) * COUNCIL_EVERY - 1) * 24 + COUNCIL_HOUR
+}
+/// How many days a grievance stands as a cause of war.
+pub const GRIEVANCE_DAYS: u64 = 20;
+/// The least theft, in coins, laid before another people's council (a pinch of beeswax, 3 coins,
+/// went before the Library, Nov 18 2026).
+pub const CLAIM_MIN: u32 = 20;
+
+/// What a theft took, in coins.
+fn theft_worth(content: &Content, items: &Bag) -> u32 {
+    items.iter().map(|(i, n)| if i == COINS { *n } else { n * content.items.get(i).map_or(0, |d| d.value) }).sum()
+}
+
+/// A theft one of the robbed people worked out (or saw) becomes their claim before the thief's
+/// people's council: pay back its worth from the treasury, or give the thief up to the robbed
+/// people's gaol. Only a thief known by face: one who saw only a mask knows no people to claim of
+/// (Roadman George laid "a masked stranger's" theft before the Brotherhood, trial of Nov 17 2026).
+/// Learning the truth was a dead end: Ashford named five thieves of three peoples for 80,815 coins taken, and arrest was chosen once in 20 sessions, a bounty never (sessions 1630-1649).
+pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
+    let tick = world.tick;
+    for i in 0..world.clues.len() {
+        let k = &world.clues[i];
+        if k.claimed || k.poison || k.solved_by.is_empty() {
+            continue;
+        }
+        let from = k.people.clone();
+        let Some(against) = world.characters.get(&k.thief).map(|t| t.faction.clone()).filter(|a| *a != from && world.factions.contains_key(a) && world.factions.contains_key(&from)) else { continue };
+        let Some(solver) = k.solved_by.iter().find(|s| !k.masked.contains(s) && world.characters.get(*s).is_some_and(|o| o.alive && o.faction == from)).cloned() else { continue };
+        let (thief, what, coins) = (k.thief.clone(), bag_text_coins(content, &k.items), theft_worth(content, &k.items));
+        world.clues[i].claimed = true;
+        if coins < CLAIM_MIN {
+            continue;
+        }
+        // One claim a thief and people, growing with each theft proven while it waits.
+        let total = match world.wrongs.iter_mut().find(|w| w.from == from && w.thief == thief && w.until == 0) {
+            Some(w) => {
+                w.coins += coins;
+                w.coins
+            }
+            None => {
+                world.wrongs.push(crate::state::Wrong { from: from.clone(), against: against.clone(), thief: thief.clone(), coins, tick, until: 0 });
+                coins
+            }
+        };
+        let gaol = world.factions.get(&from).is_some_and(|f| gaol_at(world, content, &f.home).is_some());
+        let mut answers = vec![false];
+        if gaol {
+            answers.push(true);
+        }
+        for give_up in answers {
+            let f = world.factions.get_mut(&against).unwrap();
+            match f.proposals.iter_mut().find(|q| matches!(&q.motion, Motion::Redress { from: x, thief: y, give_up: g, .. } if *x == from && *y == thief && *g == give_up)) {
+                Some(q) => q.motion = Motion::Redress { from: from.clone(), thief: thief.clone(), coins: total, give_up },
+                None => {
+                    let (id, why) = (world.new_id(), format!("{} worked out that {} stole {what}", world.true_name(&solver), world.true_name(&thief)));
+                    world.factions.get_mut(&against).unwrap().proposals.push(Proposal { id, by: solver.clone(), motion: Motion::Redress { from: from.clone(), thief: thief.clone(), coins: total, give_up }, why, tick, ballots: BTreeMap::new() });
+                }
+            }
+        }
+        let due = day_of(claim_due(world.wrongs.iter().find(|w| w.from == from && w.thief == thief && w.until == 0).map_or(tick, |w| w.tick)));
+        let (t, us, them) = (world.true_name(&thief), people_name(world, &from).to_string(), people_name(world, &against).to_string());
+        let or = if gaol { format!(" or give {t} up to their gaol") } else { String::new() };
+        log.push_data(tick, "claim", None, &[&solver, &thief], format!("{us} lay a claim before {}: {t} stole {what} from them. Pay them {total} coins back{or}; refused or left unanswered at your council of Day {due}, {us} hold a grievance: a cause of war on you, and {t} known to all as a thief.", council_of(&them)), json!({"news_for": against}));
+        log.push_data(tick, "claim", None, &[&solver], format!("{} lays your people's claim before {} for {t}'s theft of {what}: {total} coins back{or}, answered at their council of Day {due}.", world.true_name(&solver), council_of(&them)), json!({"news_for": from}));
+    }
+}
+
+/// At dawn: claims proven since are laid, one left past its days stands refused, and a grievance past its days is let go.
+pub fn claims_dawn(world: &mut World, content: &Content, log: &mut Log) {
+    lay_claims(world, content, log);
+    let tick = world.tick;
+    world.wrongs.retain(|w| world.factions.contains_key(&w.from) && world.factions.contains_key(&w.against) && (w.until == 0 || w.until > tick));
+    let late: Vec<usize> = world.wrongs.iter().enumerate().filter(|(_, w)| w.until == 0 && tick > claim_due(w.tick)).map(|(i, _)| i).collect();
+    for i in late {
+        let (from, thief, against) = (world.wrongs[i].from.clone(), world.wrongs[i].thief.clone(), world.wrongs[i].against.clone());
+        world.factions.get_mut(&against).unwrap().proposals.retain(|q| !matches!(&q.motion, Motion::Redress { from: x, thief: y, .. } if *x == from && *y == thief));
+        grieve(world, i, "leave unanswered", log);
+    }
+}
+
+/// A claim refused becomes a grievance before the valley: a cause of war, the thief known to all as one.
+fn grieve(world: &mut World, i: usize, how: &str, log: &mut Log) {
+    let tick = world.tick;
+    let w = &mut world.wrongs[i];
+    w.until = tick + GRIEVANCE_DAYS * 24;
+    let w = w.clone();
+    if let Some(t) = world.characters.get_mut(&w.thief).filter(|t| t.alive) {
+        t.caught = tick;
+    }
+    world.relate(&w.from, &w.against, -10);
+    let (us, them, t) = (people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string(), world.true_name(&w.thief));
+    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}, a cause of war, and all will know {t} as a thief for a week.", w.coins, day_of(w.until)), json!({"grievance": w.from}));
 }
 
 /// Goods priced in a pack, sold as from a stall to anyone where its owner stands awake.
@@ -8128,6 +8278,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             };
             // Only the investigator learns it; what they do with it is theirs.
             log.push(tick, "investigate", None, &[cid], text);
+            lay_claims(world, content, log);
             start(world, cid, action, "investigating".into(), 2, why, Bag::new());
         }
         Action::Pry { ref whom, ref about } => {
@@ -9937,7 +10088,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         if !(world.rules(&c) || despot && c.leader) {
             return Err("your council answers offers and calls at its meeting: vote on them there".into());
         }
-        let id = f.proposals.iter().find(|p| p.id == building && matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })).ok_or("name the waiting offer or call by its number (building)")?.id;
+        let id = f.proposals.iter().find(|p| p.id == building && matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. } | Motion::Redress { .. })).ok_or("name the waiting offer or call by its number (building)")?.id;
         let vote = if motion == "accept" { (members, 0) } else { (0, members) };
         settle_motions(world, content, &c.faction.clone(), &BTreeMap::from([(id, vote)]), log);
         return Ok(());
@@ -11391,7 +11542,7 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless && !all.is_empty() {
         let the = if fname.starts_with("The ") { "" } else { "the " };
-        clue(world, Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![], people: fid.clone() });
+        clue(world, Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![], people: fid.clone(), ..Default::default() });
     }
     true
 }
@@ -11877,7 +12028,7 @@ pub fn alarms<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<(&'
     let near = world.neighbors(&c.place, &c.id);
     let mut out: Vec<(&Character, String, String)> = vec![];
     for k in world.clues.iter().filter(|k| !k.poison && k.people == c.faction && k.thief != c.id && world.tick < k.tick + CLUE_DAYS * 24 && !k.solved_by.contains(&c.id)) {
-        let Some(by) = k.solved_by.iter().filter_map(|s| world.characters.get(s)).find(|o| o.faction == c.faction) else { continue };
+        let Some(by) = k.solved_by.iter().filter(|s| !k.masked.contains(s)).filter_map(|s| world.characters.get(s)).find(|o| o.faction == c.faction) else { continue };
         let Some(t) = world.characters.get(&k.thief).filter(|t| t.alive && t.gaoled <= world.tick && !in_sanctuary(t) && (t.place == c.place || near.contains(&t.place))) else { continue };
         if !out.iter().any(|a| a.0.id == t.id) {
             out.push((t, by.name.clone(), bag_text_coins(content, &k.items)));
@@ -11922,6 +12073,7 @@ pub fn fence(world: &mut World, content: &Content, cid: &str, hot: &Bag, paid: u
     }
     let half = paid / 2;
     let seen: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
+    let masks: Vec<String> = seen.iter().filter(|s| world.masked(&world.characters[*s], &world.characters[cid]).is_some()).cloned().collect();
     let mut victims: Vec<String> = Vec::new();
     for k in world.clues.iter_mut().filter(|k| k.thief == cid && !k.poison && tick < k.tick + CLUE_DAYS * 24 && hot.keys().any(|i| k.items.contains_key(i))) {
         if !victims.contains(&k.victim) {
@@ -11930,6 +12082,10 @@ pub fn fence(world: &mut World, content: &Content, cid: &str, hot: &Bag, paid: u
         for s in &seen {
             if !k.solved_by.contains(s) {
                 k.solved_by.push(s.clone());
+                // One who sees only the seller's mask knows the deed, not whose people did it.
+                if masks.contains(s) {
+                    k.masked.push(s.clone());
+                }
             }
         }
     }
@@ -12614,7 +12770,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless {
         let people = victim_faction.clone().or_else(|| world.characters.get(from).map(|v| v.faction.clone())).unwrap_or_default();
-        clue(world, Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: named, people });
+        clue(world, Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: named, people, ..Default::default() });
     }
     Ok(())
 }
@@ -13040,7 +13196,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless {
         let people = world.characters.get(&owner).map(|o| o.faction.clone()).unwrap_or_default();
-        clue(world, Clue { tick, place: here, thief: cid.to_string(), victim, items, poison: false, solved_by: vec![], people });
+        clue(world, Clue { tick, place: here, thief: cid.to_string(), victim, items, poison: false, solved_by: vec![], people, ..Default::default() });
     }
     Ok(())
 }
@@ -13477,7 +13633,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     // Unseen, it leaves dregs in the food that a tracing glass can read within a week.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless {
-        world.clues.push(Clue { tick, place: here.clone(), thief: cid.to_string(), victim: victim.clone(), items: Bag::from([(dose.clone(), 1)]), poison: true, solved_by: vec![], people: String::new() });
+        world.clues.push(Clue { tick, place: here.clone(), thief: cid.to_string(), victim: victim.clone(), items: Bag::from([(dose.clone(), 1)]), poison: true, solved_by: vec![], people: String::new(), ..Default::default() });
     }
     // The victim tastes it and knows someone tried; the poisoner learns the dose was wasted.
     if let Some(w) = world.characters[target].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.wards_poison)).cloned().filter(|_| !stills) {
@@ -14484,7 +14640,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 args: "motion (war|peace|ally|pact|treaty|break|guards|tax|toll), faction, why; peace, ally, pact (an alliance no other people hears of): coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); toll: coins (0-50)",
             });
         }
-        for p in f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })) {
+        for p in f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. } | Motion::Redress { .. })) {
             out.push(Choice {
                 label: format!("answer #{}: {} (accept or refuse)", p.id, motion_text(world, content, &p.motion)),
                 template: json!({"verb":"propose","motion":"accept","building":p.id}),
@@ -15963,7 +16119,7 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     // Their secret alliances and the offers before their council first: a told report is cut short.
     let shut = sealed(world, content, &fid, &Bag::new(), &c);
     let sworn: Vec<&str> = f.secret.iter().filter(|_| !shut).map(|x| people_name(world, x)).collect();
-    let offers: Vec<String> = f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })).map(|p| motion_text(world, content, &p.motion)).collect();
+    let offers: Vec<String> = f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. } | Motion::Redress { .. })).map(|p| motion_text(world, content, &p.motion)).collect();
     let guard = guard_of(world, content, &fid);
     // What one learns is what they let one near: a stranger counts guards and walls (the user, Nov 17 2026).
     let inner = trust >= INNER;
@@ -17241,7 +17397,7 @@ mod tests {
         };
         let (p, got) = sell(&mut w, &mut log);
         assert_eq!(got, p, "nothing stolen, full price");
-        w.clues.push(Clue { tick: w.tick, place: home.clone(), thief: "edda".into(), victim: "Bram".into(), items: Bag::from([("sword".to_string(), 1)]), poison: false, solved_by: vec![], people: String::new() });
+        w.clues.push(Clue { tick: w.tick, place: home.clone(), thief: "edda".into(), victim: "Bram".into(), items: Bag::from([("sword".to_string(), 1)]), poison: false, solved_by: vec![], people: String::new(), ..Default::default() });
         let (p, got) = sell(&mut w, &mut log);
         assert_eq!(got, p - p / 2);
         assert!(w.clues[0].solved_by.contains(&other), "an onlooker learns the thief");
@@ -19923,6 +20079,33 @@ mod tests {
         assert_eq!(w.wyrm.wronged.as_deref(), Some(w.characters["edda"].faction.as_str()));
     }
 
+    // Rule: a theft from a people's store worked out by its folk, the thief known by face, is claimed before the thief's people's
+    // council; refused, the grievance is a cause of war (Ashford named five thieves and nothing
+    // followed, sessions 1648-1649).
+    #[test]
+    fn a_proven_theft_refused_is_a_cause_of_war() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let sleuth = w.characters.values().find(|o| o.faction == "ashford").unwrap().id.clone();
+        let thief = w.characters.values().find(|o| o.faction == "vel").unwrap().id.clone();
+        let victim = format!("the {} stockpile", w.factions["ashford"].name);
+        // Seen only through a mask, the thief's people is unknown: no claim (trial of Nov 17 2026).
+        w.clues.push(Clue { tick: w.tick, place: "ashford".into(), thief: thief.clone(), victim, items: Bag::from([(COINS.to_string(), 500)]), poison: false, solved_by: vec![sleuth.clone()], people: "ashford".into(), masked: vec![sleuth], ..Default::default() });
+        lay_claims(&mut w, &c, &mut log);
+        assert!(w.wrongs.is_empty());
+        w.clues[0].masked.clear();
+        lay_claims(&mut w, &c, &mut log);
+        lay_claims(&mut w, &c, &mut log);
+        let ids: Vec<u64> = w.factions["vel"].proposals.iter().filter(|p| matches!(p.motion, Motion::Redress { coins: 500, .. })).map(|p| p.id).collect();
+        assert!(!ids.is_empty() && w.wrongs.len() == 1, "claimed once: {:?}", w.wrongs);
+        settle_motions(&mut w, &c, "vel", &ids.iter().map(|i| (*i, (0, 5))).collect(), &mut log);
+        assert!(w.wrongs[0].until > w.tick && w.characters[&thief].caught == w.tick);
+        w.factions.get_mut("ashford").unwrap().proposals.push(Proposal { id: 9901, by: "x".into(), motion: Motion::War { faction: "vel".into() }, why: String::new(), tick: w.tick, ballots: BTreeMap::new() });
+        settle_motions(&mut w, &c, "ashford", &BTreeMap::from([(9901, (5, 0))]), &mut log);
+        assert!(w.factions["ashford"].hostile.contains(&"vel".to_string()));
+        assert!(!log.events.iter().any(|e| e.text.contains("without cause")));
+    }
+
     // Rule: a theft nobody saw leaves a clue at the place, and investigating there can name the thief.
     #[test]
     fn an_unseen_theft_can_be_traced() {
@@ -19983,7 +20166,7 @@ mod tests {
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         let sleuth = w.characters.values().find(|o| o.faction != w.characters["edda"].faction).unwrap().id.clone();
-        w.clues.push(Clue { tick: w.tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([("draught".to_string(), 1)]), poison: true, solved_by: vec![], people: String::new() });
+        w.clues.push(Clue { tick: w.tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([("draught".to_string(), 1)]), poison: true, solved_by: vec![], people: String::new(), ..Default::default() });
         let s = w.characters.get_mut(&sleuth).unwrap();
         s.place = place;
         s.asleep = false;
@@ -20026,7 +20209,7 @@ mod tests {
         v.skills.clear();
         let name = v.name.clone();
         let offered = |w: &World| choices(w, &c, &victim).iter().any(|ch| ch.template["verb"] == "investigate");
-        w.clues.push(Clue { tick: w.tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([(COINS.to_string(), 5)]), poison: false, solved_by: vec![], people: String::new() });
+        w.clues.push(Clue { tick: w.tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([(COINS.to_string(), 5)]), poison: false, solved_by: vec![], people: String::new(), ..Default::default() });
         assert!(!offered(&w));
         w.clues[0].victim = name;
         assert!(offered(&w));
@@ -20055,7 +20238,7 @@ mod tests {
         w.characters.get_mut("edda").unwrap().coins = 30;
         w.characters.get_mut(&mate).unwrap().inventory.insert("sword".into(), 1);
         let tick = w.tick;
-        clue(&mut w, Clue { tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([(COINS.to_string(), 50)]), poison: false, solved_by: vec![sleuth.clone()], people: fid.clone() });
+        clue(&mut w, Clue { tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([(COINS.to_string(), 50)]), poison: false, solved_by: vec![sleuth.clone()], people: fid.clone(), ..Default::default() });
         assert!(choices(&w, &c, &mate).iter().any(|ch| ch.template["verb"] == "alarm"));
         w.characters.get_mut(&sleuth).unwrap().asleep = false;
         let before = w.characters[&sleuth].coins;

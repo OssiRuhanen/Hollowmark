@@ -3966,7 +3966,26 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         (!list.is_empty()).then(|| format!("{} ({})", name(o), actions::blood_text(world, &list, 3)))
     }).collect();
     let owed = if owed.is_empty() { String::new() } else { format!(" Blood owed your folk by: {}.", owed.join("; ")) };
-    format!("At war with {}.{truce} Allied with {}.{secret}{others}{treaties}{word}{stance}{owed}{lands}", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
+    // Thefts proven between peoples: claims waiting on a council, grievances standing.
+    let mut groups: BTreeMap<(bool, bool, &str), (Vec<String>, u32, u64)> = BTreeMap::new();
+    for w in world.wrongs.iter().filter(|w| w.from == fid || w.against == fid) {
+        let ours = w.from == fid;
+        let g = groups.entry((ours, w.until > 0, if ours { &w.against } else { &w.from })).or_default();
+        g.0.push(world.true_name(&w.thief));
+        g.1 += w.coins;
+        g.2 = g.2.max(if w.until > 0 { w.until } else { actions::claim_due(w.tick) });
+    }
+    let mut wrongs = String::new();
+    for ((ours, grieved, other), (thieves, coins, at)) in groups {
+        let (t, day) = (thieves.join(", "), day_of(at));
+        wrongs += &match (ours, grieved) {
+            (true, false) => format!(" Your claim: {} owe {coins} coins for the thefts of {t} (their council answers on Day {day}).", name(other)),
+            (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t} ({coins} coins); a war on them has cause, and a bounty motion may set coins on a thief's head.", name(other)),
+            (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they hold a grievance (a cause of war on you).", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }),
+            (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: a cause of war.", name(other)),
+        };
+    }
+    format!("At war with {}.{truce} Allied with {}.{secret}{others}{treaties}{word}{stance}{owed}{wrongs}{lands}", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
 }
 
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";

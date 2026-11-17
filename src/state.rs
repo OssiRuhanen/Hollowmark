@@ -78,6 +78,9 @@ pub struct World {
     /// Prices set on someone's head: whoever kills them in a fight takes them.
     #[serde(default)]
     pub bounties: Vec<Bounty>,
+    /// Thefts proven against another people's folk: claims before their council, then grievances.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wrongs: Vec<Wrong>,
     pub species_needs: BTreeMap<String, bool>,
     /// Kinds of place where only one species' buildings rise, by species (read afresh from the world file).
     #[serde(default)]
@@ -646,6 +649,9 @@ pub enum Motion {
     Pay { to: String, coins: u32 },
     /// Coins from the treasury on an outsider's head, for whoever kills them in a fight.
     Bounty { target: String, coins: u32 },
+    /// Another people's claim for a theft one of ours was proven to have done: pay them back from
+    /// the treasury, or (`give_up`) hand the thief to their gaol.
+    Redress { from: String, thief: String, coins: u32, #[serde(default, skip_serializing_if = "is_false")] give_up: bool },
     War { faction: String },
     /// Offer peace: passed, it goes to the other people to answer; `give` coins from the
     /// treasury to them, `ask` coins from theirs.
@@ -1169,7 +1175,7 @@ pub struct Coat {
 }
 
 /// A theft nobody saw: its traces stay at the place a week.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Clue {
     pub tick: u64,
     pub place: String,
@@ -1185,6 +1191,28 @@ pub struct Clue {
     /// The robbed people, whose folk may answer the alarm.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub people: String,
+    /// Of `solved_by`, those who saw only a mask: they know the deed, not whose people did it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub masked: Vec<String>,
+    /// Its robbed people has laid a claim for it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub claimed: bool,
+}
+
+/// A theft the robbed people (`from`) proved against one of another people's folk (`against`): a
+/// claim their council answers by paying `coins` or giving the thief up; refused or left
+/// unanswered at its next meeting, a grievance (`until` set): a cause of war, the thief known to all as one. Ashford
+/// named Ted, Mikey, Jaquki, Velora and Bennet for 80,815 coins stolen, and nothing followed
+/// (sessions 1648-1649).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Wrong {
+    pub from: String,
+    pub against: String,
+    pub thief: String,
+    pub coins: u32,
+    pub tick: u64,
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub until: u64,
 }
 
 /// Goods moved between pack and stockpile lately: when, which way (true: in), how many, and
@@ -2261,6 +2289,7 @@ impl World {
             contracts: vec![],
             orders: vec![],
             bounties: vec![],
+            wrongs: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             species_grounds: def.species.iter().map(|(k, v)| (k.clone(), v.grounds.clone())).collect(),
             spirit_cost: def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect(),
