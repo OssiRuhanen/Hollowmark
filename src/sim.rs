@@ -416,6 +416,7 @@ impl<'a> Sim<'a> {
             self.unburden();
         }
         crate::creatures::step(&mut self.world, self.content, &mut self.log);
+        crate::loot::hour(&mut self.world, self.content, &mut self.log);
         crate::economy::step(&mut self.world, self.content, &mut self.log);
         burn(&mut self.world, self.content, &mut self.log);
         // The Old Wyrm, woken from its long sleep, thinks over the valley before it flies.
@@ -665,6 +666,7 @@ impl<'a> Sim<'a> {
 
     fn daily(&mut self) {
         crate::creatures::daily(&mut self.world, self.content, &mut self.log);
+        crate::loot::dawn(&mut self.world, self.content, &mut self.log);
         crate::creatures::herds(&mut self.world, self.content, &mut self.log);
         actions::fill_traps(&mut self.world, self.content, &mut self.log);
         actions::cure_vats(&mut self.world, self.content, &mut self.log);

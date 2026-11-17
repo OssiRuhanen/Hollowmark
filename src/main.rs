@@ -11,6 +11,7 @@ mod events;
 mod fog;
 mod health;
 mod lives;
+mod loot;
 mod lore;
 mod server;
 mod sim;

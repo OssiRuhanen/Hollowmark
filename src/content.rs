@@ -401,6 +401,10 @@ pub struct ItemDef {
     /// (used up), and drops this percent of what it already hoards into the store; none: not a decoy.
     #[serde(default)]
     pub decoy: Option<u32>,
+    /// A treasure map: whoever holds it at dawn (or their people's store) reads it, and a cache
+    /// of this kind (loot.json `caches`) is laid down under guards for that people to dig up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chart: Option<String>,
     /// Kept in a people's stockpile, the Old Wyrm carries it off for so many coins of its take
     /// (used up): the Brotherhood lost 21-27,000 coins a strike, its stealth masters (56) past
     /// every stealth recipe (40), while the Pact's scorpions drove it off (session 1102).
@@ -1319,6 +1323,8 @@ pub struct Content {
     /// Wild beasts and foes that roam outside the settlements.
     pub wild: BTreeMap<String, WildDef>,
     pub caravan: CaravanDef,
+    #[serde(default)]
+    pub loot: LootDef,
     /// A people's creed by faction id, told to each of its members.
     pub creeds: BTreeMap<String, CreedDef>,
     /// A people's sign (an emoji) by faction id; founders may pick their own.
@@ -1870,6 +1876,75 @@ pub struct WildDef {
     /// Gear it may carry: each item one in a hundred times its number, rolled at the kill.
     #[serde(default)]
     pub drops: Bag,
+    /// Kinds of goods (drink, food) a band of it breaking in carries off first, by the dozen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub craves: Vec<String>,
+    /// Coins each of a plundering band carries off from the treasury it breaks into (at most a tenth of it).
+    #[serde(default)]
+    pub pillage: u32,
+}
+
+/// Rare finds and happenings (loot.json): caches a treasure map opens, raiders who come
+/// from outside now and then, and merchant fleets paying wild prices for a few days.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct LootDef {
+    #[serde(default)]
+    pub caches: BTreeMap<String, TreasureDef>,
+    #[serde(default)]
+    pub raids: Vec<RaidDef>,
+    #[serde(default)]
+    pub fleets: Vec<FleetDef>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TreasureDef {
+    pub name: String,
+    /// Place kinds it may lie in (any place out of the homes if none of them is near).
+    pub kinds: Vec<String>,
+    /// Wild kinds that guard it, `count` of them drawn from these.
+    pub guards: Vec<String>,
+    pub count: (u32, u32),
+    pub coins: (u32, u32),
+    /// Goods always in it, so many of each between the two.
+    #[serde(default)]
+    pub goods: BTreeMap<String, (u32, u32)>,
+    /// Goods that may be in it, one each, the chance in a hundred: another map leads on.
+    #[serde(default)]
+    pub rolls: Bag,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RaidDef {
+    pub id: String,
+    /// Wild kind that comes, `count` of them.
+    pub kind: String,
+    pub count: (u32, u32),
+    /// Chance a dawn.
+    pub chance: f64,
+    /// Only a home on a sea lane.
+    #[serde(default)]
+    pub coast: bool,
+    /// Days before those left go back where they came from, with what they carry.
+    pub stays_days: u64,
+    /// Told to the valley at dawn: {n}, {name}, {home}, {days}.
+    pub news: String,
+    pub gone: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct FleetDef {
+    pub id: String,
+    pub chance: f64,
+    pub stays_days: u64,
+    /// Goods it may want: it picks `pick` of them each visit.
+    pub wants: Vec<String>,
+    pub pick: usize,
+    /// So many of each it buys, between the two.
+    pub most: (u32, u32),
+    /// Its price, so many times an item's worth, between the two.
+    pub times: (u32, u32),
+    /// Told to the valley at dawn: {place}, {until}, {wants}.
+    pub news: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -1966,6 +2041,7 @@ impl Content {
             buildings: read(&dir.join("buildings.json"))?,
             wild: read(&dir.join("creatures.json"))?,
             caravan: read(&dir.join("caravan.json"))?,
+            loot: read(&dir.join("loot.json"))?,
             fever: read(&dir.join("fever.json"))?,
             explore: read(&dir.join("explore.json"))?,
             creeds: read(&dir.join("creeds.json"))?,
@@ -2076,6 +2152,29 @@ impl Content {
         }
         for k in self.caravan.sells.keys().chain(self.caravan.port_sells.keys()).chain(&self.caravan.black.wares) {
             item(k, "caravan")?;
+        }
+        let l = &self.loot;
+        for (id, c) in &l.caches {
+            for k in c.goods.keys().chain(c.rolls.keys()) {
+                item(k, &format!("loot.json cache {id}"))?;
+            }
+            if let Some(k) = c.guards.iter().find(|k| !self.wild.contains_key(*k)) {
+                anyhow::bail!("loot.json cache {id}: unknown guard '{k}'");
+            }
+        }
+        for k in l.fleets.iter().flat_map(|f| &f.wants) {
+            item(k, "loot.json fleet")?;
+        }
+        if let Some(r) = l.raids.iter().find(|r| !self.wild.contains_key(&r.kind)) {
+            anyhow::bail!("loot.json raid {}: unknown kind '{}'", r.id, r.kind);
+        }
+        if let Some((id, c)) = self.items.iter().find_map(|(id, i)| i.chart.as_ref().filter(|c| !l.caches.contains_key(*c)).map(|c| (id, c))) {
+            anyhow::bail!("item {id}: no cache '{c}' in loot.json");
+        }
+        for (id, w) in &self.wild {
+            for k in w.drops.keys().chain(w.loot.keys()) {
+                item(k, &format!("creature {id}"))?;
+            }
         }
         for (id, f) in &self.flaws {
             for k in &f.craves {

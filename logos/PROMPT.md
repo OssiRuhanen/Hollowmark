@@ -143,6 +143,14 @@ and write the JSON to {OUT}/event.json (no commit needed):
    "harm": 0-40}
 Only text is required; resource and harm need a place.
 
+Rarer happenings live in content/loot.json and are yours to grow: treasure-map
+caches (where they lie, their guards, what is in them; a map item's `chart`
+names its cache, and a foe's `drops` in creatures.json carries it), raiders who
+come from afar (a wild kind with `craves` and `pillage`, its news and
+leave-taking), and merchant fleets (what they want and how dear). Make new
+ones when a kind of story is missing; the health report's Loot line shows
+whether maps are read and caches dug.
+
 ## Prompt variants
 
 The world tries its prompts on itself: content/variants.json holds

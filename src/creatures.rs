@@ -717,13 +717,26 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         let plunder = pack.iter().any(|x| content.wild[&x.kind].plunders);
         let mut want: Vec<(&String, &u32)> = f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| plunder || d.kind.contains("food"))).collect();
         want.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[*k].value));
-        let want: Bag = want.into_iter().take(3).map(|(k, v)| (k.clone(), *v)).collect();
+        // What a band craves (sea-wolves drink) it carries off first, a dozen each: the cellars stand empty.
+        let craves: Vec<&String> = pack.iter().flat_map(|x| &content.wild[&x.kind].craves).collect();
+        let craved = |k: &String| content.items.get(k).is_some_and(|d| craves.contains(&&d.kind));
+        let mut want: Bag = want.iter().filter(|(k, _)| !craved(k)).take(3).chain(want.iter().filter(|(k, _)| craved(k))).map(|(k, v)| ((*k).clone(), **v)).collect();
+        let feast: u32 = want.iter().filter(|(k, _)| craved(k)).map(|(_, v)| *v).sum::<u32>().min(12 * pack.len() as u32);
         // Beasts take only food; with none in store they leave empty-mouthed.
         // A warband takes the three costliest goods and some coin, and carries them.
-        let mut lost = actions::steal(world, content, fid, &want, (if plunder { 6 } else { 4 } * pack.len() as u32).min(want.values().sum()));
+        let mut lost = Bag::new();
+        if feast > 0 {
+            let craved: Bag = want.iter().filter(|(k, _)| craved(k)).map(|(k, v)| (k.clone(), *v)).collect();
+            lost = actions::steal(world, content, fid, &craved, feast);
+            want.retain(|k, _| !craved.contains_key(k));
+        }
+        for (k, v) in actions::steal(world, content, fid, &want, (if plunder { 6 } else { 4 } * pack.len() as u32).min(want.values().sum())) {
+            bag_add(&mut lost, &k, v);
+        }
         if plunder {
             let f = world.factions.get_mut(fid).unwrap();
-            let coins = f.treasury.min(10 * pack.len() as u32);
+            let pillage: u32 = pack.iter().map(|x| content.wild[&x.kind].pillage).sum();
+            let coins = if pillage > 0 { (f.treasury / 10).min(pillage) } else { f.treasury.min(10 * pack.len() as u32) };
             f.treasury -= coins;
             bag_add(&mut lost, COINS, coins);
             let first = pack[0].id;
@@ -1164,7 +1177,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 let home = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
                 if let Some(fid) = home.filter(|f| def.aggressive && !world.characters.values().filter(|c| c.alive && &c.faction == f).all(kin)) {
                     beasts_attack(world, content, &fid, &place, log);
-                } else if !gorged(content, &world.creatures[idx]) && rng.gen_bool(if def.roams { ROAM } else { WANDER }) {
+                } else if world.creatures[idx].guards == 0 && !gorged(content, &world.creatures[idx]) && rng.gen_bool(if def.roams { ROAM } else { WANDER }) {
                     wander(world, content, id, &mut rng);
                 } else if def.aggressive && rng.gen_bool(AMBUSH) {
                     // A beast leaves the senseless lie: a troll felled Mordekai six times in a day at the

@@ -1,0 +1,30 @@
+{
+  "caches": {
+    "brigand_cache": { "name": "a brigands' buried strongbox", "kinds": ["wilds", "forest", "deepwood", "crag", "quarry", "crossroads", "ruin", "ruins"],
+                       "guards": ["bandit", "highwayman", "reaver"], "count": [2, 3], "coins": [80, 220],
+                       "goods": { "iron_ingot": [2, 6] },
+                       "rolls": { "longsword": 15, "cutpurse_gloves": 10, "spyglass": 10, "silver_torc": 15, "brigand_map": 12, "sea_chart": 5 } },
+    "sunken_chest": { "name": "a corsair's sunken chest", "kinds": ["coast", "strand", "reef", "isle", "wreck", "lowwater", "lake"],
+                      "guards": ["drowned", "wrecker", "corsair"], "count": [2, 3], "coins": [120, 300],
+                      "goods": { "spice": [2, 6], "pearl": [1, 3] },
+                      "rolls": { "ambergris": 25, "silk": 30, "spyglass": 15, "silver_torc": 20, "sea_chart": 12, "barrow_map": 5 } },
+    "barrow_hoard": { "name": "a barrow-lord's grave hoard", "kinds": ["barrow", "queensbarrow", "grave", "battlefield", "ruin", "ruins", "necropolis", "abbey"],
+                      "guards": ["wight", "risen", "unburied", "restless_dead"], "count": [2, 4], "coins": [100, 260],
+                      "goods": { "grave_gold": [3, 8], "grave_dust": [2, 5] },
+                      "rolls": { "death_mask": 10, "grave_blade": 20, "riveted_coat": 15, "silver_torc": 15, "barrow_map": 12, "brigand_map": 5 } }
+  },
+  "raids": [
+    { "id": "sea_wolves", "kind": "sea_wolf", "count": [4, 6], "chance": 0.008, "coast": true, "stays_days": 3,
+      "news": "Longships run up on the shore below {home} at dawn: {n} sea-wolves from over the sea, come for drink, silver and whatever they can carry. They fall on {home} after dark, and in {days} days they row home with what they took; slain, they leave their hacksilver.",
+      "gone": "The sea-wolves push their longships off and row away over the sea{took}." },
+    { "id": "cottars", "kind": "cottar_rebel", "count": [5, 8], "chance": 0.005, "coast": false, "stays_days": 2,
+      "news": "The cottars and field-hands about {home} rise at dawn, {n} of them, sickles in hand, sick of hunger and their lords' dues; they mean to break into its stores after dark and take what feeds them, and in {days} days they scatter back to their fields.",
+      "gone": "The rising of the cottars breaks up: the last rebel cottars melt back into the fields{took}." }
+  ],
+  "fleets": [
+    { "id": "merchant_fleet", "chance": 0.01, "stays_days": 3,
+      "wants": ["mead", "ale", "wassail", "berserker_mead", "blackblood_ale", "troll_draught", "spider_cord", "fang_charm", "basilisk_tears", "drakefire_pot", "honeycomb", "cheese", "salt_fish", "candle", "salve", "grave_ash", "jerky"],
+      "pick": 3, "most": [8, 20], "times": [6, 14],
+      "news": "Sails on the sea: a merchant fleet from far over the water drops anchor at {place} until {until}, and its factors pay wild prices: {wants}. They buy from the pack of whoever stands there with it." }
+  ]
+}

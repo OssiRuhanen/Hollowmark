@@ -135,6 +135,12 @@ pub struct World {
     /// The Old Wyrm's sleep, strikes and hoard (wyrm.rs).
     #[serde(default)]
     pub wyrm: crate::wyrm::Wyrm,
+    /// Caches treasure maps opened, each its people's to dig up once its guards are slain (loot.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub treasures: Vec<crate::loot::Treasure>,
+    /// Merchant fleets lying at a harbour home, buying at wild prices (loot.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fleets: Vec<crate::loot::Fleet>,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
     /// Answers for the mailbox about submitted groups (invite code -> verdict),
     /// kept until the mailbox has them: saved with the admission itself, so a
@@ -1963,12 +1969,18 @@ pub struct Creature {
     /// A lord's bane eaten: until then a wild one fights at half its health and half its blows' weight.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub sickened_until: u64,
+    /// The treasure (loot.rs) it guards: it keeps to its place.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub guards: u64,
+    /// Come from outside (a raid of loot.json): it goes back at this tick with what it carries.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub leaves: u64,
 }
 
 impl Creature {
     /// A new one, idle and unhurt as creatures start.
     pub fn new(id: u64, kind: &str, faction: Option<&str>, place: &str) -> Creature {
-        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, burning: None, empower: 0, empowered_until: 0, sickened_until: 0 }
+        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, burning: None, empower: 0, empowered_until: 0, sickened_until: 0, guards: 0, leaves: 0 }
     }
 }
 
@@ -2254,6 +2266,8 @@ impl World {
             region_requests: vec![],
             departed: vec![],
             relics_found: BTreeSet::new(),
+            treasures: vec![],
+            fleets: vec![],
             wyrm: Default::default(),
             oaths: vec![],
             meetings: vec![],

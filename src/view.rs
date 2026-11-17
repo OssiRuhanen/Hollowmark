@@ -2574,6 +2574,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let _ = writeln!(s, "Night until {}:00: {eyes}; it hides thieves, and most people sleep.", crate::sim::DAWN_HOUR);
     }
     let _ = writeln!(s, "\n== HERE ==\n{}{}", place_block(world, content, c), bonds(world, c, Some(&c.place)));
+    s.push_str(&crate::loot::day_line(world, content, c));
     s.push_str(&glass_line(world, content, c));
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
@@ -3204,6 +3205,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "You are at {}{}.", world.place_name(&c.place), land_of(world, c, &c.place));
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c, false));
+    s.push_str(&crate::loot::night_lines(world, content, c));
     s.push_str(&heard(world, c));
     // The word going round where one sleeps is the night's to weigh; the day played better
     // without it (variant evens_again: with others +3.1, deeds +2.7, 3,200 decisions, session 1647).

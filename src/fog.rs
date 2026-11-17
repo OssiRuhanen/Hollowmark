@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Lines everyone sees, a visitor too: the valley's clock and what the whole valley hears of.
-const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake", "world_rest", "caravan", "arrival", "leave", "death", "region", "proposal", "idea_built", "wed", "siege"];
+const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake", "world_rest", "caravan", "arrival", "leave", "death", "region", "proposal", "idea_built", "wed", "siege", "dug"];
 /// Lines only the doers' peoples see, though others stand there: what goes on in a mind, a council,
 /// a whisper, a stash or a shadow.
 const PRIVATE: &[&str] = &[
@@ -266,6 +266,7 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
     filter(o, "clues", &|x| mine(x, &["victim", "solved_by"]));
     filter(o, "oaths", &|x| mine(x, &["members"]));
     filter(o, "meetings", &|x| mine(x, &["members"]));
+    filter(o, "treasures", &|x| x["faction"].as_str() == Some(people.as_str()));
     filter(o, "bands", &|x| mine(x, &["leader", "members"]));
     if let Some(s) = o.get_mut("stalls").and_then(Value::as_object_mut) {
         s.retain(|owner, st| ours(owner) || here(st) && !eyes.veiled.contains(owner));
