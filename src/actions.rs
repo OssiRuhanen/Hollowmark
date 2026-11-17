@@ -6621,9 +6621,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if let Some(k) = items.keys().find(|k| worn_kept(content, &c, k)) {
                 return Err(format!("you fight with your {}: the caravan buys nothing you wear (a better one carried takes its place, and then it sells); hand it to someone if you mean to part with it", content.item_name(k)));
             }
-            let (mut sold, mut got) = (Bag::new(), 0);
+            let (mut sold, mut got, mut hot_sold, mut hot_paid) = (Bag::new(), 0, Bag::new(), 0);
             for (k, n) in &items {
-                for _ in 0..*n {
+                let warm = hot(world, cid, k);
+                for i in 0..*n {
                     let p = caravan_pays(world, content, k);
                     if p == 0 || world.caravan.purse < p {
                         break;
@@ -6633,6 +6634,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     bag_add(&mut world.caravan.stock, k, 1);
                     bag_add(&mut sold, k, 1);
                     got += p;
+                    if i < warm {
+                        bag_add(&mut hot_sold, k, 1);
+                        hot_paid += p;
+                    }
                 }
             }
             if let Some(k) = items.keys().find(|k| unique(content, k)).filter(|_| sold.is_empty()) {
@@ -6649,6 +6654,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 let glut = caravan_glut(world, content, items.keys());
                 return Err(format!("the caravan will not pay for that (its purse holds {} coins{glut}); it would buy {buys}{rich} put it on a stall of your own", world.caravan.purse));
             }
+            let (less, back, fenced) = fence(world, content, cid, &hot_sold, hot_paid);
+            got -= less;
+            world.caravan.purse += back;
             // Wares from a famed people fetch more: the caravan pays a share more for its renown.
             let pct = (world.renown(&c.faction, content) / crate::state::RENOWN_TRADE).min(crate::state::RENOWN_TRADE_MAX);
             let fame = (got * pct / 100).min(world.caravan.purse);
@@ -6671,7 +6679,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if reckon > 0 {
                 famed += &format!(" ({reckon} haggled up, reckoned on the abacus)");
             }
-            log.push(tick, "market", Some(&here), &[cid], format!("{me} sells {} to the caravan for {got} coins{famed}{}{rest}.", content.bag_text(&sold), tax.1));
+            log.push(tick, "market", Some(&here), &[cid], format!("{me} sells {} to the caravan for {got} coins{famed}{}{rest}.{fenced}", content.bag_text(&sold), tax.1));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
         Action::Buy { items, from } if from.is_empty() && here == content.caravan.port && !items.is_empty()
@@ -11760,6 +11768,48 @@ pub fn blade<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, u32)> 
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(|(_, d)| d.kind == "weapon" && d.light).map(|(k, d)| (k.as_str(), d.power as u32)).max_by_key(|x| x.1)
 }
 pub const CLUE_DAYS: u64 = 7;
+
+/// Goods one took unseen this week (their clue stands) are hot.
+pub fn hot(world: &World, cid: &str, item: &str) -> u32 {
+    world.clues.iter().filter(|k| k.thief == cid && !k.poison && world.tick < k.tick + CLUE_DAYS * 24).map(|k| k.items.get(item).copied().unwrap_or(0)).sum()
+}
+
+/// Hot goods sold to a market or the caravan, `paid` what they fetched: where a fence's building
+/// stands (the Brotherhood's den) they go at full worth, a fifth of it to its people; elsewhere the
+/// buyer knows another's marks on them and pays half, and all awake who stand by learn who took
+/// them, to claim, seize or fight for it (the Brotherhood's proposal, session 1659: an underworld
+/// trade with an investigator's counterplay). Returns what the seller does not get, what of it goes
+/// back to the buyer, and what is told.
+pub fn fence(world: &mut World, content: &Content, cid: &str, hot: &Bag, paid: u32) -> (u32, u32, String) {
+    if hot.is_empty() || paid == 0 {
+        return (0, 0, String::new());
+    }
+    let (here, tick) = (world.characters[cid].place.clone(), world.tick);
+    let goods = content.bag_text(hot);
+    let den = world.places[&here].buildings.iter().find(|b| content.buildings.get(&b.kind).is_some_and(|d| d.fence)).and_then(|b| b.faction.clone());
+    if let Some(f) = den.and_then(|fid| world.factions.get_mut(&fid)) {
+        let cut = paid / 5;
+        f.treasury += cut;
+        f.flow("fence", cut as i64);
+        return (cut, 0, format!(" The {goods} were stolen: {}'s fence here takes them at full worth, {cut} coins of it to its treasury.", f.name));
+    }
+    let half = paid / 2;
+    let seen: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
+    let mut victims: Vec<String> = Vec::new();
+    for k in world.clues.iter_mut().filter(|k| k.thief == cid && !k.poison && tick < k.tick + CLUE_DAYS * 24 && hot.keys().any(|i| k.items.contains_key(i))) {
+        if !victims.contains(&k.victim) {
+            victims.push(k.victim.clone());
+        }
+        for s in &seen {
+            if !k.solved_by.contains(s) {
+                k.solved_by.push(s.clone());
+            }
+        }
+    }
+    let names: Vec<&str> = seen.iter().map(|s| world.characters[s].name.as_str()).collect();
+    let by = if names.is_empty() { String::new() } else { format!(", and {} see whose they were", names.join(", ")) };
+    (half, half, format!(" The {goods} bear {}'s marks: the buyer pays half for stolen goods{by} (a market with a thieves' den fences them at full worth).", victims.join(" and ")))
+}
 pub const PILFER_ITEMS: u32 = 4;
 pub const PILFER_COINS: u32 = 10;
 
@@ -14517,7 +14567,13 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             }
         }
     }
-    if let Some((label, sells)) = crate::economy::market_label(world, content, c).filter(|_| !c.lich) {
+    if let Some((mut label, sells)) = crate::economy::market_label(world, content, c).filter(|_| !c.lich) {
+        // Only a thief carrying what they took this week hears of the fence.
+        let hot_goods: Vec<String> = c.inventory.keys().filter(|k| hot(world, &c.id, k) > 0).map(|k| content.item_name(k)).collect();
+        if sells && !hot_goods.is_empty() {
+            let den = world.places[&c.place].buildings.iter().any(|b| content.buildings.get(&b.kind).is_some_and(|d| d.fence));
+            label += &format!("; your {} are stolen: {}", hot_goods.join(", "), if den { "the den's fence here takes them at full worth, a fifth to its people" } else { "this market pays half for them and onlookers learn whose they were; a market with a thieves' den pays full" });
+        }
         out.push(if sells { Choice { label, template: json!({"verb":"market","sell":{},"buy":{}}), args: "sell {\"<item>\": n}, buy {\"<item>\": n}" } } else { Choice { label, template: json!({"verb":"market","buy":{}}), args: "buy {\"<item>\": n}" } });
     }
     if caravan_here(world, content, &c.place) && !c.lich {
@@ -16930,6 +16986,43 @@ mod tests {
         assert!(away(&w), "not on one's land");
         w.places.get_mut(&at).unwrap().owner = Some(f.clone());
         assert!(!away(&w), "on one's own land it counts");
+    }
+
+    // Rule (the Brotherhood's proposal, session 1659): goods taken unseen this week are hot: a lawful
+    // market pays half and onlookers learn the thief; where a thieves' den stands it pays full, a fifth
+    // to the den's people.
+    #[test]
+    fn stolen_goods_sell_at_half_but_a_den_fences_them() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.characters["edda"].place.clone();
+        for f in w.factions.values_mut() {
+            f.tax = 0;
+        }
+        let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        (w.characters.get_mut(&other).unwrap().place, w.characters.get_mut(&other).unwrap().asleep) = (home.clone(), false);
+        w.markets.get_mut(&home).unwrap().purse = 10_000;
+        let sell = |w: &mut World, log: &mut Log| {
+            let edda = w.characters.get_mut("edda").unwrap();
+            (edda.coins, edda.activity) = (0, None);
+            edda.inventory.insert("sword".into(), 2);
+            w.markets.get_mut(&home).unwrap().stock.clear();
+            let p = crate::economy::pays(w, &c, &home, "sword");
+            begin(w, &c, "edda", Action::Market { sell: Bag::from([("sword".into(), 1)]), buy: Bag::new() }, "", log).unwrap();
+            (p, w.characters["edda"].coins)
+        };
+        let (p, got) = sell(&mut w, &mut log);
+        assert_eq!(got, p, "nothing stolen, full price");
+        w.clues.push(Clue { tick: w.tick, place: home.clone(), thief: "edda".into(), victim: "Bram".into(), items: Bag::from([("sword".to_string(), 1)]), poison: false, solved_by: vec![] });
+        let (p, got) = sell(&mut w, &mut log);
+        assert_eq!(got, p - p / 2);
+        assert!(w.clues[0].solved_by.contains(&other), "an onlooker learns the thief");
+        let fid = w.characters["edda"].faction.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "den".into(), faction: Some(fid.clone()), ..Default::default() });
+        let treasury = w.factions[&fid].treasury;
+        let (p, got) = sell(&mut w, &mut log);
+        assert_eq!((got, w.factions[&fid].treasury), (p - p / 5, treasury + p / 5));
     }
 
     // Rule (regions, Nov 8 2026): a market makes no coin: what it pays comes from its purse, what it

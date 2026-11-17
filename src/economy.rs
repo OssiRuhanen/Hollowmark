@@ -292,9 +292,10 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     let left = unsold.first().map_or(String::new(), |k| format!(" Not sold: {}.", why(k)));
     let sell: Bag = sell.iter().filter(|(k, _)| have(k) > 0).map(|(k, n)| (k.clone(), (*n).min(have(k)))).collect();
     actions::bring_out(world, cid, &sell);
-    let (mut sold, mut got) = (Bag::new(), 0u32);
+    let (mut sold, mut got, mut hot, mut hot_paid) = (Bag::new(), 0u32, Bag::new(), 0u32);
     for (k, n) in &sell {
-        for _ in 0..*n {
+        let warm = actions::hot(world, cid, k);
+        for i in 0..*n {
             let p = pays(world, content, &here, k);
             if p == 0 {
                 break;
@@ -304,8 +305,15 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
             bag_add(&mut m.stock, k, 1);
             bag_add(&mut sold, k, 1);
             got += p;
+            if i < warm {
+                bag_add(&mut hot, k, 1);
+                hot_paid += p;
+            }
         }
     }
+    let (less, back, fenced) = actions::fence(world, content, cid, &hot, hot_paid);
+    got -= less;
+    world.markets.get_mut(&here).unwrap().purse += back;
     let (mut banked, mut banked_got) = (Bag::new(), 0u32);
     for (k, n) in &common {
         for _ in 0..*n {
@@ -377,7 +385,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     actions::char_give(me, &bought);
     let what = [(!sold.is_empty()).then(|| format!("sells {} for {got} coins", content.bag_text(&sold))), banked_text, (!bought.is_empty()).then(|| format!("buys {} for {paid}", content.bag_text(&bought)))].into_iter().flatten().collect::<Vec<_>>().join(" and ");
     let tax = if tax > 0 { format!(" ({tax} to the treasury here)") } else { String::new() };
-    log.push(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}.{left}", c.name));
+    log.push(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}.{fenced}{left}", c.name));
     // Trade warms two peoples to each other.
     if let Some(owner) = world.factions.iter().find(|(_, f)| f.home == here).map(|(k, _)| k.clone()) {
         world.warm(&c.faction, &owner);

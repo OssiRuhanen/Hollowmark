@@ -880,6 +880,9 @@ pub struct BuildingDef {
     /// Its people at its place, and their store there, are unseen by outsiders (World::hideout).
     #[serde(default)]
     pub hides: bool,
+    /// A market where it stands buys stolen goods at full worth, a fifth to its people (actions::fence).
+    #[serde(default)]
+    pub fence: bool,
     /// Its people see its place and the places a road away, at night and on the mirror (World::watched).
     #[serde(default)]
     pub sight: bool,
