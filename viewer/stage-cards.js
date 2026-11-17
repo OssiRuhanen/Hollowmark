@@ -253,14 +253,18 @@ function skillsTab(c) {
   const own = c.nature && !nature ? c.nature : "";
   const natures = mine && wiki?.natures ? `<select onchange="natureSet(this, '${esc(c.id)}')">${c.nature ? "" : "<option value=''>— their night will pick —</option>"}${Object.entries(wiki.natures).map(([k, n]) => `<option value="${esc(k)}"${k === c.nature ? " selected" : ""} title="${esc(n.line)}">${esc(n.name)}</option>`).join("")}<option value="*"${own ? " selected" : ""}>✍️ in your own words…</option></select> <span class="muted">once a week</span>` : esc(nature?.name || "");
   const natureLine = mine || c.nature ? `<div>🎭 <b>Nature</b> ${natures}${nature || own ? `<div class="why">${esc(nature?.line || own)}</div>` : ""}</div>` : "";
+  // Trades (★) first, or by mark (▲, 🔒, ▼; the user, Nov 17 2026); each by level, highest first.
+  if (stage.skillSort === undefined) try { stage.skillSort = localStorage.getItem("skillSort") || ""; } catch { stage.skillSort = ""; }
+  const byMark = stage.skillSort === "mark", rank = (k) => ({ "": 0, lock: 1, down: 2 })[shownSet(`mark:${c.id}:${k}`, marks[k] || "")];
+  const sorter = `<a href="#" onclick="event.preventDefault(); skillSort()">sort by ${byMark ? "trade ★" : "mark ▲🔒▼"}</a>`;
   // A skill at nothing still shows when it is marked or one's trade's: Alban Morina's brewing, a brewer's, sat
   // at 0 marked ▼, hidden, so the player never saw the mark that kept kilju off his list (Nov 17 2026).
-  const rows = Object.entries({ ...Object.fromEntries([...trade, ...Object.keys(marks)].map((k) => [k, 0])), ...c.skills }).filter(([k, x]) => x > 0 || marks[k] || trade.has(k)).sort(([ka, a], [kb, b]) => trade.has(kb) - trade.has(ka) || b - a).map(([k, x]) => {
+  const rows = Object.entries({ ...Object.fromEntries([...trade, ...Object.keys(marks)].map((k) => [k, 0])), ...c.skills }).filter(([k, x]) => x > 0 || marks[k] || trade.has(k)).sort(([ka, a], [kb, b]) => (byMark ? rank(ka) - rank(kb) : trade.has(kb) - trade.has(ka)) || b - a).map(([k, x]) => {
     const l = level(x), f = Math.min(100, (100 * (x - l * l)) / (2 * l + 1)), open = stage.cardSkill === k;
     return `<tr class="skill${open ? " open" : ""}" onclick="cardSkill('${esc(k)}')"><td>${mark(k)} ${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>
       ${open ? `<tr class="skill-info"><td colspan="3">${skillInfo(k, l)}</td></tr>` : ""}`;
   }).join("");
-  return `${natureLine}<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}${mine ? " · ▲ grows, ▼ gives way at the cap and is not done by day, 🔒 held" : ""} <span id="card-skill-out"></span></div>
+  return `${natureLine}<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}${mine ? " · ▲ grows, ▼ gives way at the cap and is not done by day, 🔒 held" : ""} · ${sorter} <span id="card-skill-out"></span></div>
     ${c.mind?.study ? `<div>Studying <b>${esc(c.mind.study)}</b></div>` : ""}
     <table class="mini"><tbody>${rows || "<tr><td class='muted'>none yet</td></tr>"}</tbody></table>`;
 }
@@ -277,6 +281,8 @@ function mindTab(c) {
     <h3>Believes</h3>${list(m.knowledge || [])}
     <h3>Memories</h3><ul class="plain">${memoryLines(c) || "<li class='muted'>none yet</li>"}</ul>`;
 }
+
+function skillSort() { stage.skillSort = stage.skillSort === "mark" ? "" : "mark"; try { localStorage.setItem("skillSort", stage.skillSort); } catch {} cardRefresh(true); }
 
 function cardSkill(k) { stage.cardSkill = stage.cardSkill === k ? null : k; cardRefresh(true); }
 
