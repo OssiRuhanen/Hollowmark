@@ -506,6 +506,10 @@ pub struct Faction {
     /// Peoples sworn to it, both ways: an ally is called to its wars.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allies: Vec<String>,
+    /// Its last thefts unseen (store, folk, homes): when, and whether the goods were got back by
+    /// seizing the thief. Thieves hear it at night (the Brotherhood's proposal, session 1659).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<(u64, bool)>,
     /// Allies sworn in secret, both ways: no other people hears of it, and only those who spy
     /// or pry it out, or are told, know of it (Black Library's player, Oct 29 2026).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1178,6 +1182,9 @@ pub struct Clue {
     /// Those who have worked out who did it.
     #[serde(default)]
     pub solved_by: Vec<String>,
+    /// The robbed people, whose folk may answer the alarm.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub people: String,
 }
 
 /// Goods moved between pack and stockpile lately: when, which way (true: in), how many, and
@@ -2176,6 +2183,7 @@ impl World {
                         governance_note: f.governance_note.clone(),
                         hostile: f.hostile.clone(),
                         allies: vec![],
+                        kept: vec![],
                         secret: vec![],
                         stance: BTreeMap::new(),
                         wish: BTreeMap::new(),
@@ -2656,6 +2664,21 @@ impl World {
         // Meetings held an hour once; one still waiting is a meeting agreed in talk like any other.
         for m in world.meetings.iter_mut().filter(|m| m.gather == 0) {
             (m.gather, m.agreed) = (COMPANY_HOURS, true);
+        }
+        // Clues from before they named the robbed people: read it from the victim's name.
+        for i in 0..world.clues.len() {
+            if !world.clues[i].people.is_empty() || world.clues[i].poison {
+                continue;
+            }
+            let v = &world.clues[i].victim;
+            let people = world.factions.iter().find(|(_, f)| v.ends_with(&format!("{} stockpile", f.name))).map(|(fid, _)| fid.clone())
+                .or_else(|| world.characters.values().find(|o| o.name == *v).map(|o| o.faction.clone())).unwrap_or_default();
+            if let Some(f) = world.factions.get_mut(&people).filter(|f| f.kept.is_empty()) {
+                f.kept = world.clues.iter().filter(|k| k.victim.ends_with(&format!("{} stockpile", f.name)) || world.characters.values().any(|o| o.name == k.victim && o.faction == people)).map(|k| (k.tick, false)).collect();
+                let over = f.kept.len().saturating_sub(crate::actions::KEPT);
+                f.kept.drain(..over);
+            }
+            world.clues[i].people = people;
         }
         for c in world.characters.values_mut().filter(|c| c.heed.is_none()) {
             c.heed = Some(c.whispers.iter().map(|w| heed_change(&w.how)).sum::<i32>().clamp(HEED.0, HEED.1));
@@ -3767,6 +3790,7 @@ impl World {
                     governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws, aims and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, the tax on sales at home, hiring guards, laws, aims, their creed, war and peace.".into() },
                     hostile: g.hostile.clone(),
                     allies: vec![],
+                    kept: vec![],
                     secret: vec![],
                     stance: BTreeMap::new(),
                     wish: BTreeMap::new(),

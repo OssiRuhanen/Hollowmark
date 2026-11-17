@@ -1337,6 +1337,13 @@ fn talk(world: &World, content: &Content, c: &Character) -> String {
         .collect();
     hoards.sort_by_key(|h| std::cmp::Reverse(h.0));
     talk.extend(hoards.into_iter().take(if taker(c) { 2 } else { 0 }).map(|h| h.1));
+    // What each people gets back of what is stolen from it, so a thief weighs whom to rob (the
+    // Brotherhood's proposal, session 1659: deterrence earned, not a ban).
+    let kept: Vec<String> = world.factions.iter().filter(|(fid, f)| taker(c) && f.kept.len() >= 2 && **fid != c.faction && !actions::sworn(content, c, fid))
+        .map(|(_, f)| format!("{} {} of the last {}", f.name, f.kept.iter().filter(|r| r.1).count(), f.kept.len())).collect();
+    if !kept.is_empty() {
+        talk.push(format!("thieves are seized and the goods got back by {}", kept.join(", ")));
+    }
     let mut names: Vec<&&Character> = others.iter().filter(|o| o.reputation <= -8 || o.reputation >= 5).collect();
     names.sort_by_key(|o| std::cmp::Reverse(o.reputation.abs()));
     talk.extend(names.iter().take(3).map(|o| format!("{} {}", o.name, if o.reputation < 0 { "has a bad name (broken deals, theft, plunder)" } else { "is spoken well of" })));
