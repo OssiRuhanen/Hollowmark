@@ -42,6 +42,7 @@ export PATH=$HOME/.cargo/bin:$PATH CARGO_TARGET_DIR=$code/target
 git -C "$main" fetch -q origin
 if [ "$change" = none ]; then : > "$out/change.diff"; what="none (the code live then)"
 else
+  rev=$(git rev-parse "$change")
   git diff "$(git merge-base origin/main "$change")" "$change" > "$out/change.diff"
   what="$(git log -1 --format='%h %s' "$change" | cut -c1-100)"
 fi
@@ -83,9 +84,11 @@ for k in $sessions; do
   tree=$code/$name-$k
   git -C "$main" worktree add -q --detach "$tree" "$base"
   if [ -s "$out/change.diff" ] && ! git -C "$tree" apply --3way "$out/change.diff" 2> "$s/apply.err"; then
-    # The change does not lay on the code of then: played on today's main with it instead.
-    git -C "$tree" checkout -q --detach origin/main && git -C "$tree" reset -q --hard
-    git -C "$tree" apply "$out/change.diff"; base="$(git -C "$main" rev-parse origin/main) (the change would not lay on the code of then)"
+    # The change does not lay on the code of then: played as the change itself (the main it was
+    # made on, with it). Reset first: a failed --3way leaves an unmerged index checkout refuses
+    # (every such trial went unjudged, Nov 16-17 2026).
+    git -C "$tree" reset -q --hard && git -C "$tree" checkout -q --detach "$rev"
+    base="$rev (the change would not lay on the code of then)"
   fi
   (cd "$tree" && cargo build --release -q) && cp "$CARGO_TARGET_DIR/release/hollowmark" "$s/hollowmark"
   echo "session $k: ticks $start+$ticks, $(wc -l < "$s/replay-mail.jsonl") mail, base $base" >> "$out/about.txt"
