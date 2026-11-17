@@ -30,6 +30,9 @@ Trust (Nov 17 2026) is new: a spy learns of a people only what its trust among t
 10, trusted 30, inner 60; state.rs KNOWN/TRUSTED/INNER/COVER, health "## Trust among other
 peoples"). Ossi wants a spy's cover to take weeks of real time to build and one catch to burn it.
 If no one reaches known in a few days, or spies reach inner in a day, the gains are the lever.
+A bribe (the bribe verb) buys one of a people as one's eyes for 14 days (state.rs PAID_HOURS): the
+briber stands inner circle there, and a catch unmasked ends it (health lists who is bought). If
+bribes are never offered or never taken, the option's wording and who sees it are the lever.
 
 Prefer an idea that changes why characters choose, not what they are told: a rule, a cost, a
 reward, a need, a danger. One idea, buildable within a day's work, whose effect can show within

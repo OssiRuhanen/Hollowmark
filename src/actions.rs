@@ -41,6 +41,8 @@ pub enum Action {
     Offer { to: String, give: Bag, want: Bag, #[serde(default)] pay_later_hours: u32 },
     /// Coins handed now to someone here, `back` owed within `hours`.
     Lend { to: String, coins: u32, back: u32, #[serde(default)] hours: u32 },
+    /// Coins to one of another people to be one's eyes among them (state::PAID_HOURS).
+    Bribe { to: String, coins: u32 },
     Deposit { items: Bag },
     Withdraw { items: Bag },
     /// Trade with the caravan while it is here.
@@ -1512,6 +1514,20 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
     let (from_name, to_name, here) = (from.name.clone(), to.name.clone(), from.place.clone());
     if (to.place != here && !o.bird) || !to.alive || !from.alive {
         return Err(format!("{to_name} is no longer beside {from_name}"));
+    }
+    if o.bribe {
+        if !char_has(from, &o.give) {
+            return Err(format!("{from_name} no longer carries {}", bag_text_coins(content, &o.give)));
+        }
+        char_take(world.characters.get_mut(&o.from).unwrap(), &o.give);
+        char_give(world.characters.get_mut(&o.to).unwrap(), &o.give);
+        let tick = world.tick;
+        let t = world.characters.get_mut(&o.to).unwrap();
+        let since = t.in_pay.as_ref().filter(|(by, u)| *by == o.from && tick < *u).map_or(tick, |(_, u)| *u);
+        t.in_pay = Some((o.from.clone(), since + crate::state::PAID_HOURS));
+        let people = world.factions.get(&t.faction).map_or(String::new(), |f| f.name.clone());
+        log.push(tick, "bribe", None, &[&o.from, &o.to], format!("{to_name} takes {from_name}'s {}: for {} days more {to_name} is {from_name}'s eyes among the {people}.", bag_text_coins(content, &o.give), (since + crate::state::PAID_HOURS - tick) / 24));
+        return Ok(());
     }
     if o.loan {
         if !char_has(from, &o.give) {
@@ -4605,6 +4621,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick || o.drunk > 0),
         "spy" => skilled("investigation") || skilled("stealth") || wills(&["spy", "scout", "their stores", "their treasury", "their guards", "weak", "raid", "heist"]),
+        "bribe" => skilled("investigation") || skilled("stealth") || wills(&["spy", "bribe", "informant", "in my pay", "their secrets", "their plans", "inner circle"]),
         // An offer or a call waiting for a ruler's word is always shown.
         "propose" => ch.template["motion"] == "accept" || council_day || peace_foe(world, c).is_some() || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
@@ -5336,6 +5353,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         // Petra and Ansel, out of coin, offered {"coins": 0} for a flour 4 times: giving nothing is a plea (session 210).
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give).into_iter().filter(|(_, n)| *n > 0).collect(), want: norm_bag(content, &want), pay_later_hours },
         Action::Lend { to, coins, back, hours } => Action::Lend { to: find_char(world, &to), coins, back, hours },
+        Action::Bribe { to, coins } => Action::Bribe { to: find_char(world, &to), coins },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
         Action::Sell { items } => Action::Sell { items: norm_bag(content, &items) },
@@ -5725,7 +5743,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
     let spends = match &action {
         Action::Give { items, .. } | Action::Sell { items } | Action::Tribute { items, .. } => items.clone(),
         Action::Offer { give, pay_later_hours: 0, .. } => give.clone(),
-        Action::Lend { coins, .. } | Action::Pray { coins, .. } | Action::Bounty { coins, .. } => Bag::from([(COINS.to_string(), *coins)]),
+        Action::Lend { coins, .. } | Action::Bribe { coins, .. } | Action::Pray { coins, .. } | Action::Bounty { coins, .. } => Bag::from([(COINS.to_string(), *coins)]),
         Action::Deliver { order } => world.orders.iter().find(|o| o.id == *order).map(|o| Bag::from([(o.item.clone(), o.count)])).unwrap_or_default(),
         _ => Bag::new(),
     };
@@ -6454,7 +6472,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             } else {
                 log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {by} {terms}."));
             }
-            world.offers.push(Offer { from: cid.into(), to, give, want, pay_later_hours, bird: bird.is_some(), loan: false });
+            world.offers.push(Offer { from: cid.into(), to, give, want, pay_later_hours, bird: bird.is_some(), loan: false, bribe: false });
             start(world, cid, action, "making an offer".into(), 1, why, Bag::new());
         }
         // The Brotherhood asked to set up a bank lending at 22% (proposal, session 1203): a lender
@@ -6477,8 +6495,36 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             let hours = if hours == 0 { 72 } else { hours.clamp(24, 336) };
             log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {} a loan of {coins} coins, {back} to be paid back within {hours}h.", world.char_name(&to)));
-            world.offers.push(Offer { from: cid.into(), to, give: Bag::from([(COINS.into(), coins)]), want: Bag::from([(COINS.into(), back)]), pay_later_hours: hours, bird: false, loan: true });
+            world.offers.push(Offer { from: cid.into(), to, give: Bag::from([(COINS.into(), coins)]), want: Bag::from([(COINS.into(), back)]), pay_later_hours: hours, bird: false, loan: true, bribe: false });
             start(world, cid, action, "offering a loan".into(), 1, why, Bag::new());
+        }
+        // The user, Nov 17 2026: trust is the way to another people's secrets, and buying one of
+        // their own the quick, dear and dangerous road to their inner circle.
+        Action::Bribe { to, coins } => {
+            if coins == 0 || coins > c.coins {
+                return Err(format!("bribe only with coins you carry (you have {})", c.coins));
+            }
+            if world.guise(&c).is_some() {
+                return Err("no one sells their own people to a face they cannot know: bribe unmasked".into());
+            }
+            // A masked one's people cannot be told: buying them buys nothing.
+            let t = world.characters.get(&to).filter(|t| t.alive && t.id != cid && world.guise(t).is_none()).ok_or("name one of another people here, unmasked")?;
+            if t.faction == c.faction || !world.factions.contains_key(&t.faction) {
+                return Err(format!("{} is not of another people: bribe one of another people to be your eyes among them", t.name));
+            }
+            if !is_present(world, cid, &to) {
+                return Err(not_here(world, cid, &to));
+            }
+            if t.asleep {
+                return Err(format!("{} is asleep", t.name));
+            }
+            if let Some(h) = turned_down(world, &c, &to) {
+                return Err(format!("{} turned you down {}h ago and will hear no other from you for {}h; try another of them", t.name, world.tick - h, h + REFUSED_HOURS - world.tick));
+            }
+            let people = world.factions[&t.faction].name.clone();
+            log.push(tick, "offer", None, &[cid, &to], format!("{me} quietly offers {} {coins} coins to be their eyes among the {people}.", t.name));
+            world.offers.push(Offer { from: cid.into(), to, give: Bag::from([(COINS.into(), coins)]), want: Bag::new(), pay_later_hours: 0, bird: false, loan: false, bribe: true });
+            start(world, cid, action, "offering a bribe".into(), 1, why, Bag::new());
         }
         Action::Deposit { items } => {
             bag_parse_check(content, &items)?;
@@ -15572,9 +15618,19 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     if let Some((fid, f)) = world.factions.iter().find(|(id, f)| f.home == c.place && **id != c.faction) {
         let eyes = others.iter().filter(|o| o.faction == *fid && !o.asleep).count();
         out.push(Choice {
-            label: format!("spy on {}: their plans, guards, aims and fattest home purses (3h; stealth {}, investigation {}; {eyes} awake here could catch you)", f.name, skill_level(c, "stealth"), skill_level(c, "investigation")),
+            label: format!("spy on {}: their guards, and more as they trust you, {} now (3h; stealth {}, investigation {}; {eyes} awake here could catch you)", f.name, crate::state::trust_name(world.trust(&c.id, fid)), skill_level(c, "stealth"), skill_level(c, "investigation")),
             template: json!({"verb":"spy"}),
             args: "",
+        });
+    }
+    // One of theirs to buy, wherever they stand: none already in one's pay with three days or more left.
+    let marks: Vec<&str> = others.iter().filter(|o| !o.asleep && world.guise(o).is_none() && o.faction != c.faction && world.factions.contains_key(&o.faction) && turned_down(world, c, &o.id).is_none()
+        && o.in_pay.as_ref().is_none_or(|(by, u)| *by != c.id || world.tick + 72 >= *u)).map(|o| o.id.as_str()).collect();
+    if c.coins > 0 && !marks.is_empty() && world.guise(c).is_none() {
+        out.push(Choice {
+            label: format!("bribe one of another people here to be your eyes among them for {} days (they take it or refuse; while kept, your spying at their home learns what their inner circle knows): {}", crate::state::PAID_HOURS / 24, whom(&marks, others.len())),
+            template: json!({"verb":"bribe","to":"","coins":0}),
+            args: "to, coins",
         });
     }
     if open > 0 {
@@ -15786,7 +15842,7 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
         text += &format!("; aims: {}; their plans: {}", if aims.is_empty() { "none".into() } else { short(&aims.join("; "), 160) }, plans.join("; "));
     }
     text += ".";
-    let more = if inner { String::new() } else {
+    let more = if inner { world.bought(cid, &fid).map_or(String::new(), |o| format!(" {} in your pay told you the rest.", o.name)) } else {
         let next = if trust >= TRUSTED { "their secret allies and council" } else if trust >= KNOWN { "their aims and plans" } else { "whose homes hold coin" };
         format!(" You are {} to them (trust {:.0}); {next} you learn once they trust you more: deal with their folk unmasked, and keep among them uncaught.", trust_name(trust), trust)
     };
@@ -15981,6 +16037,30 @@ mod tests {
         assert_eq!(w.masked(&kin, &e).unwrap().name, STRANGER);
         let other = w.characters.values().find(|o| o.faction != host && o.id != "edda").unwrap().clone();
         assert_eq!(w.masked(&other, &e).unwrap().name, kin.name);
+    }
+
+    // Rule (the user, Nov 17 2026: bribery as the road to a people's inner circle): one of them who takes
+    // the coins makes the briber inner circle there until it runs out or the briber is caught unmasked.
+    #[test]
+    fn a_bribe_taken_opens_the_inner_circle_till_caught() {
+        let (mut w, c) = world();
+        let fid = w.characters["edda"].faction.clone();
+        let mark = w.characters.values().find(|o| o.faction != fid && o.alive).unwrap().clone();
+        let host = mark.faction.clone();
+        w.characters.get_mut("edda").unwrap().place = mark.place.clone();
+        w.characters.get_mut("edda").unwrap().coins = 100;
+        let mut log = Log::default();
+        begin(&mut w, &c, "edda", Action::Bribe { to: mark.id.clone(), coins: 40 }, "", &mut log).unwrap();
+        let o = w.offers.pop().unwrap();
+        assert!(o.bribe);
+        settle(&mut w, &c, &o, &mut log).unwrap();
+        assert_eq!(w.characters["edda"].coins, 60);
+        assert_eq!(w.trust("edda", &host), INNER);
+        assert!(w.standing("edda").iter().any(|(f, _, via)| *f == host && via.as_deref() == Some(mark.name.as_str())));
+        w.tick += crate::state::PAID_HOURS - 1;
+        assert_eq!(w.trust("edda", &host), INNER);
+        w.burn("edda", &host);
+        assert_eq!(w.trust("edda", &host), 0.0, "caught, the bought one lies low");
     }
 
     #[test]

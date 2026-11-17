@@ -1985,7 +1985,7 @@ impl<'a> Sim<'a> {
         let counters: Vec<(Offer, String)> = offers
             .iter()
             .zip(&answers)
-            .filter_map(|(o, (_, line, terms))| terms.clone().map(|(give, want)| (Offer { from: o.to.clone(), to: o.from.clone(), give, want, pay_later_hours: 0, bird: o.bird, loan: false }, line.clone())))
+            .filter_map(|(o, (_, line, terms))| terms.clone().map(|(give, want)| (Offer { from: o.to.clone(), to: o.from.clone(), give, want, pay_later_hours: 0, bird: o.bird, loan: false, bribe: false }, line.clone())))
             .collect();
         let replies = par_map(&counters, self.parallel, |(k, line)| answer(world, content, brain, k, Some(line))).into_iter().collect::<anyhow::Result<Vec<_>>>()?;
         let tick = self.world.tick;
@@ -1997,7 +1997,7 @@ impl<'a> Sim<'a> {
             }
             // A sealed offer's answer comes back by bird, unheard.
             let at = self.world.characters[&o.from].place.clone();
-            let place = (!o.bird).then_some(at.as_str());
+            let place = (!o.bird && !o.bribe).then_some(at.as_str());
             let what = if counter { "counter-offer" } else { "offer" };
             if yes {
                 let (content, log) = (self.content, &mut self.log);
@@ -2930,6 +2930,10 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
     );
     let mut s = who_prompt(world, content, c, &o.from);
     s += &match said {
+        None if o.bribe => {
+            let people = world.factions.get(&c.faction).map_or("your people".into(), |f| format!("the {}", f.name));
+            format!("{from} quietly offers you {} to be their eyes among your own people, {people}, for {} days: while you are in their pay, their spying at your home learns what your people's inner circle knows (your aims, plans, orders and secret pacts). Your people would call it treason if they knew; only the two of you hear this.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}", actions::bag_text_coins(content, &o.give), crate::state::PAID_HOURS / 24)
+        }
         None if o.loan => format!("{from} offers you a loan: you get {} now and owe them {} within {}h (a debt: give it to them to repay; broken, your name and their trust fall).\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}", actions::bag_text_coins(content, &o.give), actions::bag_text_coins(content, &o.want), o.pay_later_hours),
         Some(line) => format!("You offered {from} a trade. They turned it down and said: \"{line}\"\nThey ask instead: you get {get}, you give {give}.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}"),
         None => {
@@ -2941,7 +2945,7 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
     let verdict = v.get("answer").and_then(|a| a.as_str()).unwrap_or("no").to_lowercase();
     let line = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(300).collect();
     let bag = |k: &str| v.get(k).and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).map(|b| actions::norm_bag(content, &b)).unwrap_or_default();
-    let terms = (verdict == "counter" && said.is_none() && !o.loan).then(|| (bag("give"), bag("want"))).filter(|(g, w)| !g.is_empty() || !w.is_empty());
+    let terms = (verdict == "counter" && said.is_none() && !o.loan && !o.bribe).then(|| (bag("give"), bag("want"))).filter(|(g, w)| !g.is_empty() || !w.is_empty());
     Ok((verdict == "yes", line, terms))
 }
 
@@ -4163,7 +4167,7 @@ mod tests {
         let world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
         let error = converse(&world, &content, &Unavailable, "edda", "wren", "a promise").unwrap_err();
         assert!(crate::brain::service_down(&error));
-        let offer = Offer { from: "edda".into(), to: "wren".into(), give: Bag::new(), want: Bag::new(), pay_later_hours: 0, bird: false, loan: false };
+        let offer = Offer { from: "edda".into(), to: "wren".into(), give: Bag::new(), want: Bag::new(), pay_later_hours: 0, bird: false, loan: false, bribe: false };
         let error = answer(&world, &content, &Unavailable, &offer, None).unwrap_err();
         assert!(crate::brain::service_down(&error));
     }
@@ -4726,7 +4730,7 @@ mod tests {
         (wren.inventory, wren.coins) = (Bag::from([("bread".into(), 2)]), 0);
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.inventory, edda.coins) = (Bag::new(), 9);
-        w.offers.push(Offer { from: "edda".into(), to: "wren".into(), give: Bag::from([("coins".into(), 1)]), want: Bag::from([("bread".into(), 2)]), pay_later_hours: 0, bird: false, loan: false });
+        w.offers.push(Offer { from: "edda".into(), to: "wren".into(), give: Bag::from([("coins".into(), 1)]), want: Bag::from([("bread".into(), 2)]), pay_later_hours: 0, bird: false, loan: false, bribe: false });
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &Haggler, 1);
         sim.handshakes().unwrap();
         let (e, p) = (&sim.world.characters["edda"], &sim.world.characters["wren"]);

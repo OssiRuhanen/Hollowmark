@@ -1186,11 +1186,14 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     }
     // Where they stand among other peoples, as a spy's report counts it (the night's, like reputation).
     if all_skills {
-        let mut st: Vec<(&String, &f32)> = c.trust.iter().filter(|(f, t)| **t >= 1.0 && world.factions.contains_key(*f)).collect();
-        st.sort_by(|a, b| b.1.total_cmp(a.1));
+        let st: Vec<String> = world.standing(&c.id).iter().filter(|(_, t, via)| *t >= 1.0 || via.is_some())
+            .map(|(f, t, via)| format!("{} {} ({t:.0}){}", world.factions[f].name, crate::state::trust_name(*t), via.as_ref().map_or(String::new(), |n| format!(", {n} in your pay"))))
+            .collect();
         if !st.is_empty() {
-            let st: Vec<String> = st.iter().map(|(f, t)| format!("{} {} ({t:.0})", world.factions[*f].name, crate::state::trust_name(**t))).collect();
             let _ = writeln!(s, "Among other peoples you are: {}.", st.join(", "));
+        }
+        if let Some((by, until)) = c.in_pay.as_ref().filter(|(_, u)| world.tick < *u) {
+            let _ = writeln!(s, "You are in {}'s pay, their eyes among your own people, for {} days more: their spying here learns what your people's inner circle knows.", world.char_name(by), (until - world.tick).div_ceil(24));
         }
     }
     // What one's minions cost, so an army is a choice and not free for ever.

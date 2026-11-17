@@ -106,7 +106,7 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
 /// plan (`key`; "plain" for the plain prompt): how many, failed, idle (move, sleep, rest), successful
 /// deeds that change the world, deeds with or against others, and the prompt's characters.
 fn arms(decisions: &[Value], physical: &[&str], key: &str) -> BTreeMap<String, BTreeMap<String, u64>> {
-    let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "spy", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison"];
+    let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison"];
     let mut arms: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
     // Asked ones only: a "then" or patrol carried on is no prompt's.
     for d in decisions.iter().filter(|d| d["prompt_chars"].is_u64()) {
@@ -209,7 +209,7 @@ const DEEDS: &[(&str, &[&str], &[&str])] = &[
     ("raid", &["raid", "heist", "plunder", "sack ", "waylay", "wagon"], &["raid", "band", "waylay"]),
     ("steal", &["steal", "theft", "thiev", "rob ", "take everything"], &["steal", "backstab"]),
     ("burn", &["burn", "raze", "arson", "sabotage"], &["raze"]),
-    ("spy", &["spy", "scout", "secret", "intel"], &["spy", "pry"]),
+    ("spy", &["spy", "scout", "secret", "intel", "bribe"], &["spy", "pry", "bribe"]),
     ("fight", &["attack", "kill", "fight", "slay", "war ", "fighter", "soldier"], &["attack", "backstab", "assail"]),
     ("seal", &["seal", "lair", "wyrm", "riddle", "chart"], &["rite", "read_seal", "assail"]),
     ("build", &["build", "claim", "fortif", "wall"], &["build", "work", "supply", "upgrade"]),
@@ -553,7 +553,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         by.sort_by(|a, b| b.0.total_cmp(&a.0));
         let top: Vec<String> = by.iter().take(6).map(|(t, n)| format!("{n} {t:.0}")).collect();
         let known = by.iter().filter(|(t, _)| *t >= crate::state::KNOWN).count();
-        let _ = writeln!(s, "- among {}: {} known or better; {}", world.factions[fid].name, known, if top.is_empty() { "none".into() } else { top.join(", ") });
+        // Bribes (actions::Bribe): who of them is in another's pay now.
+        let paid: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == *fid).filter_map(|c| c.in_pay.as_ref().filter(|(_, u)| world.tick < *u).map(|(by, _)| format!("{} by {}", c.name, world.char_name(by)))).collect();
+        let paid = if paid.is_empty() { String::new() } else { format!("; bought: {}", paid.join(", ")) };
+        let _ = writeln!(s, "- among {}: {} known or better; {}{paid}", world.factions[fid].name, known, if top.is_empty() { "none".into() } else { top.join(", ") });
     }
     // What the craft wakes deepen: each people's paths, and whether what a rank opens is made.
     let _ = writeln!(s, "\n## Paths (rank; hall level; * what the folk are made for; open: last made)\n");

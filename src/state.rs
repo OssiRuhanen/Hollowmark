@@ -1505,6 +1505,9 @@ pub struct Character {
     /// only what it earns (the user, Nov 17 2026: a spy in a people's home saw everything at once).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub trust: BTreeMap<String, f32>,
+    /// Who has bought them as their eyes among their own people, and until when (actions::Bribe).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_pay: Option<(String, u64)>,
     /// Blood one holds against someone, kept by the engine, as the night rewrote trust: Corvin
     /// trusted Rufus 5 after Rufus slew him, and Handyman Pete -2 (w1, Nov 2 2026).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1711,6 +1714,7 @@ impl Character {
             sighted: BTreeMap::new(),
             intel: vec![],
             trust: BTreeMap::new(),
+            in_pay: None,
             grudges: vec![],
         }
     }
@@ -1992,6 +1996,8 @@ pub struct Offer {
     pub bird: bool,
     /// A loan: `from` hands `give` now and `to` owes `want` within `pay_later_hours`.
     pub loan: bool,
+    /// A bribe: `from` hands `give` and `to` becomes their eyes among their own people (actions::Bribe).
+    pub bribe: bool,
 }
 
 /// Hours after its due hour a broken debt may still be made good by paying it.
@@ -2066,6 +2072,8 @@ pub const STRANGER: &str = "a masked stranger";
 pub const KNOWN: f32 = 10.0;
 pub const TRUSTED: f32 = 30.0;
 pub const INNER: f32 = 60.0;
+/// How long a bribe buys one's eyes among another people.
+pub const PAID_HOURS: u64 = 336;
 pub const COVER: f32 = 0.02;
 
 pub fn trust_name(t: f32) -> &'static str {
@@ -3347,7 +3355,28 @@ impl World {
 
     /// `cid`'s standing among people `fid`; a mask is a stranger's face, known to no one.
     pub fn trust(&self, cid: &str, fid: &str) -> f32 {
-        self.characters.get(cid).filter(|c| self.guise(c).is_none()).and_then(|c| c.trust.get(fid)).copied().unwrap_or(0.0)
+        if self.characters.get(cid).is_none_or(|c| self.guise(c).is_some()) {
+            return 0.0;
+        }
+        let t = self.characters[cid].trust.get(fid).copied().unwrap_or(0.0);
+        if self.bought(cid, fid).is_some() { t.max(INNER) } else { t }
+    }
+
+    /// One of people `fid` in `cid`'s pay now: through them `cid` knows what the inner circle knows.
+    pub fn bought(&self, cid: &str, fid: &str) -> Option<&Character> {
+        self.characters.values().find(|o| o.alive && o.faction == fid && o.in_pay.as_ref().is_some_and(|(by, until)| by == cid && self.tick < *until))
+    }
+
+    /// Where one stands among each other people, best first, as their own people's card and night tell it.
+    pub fn standing(&self, cid: &str) -> Vec<(String, f32, Option<String>)> {
+        let Some(c) = self.characters.get(cid) else { return vec![] };
+        let mut st: Vec<(String, f32, Option<String>)> = self.factions.keys().filter(|f| **f != c.faction).filter_map(|f| {
+            let t = c.trust.get(f).copied().unwrap_or(0.0);
+            let via = self.bought(cid, f).map(|o| o.name.clone());
+            (t >= 0.5 || via.is_some()).then(|| (f.clone(), if via.is_some() { t.max(INNER) } else { t }, via))
+        }).collect();
+        st.sort_by(|a, b| b.1.total_cmp(&a.1));
+        st
     }
 
     /// Two of different peoples dealt with each other unmasked: each stands a little better among the other's.
@@ -3367,6 +3396,11 @@ impl World {
     pub fn burn(&mut self, cid: &str, fid: &str) {
         if let Some(c) = self.characters.get_mut(cid).filter(|c| c.guise.as_ref().is_none_or(|g| self.tick >= g.until)) {
             c.trust.remove(fid);
+        }
+        // Whom they bought among them lies low: the bargain is over.
+        let tick = self.tick;
+        for o in self.characters.values_mut().filter(|o| o.faction == fid && o.in_pay.as_ref().is_some_and(|(by, until)| by == cid && tick < *until)) {
+            o.in_pay = None;
         }
     }
 
