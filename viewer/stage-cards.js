@@ -253,7 +253,9 @@ function skillsTab(c) {
   const own = c.nature && !nature ? c.nature : "";
   const natures = mine && wiki?.natures ? `<select onchange="natureSet(this, '${esc(c.id)}')">${c.nature ? "" : "<option value=''>— their night will pick —</option>"}${Object.entries(wiki.natures).map(([k, n]) => `<option value="${esc(k)}"${k === c.nature ? " selected" : ""} title="${esc(n.line)}">${esc(n.name)}</option>`).join("")}<option value="*"${own ? " selected" : ""}>✍️ in your own words…</option></select> <span class="muted">once a week</span>` : esc(nature?.name || "");
   const natureLine = mine || c.nature ? `<div>🎭 <b>Nature</b> ${natures}${nature || own ? `<div class="why">${esc(nature?.line || own)}</div>` : ""}</div>` : "";
-  const rows = Object.entries(c.skills).filter(([, x]) => x > 0).sort(([ka, a], [kb, b]) => trade.has(kb) - trade.has(ka) || b - a).map(([k, x]) => {
+  // A skill at nothing still shows when it is marked or one's trade's: Alban Morina's brewing, a brewer's, sat
+  // at 0 marked ▼, hidden, so the player never saw the mark that kept kilju off his list (Nov 17 2026).
+  const rows = Object.entries({ ...Object.fromEntries([...trade, ...Object.keys(marks)].map((k) => [k, 0])), ...c.skills }).filter(([k, x]) => x > 0 || marks[k] || trade.has(k)).sort(([ka, a], [kb, b]) => trade.has(kb) - trade.has(ka) || b - a).map(([k, x]) => {
     const l = level(x), f = Math.min(100, (100 * (x - l * l)) / (2 * l + 1)), open = stage.cardSkill === k;
     return `<tr class="skill${open ? " open" : ""}" onclick="cardSkill('${esc(k)}')"><td>${mark(k)} ${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>
       ${open ? `<tr class="skill-info"><td colspan="3">${skillInfo(k, l)}</td></tr>` : ""}`;
