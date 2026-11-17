@@ -514,6 +514,24 @@ pub fn wants(world: &World, fid: &str) -> Bag {
         let e = need.entry(k.clone()).or_insert(0);
         *e = (*e).max(*n);
     }
+    // Hired arms kept for bare coin take a keeping food in its stead (garrison biscuit, Nov 17 2026):
+    // the Pact paid 320 coins a day for 16 sellswords while the Library's 1,145 wheat rotted. A people
+    // keeping them wants 3 days of the first goods their keep may be paid in, so wagons bring it.
+    let mut kinds: std::collections::BTreeMap<&str, u32> = Default::default();
+    for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)) {
+        *kinds.entry(m.kind.as_str()).or_default() += 1;
+    }
+    for (kind, count) in kinds {
+        let keeps = world.upkeeps_of(fid, kind);
+        if keeps[0].keys().any(|k| k != COINS) {
+            continue;
+        }
+        if let Some(b) = keeps.into_iter().skip(1).find(|b| !b.is_empty() && !b.contains_key(COINS)) {
+            for (k, n) in b {
+                bag_add(&mut need, &k, n * count * 3);
+            }
+        }
+    }
     need.remove(COINS);
     need
 }

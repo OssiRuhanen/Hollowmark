@@ -421,5 +421,6 @@
   "war_lance": {"reach": true, "two_hands": true, "pierce": 3, "weight": 2, "arm": "spears", "name": "steel-shod war lance", "kind": "weapon", "value": 140, "power": 13, "wear": 0.02},
   "master_picks": {"name": "steel master picks", "kind": "material", "value": 45, "picks": 9},
   "night_mantle": {"name": "night mantle", "kind": "tool", "value": 140, "work": 3.6, "skills": ["stealth"], "wear": 0.03},
-  "theriac": {"name": "theriac", "kind": "medicine", "heal": 60, "value": 55, "wards_poison": true, "wards_fever": true}
+  "theriac": {"name": "theriac", "kind": "medicine", "heal": 60, "value": 55, "wards_poison": true, "wards_fever": true},
+  "garrison_biscuit": {"name": "garrison biscuit", "kind": "food", "hunger": 40, "value": 4, "spoils": 0.002}
 }
