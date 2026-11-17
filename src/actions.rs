@@ -1600,6 +1600,15 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
         let cap = if letters.keys().any(|k| content.items[k].token) { TOKEN_TRUST } else { AMENDS_TRUST };
         make_amends(world, from, to, by, cap);
     }
+    let credence: f32 = items.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.credence > 0.0).map(|d| d.credence * *n as f32)).sum();
+    if credence > 0.0 && mine != theirs && world.guise(&world.characters[from]).is_none() {
+        let t = world.characters.get_mut(to).unwrap();
+        for (k, n) in items.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.credence > 0.0)) {
+            bag_take(&mut t.inventory, k, *n);
+        }
+        let s = world.characters.get_mut(from).unwrap().trust.entry(theirs.clone()).or_default();
+        *s = s.max((*s + credence).min(crate::state::TRUSTED));
+    }
     // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
     if !world.contracts.iter().any(|k| k.status != Deal::Fulfilled && k.debtor == from && k.creditor == to) {
         // A treasure given wins the one given it, by its worth: the masterworks were made by no one.
@@ -22622,6 +22631,20 @@ mod tests {
         }
         assert_eq!(w.characters["brann"].mind.relations["edda"].trust, AMENDS_TRUST);
         assert_eq!(w.characters["brann"].inventory.get("amends_letter").copied().unwrap_or(0), 0);
+    }
+
+    // Rule: letters of credence are spent and lift one's standing among another people only up to trusted.
+    #[test]
+    fn credence_is_spent_and_stops_at_trusted() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.characters["edda"].faction.clone();
+        let (host, place) = w.characters.iter().find(|(_, o)| o.faction != fid).map(|(id, o)| (id.clone(), o.faction.clone())).unwrap();
+        w.characters.get_mut(&host).unwrap().place = w.characters["edda"].place.clone();
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "credence_letter", 5);
+        hand_over(&mut w, &c, "edda", &host, &Bag::from([("credence_letter".to_string(), 5)]), &mut log).unwrap();
+        assert_eq!(w.characters["edda"].trust[&place], TRUSTED);
+        assert_eq!(w.characters[&host].inventory.get("credence_letter").copied().unwrap_or(0), 0);
     }
 
     // Rule: a ring is a love token: kept by its receiver, it wins trust past a fair word, but only to fondness.
