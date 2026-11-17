@@ -1,0 +1,18 @@
+[Unit]
+Description=Hollowmark w1 play loop: Logos, then a session, forever (scripts/cycle.sh)
+After=network-online.target
+
+[Service]
+# Runs from the Logos worktree, which the loop resets to origin/main each round. Nothing restarted
+# the loop after a reboot or a kill before Nov 17 2026. A STOP file ends it with 0 and it stays down.
+WorkingDirectory=%h/projects/hollowmark-logos
+ExecStart=/bin/bash scripts/cycle.sh %h/projects/hollowmark/worlds/w1 96
+Restart=on-failure
+RestartSec=600
+KillMode=process
+StandardOutput=append:%h/projects/hollowmark/worlds/w1/cycle-sol.log
+StandardError=append:%h/projects/hollowmark/worlds/w1/cycle-sol.log
+Environment=PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target

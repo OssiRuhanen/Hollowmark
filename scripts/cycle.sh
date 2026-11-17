@@ -9,6 +9,11 @@ repo=$(realpath "$(dirname "$0")/..")
 tree=${LOGOS_TREE:-$(dirname "$repo")/hollowmark-logos}
 export PATH=$HOME/.cargo/bin:$PATH
 
+# One loop per world: systemd starts it at boot and after a failure, and one started by hand
+# beside it would play the same world twice.
+exec 9> "$world/.cycle.lock"
+flock -n 9 || { echo "[$(date +%H:%M)] another loop plays $world"; exit 1; }
+
 git -C "$repo" fetch -q origin
 [ -d "$tree" ] || git -C "$repo" worktree add -q --detach "$tree" origin/main
 cd "$tree"
@@ -172,11 +177,17 @@ while [ ! -e "$world/STOP" ]; do
   # shellcheck disable=SC2086
   ./target/release/hollowmark run "$world" --ticks "$ticks" --publish $extra 2> >(tee "$tree.run.err" >&2) &
   pid=$!
-  # A tick ends in a minute or so; none in 45 minutes is a hang (Nov 17 2026: a skill fade that never
-  # ended held w1 still for 12 hours and nothing woke). It is aborted and mended like a panic.
-  ( while sleep 60 && kill -0 $pid 2> /dev/null; do
-      [ -n "$(find "$tree.run.err" -mmin +45)" ] || continue
-      echo "error: the world hung: no tick ended in 45 min after: $(grep 'tick done' "$tree.run.err" | tail -1)" >> "$tree.run.err"
+  # A hang is aborted and mended like a panic (Nov 17 2026: a skill fade that never ended held w1
+  # still for 12 hours and nothing woke). Waiting on the models costs the engine no CPU and a tick's
+  # own work milliseconds, so 10 minutes in a row on a whole core is an endless loop; and 2 hours
+  # with no line at all is stuck past every model timeout.
+  ( busy=0; hz=$(getconf CLK_TCK); cpu() { awk '{print $14 + $15}' "/proc/$pid/stat" 2> /dev/null || echo 0; }; last=$(cpu)
+    while sleep 60 && kill -0 $pid 2> /dev/null; do
+      now=$(cpu); if [ $((now - last)) -ge $((hz * 50)) ]; then busy=$((busy + 1)); else busy=0; fi; last=$now
+      if [ $busy -ge 10 ]; then why="10 min on a whole core"
+      elif [ -n "$(find "$tree.run.err" -mmin +120)" ]; then why="2 h without a line"
+      else continue; fi
+      echo "error: the world hung ($why) after: $(grep 'tick done' "$tree.run.err" | tail -1)" >> "$tree.run.err"
       kill -ABRT $pid; break
     done ) &
   wait $pid
