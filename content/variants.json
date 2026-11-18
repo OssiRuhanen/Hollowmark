@@ -642,7 +642,8 @@
     "night": true,
     "born": 1544,
     "note": "Goals hedged into fences (session 1544): 'without pretending his promised cloak is mine', 'without touching reserved goods', 'not buying another speculative stock', 'a bounded agreement'; 0 buildings finished, 0 raids, 165 gathers and 175 crafts in 1,393 decisions. Hedged course wording was the brake on deeds in the replay of Nov 2026 (player control). Does a night that writes each goal as the deed itself, a thing, a who and a where, with no 'without' or 'unless', do more?",
-    "system": "Write each goal as the deed itself: what, with whom, where. Leave out what you will not do and the conditions ('without', 'unless', 'only if'); the day sees what it holds and what is reserved."
+    "system": "Write each goal as the deed itself: what, with whom, where. Leave out what you will not do and the conditions ('without', 'unless', 'only if'); the day sees what it holds and what is reserved.",
+    "ended": "even: failed 7.8% vs plain 9.0%, idle 16.3% vs 15.6%, deeds 40.3% vs 42.0%, with others 34.4% vs 33.0% (all within 2), 0% shorter, 613 nights, 6,234 decisions (session 1670); goals still hedge, and the night writes deeds as well with the fences as without"
   },
   {
     "id": "wanted_here",

@@ -1952,7 +1952,7 @@ pub struct FleetDef {
     pub most: (u32, u32),
     /// Its price, so many times an item's worth, between the two.
     pub times: (u32, u32),
-    /// Told to the valley at dawn: {place}, {until}, {wants}.
+    /// Told to the valley at dawn: {place}, {comes}, {until}, {wants}.
     pub news: String,
 }
 
