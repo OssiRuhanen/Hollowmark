@@ -273,7 +273,8 @@ fn interest(dir: &Path, world: &World, session: u64, events: &[Event]) -> (Strin
             .filter_map(|f| Some((f["side"].as_u64()?, people(f["id"].as_str()?)?))).collect();
         let kin_fight = sides.iter().any(|(s, f)| sides.iter().any(|(t, g)| s != t && f == g));
         let kin_theft = e.kind == "steal" && e.actors.len() >= 2 && !across(e);
-        if (e.kind == "combat" && kin_fight) || kin_theft || e.kind == "defect" {
+        // Selling one's people for another's coin, and letting their thieves at its store, betray it too.
+        if (e.kind == "combat" && kin_fight) || kin_theft || e.kind == "defect" || e.kind == "bribe" || e.kind == "inside" {
             betrayals.push(format!("{} {}", clock(e.tick), e.text.chars().take(160).collect::<String>()));
         }
     }
@@ -560,6 +561,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         let paid = if paid.is_empty() { String::new() } else { format!("; bought: {}", paid.join(", ")) };
         let _ = writeln!(s, "- among {}: {} known or better; {}{paid}", world.factions[fid].name, known, if top.is_empty() { "none".into() } else { top.join(", ") });
     }
+    let bribe = |kind: &str| events.iter().filter(|e| e.kind == kind && (kind != "offer" && kind != "decline" || e.data["bribe"] == true)).count();
+    let _ = writeln!(s, "- bribes offered {}, taken {}, refused {}; thefts through an inside hand {}", bribe("offer"), bribe("bribe"), bribe("decline"), bribe("inside"));
     // What the craft wakes deepen: each people's paths, and whether what a rank opens is made.
     let _ = writeln!(s, "\n## Paths (rank; hall level; * what the folk are made for; open: last made)\n");
     for fid in world.factions.keys() {

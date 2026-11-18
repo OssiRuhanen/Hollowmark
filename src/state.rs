@@ -1197,6 +1197,9 @@ pub struct Clue {
     /// Its robbed people has laid a claim for it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub claimed: bool,
+    /// The trail to an inside hand: `thief` is one of the robbed people in the pay of `let_in`, who stole.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub let_in: String,
 }
 
 /// A theft the robbed people (`from`) proved against one of another people's folk (`against`): a
@@ -3469,7 +3472,8 @@ impl World {
         if self.bought(cid, fid).is_some() { t.max(INNER) } else { t }
     }
 
-    /// One of people `fid` in `cid`'s pay now: through them `cid` knows what the inner circle knows.
+    /// One of people `fid` in `cid`'s pay now: through them `cid` knows what the inner circle knows,
+    /// and comes at their store by dark or by hand with an inside hand (actions::slip_chance, pilfer).
     pub fn bought(&self, cid: &str, fid: &str) -> Option<&Character> {
         self.characters.values().find(|o| o.alive && o.faction == fid && o.in_pay.as_ref().is_some_and(|(by, until)| by == cid && self.tick < *until))
     }

@@ -1680,7 +1680,7 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
         let since = t.in_pay.as_ref().filter(|(by, u)| *by == o.from && tick < *u).map_or(tick, |(_, u)| *u);
         t.in_pay = Some((o.from.clone(), since + crate::state::PAID_HOURS));
         let people = world.factions.get(&t.faction).map_or(String::new(), |f| f.name.clone());
-        log.push(tick, "bribe", None, &[&o.from, &o.to], format!("{to_name} takes {from_name}'s {}: for {} days more {to_name} is {from_name}'s eyes among the {people}.", bag_text_coins(content, &o.give), (since + crate::state::PAID_HOURS - tick) / 24));
+        log.push(tick, "bribe", None, &[&o.from, &o.to], format!("{to_name} takes {from_name}'s {}: for {} days more {to_name} is {from_name}'s inside hand among the {people}.", bag_text_coins(content, &o.give), (since + crate::state::PAID_HOURS - tick) / 24));
         return Ok(());
     }
     if o.loan {
@@ -4780,7 +4780,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick || o.drunk > 0),
         "spy" => skilled("investigation") || skilled("stealth") || wills(&["spy", "scout", "their stores", "their treasury", "their guards", "weak", "raid", "heist"]),
-        "bribe" => skilled("investigation") || skilled("stealth") || wills(&["spy", "bribe", "informant", "in my pay", "their secrets", "their plans", "inner circle"]),
+        // Never chosen in all of w1 while shown only to sleuths and sneaks and buying only eyes (to
+        // session 1677): one with coin to spend at another people's home, or a thief, may want a way in.
+        "bribe" => skilled("investigation") || skilled("stealth") || wills(&["spy", "bribe", "informant", "in my pay", "their secrets", "their plans", "inner circle", "inside"])
+            || (c.coins >= 200 && (c.stole > 0 && world.tick < c.stole + 720 || world.factions.iter().any(|(f, x)| x.home == c.place && *f != c.faction))),
         // An offer or a call waiting for a ruler's word is always shown.
         "propose" => ch.template["motion"] == "accept" || council_day || peace_foe(world, c).is_some() || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
@@ -6685,7 +6688,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 return Err(format!("{} turned you down {}h ago and will hear no other from you for {}h; try another of them", t.name, world.tick - h, h + REFUSED_HOURS - world.tick));
             }
             let people = world.factions[&t.faction].name.clone();
-            log.push(tick, "offer", None, &[cid, &to], format!("{me} quietly offers {} {coins} coins to be their eyes among the {people}.", t.name));
+            log.push_data(tick, "offer", None, &[cid, &to], format!("{me} quietly offers {} {coins} coins to be their inside hand among the {people}.", t.name), json!({"bribe": true}));
             world.offers.push(Offer { from: cid.into(), to, give: Bag::from([(COINS.into(), coins)]), want: Bag::new(), pay_later_hours: 0, bird: false, loan: false, bribe: true });
             start(world, cid, action, "offering a bribe".into(), 1, why, Bag::new());
         }
@@ -8188,7 +8191,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 return Ok(());
             };
             let k = world.clues.remove(i);
-            let what = if k.items.is_empty() { format!("stealing in on {}", k.victim) } else { format!("stealing {} from {}", bag_text_coins(content, &k.items), k.victim) };
+            let what = if !k.let_in.is_empty() {
+                // Named, the inside hand is no use to the one who bought them.
+                world.characters.get_mut(&who).unwrap().in_pay = None;
+                format!("taking {}'s coin to let them at {} of {}", world.true_name(&k.let_in), bag_text_coins(content, &k.items), k.victim)
+            } else if k.items.is_empty() { format!("stealing in on {}", k.victim) } else { format!("stealing {} from {}", bag_text_coins(content, &k.items), k.victim) };
             // Each of one's people here awake who knows the theft too closes in: a company that
             // answered the alarm seldom lets the thief slip.
             let company = present(world, cid).iter().filter(|o| !o.asleep && o.faction == c.faction && k.solved_by.contains(&o.id)).count();
@@ -8252,6 +8259,8 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 world.clues[i].solved_by.push(cid.to_string());
                 let found = if k.poison {
                     format!("{} slipped {} into {}'s food at {}", thief.name, bag_text_coins(content, &k.items), k.victim, clock(k.tick))
+                } else if !k.let_in.is_empty() {
+                    format!("{} was the inside hand, taking {}'s coin to let them at {what}", thief.name, world.true_name(&k.let_in))
                 } else if c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.traces)) {
                     format!("{} stole {what}; {}", thief.name, trail(world, content, &thief, &k.items))
                 } else {
@@ -11414,7 +11423,9 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
     // The Brotherhood asked to plan a heist (session 279): no thief alone could ever beat a store's defense.
     let atk = strength(me, content) + crate::creatures::band_strength(world, content, &raid_crew(world, content, me, here, &fid)) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
     // A masked raider's own people do not stand against their unseen kin at an ally's home.
-    let defenders: Vec<String> = crate::creatures::home_guard(world, &fid, here).into_iter().filter(|d| world.characters[d].faction != me.faction).collect();
+    // Nor does one in the raider's pay: the inside hand looks away.
+    let inside = world.bought(&me.id, &fid).map(|o| o.id.clone());
+    let defenders: Vec<String> = crate::creatures::home_guard(world, &fid, here).into_iter().filter(|d| world.characters[d].faction != me.faction && inside.as_ref() != Some(d)).collect();
     let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(|m| world.minion_strength(m)).sum();
     // The Pact sought the Brotherhood's 354,000 coins behind nine sellswords (w1, session 1099): a siege tower halves them.
     let guards = if tower(me, content).is_some() { guards / 2 } else { guards };
@@ -11593,7 +11604,11 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless && !all.is_empty() {
         let the = if fname.starts_with("The ") { "" } else { "the " };
-        clue(world, Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![], people: fid.clone(), ..Default::default() });
+        let k = Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![], people: fid.clone(), ..Default::default() };
+        if let Some(r) = raiders.iter().find(|r| world.bought(r, &fid).is_some()).cloned() {
+            inside_clue(world, content, &r, &fid, &k, log);
+        }
+        clue(world, k);
     }
     true
 }
@@ -12151,7 +12166,7 @@ fn clue(world: &mut World, k: Clue) {
 
 /// Goods one took unseen this week (their clue stands) are hot.
 pub fn hot(world: &World, cid: &str, item: &str) -> u32 {
-    world.clues.iter().filter(|k| k.thief == cid && !k.poison && world.tick < k.tick + CLUE_DAYS * 24).map(|k| k.items.get(item).copied().unwrap_or(0)).sum()
+    world.clues.iter().filter(|k| k.thief == cid && !k.poison && k.let_in.is_empty() && world.tick < k.tick + CLUE_DAYS * 24).map(|k| k.items.get(item).copied().unwrap_or(0)).sum()
 }
 
 /// Hot goods sold to a market or the caravan, `paid` what they fetched: where a fence's building
@@ -12389,7 +12404,21 @@ pub fn slip_chance(world: &World, content: &Content, company: &[&Character], fid
     let smoke = pot * if world.fires.iter().any(|b| b.place == home) { 2.0 } else { 1.0 };
     let one = 0.1 * eye as f64 / (0.1 * eye as f64 + quiet * 1.5 * smoke);
     let risk = (one * (1.0 + 0.25 * (company.len() as f64 - 1.0))).clamp(0.02, 0.95);
-    ((1.0 - risk) * 100.0).round() as u32
+    let p = ((1.0 - risk) * 100.0).round() as u32;
+    // One of theirs in the company's pay is the night's watch that looks away (bribe, Nov 18 2026:
+    // 0 bribes in all of w1 while it bought only eyes).
+    if company.iter().any(|c| world.bought(&c.id, fid).is_some()) { (p + INSIDE).min(95).max(p) } else { p }
+}
+
+/// How much an inside hand adds to a thief's unseen chance (in 100) at their people's store.
+pub const INSIDE: u32 = 30;
+
+/// A theft from people `fid`'s store by `thief` with one of them in `thief`'s pay: a second trail
+/// leads to the inside hand, for their own people to work out and seize, and the archive hears it.
+fn inside_clue(world: &mut World, content: &Content, thief: &str, fid: &str, k: &Clue, log: &mut Log) {
+    let Some((id, name)) = world.bought(thief, fid).map(|o| (o.id.clone(), o.name.clone())) else { return };
+    log.push(k.tick, "inside", None, &[&id, thief], format!("{name} looked away while {} robbed {}: {}.", world.true_name(thief), k.victim, bag_text_coins(content, &k.items)));
+    world.clues.push(Clue { thief: id, let_in: thief.to_string(), solved_by: vec![], masked: vec![], claimed: false, ..k.clone() });
 }
 
 /// The best watch over `fid`'s home and who keeps it, as a skill level against a thief's stealth:
@@ -12628,7 +12657,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     };
     // A brother whose creed binds them looks away: Rufus caught Alban stealing from the Wardens (session 170).
     let me_c = &world.characters[cid];
-    let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && !sworn(content, me_c, &o.faction)).map(|o| o.id.clone()).collect();
+    // One of the robbed people in the thief's pay looks away too, and keeps the others' eyes elsewhere.
+    let inside = victim_faction.as_deref().and_then(|f| world.bought(cid, f)).map(|o| o.id.clone());
+    let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && !sworn(content, me_c, &o.faction) && inside.as_ref() != Some(&o.id)).map(|o| o.id.clone()).collect();
     // Nobody awake, nobody to catch the thief: picking a catcher from no
     // watchers crashed session 37.
     let ring = bells.as_ref().map_or(0.0, |b| b.1);
@@ -12654,6 +12685,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let sly = hood(world, content, cid, log);
     let smoke = if world.fires.iter().any(|b| b.place == here) { 2.0 } else { 1.0 };
     let risk = risk / sly / smoke / (1.0 + 0.5 * lookouts as f64) / (1 + shows(world, content, cid)) as f64;
+    let risk = if inside.is_some() { (risk - INSIDE as f64 / 100.0).max(risk.min(0.05)) } else { risk };
     world.characters.get_mut(cid).unwrap().stole = tick;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
@@ -12893,7 +12925,11 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless {
         let people = victim_faction.clone().or_else(|| world.characters.get(from).map(|v| v.faction.clone())).unwrap_or_default();
-        clue(world, Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: named, people, ..Default::default() });
+        let k = Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: named, people, ..Default::default() };
+        if let Some(fid) = &victim_faction {
+            inside_clue(world, content, cid, fid, &k, log);
+        }
+        clue(world, k);
     }
     Ok(())
 }
@@ -16028,7 +16064,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         && o.in_pay.as_ref().is_none_or(|(by, u)| *by != c.id || world.tick + 72 >= *u)).map(|o| o.id.as_str()).collect();
     if c.coins > 0 && !marks.is_empty() && world.guise(c).is_none() {
         out.push(Choice {
-            label: format!("bribe one of another people here to be your eyes among them for {} days (they take it or refuse; while kept, your spying at their home learns what their inner circle knows): {}", crate::state::PAID_HOURS / 24, whom(&marks, others.len())),
+            label: format!("bribe one of another people here to be your inside hand for {} days: their store opens to your steal-ins and thefts (+{INSIDE} unseen), your spying hears their inner circle; found out, they answer for it: {}", crate::state::PAID_HOURS / 24, whom(&marks, others.len())),
             template: json!({"verb":"bribe","to":"","coins":0}),
             args: "to, coins",
         });
@@ -16495,6 +16531,26 @@ mod tests {
         assert_eq!(w.trust("edda", &host), INNER);
         w.burn("edda", &host);
         assert_eq!(w.trust("edda", &host), 0.0, "caught, the bought one lies low");
+    }
+
+    // Rule (bribe trial, Nov 18 2026): a bought one is an inside hand at their people's store: the
+    // briber comes unseen more often, and the theft leaves a trail to the inside hand (not hot goods).
+    #[test]
+    fn an_inside_hand_opens_the_store_and_is_traced() {
+        let (mut w, c) = world();
+        let fid = w.characters["edda"].faction.clone();
+        let mark = w.characters.values().find(|o| o.faction != fid && o.alive).unwrap().clone();
+        let (host, home) = (mark.faction.clone(), w.factions[&mark.faction].home.clone());
+        let awake = [mark.id.clone()];
+        let without = slip_chance(&w, &c, &[&w.characters["edda"]], &host, &home, &awake);
+        w.characters.get_mut(&mark.id).unwrap().in_pay = Some(("edda".into(), w.tick + 24));
+        let with = slip_chance(&w, &c, &[&w.characters["edda"]], &host, &home, &awake);
+        assert_eq!(with, (without + INSIDE).min(95).max(without));
+        let k = Clue { tick: w.tick, place: home, thief: "edda".into(), victim: "the store".into(), items: Bag::from([(COINS.to_string(), 50)]), people: host, ..Default::default() };
+        let mut log = Log::default();
+        inside_clue(&mut w, &c, "edda", &k.people.clone(), &k, &mut log);
+        assert!(w.clues.iter().any(|t| t.thief == mark.id && t.let_in == "edda"));
+        assert_eq!(hot(&w, &mark.id, COINS), 0);
     }
 
     #[test]

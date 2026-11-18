@@ -2041,7 +2041,8 @@ impl<'a> Sim<'a> {
                     self.log.push(tick, "decline", place, &[&o.to, &o.from], format!("{to} takes {from}'s {what}, but it falls through: {e}."));
                 }
             } else if terms.is_none() {
-                self.log.push(tick, "decline", place, &[&o.to, &o.from], format!("{to} turns down {from}'s {what}."));
+                let (what, data) = if o.bribe { ("bribe", serde_json::json!({"bribe": true})) } else { (what, Value::Null) };
+                self.log.push_data(tick, "decline", place, &[&o.to, &o.from], format!("{to} turns down {from}'s {what}."), data);
                 let m = &mut self.world.characters.get_mut(&o.from).unwrap().mind;
                 m.turned_down.retain(|_, t| tick < *t + actions::REFUSED_HOURS);
                 m.turned_down.insert(o.to.clone(), tick);
@@ -2967,7 +2968,7 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
     s += &match said {
         None if o.bribe => {
             let people = world.factions.get(&c.faction).map_or("your people".into(), |f| format!("the {}", f.name));
-            format!("{from} quietly offers you {} to be their eyes among your own people, {people}, for {} days: while you are in their pay, their spying at your home learns what your people's inner circle knows (your aims, plans, orders and secret pacts). Your people would call it treason if they knew; only the two of you hear this.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}", actions::bag_text_coins(content, &o.give), crate::state::PAID_HOURS / 24)
+            format!("{from} quietly offers you {} to be their inside hand among your own people, {people}, for {} days: while you are in their pay, their spying learns your people's aims, plans, orders and secret pacts, and their thieves come at your people's store past you. Your people would call it treason: a theft from the store leaves a trail to you, and found out, they may seize you. Only the two of you hear this.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}", actions::bag_text_coins(content, &o.give), crate::state::PAID_HOURS / 24)
         }
         None if o.loan => format!("{from} offers you a loan: you get {} now and owe them {} within {}h (a debt: give it to them to repay; broken, your name and their trust fall).\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}", actions::bag_text_coins(content, &o.give), actions::bag_text_coins(content, &o.want), o.pay_later_hours),
         Some(line) => format!("You offered {from} a trade. They turned it down and said: \"{line}\"\nThey ask instead: you get {get}, you give {give}.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}"),
