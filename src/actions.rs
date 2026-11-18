@@ -2220,6 +2220,30 @@ pub fn crew_count(world: &World, cid: &str, skill: &str) -> u32 {
     present(world, cid).into_iter().filter(|o| !o.asleep && o.activity.as_ref().and_then(work_skill) == Some(skill)).count() as u32
 }
 
+/// Who builds on construction `site` beside one, awake, and the pace one works at among them: a
+/// quarter more for each other hand, half for one of another people, up to four others. A flat
+/// quarter left five at one site no faster each than one beside one, and the Pact spent its days
+/// on make-believe litter circuits while no hall rose (sessions 1671-1681).
+pub fn site_crew<'a>(world: &'a World, cid: &str, site: u64) -> (f32, Vec<&'a Character>) {
+    let mine = &world.characters[cid].faction;
+    let mut crew: Vec<&Character> = present(world, cid).into_iter()
+        .filter(|o| !o.asleep && o.activity.as_ref().is_some_and(|a| matches!(a.action, Action::Work { site: s, .. } if s == site)))
+        .collect();
+    crew.sort_by_key(|o| o.faction == *mine);
+    crew.truncate(4);
+    (1.0 + crew.iter().map(|o| if o.faction == *mine { 0.25 } else { 0.5 }).sum::<f32>(), crew)
+}
+
+/// Who builds on a site now, and the pace one would work at beside them, for its day option.
+fn crew_text(world: &World, c: &Character, site: u64) -> String {
+    let (pace, crew) = site_crew(world, &c.id, site);
+    if crew.is_empty() {
+        return String::new();
+    }
+    let names: Vec<String> = crew.iter().map(|o| world.masked(c, o).map_or(o.name.clone(), |g| g.name.clone()).split(" — ").next().unwrap_or_default().to_string()).collect();
+    format!(": {} build{} here, you'd work ×{pace:.2}", names.join(", "), if crew.len() == 1 { "s" } else { "" })
+}
+
 /// Whether `master` is a far better hand at `skill` than one at `level`: twice it and five more.
 pub fn leads(master: u32, level: u32) -> bool {
     master >= (2 * level).max(level + 5)
@@ -14196,7 +14220,10 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             let hours = (act.ends.min(tick) - act.started).max(1) as f32;
             let c = &world.characters[cid];
             let crew = crew_count(world, cid, "building");
-            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(content, c) * if crew > 0 { CREW } else { 1.0 };
+            let (pace, hands) = site_crew(world, cid, *site);
+            let with = if hands.is_empty() { String::new() } else { format!(" beside {} (×{pace:.2})", hands.iter().map(|o| o.name.split(" — ").next().unwrap_or_default()).collect::<Vec<_>>().join(", ")) };
+            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(content, c) * pace;
+            let crew_n = hands.len();
             let book = treatise(world, content, c, "building");
             let learn = learning(crew, book.is_some() || mentored(world, cid, "building"));
             practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours * learn);
@@ -14284,7 +14311,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         world.orphaned_upgrades(&here, content);
                     }
                 } else {
-                    log.push(tick, "work", Some(&here), &[cid], format!("{name} works on the {} ({:.0}/{:.0}).", s.kind, s.work_done, s.work_needed));
+                    log.push_data(tick, "work", Some(&here), &[cid], format!("{name} works on the {}{with} ({:.0}/{:.0}).", s.kind, s.work_done, s.work_needed), json!({"site": s.id, "crew": crew_n}));
                 }
             }
         }
@@ -14851,8 +14878,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 String::new()
             };
             let paid = purse_text(world, content, s);
+            let crew = crew_text(world, c, s.id);
             out.push(Choice {
-                label: format!("work on the {name} construction #{} ({:.0}/{:.0} work done{}; it still wants {}{brings}{paid})", s.id, s.work_done, s.work_needed, site_whose(world, c, s), content.bag_text(&s.needed)),
+                label: format!("work on the {name} construction #{} ({:.0}/{:.0} work done{}; it still wants {}{brings}{paid}){crew}", s.id, s.work_done, s.work_needed, site_whose(world, c, s), content.bag_text(&s.needed)),
                 template: json!({"verb":"work","site":s.id,"hours":3}),
                 args: "hours 1-6",
             });
@@ -14860,8 +14888,8 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         out.push(Choice {
             label: format!(
-                "work on the {} construction ({:.0}/{:.0} work done{}{})",
-                content.building_name(&s.kind), s.work_done, s.work_needed, site_whose(world, c, s), purse_text(world, content, s)
+                "work on the {} construction ({:.0}/{:.0} work done{}{}){}",
+                content.building_name(&s.kind), s.work_done, s.work_needed, site_whose(world, c, s), purse_text(world, content, s), crew_text(world, c, s.id)
             ),
             template: json!({"verb":"work","site":s.id,"hours":3}),
             args: "hours 1-6",
@@ -22034,6 +22062,27 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         let e = log.events.last().unwrap();
         assert!(e.kind == "built" && e.actors.contains(&"brann".to_string()) && e.text.contains(&format!("#{site}")));
+    }
+
+    // Rule: building grows with the crew on one site, a hand of another people counting double
+    // (a flat quarter left five at one site no faster than two, sessions 1671-1681).
+    #[test]
+    fn a_crew_on_one_site_builds_faster() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        fill_store(&mut w, &c);
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), ..Default::default() });
+        for who in ["edda", "brann"] {
+            w.characters.get_mut(who).unwrap().skills.insert("building".into(), 100.0);
+        }
+        w.characters.get_mut("edda").unwrap().inventory.extend([("plank".to_string(), 999), ("stone".to_string(), 999)]);
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
+        let site = w.places["ashford"].sites[0].id;
+        assert_eq!(site_crew(&w, "edda", site).0, 1.0);
+        begin(&mut w, &c, "brann", Action::Work { site, hours: 1 }, "", &mut log).unwrap();
+        assert_eq!(site_crew(&w, "edda", site).0, 1.25);
+        w.characters.get_mut("brann").unwrap().faction = "elsewhere".into();
+        assert_eq!(site_crew(&w, "edda", site).0, 1.5);
     }
 
     // Rule: the engine's winter is the viewer's (the last quarter of a 365-day year), and its
