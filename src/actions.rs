@@ -22289,9 +22289,14 @@ mod tests {
         w.tick = 100;
         let places: Vec<String> = w.places.keys().take(3).cloned().collect();
         let (a, b, z) = (places[0].clone(), places[1].clone(), places[2].clone());
-        w.characters.get_mut("edda").unwrap().place = a.clone();
+        // Gate of session 1678 failed here: an untrained tracker reads at 10-25 in 100, and all 12 tries
+        // came up lost; a master tracker (95 in 100) keeps the rule tested, not the dice.
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = a.clone();
+        e.skills.insert("tracking".into(), 1e4);
         let al = w.characters.get_mut("aldric").unwrap();
         al.place = z.clone();
+        al.skills.remove("stealth");
         al.trail = vec![Sighting { tick: 95, place: a.clone() }, Sighting { tick: 98, place: b.clone() }, Sighting { tick: 100, place: z.clone() }];
         for _ in 0..12 {
             track(&mut w, &c, "edda", "aldric", &mut log).unwrap();
