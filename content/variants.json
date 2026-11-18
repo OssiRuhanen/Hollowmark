@@ -597,7 +597,14 @@
     "id": "no_professions_line",
     "born": 1672,
     "note": "A cut of the professions line (session 1672): 'Your professions: beekeeper and carpenter; anything else you may do and learn as well.' heads every day's options, while the night already plans by trade and the day lists 'craft in your trade by its id' under it; professions give a direction, not a bonus. Does the day play as well without it, and shorter?",
-    "cut": ["Your professions: "]
+    "cut": ["Your professions: "],
+    "ended": "won: deeds 43.3% vs plain 38.2% (+5.1), failed 7.8% vs 7.7%, idle 16.4% vs 17.1%, with others 30.2% vs 32.0% (within 2), 1% shorter, 3,018 decisions (session 1686); written into the plain day prompt"
+  },
+  {
+    "id": "no_far_sites",
+    "born": 1686,
+    "note": "A cut of the far sites line (session 1686): Garrick's day at The Obsidian Athenaeum carries 'Your unfinished work elsewhere: black_pyramid #72713 at Necropolis of Vel (19h away; still wants 1102 stone); black_pyramid #73210 ...; ossuary #80247 ...', sites a day's road off that no hour of this day can work, while the site here and his goals' needs stand below it; 4 buildings planned night after night were never finished. Built on no_professions_line (won, a cut). Does the day build and work as well without the far sites, and shorter?",
+    "cut": ["Your unfinished work elsewhere"]
   },
   {
     "id": "dark_and_day",
@@ -634,7 +641,7 @@
     "born": 1522,
     "note": "A cut of the night's longest line (session 1522): 'Found out or told, true when learnt...', some 4,700 chars in Velora's night, mostly findings from long ago (her #1 a spy's report of Day 3819, now Day 5969). Built on lean_night_lists (ended even, 4.5% shorter). The findings stay held and told by day. Does the night plan as well without the old intelligence at its head?",
     "cut": ["Found out or told"],
-    "ended": "won: deeds 40.2% vs plain 38.0%, failed 8.2% vs 8.2%, idle 16.3% vs 17.0%, with others 32.1% vs 32.6%, 4% shorter (65,513 vs 68,053), 602 nights, 5,573 decisions (session 1685); to be written into the night prompt at the next fix wake"
+    "ended": "won: deeds 40.2% vs plain 38.0%, failed 8.2% vs 8.2%, idle 16.3% vs 17.0%, with others 32.1% vs 32.6%, 4% shorter (65,513 vs 68,053), 602 nights, 5,573 decisions (session 1685); written into the night prompt (session 1686)"
   },
   {
     "id": "buyer_first",

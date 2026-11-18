@@ -2744,9 +2744,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let _ = writeln!(s, "A site your people laid here is finished by the goods carried into it: work on it with what you hold of what it lacks before you gather for anything else.");
     }
     let _ = writeln!(s, "\n== WHAT YOU CAN DO NOW ==");
-    if !c.professions.is_empty() {
-        let _ = writeln!(s, "Your professions: {}; anything else you may do and learn as well.", c.professions.join(" and "));
-    }
+    // Variant no_professions_line won: the professions line cut, deeds 43.3% vs 38.2%, failed 7.8% vs 7.7%,
+    // 1% shorter, 3,018 decisions (session 1686).
     for (i, ch) in choices.iter().enumerate() {
         let args = if ch.args.is_empty() { String::new() } else { format!(" [args: {}]", ch.args) };
         let _ = writeln!(s, "{}. {}{}", i + 1, ch.label, args);
@@ -3454,12 +3453,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     for (i, k) in c.mind.knowledge.iter().enumerate() {
         let _ = writeln!(s, "Known {}: {k}", i + 1);
     }
-    if !c.intel.is_empty() {
-        // An archive keeps 24 a head, 6k characters a night (Nov 2 2026): the newest 8 in full.
-        let old = c.intel.len().saturating_sub(crate::state::INTEL);
-        let list: Vec<String> = c.intel.iter().enumerate().map(|(i, x)| format!("#{} (Day {}{}) {}", i + 1, day_of(x.tick), x.from.as_ref().map_or(String::new(), |f| format!(", told by {}", world.char_name(f))), if i < old { clip(&x.text, 90) } else { x.text.clone() })).collect();
-        let _ = writeln!(s, "Found out or told, true when learnt (keep it, tell it in talk, sell it or use it): {}", list.join(" "));
-    }
+    // Variant no_old_findings won: the findings line cut from the night (held and told by day), deeds 40.2%
+    // vs 38.0%, failed level, 4% shorter, 602 nights (session 1685).
     for l in &c.mind.lessons {
         let _ = writeln!(s, "Lesson: {l}");
     }
