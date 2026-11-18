@@ -17276,6 +17276,27 @@ mod tests {
         assert!(w.factions[&f].hold.is_empty());
     }
 
+    // Bug (w1, Nov 18 2026): hands set free at once all went after the same good, the store not
+    // changing till the first came back. Rule: each good marked more gets a hand before any gets two.
+    #[test]
+    fn idle_hands_spread_over_the_goods_marked_more() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        w.creatures.retain(|m| m.faction.as_deref() != Some(&f));
+        let goods: Vec<String> = w.places.values().flat_map(|p| p.resources.iter()).filter(|r| r.building.is_none() && r.def.stock >= 10.0 && c.items.contains_key(&r.def.item) && w.creature_kinds["skeleton"].can_gather(&r.def.skill)).map(|r| r.def.item.clone()).collect::<BTreeSet<_>>().into_iter().take(2).collect();
+        assert_eq!(goods.len(), 2);
+        for g in &goods {
+            w.factions.get_mut(&f).unwrap().produce.insert(g.clone(), 1);
+        }
+        w.creatures.push(Creature::new(9010, "skeleton", Some(&f), &home));
+        w.creatures.push(Creature::new(9011, "skeleton", Some(&f), &home));
+        crate::creatures::step(&mut w, &c, &mut log);
+        let on: BTreeSet<String> = w.creatures.iter().filter(|m| m.id >= 9010).filter_map(|m| match &m.order { Order::Gather { item, .. } => Some(item.clone()), _ => None }).collect();
+        assert_eq!(on.len(), 2, "one hand on each: {on:?}");
+    }
+
     // Rule (regions, Nov 8 2026): the engine sets a people's idle labourers to work its production
     // buildings, a mine before the bare seam, two hands a level; soldiers stay idle. In w1 five of
     // nine quarrymen and hired hands stood idle at home.

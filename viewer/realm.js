@@ -72,7 +72,7 @@ function realmWorkers(fid, f) {
   const finder = all.length > 8 ? `<div class="row"><input name="find" data-input="find" placeholder="Find a good…" value="${esc(realm.find || "")}" autocomplete="off"> <span class="muted">${find ? `${goods.length} of ${all.length}` : `${all.length} goods`}</span></div>` : "";
   return `${warn}<p>🏠 Lodging <b>${wv.count ?? mine.length}</b> of ${wv.lodging ?? "?"}${coin}</p>
     ${kinds ? `<table class="grid"><tr><th>hands</th><th>doing</th><th>keep each a day</th><th>stores keep them</th></tr>${kinds}</table>` : `<p class="muted">Your people keeps no hands: a builder hires them (hired hands, quarrymen), others raise, swear or tame them.</p>`}
-    <h4>Gathering <span class="muted">idle labourers take the top (→): ▲ what you want more of, then what the store holds least of, within ${wv.reach ?? 8}h of home; they gather till the store is full, or 🔒 holds what it held when marked; ▼ none gathers. A mark sets your hands to work again at once</span></h4>
+    <h4>Gathering <span class="muted">idle labourers take the top (→): ▲ what you want more of, then your works, then the good the fewest hands gather, then what the store holds least of, within ${wv.reach ?? 8}h of home; they gather till the store is full, or 🔒 holds what it held when marked; ▼ none gathers. A mark sets your hands to work again at once</span></h4>
     ${finder}${rows ? `<table class="grid"><tr><th></th><th>in store</th><th>nearest</th><th>hands</th><th>gather</th></tr>${rows}</table>` : all.length ? `<p class="muted">No good by that name.</p>` : `<p class="muted">None of your hands gathers.</p>`}`;
 }
 
