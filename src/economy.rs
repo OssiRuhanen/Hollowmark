@@ -483,8 +483,10 @@ pub fn wants(world: &World, fid: &str) -> Bag {
     need
 }
 
-/// Of each good another people wants, a people keeps this many past its own wants before sending it;
-/// and a load worth less than SENT_MIN coins is no journey (a copy of w1 sent Ashford 1 wheat for 1 coin).
+/// Of each good another people wants, a people keeps this many past its own wants before sending it
+/// (half a smaller pile); and a load worth less than SENT_MIN coins is no journey (a copy of w1 sent
+/// Ashford 1 wheat for 1 coin), unless it is the last a site of theirs lacks: the Black Library's
+/// landmark stood at 199.7 of 200 work for want of 2 parchment while the Pact held 16 and the League 17.
 const SENT_KEEP: u32 = 20;
 const SENT_MIN: u32 = 20;
 
@@ -504,20 +506,52 @@ fn sending(world: &World, content: &Content, fid: &str, room: u32) -> Option<(St
                     (left, cost) = (left - m, cost + m * v);
                 }
             }
-            (cost >= SENT_MIN).then(|| (cost, o.clone(), bag))
+            // A load that finishes a site goes first, the site with the least work left first.
+            let finish = finishes(world, o, &bag).map(|(_, left)| std::cmp::Reverse((left * 10.0) as u32));
+            (cost >= SENT_MIN || finish.is_some()).then(|| ((finish, cost), o.clone(), bag))
         })
-        .max_by_key(|(cost, _, _)| *cost)
+        .max_by_key(|(key, _, _)| *key)
         .map(|(_, o, bag)| (o, bag))
+}
+
+/// A site of people `o` whose wants their store and `bag` together cover in full, the least work left
+/// first (its kind and that work), when `bag` brings some of what it lacks.
+fn finishes<'a>(world: &'a World, o: &str, bag: &Bag) -> Option<(&'a str, f32)> {
+    let stock = &world.factions[o].stockpile;
+    let has = |k: &str| stock.get(k).copied().unwrap_or(0) + bag.get(k).copied().unwrap_or(0);
+    world.places.values().flat_map(|p| &p.sites)
+        .filter(|s| s.faction.as_deref() == Some(o) && !s.needed.is_empty())
+        .filter(|s| s.needed.iter().all(|(k, n)| has(k) >= *n) && s.needed.keys().any(|k| bag.contains_key(k) && stock.get(k).copied().unwrap_or(0) < s.needed[k]))
+        .map(|s| (s.kind.as_str(), s.work_needed - s.work_done))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// The kind of a site of people `o` whose wants their store now covers in full, and did not before
+/// `got` came into it.
+fn finished_by<'a>(world: &'a World, o: &str, got: &Bag) -> Option<&'a str> {
+    let stock = &world.factions[o].stockpile;
+    world.places.values().flat_map(|p| &p.sites)
+        .filter(|s| s.faction.as_deref() == Some(o) && !s.needed.is_empty())
+        .filter(|s| s.needed.iter().all(|(k, n)| stock.get(k).copied().unwrap_or(0) >= *n))
+        .find(|s| s.needed.iter().any(|(k, n)| got.get(k).is_some_and(|g| stock.get(k).copied().unwrap_or(0) - g < *n)))
+        .map(|s| s.kind.as_str())
 }
 
 /// Of what people `o` wants, what `fid`'s store can spare (worth, item, how many), dearest first.
 fn spare_for(world: &World, content: &Content, fid: &str, o: &str) -> Vec<(u32, String, u32)> {
     let (f, of) = (&world.factions[fid], &world.factions[o]);
     let mine = wants(world, fid);
-    let spare = |k: &str| f.stockpile.get(k).copied().unwrap_or(0).saturating_sub(mine.get(k).copied().unwrap_or(0) + SENT_KEEP);
+    // What wagons already carry to them: three of the Pact's took the Library the same 2 parchment.
+    let mut road = Bag::new();
+    for w in world.factions.values().flat_map(|f| &f.wagons).filter(|w| w.sent_to.as_deref() == Some(o)) {
+        for (k, n) in &w.sent {
+            bag_add(&mut road, k, *n);
+        }
+    }
+    let spare = |k: &str| { let n = f.stockpile.get(k).copied().unwrap_or(0); n.saturating_sub(mine.get(k).copied().unwrap_or(0) + SENT_KEEP.min(n / 2)) };
     let mut want: Vec<(u32, String, u32)> = wants(world, o).into_iter().filter(|(k, _)| !actions::unique(content, k)).filter_map(|(k, n)| {
         let v = content.items.get(&k)?.value.max(1);
-        let m = n.saturating_sub(of.stockpile.get(&k).copied().unwrap_or(0)).min(spare(&k));
+        let m = n.saturating_sub(of.stockpile.get(&k).copied().unwrap_or(0) + road.get(&k).copied().unwrap_or(0)).min(spare(&k));
         (m > 0).then_some((v, k, m))
     }).collect();
     want.sort_by(|a, b| b.0.cmp(&a.0));
@@ -565,8 +599,10 @@ fn deliver(world: &mut World, content: &Content, fid: &str, to: &str, w: &mut Wa
     w.purse += paid;
     let (seller, buyer, text) = (world.factions[fid].name.clone(), world.factions[to].name.clone(), content.bag_text(&got));
     let here = world.factions[to].home.clone();
+    let last = finished_by(world, to, &got).map(|k| content.building_name(k));
+    let tail = last.as_ref().map_or(String::new(), |b| format!(", the last they lacked for their {b}"));
     for news in [fid, to] {
-        log.push_data(world.tick, "delivery", Some(&here), &[], format!("{seller}'s wagon {} brings {buyer} {text} they wanted, for {paid} coins from their treasury.", w.id), serde_json::json!({"news_for": news, "coins": paid}));
+        log.push_data(world.tick, "delivery", Some(&here), &[], format!("{seller}'s wagon {} brings {buyer} {text} they wanted{tail}, for {paid} coins from their treasury.", w.id), serde_json::json!({"news_for": news, "coins": paid, "finished": last.is_some()}));
     }
 }
 
