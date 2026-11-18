@@ -431,6 +431,7 @@
   "deepsilver": {"name": "deep-vein silver", "weight": 2, "kind": "material", "value": 300, "found": {"with": ["iron_ore", "stone"], "min_skill": 75, "chance": 0.01}},
   "isinglass": {"name": "sturgeon isinglass", "weight": 1, "kind": "material", "value": 100, "found": {"with": ["fish"], "min_skill": 50, "chance": 0.03}},
   "sunwheat": {"name": "sunwheat ear", "weight": 1, "kind": "material", "value": 140, "found": {"with": ["wheat"], "min_skill": 70, "chance": 0.02}},
+  "sun_loaf": {"name": "sun-loaf", "kind": "food", "hunger": 60, "value": 30, "spoils": 0.002, "boons": {"work": 24, "sated": 24, "vigour": 12}},
   "spring_crystal": {"name": "spring crystal", "weight": 1, "kind": "material", "value": 120, "found": {"with": ["water"], "min_skill": 50, "chance": 0.02}},
   "deepsilver_blade": {"parry": 2, "pierce": 4, "arm": "blades", "name": "deepsilver longsword", "kind": "weapon", "value": 700, "power": 16, "wear": 0.01},
   "stormwood_bow": {"two_hands": true, "pierce": 3, "arm": "archery", "ranged": true, "name": "stormwood war bow", "kind": "weapon", "value": 650, "power": 14, "work": 5.0, "skills": ["hunting"], "wear": 0.01},
