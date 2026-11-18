@@ -2761,24 +2761,6 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s
 }
 
-/// Night show on trial: for the goods one carries most of, what the market where one lies pays
-/// for one and which open market pays best. Stellari, Fuocanti and Ilyra sold to full markets 6
-/// times in session 1662 ("holds 46 stockfish and pays nothing for more"), while 482 goods rotted.
-fn where_it_sells(world: &World, content: &Content, c: &Character) -> String {
-    let mut held: Vec<(&String, u32)> = c.inventory.iter().filter(|(k, n)| **n >= 5 && !actions::unique(content, k) && content.items.get(*k).is_some_and(|d| d.value > 0)).map(|(k, n)| (k, *n)).collect();
-    held.sort_by_key(|(k, n)| std::cmp::Reverse(*n * content.items[*k].value));
-    let hours = world.distances(&c.place, &c.id);
-    let lines: Vec<String> = held.iter().take(3).map(|(k, n)| {
-        let here = if world.markets.contains_key(&c.place) { format!("{}c here", crate::economy::pays(world, content, &c.place, k)) } else { "no market here".into() };
-        let best = world.markets.keys().filter(|p| **p != c.place && crate::economy::open_to(world, &c.faction, p))
-            .filter_map(|p| Some((crate::economy::pays(world, content, p, k), *hours.get(p)?, p))).filter(|x| x.0 > 0).max_by_key(|x| (x.0, std::cmp::Reverse(x.1)));
-        let best = best.map_or(", no other market pays".into(), |(pay, h, p)| format!(", {pay}c at {} ({h}h)", world.place_name(p)));
-        format!("{} x{n}: {here}{best}", content.item_name(k))
-    }).collect();
-    if lines.is_empty() { return String::new() }
-    format!("What markets pay for one of what you carry most (less as they fill): {}.\n", lines.join("; "))
-}
-
 /// The prompt variant a character plays today (or tonight), if any: each game day the folk are
 /// dealt anew, evenly among the plain prompt and each running variant, so the arms compare
 /// prompts, not people; nights are dealt apart from days.
@@ -2800,6 +2782,23 @@ pub static FORCED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 /// matches each against a running variant).
 pub fn trying(world: &World, content: &Content, c: &Character, night: bool, feature: &str) -> bool {
     variant(world, content, &c.id, night).is_some_and(|v| v.show.iter().any(|s| s == feature))
+}
+
+/// Night show on trial: where the nearest standing station is for one's trades' recipes when none
+/// stands at home. Seraphine planned a training yard 5 nights (session 1685) and looked up "where is
+/// an accessible existing training yard"; the recipes say "; training_yard" and nothing says where.
+fn stations_afar(world: &World, content: &Content, c: &Character, best: &[&String]) -> String {
+    let home = world.factions.get(&c.faction).map_or(c.place.as_str(), |f| f.home.as_str());
+    let at = |pid: &str, st: &str| world.places.get(pid).is_some_and(|p| p.buildings.iter().any(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st)));
+    let stations: std::collections::BTreeSet<&str> = content.recipes.values()
+        .filter(|r| best.contains(&&r.skill) && r.min_skill <= actions::skill_level(c, &r.skill) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
+        .filter_map(|r| r.station.as_deref()).filter(|st| !at(home, st)).collect();
+    let hours = world.distances(&c.place, &c.id);
+    let mut near: Vec<(u64, &str, &str)> = stations.iter().filter_map(|st| world.places.iter().filter(|(pid, _)| at(pid, st))
+        .filter_map(|(pid, p)| Some((*hours.get(pid)?, *st, p.name.as_str()))).min()).collect();
+    near.sort();
+    if near.is_empty() { return String::new() }
+    format!("Stations for your trades that your home lacks, nearest standing: {}.\n", near.iter().take(5).map(|(h, st, p)| format!("{st} at {p} ({h}h)")).collect::<Vec<_>>().join(", "))
 }
 
 /// The system text and prompt as a variant has them.
@@ -2963,6 +2962,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     if !by_name.is_empty() {
         let _ = writeln!(s, "Your trades' work (the day shows each one's inputs where you can make it): {}.", by_name.iter().map(|(k, v)| format!("{k}: {}", v.join(", "))).collect::<Vec<_>>().join("; "));
+    }
+    if trying(world, content, c, true, "stations_afar") {
+        s.push_str(&stations_afar(world, content, c, &best));
     }
     if !beyond.is_empty() {
         let _ = writeln!(s, "Master work beyond your hand yet: {}.", beyond.join(", "));
@@ -3390,9 +3392,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // No renown roll at night (variant no_renown_roll won, deeds 46.5% vs 44.9%, failed 8.1% vs
     // 8.8%, 5% shorter, 638 nights, session 1443).
     s.push_str(&watch_line(world, c));
-    if trying(world, content, c, true, "where_it_sells") {
-        s.push_str(&where_it_sells(world, content, c));
-    }
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {
         let _ = writeln!(s, "(nothing of note)");

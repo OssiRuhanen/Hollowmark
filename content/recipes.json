@@ -78,7 +78,7 @@
   "gild_reliquary": {"inputs": {"grave_gold": 2, "bones": 4, "candle": 4}, "outputs": {"reliquary": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 15},
   "spin_linen":    {"inputs": {"flax": 3}, "outputs": {"linen": 2}, "hours": 2, "skill": "weaving"},
   "quilt_gambeson": {"inputs": {"linen": 3, "flax": 3}, "outputs": {"gambeson": 1}, "hours": 3, "skill": "weaving", "min_skill": 10},
-  "boil_bone_black": {"inputs": {"bones": 3, "water": 1}, "outputs": {"dye": 3}, "hours": 1, "skill": "forgery", "station": "hearth"},  "burn_black_grimoire": {"inputs": {"treatise_necromancy": 1}, "outputs": {"dye": 2}, "hours": 4, "skill": "necromancy", "station": "burning_room"},
+  "boil_bone_black": {"inputs": {"bones": 3, "water": 1}, "outputs": {"dye": 3}, "hours": 1, "skill": "forgery", "station": "hearth"},  "burn_black_grimoire": {"inputs": {"treatise_necromancy": 1}, "outputs": {"dye": 2}, "hours": 4, "skill": "necromancy", "station": "burning_room"},  "unmake_nine_books": {"inputs": {"nine_books": 1, "grave_ash": 3, "charcoal": 12, "stone": 10}, "outputs": {"dye": 3}, "hours": 12, "skill": "forgery", "min_skill": 30, "station": "burning_room"},
   "seal_blood_pact": {"inputs": {"ale": 6, "bread": 6, "candle": 2}, "outputs": {}, "hours": 2, "skill": "devotion", "station": "pact_stone", "feast": true, "boons": {"vigour": 16}},
   "fill_firepot": {"inputs": {"candle": 4, "charcoal": 1, "linen": 1}, "outputs": {"firepot": 2}, "hours": 1, "skill": "beekeeping", "station": "hearth"},
   "twist_rope":    {"inputs": {"flax": 3}, "outputs": {"rope": 2}, "hours": 2, "skill": "weaving"},

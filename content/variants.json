@@ -633,7 +633,8 @@
     "night": true,
     "born": 1522,
     "note": "A cut of the night's longest line (session 1522): 'Found out or told, true when learnt...', some 4,700 chars in Velora's night, mostly findings from long ago (her #1 a spy's report of Day 3819, now Day 5969). Built on lean_night_lists (ended even, 4.5% shorter). The findings stay held and told by day. Does the night plan as well without the old intelligence at its head?",
-    "cut": ["Found out or told"]
+    "cut": ["Found out or told"],
+    "ended": "won: deeds 40.2% vs plain 38.0%, failed 8.2% vs 8.2%, idle 16.3% vs 17.0%, with others 32.1% vs 32.6%, 4% shorter (65,513 vs 68,053), 602 nights, 5,573 decisions (session 1685); to be written into the night prompt at the next fix wake"
   },
   {
     "id": "buyer_first",
@@ -677,6 +678,21 @@
     "night": true,
     "note": "The night's first show (session 1662): no night has said where what one carries sells. Stellari, Fuocanti and Ilyra sold stockfish, fish and listening cups 6 times to markets that held 46 and paid nothing, learning the market that pays only from the failure, while 482 goods rotted in the valley. Of the three goods one carries most of, what the market where one lies pays for one and which open market pays best, and how far. Does a night that knows where goods sell plan more trade and carrying, and fail less?",
     "show": ["where_it_sells"],
-    "born": 1662
+    "born": 1662,
+    "ended": "even: deeds 38.4% vs plain 38.0%, with others 31.1% vs 32.6%, failed 8.4% vs 8.2%, idle 16.9% vs 17.0% (all within 2), 1% shorter, 602 nights, 5,174 decisions (session 1685); its code taken out"
+  },
+  {
+    "id": "no_building_roll",
+    "night": true,
+    "born": 1685,
+    "note": "A cut (session 1685): the 'Buildings: your own (owner: you)...' line names every building kind the valley has, some 1,270 chars in Velora's night, while 40 kinds stand nowhere and the builder's own lines below list in full what they can raise and what is past them. no_old_findings (a cut of the findings line) won, 4% shorter; no_far_lists and no_rare_rolls (cuts of rolls) won before it. Does the night plan building as well without the roll of every kind?",
+    "cut": ["Buildings: your own"]
+  },
+  {
+    "id": "stations_afar",
+    "night": true,
+    "born": 1685,
+    "show": ["stations_afar"],
+    "note": "A show (session 1685): a recipe line names its station ('; training_yard') and nothing at night says where one stands. Seraphine planned a training yard 5 nights at Spice Isle, which has no plot, and looked up 'where is an accessible existing training yard'; the failure messages tell the nearest station only after the try. One line: for the stations of one's trades' recipes within one's hand that one's home lacks, the nearest place where one stands and how far. Do fewer plan a station they cannot reach, and do more go to one that stands?"
   }
 ]
