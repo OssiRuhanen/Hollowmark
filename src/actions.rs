@@ -7246,15 +7246,19 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 // board and Raivo, a day's road off, at 8 to 420 coins ("the board has already failed me" an hour
                 // in), Vittoria and Seraphine the same: an order of any kind stands its day, unless raised or
                 // first taken from the board to a named maker.
+                // Session 1683: Vittoria called off and re-posted 5 garrison biscuits some 20 times between the
+                // boards of Isola Ardente, the Ember Caldera and Will, a day's road off, as the rule held only at
+                // the order's own place: it stands its day wherever one orders again.
                 let (raise, lower) = (pay as u64 * o.count as u64 > o.pay as u64 * count as u64, (pay as u64 * o.count as u64) < o.pay as u64 * count as u64);
-                if o.place == here && tick < o.tick + 24 && !raise && (lower || !o.maker.is_empty() || maker.is_empty()) {
+                if tick < o.tick + 24 && !raise && (lower || !o.maker.is_empty() || maker.is_empty()) {
                     let mut src = crate::view::missing_sources(world, content, &c, &item);
                     src.retain(|s| !s.starts_with("your order"));
                     crate::view::rank_sources(&c, &mut src);
                     let ways = if src.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(&item), src.into_iter().take(3).collect::<Vec<_>>().join(", ")) };
                     let with = match world.characters.get(&o.maker) {
                         Some(m) => format!("with {} (at {}, {}h away)", m.name, world.place_name(&m.place), world.route(&here, &m.place, cid).map_or(0, |r| r.0)),
-                        None if o.maker.is_empty() => "on the board here".into(),
+                        None if o.maker.is_empty() && o.place == here => "on the board here".into(),
+                        None if o.maker.is_empty() => format!("on the board at {}", world.place_name(&o.place)),
                         None => format!("with {}", world.factions.get(&o.maker).map_or(o.maker.clone(), |f| f.name.clone())),
                     };
                     return Err(format!("your order #{} for {} {} has stood {with} since {} at {} coins, and an order takes a day to find its maker: leave it standing and do other work, raise its pay, or get it another way{ways}", o.id, o.count, content.item_name(&item), clock(o.tick), o.pay));
@@ -16413,9 +16417,9 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let mut held = false;
     let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id).map(|o| {
         let name = content.item_name(&o.item);
-        if !o.ready && o.place == c.place && world.tick < o.tick + 24 {
+        if !o.ready && world.tick < o.tick + 24 {
             held = true;
-            let with = if o.maker.is_empty() { "on the board".to_string() } else { format!("of {}", world.characters.get(&o.maker).map_or_else(|| world.factions.get(&o.maker).map_or(o.maker.clone(), |f| f.name.clone()), |m| m.name.clone())) };
+            let with = if o.maker.is_empty() && o.place == c.place { "on the board".to_string() } else if o.maker.is_empty() { format!("on the board at {}", world.place_name(&o.place)) } else { format!("of {}", world.characters.get(&o.maker).map_or_else(|| world.factions.get(&o.maker).map_or(o.maker.clone(), |f| f.name.clone()), |m| m.name.clone())) };
             format!("{name}, {with} till {}", clock(o.tick + 24))
         } else { name }
     }).collect();
@@ -18630,6 +18634,11 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap_err();
         assert!(e.contains("has stood with"), "{e}");
+        // Session 1683: Vittoria re-posted her biscuits ~20 times from one board to the next; it stands from elsewhere too.
+        let far = w.places.keys().find(|p| **p != w.characters["edda"].place).unwrap().clone();
+        w.characters.get_mut("edda").unwrap().place = far;
+        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap_err();
+        assert!(e.contains("has stood with") && w.orders.len() == 1, "{e}");
     }
 
     // Bug seen in session 864: told "Ashford Folk [ashford] keeps 1 in store", Ted and Nick ordered
