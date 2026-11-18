@@ -22,6 +22,27 @@ pub const NEWCOMER_FOOD: u32 = 10;
 /// Chance an hour that a sleeper beside the fevered catches it: about one in five a night.
 const CONTAGION: f64 = 0.03;
 
+/// Band `i` breaks up: its members follow no one, and all of it is told why.
+fn end_band(world: &mut World, log: &mut Log, i: usize, why: &str) {
+    let b = world.bands.remove(i);
+    for m in &b.members {
+        if let Some(x) = world.characters.get_mut(m).filter(|x| x.follows == b.leader) {
+            x.follows.clear();
+        }
+    }
+    let all: Vec<&str> = std::iter::once(b.leader.as_str()).chain(b.members.iter().map(String::as_str)).collect();
+    let text = format!("{}'s band against {} breaks up: {why}.", world.char_name(&b.leader), world.foe_name(&b.target));
+    log.push(world.tick, "band", None, &all, text);
+}
+
+/// Bands whose beast fell this hour end before the night is told of them: the Carrion Drake's band
+/// outlived the drake to the night prompt, which read its target as a person and panicked (session 1678).
+fn end_fallen_bands(world: &mut World, log: &mut Log) {
+    while let Some(i) = world.bands.iter().position(|b| b.target.starts_with("creature:") && world.foe_beast(&b.target).is_none()) {
+        end_band(world, log, i, "the beast has fallen");
+    }
+}
+
 pub struct Sim<'a> {
     pub world: World,
     pub content: &'a Content,
@@ -384,6 +405,7 @@ impl<'a> Sim<'a> {
         self.decide_all(idle)?;
         self.handshakes()?;
         self.fights()?;
+        end_fallen_bands(&mut self.world, &mut self.log);
         self.world.mark_trails();
         let first_event = self.dreams(first_event)?;
         self.witness(first_event);
@@ -1332,16 +1354,7 @@ impl<'a> Sim<'a> {
             let stands = world.foe_people(&b.target).is_some();
             if !stands || tick >= b.since + BAND_DAYS * 24 {
                 let why = if stands { format!("its {BAND_DAYS} days are over") } else { format!("{} is dead", world.foe_name(&b.target)) };
-                for m in &b.members {
-                    let x = world.characters.get_mut(m).unwrap();
-                    if x.follows == b.leader {
-                        x.follows.clear();
-                    }
-                }
-                let all: Vec<&str> = std::iter::once(b.leader.as_str()).chain(b.members.iter().map(String::as_str)).collect();
-                let text = format!("{}'s band against {} breaks up: {why}.", world.char_name(&b.leader), world.foe_name(&b.target));
-                self.log.push(tick, "band", None, &all, text);
-                world.bands.remove(i);
+                end_band(world, &mut self.log, i, &why);
                 continue;
             }
             let lead = world.characters[&b.leader].clone();
@@ -4390,6 +4403,27 @@ mod tests {
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.hunt("edda"));
         assert!(matches!(&sim.world.characters["edda"].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
+    }
+
+    // Bug: the Carrion Drake fell in the hour its band hunted it, the band outlived it to the night
+    // prompt, which read "creature:<id>" as a person and panicked; the world stopped (session 1678).
+    #[test]
+    fn a_band_ends_when_its_beast_falls_before_the_night() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let c = w.characters.get_mut("edda").unwrap();
+        (c.asleep, c.activity, c.alive, c.hunger, c.thirst, c.tired, c.health) = (false, None, true, 0.0, 0.0, 0.0, 100.0);
+        let mut m = crate::state::Creature::new(777, "hare", None, &place);
+        m.carrying.insert(COINS.into(), 500);
+        w.creatures.push(m);
+        begin(&mut w, &content, "edda", Action::Band { target: "creature:777".into(), join: 0, rally: false, leave: false }, "", &mut log).unwrap();
+        crate::creatures::fall(&mut w, 777);
+        end_fallen_bands(&mut w, &mut log);
+        assert!(w.bands.is_empty());
+        view::night_prompt(&w, &content, &w.characters["edda"], false);
     }
 
     // Rule: a band lies in wait where its foe on the road is going, its rally there standing while
