@@ -9044,8 +9044,25 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     if world.places.contains_key(&place) && matches!(order.as_str(), "gather" | "raid") && world.route(&here, &place, &c.id).is_none() {
         return Err(format!("no known road leads to {}", world.place_name(&place)));
     }
+    let mut moved = String::new();
     let new = match order.as_str() {
         "gather" => {
+            // Ted and Jaquki sent sellswords for wood to spent Bloodbriar, Corvin for clay to the Swarm-Elm
+            // and Bennet for fish to "the_weirs" (session 1680), each refused and told where it lay: the
+            // order goes to the nearest place that holds it, as a minion finding its source spent goes on.
+            let holds = |pid: &String| world.places[pid].resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0 && held_from(world, &c, pid, r).is_none());
+            let place = if world.places.contains_key(&place) && holds(&place) { place } else {
+                let hours = world.distances(&here, &c.id);
+                let near = world.places.keys().filter(|pid| holds(pid) && beyond_leash(world, content, &c, pid).is_ok())
+                    .filter_map(|pid| hours.get(pid).copied().or((*pid == here).then_some(0)).map(|h| (h, pid.clone()))).min();
+                match near {
+                    Some((h, to)) => {
+                        moved = format!(" ({} holds none, so they go to {}, {h}h from here)", world.place_name(&place), world.place_name(&to));
+                        to
+                    }
+                    None => place,
+                }
+            };
             let p = world.places.get(&place).ok_or(format!("'{place}' is not a place"))?;
             // Raivo sent his quarrymen for wood to Ashford and Ashford Fields 5 times in session 1248,
             // told where stone, clay and ore lay but never where wood grows, nor that his store held 85.
@@ -9215,7 +9232,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         m.order = new.clone();
     }
     let n = chosen.len();
-    log.push(tick, "command", Some(&here), &[cid], format!("{me} orders {n} minions: {}.", order_text(world, content, &new)));
+    log.push(tick, "command", Some(&here), &[cid], format!("{me} orders {n} minions: {}{moved}.", order_text(world, content, &new)));
     Ok(())
 }
 
@@ -22566,6 +22583,14 @@ mod tests {
             begin(&mut w, &c, "mordekai", Action::Command { order: "gather".into(), place: quarry.clone(), item: "stone".into(), count: 0, kind: kind.into() }, "", &mut log).unwrap();
             assert!(matches!(w.creatures.iter().find(|m| m.id == id + 1).unwrap().order, Order::Gather { .. }));
         }
+        // Bug (session 1680): sent for stone to a place with none (Ted's wood at spent Bloodbriar), the
+        // order was refused; it goes to the nearest place that holds it.
+        w.characters.get_mut("mordekai").unwrap().activity = None;
+        w.creatures.iter_mut().for_each(|m| m.order = Order::Idle);
+        let bare = w.places.iter().find(|(_, p)| !p.resources.iter().any(|r| r.def.item == "stone")).map(|(k, _)| k.clone()).unwrap();
+        begin(&mut w, &c, "mordekai", Action::Command { order: "gather".into(), place: bare.clone(), item: "stone".into(), count: 0, kind: String::new() }, "", &mut log).unwrap();
+        let Order::Gather { place, .. } = &w.creatures.iter().find(|m| m.id == id + 1).unwrap().order else { panic!() };
+        assert!(*place != bare && w.places[place].resources.iter().any(|r| r.def.item == "stone" && r.def.stock >= 1.0));
     }
 
     // Rule: a building nobody needs (a second oven, a source unworked for a week) is anyone's to pull
