@@ -453,12 +453,15 @@ function awayTab(t) { stage.awayTab = t; cardRefresh(true); $("#stage-card").scr
 // What a motion is about, its numbers dropped: "declare war on Ashford Folk", "pay coins from the treasury to Beard".
 const motionWhat = (t) => (t.match(/council: (.*?)(?: - "|: "|\. The council|$)/)?.[1] || "").replace(/\d+ /g, "").replace(/\.$/, "");
 // The people's news worth a line, the dearest first: war and peace, votes decided, raids, deaths, buildings.
-const STORY_KINDS = new Set(["council", "raid", "death", "built", "wagon_robbed", "raze", "defect", "arrival", "leave", "feast", "discovered", "combat", "gaol", "arrest"]);
+// Scheming counts as a turn too: the Brotherhood's summary read "no great turns" while it stole and set rumours (Nov 18, 2026).
+const STORY_KINDS = new Set(["council", "raid", "death", "built", "wagon_robbed", "raze", "defect", "arrival", "leave", "feast", "discovered", "combat", "gaol", "arrest",
+  "steal", "theft", "arson", "brand", "capture", "blood", "avenged", "bounty", "secret", "rumor", "pry", "debt_broken", "treasure", "disguise", "deal"]);
 function storyWeight(e) {
   const t = e.text;
   if (/\bwar\b|peace|alliance|truce|treaty/i.test(t) && !t.includes("puts a motion") && !t.includes("withdraws")) return 0;
   if (e.kind === "council" && /passes motion|rejects motion|aim is set down/.test(t)) return 1;
-  if (["raid", "death", "raze", "defect", "wagon_robbed"].includes(e.kind)) return 1;
+  if (["raid", "death", "raze", "defect", "wagon_robbed", "steal", "theft", "arson", "brand", "blood", "avenged"].includes(e.kind)) return 1;
+  if (["disguise", "deal"].includes(e.kind)) return 3;
   if (e.kind === "council" && /puts a motion|withdraws|not put/.test(t)) return 9;
   return 2;
 }
