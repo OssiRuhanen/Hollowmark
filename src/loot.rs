@@ -100,7 +100,12 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         if !rng.gen_bool(r.chance.clamp(0.0, 1.0)) || world.creatures.iter().any(|m| m.kind == r.kind) {
             continue;
         }
-        let homes: Vec<(String, String)> = peopled_homes(world).into_iter().filter(|(_, h)| !r.coast || coast(world, h)).collect();
+        let mut homes: Vec<(String, String)> = peopled_homes(world).into_iter().filter(|(_, h)| !r.coast || coast(world, h)).collect();
+        // A free company smells gold: it rides on the people with the fattest treasury, never a poor one.
+        if r.richest {
+            let top = homes.iter().map(|(f, _)| world.factions[f].treasury).max().unwrap_or(0);
+            homes.retain(|(f, _)| world.factions[f].treasury == top && top >= r.richest_floor);
+        }
         let Some((fid, home)) = homes.choose(&mut rng).cloned() else { continue };
         let n = between(&mut rng, r.count);
         // On the shore or in the fields below the home all day, falling on it at dusk.
@@ -360,5 +365,28 @@ mod tests {
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.characters[&cid].coins, coins + 2900);
         assert_eq!(w.factions[&other].treasury, treasury + 100);
+    }
+
+    // Rule: a Free Company rides on the fattest treasury only, and on none below its floor.
+    #[test]
+    fn a_free_company_rides_on_the_richest() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let mut content = Content::load(&dir).unwrap();
+        content.loot.raids.retain(|r| r.richest);
+        content.loot.raids[0].chance = 1.0;
+        content.loot.fleets.clear();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let homes = peopled_homes(&w);
+        assert!(homes.len() > 1);
+        for f in w.factions.values_mut() {
+            f.treasury = 100;
+        }
+        dawn(&mut w, &content, &mut Log::default());
+        assert!(w.creatures.iter().all(|m| m.kind != "free_lance"), "no fat treasury, no company");
+        let (rich, home) = homes[1].clone();
+        w.factions.get_mut(&rich).unwrap().treasury = 5000;
+        dawn(&mut w, &content, &mut Log::default());
+        let lances: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == "free_lance").collect();
+        assert!(lances.len() >= 5 && lances.iter().all(|m| m.place == home));
     }
 }

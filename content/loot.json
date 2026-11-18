@@ -19,7 +19,10 @@
       "gone": "The sea-wolves push their longships off and row away over the sea{took}." },
     { "id": "cottars", "kind": "cottar_rebel", "count": [5, 8], "chance": 0.005, "coast": false, "stays_days": 2,
       "news": "The cottars and field-hands about {home} rise at dawn, {n} of them, sickles in hand, sick of hunger and their lords' dues; they mean to break into its stores after dark and take what feeds them, and in {days} days they scatter back to their fields.",
-      "gone": "The rising of the cottars breaks up: the last rebel cottars melt back into the fields{took}." }
+      "gone": "The rising of the cottars breaks up: the last rebel cottars melt back into the fields{took}." },
+    { "id": "free_company", "kind": "free_lance", "count": [5, 7], "chance": 0.03, "richest": true, "richest_floor": 3000, "stays_days": 3,
+      "news": "Banners on the road at dawn: a Free Company out of the wars over the hills, {n} lances unpaid since their last lord fell, has heard whose treasury is the fattest in the valley and rides on {home}. They fall on its store after dark and take up to a tenth of its coin each time; in {days} days they ride on with what they took. A slain lance leaves its sword and often its bond, and a bond sworn at an inn buys a lance of one's own.",
+      "gone": "The Free Company rides out of the valley under its tattered banners{took}." }
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,

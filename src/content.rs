@@ -1933,6 +1933,11 @@ pub struct RaidDef {
     /// Only a home on a sea lane.
     #[serde(default)]
     pub coast: bool,
+    /// Only the home of the people with the fattest treasury, and only once it holds `richest_floor`.
+    #[serde(default)]
+    pub richest: bool,
+    #[serde(default)]
+    pub richest_floor: u32,
     /// Days before those left go back where they came from, with what they carry.
     pub stays_days: u64,
     /// Told to the valley at dawn: {n}, {name}, {home}, {days}.
