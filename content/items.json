@@ -371,7 +371,6 @@
   "old_relic": {"name": "saint's knucklebone", "kind": "ward", "value": 80, "power": 4, "wear": 0.02, "found": {"with": ["bones"], "min_skill": 30, "chance": 0.02}},
   "heartwood": {"name": "heart of an old oak", "weight": 4, "kind": "material", "value": 90, "found": {"with": ["wood"], "min_skill": 40, "chance": 0.03}},
   "mandrake": {"name": "mandrake root", "kind": "medicine", "heal": 50, "value": 40, "spoils": 0.01, "found": {"with": ["herbs", "mirewort"], "min_skill": 30, "chance": 0.03}},
-  "tanbark": {"name": "oak tanbark", "kind": "material", "value": 1},
   "feathers": {"name": "dove feathers", "kind": "material", "value": 1},
   "fly_agaric": {"name": "fly agaric", "kind": "food", "hunger": 4, "value": 3, "spoils": 0.04, "boons": {"fight": 3}},
   "berserker_mead": {"name": "berserker's mead", "kind": "drink", "thirst": 25, "value": 16, "spoils": 0.01, "boons": {"fight": 12, "vigour": 6}},

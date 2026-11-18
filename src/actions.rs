@@ -12815,7 +12815,7 @@ fn trap_catch(content: &Content, place: &crate::state::Place, d: &crate::content
 
 /// Dawn at the vats: a people's building that `cures` works its recipes by itself from the
 /// store at home into it. Nobody in the valley was a tanner: 276 hides lay in one store,
-/// tanbark in two others, and leather stood at 0-6 everywhere (session 943).
+/// bark in two others, and leather stood at 0-6 everywhere (session 943).
 pub fn cure_vats(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
@@ -19786,7 +19786,7 @@ mod tests {
         e.professions = vec!["carpenter".into()];
         e.skills.insert("carpentry".into(), 400.0);
         e.skills.remove("leatherwork");
-        e.inventory.extend([("hide".to_string(), 4), ("tanbark".to_string(), 4), ("water".to_string(), 4)]);
+        e.inventory.extend([("hide".to_string(), 4), ("wood".to_string(), 4), ("water".to_string(), 4)]);
         let tans = |w: &World| choices(w, &c, "edda").iter().any(|x| x.label.starts_with("craft bark_tan_hides") || x.label.starts_with("craft in your trade") && x.label.contains("bark_tan_hides"));
         assert!(tans(&w));
         let f = w.characters["edda"].faction.clone();
@@ -22156,12 +22156,12 @@ mod tests {
         w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: "tan_vats".into(), faction: Some("ashford".into()), ..Default::default() });
         let f = w.factions.get_mut("ashford").unwrap();
         f.stockpile.insert("hide".into(), 30);
-        f.stockpile.insert("tanbark".into(), 5);
+        f.stockpile.insert("wood".into(), 5);
         f.stockpile.insert("water".into(), 50);
         f.stockpile.remove("leather");
         cure_vats(&mut w, &c, &mut log);
         let f = &w.factions["ashford"];
-        assert_eq!((f.stockpile["hide"], f.stockpile.get("tanbark").copied().unwrap_or(0), f.stockpile["leather"]), (26, 1, 6));
+        assert_eq!((f.stockpile["hide"], f.stockpile.get("wood").copied().unwrap_or(0), f.stockpile["leather"]), (26, 1, 6));
     }
 
     // Rule: livestock in the store lays into its pens at dawn and breeds only into room; unfed, one

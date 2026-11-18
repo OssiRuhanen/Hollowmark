@@ -689,5 +689,7 @@
   "tell_seal": "cipher_wheel",
   "press_tell_seals": "cut_cipher_wheel",
   "horn_bow": "longbow",
-  "glue_horn_bow": "carve_longbow"
+  "glue_horn_bow": "carve_longbow",
+  "tanbark": "wood",
+  "strip_tanbark": "bark_tan_hides"
 }
