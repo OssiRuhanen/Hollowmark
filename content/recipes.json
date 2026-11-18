@@ -75,6 +75,7 @@
   "make_ledger_board": {"inputs": {"plank": 2, "charcoal": 1, "candle": 2}, "outputs": {"ledger": 1}, "hours": 2, "skill": "carpentry", "min_skill": 5},
   "cure_meat":     {"inputs": {"raw_meat": 2, "salt": 1}, "outputs": {"salt_meat": 2}, "hours": 1, "skill": "cooking"},
   "cure_fish":     {"inputs": {"fish": 3, "salt": 1}, "outputs": {"salt_fish": 3}, "hours": 1, "skill": "cooking"},
+  "knot_drowned_ward": {"inputs": {"black_pearl": 1, "holy_water": 2, "rope": 1}, "outputs": {"drowned_ward": 1}, "hours": 3, "skill": "seafaring", "min_skill": 25},
   "gild_reliquary": {"inputs": {"grave_gold": 2, "bones": 4, "candle": 4}, "outputs": {"reliquary": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 15},
   "spin_linen":    {"inputs": {"flax": 3}, "outputs": {"linen": 2}, "hours": 2, "skill": "weaving"},
   "quilt_gambeson": {"inputs": {"linen": 3, "flax": 3}, "outputs": {"gambeson": 1}, "hours": 3, "skill": "weaving", "min_skill": 10},

@@ -591,7 +591,14 @@
     "id": "one_talk",
     "born": 1674,
     "note": "Talk that ends in a deal (session 1674): 129 talk choices and 123 persuade events against 39 trades between people and 4 offers taken; goals read 'get every sailing hand's assent', 'two taps halt us; anyone can stop', and nights plan meetings to fix the hour of the next meeting. dark_and_day (when to scheme) lost; talk_deal (a cut) ended even. Does a day told that a deal is struck in one talk trade and deliver more, and idle less?",
-    "system": "A deal is struck in one talk: name the goods, the price and the hour, then give, offer or deliver; a second talk about the same thing makes nothing."
+    "system": "A deal is struck in one talk: name the goods, the price and the hour, then give, offer or deliver; a second talk about the same thing makes nothing.",
+    "ended": "even (mixed): deeds 41.8% vs plain 39.6% (+2.2), idle 14.6% vs 16.2%, but with others 29.0% vs 31.3% (-2.3) and failed 8.8% vs 7.6%, +1% longer, 3,084 decisions (session 1688); more deeds alone, fewer with others, against its aim"
+  },
+  {
+    "id": "short_fade",
+    "born": 1688,
+    "note": "A shorter wording of the fading-skill gloss (session 1688): Adanneon's skills line repeats ' (your voice lets it fade: using it teaches you nothing)' four times, some 220 chars, and every folk with a skill marked down carries it once for each; the night already sets which skills are marked. no_self_glosses and short_glosses (cuts of other glosses) ended even. Does the day play as well with the gloss cut to one word, and shorter?",
+    "replace": [[" (your voice lets it fade: using it teaches you nothing)", " (fading)"]]
   },
   {
     "id": "no_professions_line",

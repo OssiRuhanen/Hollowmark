@@ -78,6 +78,7 @@
   "star_iron": {"weight": 2, "name": "star iron", "kind": "material", "value": 15},
   "grave_gold": {"name": "grave gold", "kind": "material", "value": 14},
   "reliquary": {"name": "gilt reliquary", "kind": "ward", "value": 40, "power": 5, "wear": 0.1, "hallows": true},
+  "drowned_ward": {"name": "pearl drowned-ward", "kind": "ward", "value": 150, "weight": 0, "power": 3, "wear": 0.03, "hallows": true},
   "clay": {"weight": 2, "name": "blue clay", "kind": "material", "value": 1},
   "flax": {"name": "flax", "kind": "material", "value": 1},
   "linen": {"name": "linen", "kind": "material", "value": 6},

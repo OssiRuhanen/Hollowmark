@@ -10624,7 +10624,7 @@ fn drowned_rise(world: &mut World, content: &Content, aboard: &[String], log: &m
     }
     let names: Vec<String> = living.iter().map(|o| world.char_name(o)).collect();
     let told: Vec<&str> = living.iter().map(String::as_str).collect();
-    log.push(tick, "deep", Some(&here), &told, format!("Off {}, the drowned rise under {me}'s ship and claw at all aboard: {} torn (up to {DEEP_HARM:.0} health). Something hallowed carried aboard (hallowed salt, holy water, red coral, a reliquary) or in one's people's store at home when setting out turns them back.", world.place_name(&here), names.join(", ")));
+    log.push(tick, "deep", Some(&here), &told, format!("Off {}, the drowned rise under {me}'s ship and claw at all aboard: {} torn (up to {DEEP_HARM:.0} health). Something hallowed carried aboard (hallowed salt, holy water, red coral spent; a reliquary or a mariner's pearl drowned-ward, knot_drowned_ward, kept) or in one's people's store at home when setting out turns them back.", world.place_name(&here), names.join(", ")));
 }
 
 fn order_place(o: &Order) -> Option<&String> {
