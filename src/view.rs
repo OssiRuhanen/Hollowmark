@@ -3200,6 +3200,15 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let bane = if bane.is_empty() { "what wounds it is carved in its lair".to_string() } else { format!("only {bane} wounds it: of you {} bear it", if bears.is_empty() { "none".to_string() } else { bears.join(", ") }) };
             let _ = writeln!(s, "You lead band #{} against {} [{}], now at {}: with you {}; {} members in all, {state}; {chart}. In its lair, assail it and all of you there who bear the bane strike together; {bane}. It has borne {:.0} of {:.0}.{fed}", b.id, w.name, w.id, world.place_name(&w.place), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len(), world.wyrm.wounds, crate::wyrm::LIFE);
         }
+        Some(b) if b.leader == c.id && world.foe_beast(&b.target).is_some() => {
+            let m = world.foe_beast(&b.target).unwrap();
+            let name = content.wild.get(&m.kind).map_or(m.kind.as_str(), |d| d.name.as_str());
+            let band: Vec<&Character> = std::iter::once(&b.leader).chain(&b.members).map(|x| &world.characters[x]).collect();
+            let with: Vec<&str> = b.members.iter().filter(|x| world.characters[*x].place == c.place && !actions::travelling(&world.characters[*x])).map(String::as_str).collect();
+            let state = if world.tick < b.march { format!("gathered, they go where you set off until {}; while all of you would win 60 in 100, the band goes to it and falls on it by itself", clock(b.march)) } else if b.rally { "rallied, coming to you".to_string() } else { "rally to call them to you".to_string() };
+            let road = world.route(&c.place, &m.place, &c.id).map_or(String::new(), |r| format!(", {}h from here", r.0));
+            let _ = writeln!(s, "You lead band #{} against the {name} [{}] at {}{road}: with you {}; {} members in all, {state}. All of you against it win {}; its {} coins go alike to all of you who stand at its fall.{fed}", b.id, b.target, world.place_name(&m.place), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len(), actions::beast_odds(world, content, &band, m), m.carrying.get(crate::state::COINS).copied().unwrap_or(0));
+        }
         Some(b) if b.leader == c.id => {
             let foe = &world.characters[&b.target];
             let (here, away): (Vec<&String>, Vec<&String>) = b.members.iter().partition(|m| world.characters[*m].place == c.place && !actions::travelling(&world.characters[*m]));
@@ -3235,6 +3244,11 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && actions::band_foe(world, &b.target, &c.faction)).map(|b| format!("#{} {}'s against {} ({} strong)", b.id, world.char_name(&b.leader), world.foe_name(&b.target), b.members.len() + 1)).collect();
             if !open.is_empty() {
                 let _ = writeln!(s, "Bands against your enemies you may join by day, wherever you are: {}.", open.join(", "));
+            }
+            // No night named the Carrion Drake's nest of 17,819 coins 3h from Bloodbriar (session 1676).
+            let lords: Vec<String> = actions::hoarders_near(world, c).into_iter().map(|(m, h)| format!("the {} [creature:{}] at {} ({h}h), {} coins", content.wild.get(&m.kind).map_or(m.kind.as_str(), |d| d.name.as_str()), m.id, world.place_name(&m.place), m.carrying.get(crate::state::COINS).copied().unwrap_or(0))).collect();
+            if !lords.is_empty() {
+                let _ = writeln!(s, "Beasts keeping coins in their nests near you: {}. Too strong for one or two; by day raise a band against one (any people may join), rally it, and the gathered band falls on it together; its coins go alike to all who stand at its fall.", lords.join("; "));
             }
         }
         None => {}

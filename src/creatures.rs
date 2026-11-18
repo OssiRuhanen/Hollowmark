@@ -426,6 +426,11 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
     if !ids.iter().any(|b| b == cid) {
         ids.insert(0, cid.to_string());
     }
+    // A band raised against this beast stands together, whatever their peoples.
+    if let Some(b) = world.band_of(cid).filter(|b| b.target == format!("creature:{mid}")) {
+        let more: Vec<String> = std::iter::once(&b.leader).chain(&b.members).filter(|x| !ids.contains(x) && world.characters.get(*x).is_some_and(|o| o.place == m.place && !actions::travelling(o) && actions::able(world, o))).cloned().collect();
+        ids.extend(more);
+    }
     let mut fighters: Vec<combat::Fighter> = ids.iter().map(|b| combat::person(&world.characters[b], content, 0, "steady", "rob")).collect();
     fighters.push(combat::creature(world, content, &m, 1));
     combat::hold_seats(world, &mut fighters);

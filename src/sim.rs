@@ -1331,7 +1331,7 @@ impl<'a> Sim<'a> {
             }
             let stands = world.foe_people(&b.target).is_some();
             if !stands || tick >= b.since + BAND_DAYS * 24 {
-                let why = if stands { format!("its {BAND_DAYS} days are over") } else { format!("{} is dead", world.char_name(&b.target)) };
+                let why = if stands { format!("its {BAND_DAYS} days are over") } else { format!("{} is dead", world.foe_name(&b.target)) };
                 for m in &b.members {
                     let x = world.characters.get_mut(m).unwrap();
                     if x.follows == b.leader {
@@ -1556,9 +1556,22 @@ impl<'a> Sim<'a> {
         let (world, content, tick) = (&self.world, self.content, self.world.tick);
         let c = &world.characters[id];
         // The wyrm is fought only in its lair, by the leader's own choice (assail).
-        let Some(b) = world.bands.iter().find(|b| b.leader == id && tick < b.march && world.characters.get(&b.target).is_some_and(|f| f.alive && !crate::wyrm::is(f))) else { return false };
+        let Some(b) = world.bands.iter().find(|b| b.leader == id && tick < b.march && (world.foe_beast(&b.target).is_some() || world.characters.get(&b.target).is_some_and(|f| f.alive && !crate::wyrm::is(f)))) else { return false };
         if (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 || actions::hunt_odds(world, content, b, &[]) < actions::PATROL_ODDS {
             return false;
+        }
+        // A beast in its nest: march there, and fall on it when it is home.
+        if let Some(m) = world.foe_beast(&b.target) {
+            let (bid, at, name) = (b.id, m.place.clone(), content.wild.get(&m.kind).map_or(m.kind.clone(), |d| d.name.clone()));
+            let (action, label, road) = if at != c.place {
+                let Some(r) = world.route(&c.place, &at, &c.id) else { return false };
+                (Action::Move { to: at.clone(), carry: Bag::new() }, format!("with the band, goes after the {name} to {}", world.place_name(&at)), r.0)
+            } else if m.busy_until > tick {
+                return false;
+            } else {
+                (Action::Attack { target: b.target.clone(), stance: "steady".into(), mercy: "kill".into(), spell: String::new() }, format!("with the band, falls on the {name}"), 0)
+            };
+            return self.hunt_with(id, bid, action, label, road);
         }
         let (bid, foe) = (b.id, &world.characters[&b.target]);
         let at = actions::foe_at(world, &foe.id);
@@ -1571,6 +1584,11 @@ impl<'a> Sim<'a> {
             let mercy = if actions::bounty_on(world, &foe.id) >= actions::OUTLAW { "kill" } else { "rob" };
             (Action::Attack { target: foe.id.clone(), stance: "steady".into(), mercy: mercy.into(), spell: String::new() }, format!("with the band, falls on {}", foe.name), 0)
         };
+        self.hunt_with(id, bid, action, label, road)
+    }
+
+    fn hunt_with(&mut self, id: &str, bid: u64, action: Action, label: String, road: u64) -> bool {
+        let tick = self.world.tick;
         let why = "(the band hunts)";
         if begin(&mut self.world, self.content, id, action.clone(), why, &mut self.log).is_err() {
             return false;
@@ -4350,6 +4368,28 @@ mod tests {
         (c.place, c.activity) = (far.clone(), None);
         assert!(sim.hunt("edda"));
         assert!(sim.world.ambushes.iter().any(|a| a.victim == foe && a.attacker == "edda"));
+    }
+
+    // Rule: a band may be raised against a beast keeping coins in its nest, and gathered goes after it
+    // (the Carrion Drake held 17,819 of the Pact's coins and no band could name it, session 1676).
+    #[test]
+    fn a_band_hunts_a_hoarding_beast() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let far = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
+        let c = w.characters.get_mut("edda").unwrap();
+        (c.asleep, c.activity, c.alive, c.hunger, c.thirst, c.tired, c.health) = (false, None, true, 0.0, 0.0, 0.0, 100.0);
+        w.creatures.push(crate::state::Creature::new(777, "hare", None, &far));
+        assert!(begin(&mut w, &content, "edda", Action::Band { target: "creature:777".into(), join: 0, rally: false, leave: false }, "", &mut log).is_err(), "no hoard, no band");
+        w.creatures.last_mut().unwrap().carrying.insert(COINS.into(), 500);
+        begin(&mut w, &content, "edda", Action::Band { target: "creature:777".into(), join: 0, rally: false, leave: false }, "", &mut log).unwrap();
+        w.bands[0].march = w.tick + 24;
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        assert!(sim.hunt("edda"));
+        assert!(matches!(&sim.world.characters["edda"].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
     }
 
     // Rule: a band lies in wait where its foe on the road is going, its rally there standing while

@@ -3285,8 +3285,12 @@ pub fn foe_at(world: &World, target: &str) -> String {
 /// The band's odds against its foe at `at`, with those of the foe's people there and their guards,
 /// and the foe's company on the road with them.
 pub fn hunt_odds_at(world: &World, content: &Content, b: &crate::state::Band, more: &[&Character], at: &str) -> f32 {
-    let foe = &world.characters[&b.target];
     let mut fs: Vec<crate::combat::Fighter> = std::iter::once(&b.leader).chain(&b.members).map(|m| &world.characters[m]).chain(more.iter().copied()).map(|x| crate::combat::person(x, content, 0, "steady", "")).collect();
+    if let Some(m) = world.foe_beast(&b.target) {
+        fs.push(crate::combat::creature(world, content, m, 1));
+        return crate::combat::chance(&fs);
+    }
+    let foe = &world.characters[&b.target];
     fs.push(crate::combat::person(foe, content, 1, "steady", ""));
     fs.extend(world.characters.values().filter(|x| x.alive && x.id != foe.id && ((x.faction == foe.faction && x.place == at && !travelling(x)) || (x.follows == foe.id && travelling(x)))).map(|x| crate::combat::person(x, content, 1, "steady", "")));
     fs.extend(crate::combat::guards(world, content, &foe.faction, at, 1));
@@ -7375,7 +7379,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             // The wyrm's hoard is no band's: its lair is fought, not raided.
             if !band_foe(world, &target, &c.faction) {
-                return Err(format!("'{target}' is no enemy of your people (an enemy's id, an enemy people's id for its store, or an outsider with {OUTLAW} coins or more on their head)"));
+                return Err(format!("'{target}' is no enemy of your people (an enemy's id, an enemy people's id for its store, an outsider with {OUTLAW} coins or more on their head, or creature:<id> of a beast keeping coins in its nest)"));
             }
             if let Some(b) = world.bands.iter().find(|b| b.target == target) {
                 return Err(format!("{} leads a band against them already: join #{}", world.char_name(&b.leader), b.id));
@@ -11105,7 +11109,33 @@ pub const OUTLAW: u32 = 500;
 
 /// May one of `fid` band against `target`: an enemy, an enemy people's store (not the wyrm's
 /// hoard: its lair is fought, not raided), or an outlaw.
+/// A lord of the wild keeping coins in its nest is any people's band's prey: the Carrion Drake bore
+/// 17,819 coins of the Pact's store to the Wyrm's Bed, 3h from Bloodbriar, and Roadman fought it
+/// alone twice and fell, while a band could be raised only against a person or a store and no
+/// night named it (session 1676).
+pub fn hoarder<'a>(world: &'a World, target: &str) -> Option<&'a Creature> {
+    world.foe_beast(target).filter(|m| m.faction.is_none() && m.carrying.get(COINS).is_some_and(|n| *n > 0))
+}
+
+/// Hoarding lords within a day's road of `c` (100 coins or more), nearest first, with the hours.
+pub fn hoarders_near<'a>(world: &'a World, c: &Character) -> Vec<(&'a Creature, u64)> {
+    let roads = world.distances(&c.place, &c.id);
+    let mut out: Vec<(&Creature, u64)> = world.creatures.iter().filter(|m| m.faction.is_none() && m.carrying.get(COINS).is_some_and(|n| *n >= 100))
+        .filter_map(|m| Some((m, if m.place == c.place { 0 } else { *roads.get(&m.place)? }))).filter(|x| x.1 <= 24).collect();
+    out.sort_by_key(|x| x.1);
+    out
+}
+
+/// What a band of `ids` would make of beast `m`: win in 100.
+pub fn beast_odds(world: &World, content: &Content, ids: &[&Character], m: &Creature) -> String {
+    let fs: Vec<crate::combat::Fighter> = ids.iter().map(|x| crate::combat::person(x, content, 0, "steady", "")).chain([crate::combat::creature(world, content, m, 1)]).collect();
+    crate::combat::percent(crate::combat::chance(&fs))
+}
+
 pub fn band_foe(world: &World, target: &str, fid: &str) -> bool {
+    if target.starts_with("creature:") {
+        return hoarder(world, target).is_some();
+    }
     // The Old Wyrm is every people's foe: Roadman George bore the whole chart into its lair alone with
     // a greataxe (24 of 3000) while nine of the Pact carried fourteen (session 1542).
     if world.characters.get(target).is_some_and(|o| crate::wyrm::is(o) && o.alive) {
@@ -15231,6 +15261,11 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                         // of 297 iron ingots and 154 wyrm scales, and went baking (session 1589).
                         format!("with you {side} vs their store's defense about {def}: win {} in 100{more}; {}{treasures}", raid_chance(side, def), raid_prize(world, content, &b.target))
                     }
+                    None if b.target.starts_with("creature:") => {
+                        let m = world.foe_beast(&b.target).unwrap();
+                        let all: Vec<&Character> = std::iter::once(c).chain(std::iter::once(&b.leader).chain(&b.members).map(|x| &world.characters[x])).collect();
+                        format!("all of you vs it: win {}; its {} coins go alike to all who stand at its fall", beast_odds(world, content, &all, m), m.carrying.get(COINS).copied().unwrap_or(0))
+                    }
                     None if crate::wyrm::is(&world.characters[&b.target]) => match world.wyrm.bane.as_ref() {
                         Some(k) if c.inventory.get(k).is_some_and(|n| *n > 0) => format!("you bear {k}, the one blade that wounds it, in its lair"),
                         Some(k) => format!("only {k} wounds it, and you carry none"),
@@ -15268,6 +15303,14 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                 let alone: Vec<&str> = alone.iter().filter(|(f, _)| foes.contains(&f.as_str())).map(|(_, t)| t.as_str()).collect();
                 let alone = if alone.is_empty() { String::new() } else { format!(" (too strong alone: {})", alone.join("; ")) };
                 out.push(Choice { label: format!("raise and lead a band against an enemy or their people's store: {}{alone}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
+            }
+            let kin: Vec<&Character> = crate::creatures::band(world, &c.faction, &c.place).iter().filter(|x| **x != c.id).map(|x| &world.characters[x]).chain(std::iter::once(c)).collect();
+            let lords: Vec<String> = hoarders_near(world, c).into_iter().filter(|(m, _)| !world.bands.iter().any(|b| b.target == format!("creature:{}", m.id))).map(|(m, h)| {
+                let name = content.wild.get(&m.kind).map_or(m.kind.as_str(), |d| d.name.as_str());
+                format!("creature:{} the {name} at {} ({h}h; {} coins; you and your people here win {})", m.id, world.place_name(&m.place), m.carrying.get(COINS).copied().unwrap_or(0), beast_odds(world, content, &kin, m))
+            }).collect();
+            if !lords.is_empty() {
+                out.push(Choice { label: format!("raise a band against a beast keeping coins in its nest, any people may join (rally, then fall on it together; its coins go alike to all who stand at its fall): {}", lords.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
             }
             // Outlaws whose price one's people helped set, dearest first: a band shares it alike.
             let mut heads: Vec<(u32, &str)> = world.characters.values().filter(|o| o.id != c.id && !world.bands.iter().any(|b| b.target == o.id) && band_foe(world, &o.id, &c.faction) && !world.is_hostile(&o.faction, &c.faction)

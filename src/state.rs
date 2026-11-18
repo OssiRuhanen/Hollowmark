@@ -2665,19 +2665,35 @@ impl World {
     /// A band's foe is one enemy or an enemy people's store (its id): the Pact's aim was to "raid
     /// Brotherhood treasury coins" with a band, and a band could only hunt one man (0 bands, sessions 1194-1213).
     pub fn foe_name(&self, target: &str) -> String {
+        if target.starts_with("creature:") {
+            return self.foe_beast(target).map_or("the beast".into(), |m| format!("the {}", m.kind.replace('_', " ")));
+        }
         self.factions.get(target).map_or_else(|| self.char_name(target), |f| format!("{}'s store", f.name))
     }
 
-    /// The people a band's foe stands for, while it stands (a living enemy, or a people with a home).
+    /// A wild beast a band hunts ("creature:<id>"), while it lives.
+    pub fn foe_beast(&self, target: &str) -> Option<&Creature> {
+        let id: u64 = target.strip_prefix("creature:")?.parse().ok()?;
+        self.creatures.iter().find(|m| m.id == id)
+    }
+
+    /// The people a band's foe stands for, while it stands (a living enemy, or a people with a home;
+    /// a beast stands for none).
     pub fn foe_people<'a>(&'a self, target: &'a str) -> Option<&'a str> {
         if self.factions.contains_key(target) {
             return Some(target);
+        }
+        if self.foe_beast(target).is_some() {
+            return Some("");
         }
         self.characters.get(target).filter(|o| o.alive).map(|o| o.faction.as_str())
     }
 
     /// Where a band's foe is: the enemy where they stand, a people's store at its home.
     pub fn foe_place(&self, target: &str) -> String {
+        if let Some(m) = self.foe_beast(target) {
+            return m.place.clone();
+        }
         self.factions.get(target).map_or_else(|| self.characters[target].place.clone(), |f| f.home.clone())
     }
 
