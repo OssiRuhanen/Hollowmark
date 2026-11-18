@@ -454,5 +454,21 @@
   "silver_torc": {"name": "twisted silver torc", "kind": "material", "value": 140, "weight": 0, "treasure": true},
   "brigand_map": {"name": "brigand's map", "kind": "material", "value": 40, "weight": 0, "chart": "brigand_cache"},
   "sea_chart": {"name": "corsair's sea-chart", "kind": "material", "value": 60, "weight": 0, "chart": "sunken_chest"},
-  "barrow_map": {"name": "grave-robber's map", "kind": "material", "value": 50, "weight": 0, "chart": "barrow_hoard"}
+  "barrow_map": {"name": "grave-robber's map", "kind": "material", "value": 50, "weight": 0, "chart": "barrow_hoard"},
+  "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},
+  "damask_steel": {"weight": 2, "name": "damask steel", "kind": "material", "value": 180},
+  "silk_cord": {"name": "sea-silk lacing cord", "kind": "material", "value": 70},
+  "amber_varnish": {"name": "amber hive-varnish", "kind": "material", "value": 70},
+  "chrism": {"name": "consecrated chrism", "kind": "material", "value": 90},
+  "deep_bloom": {"weight": 2, "name": "deep-vein bloom", "kind": "material", "value": 130},
+  "linseed_oil": {"name": "boiled linseed oil", "kind": "material", "value": 45},
+  "sturgeon_glue": {"name": "sturgeon glue", "kind": "material", "value": 50},
+  "cured_sinew": {"name": "cured sinew lacing", "kind": "material", "value": 55},
+  "filigree_setting": {"name": "gold filigree setting", "kind": "material", "value": 140, "weight": 0},
+  "heartwood_psaltery": {"name": "heartwood psaltery", "kind": "tool", "value": 1800, "work": 5.5, "skills": ["performing"], "drovers": 16, "wear": 0.003, "look": "#3a2414"},
+  "wrights_saw": {"weight": 2, "name": "wright's damask bow saw", "kind": "tool", "value": 1500, "work": 5.0, "skills": ["carpentry", "woodcutting", "building"], "wear": 0.003},
+  "heartwood_plough": {"weight": 4, "name": "heartwood plough", "kind": "tool", "value": 1500, "work": 5.0, "skills": ["farming", "milling"], "wear": 0.003},
+  "silk_lamellar": {"look": "scale #46525e", "bulk": 1, "weight": 2, "name": "silk-laced damask lamellar", "kind": "armor", "value": 2000, "power": 15, "tight": true, "wear": 0.006},
+  "damask_blade": {"look": "#a9bccf", "name": "damask war-blade", "kind": "weapon", "arm": "blades", "value": 2400, "power": 20, "parry": 4, "pierce": 2, "wear": 0.004},
+  "valley_reliquary": {"weight": 2, "name": "chrism-sealed reliquary of the valley", "kind": "ward", "value": 1200, "power": 11, "treasure": true, "hallows": true, "wear": 0}
 }
