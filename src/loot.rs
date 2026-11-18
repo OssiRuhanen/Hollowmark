@@ -271,6 +271,10 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
                 bag_add(&mut sold, k, n);
             }
             f.wants.retain(|_, n| *n > 0);
+            // Those who came for goods an earlier seller this hour already filled sell nothing.
+            if sold.is_empty() {
+                continue;
+            }
             let due = match &gate { Some(g) if *g != c.faction => paid / 10, _ => 0 };
             c.coins += paid - due;
             let mut text = format!("{} sells the merchant fleet at {} {} for {paid} coins.", c.name, world.places[&place].name, content.bag_text(&sold));

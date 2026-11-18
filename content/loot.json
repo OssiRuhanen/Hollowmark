@@ -36,6 +36,10 @@
     { "id": "war_fleet", "chance": 0.06, "stays_days": 3,
       "wants": ["watered_blade", "lamellar", "war_lance", "longsword", "fine_mail", "brigandine", "greataxe", "halberd", "tower_shield", "longbow", "crossbow", "sword", "shield", "stockfish_tun"],
       "pick": 3, "most": [4, 12], "times": [2, 4],
-      "news": "Black-hulled war-galleys of a king over the sea, arming for a war of his own, are sighted, putting in at {place} on {comes} and lying until {until}, and his quartermasters buy arms, armour and victuals for the crossing: {wants}. They buy from the pack of whoever stands there with them, so an armoury's idle steel carried down to the quay is coin, and a smith's best work sails away to a war that is not the valley's." }
+      "news": "Black-hulled war-galleys of a king over the sea, arming for a war of his own, are sighted, putting in at {place} on {comes} and lying until {until}, and his quartermasters buy arms, armour and victuals for the crossing: {wants}. They buy from the pack of whoever stands there with them, so an armoury's idle steel carried down to the quay is coin, and a smith's best work sails away to a war that is not the valley's." },
+    { "id": "jewel_fleet", "chance": 0.05, "stays_days": 3,
+      "wants": ["pearl", "black_pearl", "coral", "ambergris", "rough_garnet", "garnet", "garnet_ring", "gold_ring", "fence_bar", "grave_gold", "silver_bar", "silver_torc", "sea_wolf_silver", "silk", "whalebone", "filigree_setting"],
+      "pick": 3, "most": [5, 15], "times": [2, 4],
+      "news": "Painted carracks of a merchant prince's house over the sea are sighted, putting in at {place} on {comes} and lying until {until}, and his jewellers buy the valley's treasures for the courts beyond the water: {wants}. They buy from the pack of whoever stands there with them, so pearls, gems and gold that lie idle in a store are coin at the quay, if they get down the road to it unrobbed." }
   ]
 }
