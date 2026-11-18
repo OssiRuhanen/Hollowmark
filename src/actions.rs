@@ -9102,10 +9102,17 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 }
                 return Err(s);
             }
+            // The voice's less and hold stop them within the hour (creatures::step), so say it here.
+            let f = &world.factions[&c.faction];
+            if f.produce.get(&item).is_some_and(|w| *w < 0) {
+                return Err(format!("your people's voice wants less {} gathered, so they would quit within the hour", content.item_name(&item)));
+            }
+            if let Some(n) = f.hold.get(&item).filter(|n| f.stockpile.get(&item).copied().unwrap_or(0) >= **n) {
+                return Err(format!("your people's voice would have the store hold about {n} {} and it holds that already, so they would quit within the hour", content.item_name(&item)));
+            }
             // A full store takes nothing more: Mordekai sent his knights for bones four times and each time
             // they stopped within the hour, never told why (session 315).
             if crate::creatures::no_room(world, content, &c.faction, &item) {
-                let f = &world.factions[&c.faction];
                 let (n, cap) = (world.stock_held(&c.faction, content), world.stock_capacity(&c.faction, content));
                 let most = f.stockpile.iter().filter(|(k, _)| *k != COINS).max_by_key(|(_, v)| **v).map_or(String::new(), |(k, v)| format!(", most of it {v} {}", content.item_name(k)));
                 return Err(format!("your people's stockpile is full ({n} of {cap} items{most}), so they would quit within the hour: build a storehouse, or use or sell what it holds; a site at home that wants {} takes it past full", content.item_name(&item)));
@@ -17249,6 +17256,24 @@ mod tests {
         w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into(), mend: false }, ..Creature::new(9003, "skeleton", Some(&f), "quarry") });
         crate::creatures::step(&mut w, &c, &mut log);
         assert!(!matches!(&w.creatures.iter().find(|m| m.id == 9003).unwrap().order, Order::Gather { item, .. } if item == "stone"));
+    }
+
+    // Bug (w1, Nov 18 2026): the Brotherhood marked ten goods more and its hands went on gathering salt
+    // and belladonna. Rule: a produce mark sorts the hands again at once; hold stops them at its count.
+    #[test]
+    fn a_produce_mark_resets_hands_and_hold_stops_them() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into(), mend: false }, ..Creature::new(9004, "skeleton", Some(&f), "quarry") });
+        crate::economy::lever(&mut w, &c, &f, "produce", "wood=more", &mut log).unwrap();
+        assert!(matches!(w.creatures.iter().find(|m| m.id == 9004).unwrap().order, Order::Idle));
+        w.factions.get_mut(&f).unwrap().stockpile.insert("stone".into(), 50);
+        crate::economy::lever(&mut w, &c, &f, "produce", "stone=hold", &mut log).unwrap();
+        assert_eq!(w.factions[&f].hold.get("stone"), Some(&50));
+        assert!(crate::creatures::no_room(&w, &c, &f, "stone"));
+        crate::economy::lever(&mut w, &c, &f, "produce", "stone=normal", &mut log).unwrap();
+        assert!(w.factions[&f].hold.is_empty());
     }
 
     // Rule (regions, Nov 8 2026): the engine sets a people's idle labourers to work its production

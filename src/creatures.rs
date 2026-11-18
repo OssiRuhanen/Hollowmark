@@ -23,7 +23,8 @@ pub const STOCK_ENOUGH: u32 = 30;
 pub fn no_room(world: &World, content: &Content, fid: &str, item: &str) -> bool {
     world.factions.get(fid).is_some_and(|f| {
         let wanted = world.places[&f.home].sites.iter().any(|s| s.faction.as_deref() == Some(fid) && s.needed.contains_key(item));
-        let enough = content.items.get(item).is_some_and(|d| d.drawn) && f.stockpile.get(item).copied().unwrap_or(0) >= STOCK_ENOUGH;
+        let held = f.stockpile.get(item).copied().unwrap_or(0);
+        let enough = (content.items.get(item).is_some_and(|d| d.drawn) && held >= STOCK_ENOUGH) || f.hold.get(item).is_some_and(|n| held >= *n);
         !wanted && (enough || world.stock_held(fid, content) >= world.stock_capacity(fid, content))
     })
 }
@@ -118,7 +119,7 @@ pub fn work_view(world: &World, content: &Content, fid: &str) -> serde_json::Val
         let want = f.produce.get(&item).copied().unwrap_or(0);
         let held = f.stockpile.get(&item).copied().unwrap_or(0);
         let full = no_room(world, content, fid, &item);
-        (-want, held, json!({"item": item, "held": held, "want": want, "works": works, "at": place, "hours": h, "hands": hands(&item), "full": full}))
+        (-want, held, json!({"item": item, "held": held, "want": want, "hold": f.hold.get(&item), "works": works, "at": place, "hours": h, "hands": hands(&item), "full": full}))
     }).collect();
     gather.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
     // Each kind's keep a day and the days its people's stores and treasury bear it (masters pay first).
@@ -1271,17 +1272,19 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 let done = mend && m.faction.as_deref().is_some_and(|f| world.factions[f].stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH);
                 let can = |r: &Resource| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill));
                 let dry = m.place == place && world.places[&place].resources.iter().filter(|r| can(r)).all(|r| r.def.stock < 1.0);
-                // A spent source sends no one on after a good its people's voice wants less of: the
-                // Brotherhood set stone -1 and held 1,219, yet Velora's five quarrymen went from pit to
-                // pit after it (w1, session 1671, chat note 452.1); they idle, and find_work sets them
-                // to what is wanted.
-                let less = dry && m.faction.as_deref().is_some_and(|f| world.factions[f].produce.get(&item).is_some_and(|w| *w < 0));
+                // No one goes on after a good its people's voice wants less of: the Brotherhood set stone
+                // -1 and held 1,219, yet Velora's five quarrymen went from pit to pit after it (w1, session
+                // 1671, chat note 452.1); they idle, and find_work sets them to what is wanted.
+                // The voice's less stops them at once, not only at a spent source (the user, Nov 18 2026:
+                // the panel's − changed nothing one could see while the hands went on).
+                let less = !mend && m.faction.as_deref().is_some_and(|f| world.factions[f].produce.get(&item).is_some_and(|w| *w < 0));
                 if less {
                     m.order = Order::Idle;
-                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the source is spent and its people want less of it.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
+                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: its people want less of it.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if done || m.faction.as_deref().is_some_and(|f| no_room(world, content, f, &item)) {
                     m.order = if mend { Order::Mend } else { Order::Idle };
-                    let why = if done { "the stockpile holds enough; it goes back to mending" } else if mend { "the stockpile is full; it goes back to mending" } else { "the stockpile is full" };
+                    let held = m.faction.as_deref().is_some_and(|f| world.factions[f].hold.get(&item).is_some_and(|n| world.factions[f].stockpile.get(&item).copied().unwrap_or(0) >= *n));
+                    let why = if done { "the stockpile holds enough; it goes back to mending" } else if mend { "the stockpile is full; it goes back to mending" } else if held { "the stockpile holds what its people would keep of it" } else { "the stockpile is full" };
                     log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: {why}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if m.place != place {
                     travel(world, &mut m, &place);

@@ -1062,17 +1062,39 @@ pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: 
             }
             format!("give wagon {id} more {b} ({})", content.bag_text(&need))
         }
-        // What its works make more or less of ("iron_ore=more", "wood=less", "wheat=normal"): the engine
-        // sets its labourers to work by it.
+        // What its works make more or less of ("iron_ore=more", "wood=less", "wheat=normal"), or hold at a
+        // count ("stone=hold", at what the store holds now, or "stone=hold 300"): the engine sets its
+        // labourers to work by it.
         "produce" => {
             let item = actions::find_item(content, a);
             if !content.items.contains_key(&item) {
                 return Err(format!("no good called {a}"));
             }
-            let want = match b.as_str() { "more" => 1, "less" => -1, "normal" => 0, _ => return Err("how is more, less or normal".into()) };
             let f = world.factions.get_mut(fid).unwrap();
+            let held = f.stockpile.get(&item).copied().unwrap_or(0);
+            let (want, hold) = match b.split_whitespace().collect::<Vec<_>>()[..] {
+                ["more"] => (1, None),
+                ["less"] => (-1, None),
+                ["normal"] => (0, None),
+                ["hold"] => (0, Some(held)),
+                ["hold", n] => (0, Some(n.parse::<u32>().map_err(|_| format!("hold takes a count, not {n}"))?)),
+                _ => return Err("how is more, hold (a count), less or normal".into()),
+            };
             if want == 0 { f.produce.remove(&item); } else { f.produce.insert(item.clone(), want); }
-            format!("have its works make {b} {}", content.item_name(&item))
+            match hold { Some(n) => f.hold.insert(item.clone(), n), None => f.hold.remove(&item) };
+            // Its hands are sorted again at once, the wanted first: a mark that waits for the store to fill
+            // changed nothing one could see (the user, Nov 18 2026: the Brotherhood marked ten goods more,
+            // and its eleven hands gathered salt and belladonna). Mending hands keep at it.
+            let more: Vec<String> = f.produce.iter().filter(|(_, w)| **w > 0).map(|(k, _)| k.clone()).collect();
+            for m in world.creatures.iter_mut().filter(|m| m.faction.as_deref() == Some(fid)) {
+                if matches!(&m.order, Order::Gather { item: i, mend: false, .. } if !more.contains(i)) {
+                    m.order = Order::Idle;
+                }
+            }
+            match hold {
+                Some(n) => format!("have its store hold about {n} {} and no more", content.item_name(&item)),
+                None => format!("have its works make {b} {}", content.item_name(&item)),
+            }
         }
         // What its builders should raise next ("watchtower=want", "=off"): read by its builders at night.
         "build" => {

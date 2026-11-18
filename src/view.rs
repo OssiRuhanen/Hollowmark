@@ -3759,7 +3759,8 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
             let _ = write!(s, " They could work {}.", could.into_iter().take(3).map(|(_, t)| t).collect::<Vec<_>>().join(", or "));
         }
     }
-    let wish: Vec<String> = f.produce.iter().map(|(i, w)| format!("{} {}", if *w > 0 { "more" } else { "less" }, content.item_name(i))).collect();
+    let mut wish: Vec<String> = f.produce.iter().map(|(i, w)| format!("{} {}", if *w > 0 { "more" } else { "less" }, content.item_name(i))).collect();
+    wish.extend(f.hold.iter().map(|(i, n)| format!("about {n} {} and no more", content.item_name(i))));
     if !wish.is_empty() {
         let _ = write!(s, " The voice would have them make {}.", wish.join(", "));
     }

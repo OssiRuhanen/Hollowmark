@@ -45,7 +45,7 @@ function realmEconomy(fid, f) {
 
 // A people's hands (the user, Nov 16 2026: a window to steer the workers, so they do not just vanish):
 // who leaves at dawn and why, each kind's work and keep, and the goods its labourers gather, in the
-// order idle ones take them; + and − are the produce lever.
+// order idle ones take them; ▲ 🔒 ▼ are the produce lever.
 function realmWorkers(fid, f) {
   const wv = f.work_view || {}, mine = state.creatures.filter((m) => m.faction === fid);
   const leaves = (wv.leaves || []).map((t) => `<li>${esc(t)}</li>`).join("");
@@ -60,15 +60,19 @@ function realmWorkers(fid, f) {
   const coin = wv.coins_a_day ? ` · 💰 hired hands take <b>${wv.coins_a_day}</b> coins a day; treasury and masters hold ${wv.purse}, ${wv.coin_days} days (under ${wv.reserve_days}, the newest leaves)` : "";
   const find = (realm.find || "").trim().toLowerCase(), all = wv.gather || [], goods = find ? all.filter((g) => gname(g.item).toLowerCase().includes(find)) : all;
   const next = all.find((g) => !g.full && g.want >= 0 && (g.works || g.hours <= wv.reach || g.want > 0));
+  // Marked as skills are (the user, Nov 18 2026): ▲ more, 🔒 hold at what the store holds now, ▼ less; a
+  // click on the lit one sets it back to normal. Shown as set till the next hour takes it up.
   const rows = goods.map((g) => {
-    const btn = (how, v, text) => `<button class="${g.want === v ? "on" : ""}" data-act="produce" data-arg="${esc(g.item)}=${how}">${text}</button>`;
-    const where = `${esc(g.at)} · ${g.hours}h${g.works ? " · your works" : g.hours > wv.reach && g.want <= 0 ? ` <span class="muted">(past ${wv.reach}h: only on +)</span>` : ""}`;
-    return `<tr><td>${g === next ? "→ " : ""}${esc(gname(g.item))}</td><td>${g.held}${g.full ? ` <span class="muted">full</span>` : ""}</td><td>${where}</td><td>${g.hands || ""}</td><td class="pick3">${btn("less", -1, "−")}${btn("normal", 0, "·")}${btn("more", 1, "+")}</td></tr>`;
+    const key = `produce:${realm.fid}:${g.item}`, now = shownSet(key, g.want > 0 ? "more" : g.want < 0 ? "less" : g.hold != null ? "hold" : "normal");
+    const btn = (how, text, tip) => `<button class="${now === how ? "on" : ""}" data-act="produce" data-arg="${esc(g.item)}=${now === how ? "normal" : how}" title="${now === how ? "back to normal" : tip}">${text}</button>`;
+    const where = `${esc(g.at)} · ${g.hours}h${g.works ? " · your works" : g.hours > wv.reach && now !== "more" ? ` <span class="muted">(past ${wv.reach}h: only on ▲)</span>` : ""}`;
+    const held = `${g.held}${g.hold != null && now === "hold" ? ` <span class="muted">/ ${g.hold}</span>` : ""}${g.full ? ` <span class="muted">${g.hold != null && g.held >= g.hold ? "held" : "full"}</span>` : ""}`;
+    return `<tr><td>${g === next ? "→ " : ""}${esc(gname(g.item))}</td><td>${held}</td><td>${where}</td><td>${g.hands || ""}</td><td class="pick3">${btn("more", "▲", "more: idle hands take it first, from any distance")}${btn("hold", "🔒", `hold: gather only while the store holds under ${g.held}`)}${btn("less", "▼", "less: no hand gathers it, and those at it stop")}${pendingNote(key)}</td></tr>`;
   }).join("");
   const finder = all.length > 8 ? `<div class="row"><input name="find" data-input="find" placeholder="Find a good…" value="${esc(realm.find || "")}" autocomplete="off"> <span class="muted">${find ? `${goods.length} of ${all.length}` : `${all.length} goods`}</span></div>` : "";
   return `${warn}<p>🏠 Lodging <b>${wv.count ?? mine.length}</b> of ${wv.lodging ?? "?"}${coin}</p>
     ${kinds ? `<table class="grid"><tr><th>hands</th><th>doing</th><th>keep each a day</th><th>stores keep them</th></tr>${kinds}</table>` : `<p class="muted">Your people keeps no hands: a builder hires them (hired hands, quarrymen), others raise, swear or tame them.</p>`}
-    <h4>Gathering <span class="muted">idle labourers take the top (→): what you want more of, then what the store holds least of, within ${wv.reach ?? 8}h of home; they gather till the store is full</span></h4>
+    <h4>Gathering <span class="muted">idle labourers take the top (→): ▲ what you want more of, then what the store holds least of, within ${wv.reach ?? 8}h of home; they gather till the store is full, or 🔒 holds what it held when marked; ▼ none gathers. A mark sets your hands to work again at once</span></h4>
     ${finder}${rows ? `<table class="grid"><tr><th></th><th>in store</th><th>nearest</th><th>hands</th><th>gather</th></tr>${rows}</table>` : all.length ? `<p class="muted">No good by that name.</p>` : `<p class="muted">None of your hands gathers.</p>`}`;
 }
 
@@ -407,6 +411,7 @@ function realmClick(e) {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const act = b.dataset.act, arg = b.dataset.arg || "", row = b.closest(".row") || b.closest(".unit") || $("#realm"), val = (name) => row.querySelector(`[name=${name}]`)?.value ?? "";
+  if (act === "produce") { const [item, how] = arg.split("="); pendingSet(`produce:${realm.fid}:${item}`, how); }
   if (act === "produce" || act === "build" || act === "trade" || act === "route" || act === "wagon" || act === "spy") return realmSend(act, arg);
   if (act === "course") return realmSend("course", val("course").trim());
   if (act === "levy") return (async () => { for (const i of row.querySelectorAll("input")) if (i.value !== i.dataset.was) await realmSend("levy", `${i.name}=${i.value}`); })();

@@ -534,6 +534,10 @@ pub struct Faction {
     /// sets its labourers to work by it (regions, Nov 8 2026).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub produce: BTreeMap<String, i8>,
+    /// What the voice would have its store hold at about this many and no more, by item: its labourers
+    /// gather it only while the store holds fewer (the user, Nov 18 2026: more, hold, less, as skills have).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hold: BTreeMap<String, u32>,
     /// What the voice would have its builders raise next (building kinds, at most BUILD_WISHES): its
     /// builders read it at night (the user, Nov 16 2026: a buildings window with recommended ones).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2220,6 +2224,7 @@ impl World {
                         wish: BTreeMap::new(),
                         toward: BTreeMap::new(),
                     produce: BTreeMap::new(),
+                    hold: BTreeMap::new(),
                     build: vec![],
                     wagons: vec![],
                     trade: BTreeMap::new(),
@@ -3845,6 +3850,7 @@ impl World {
                     wish: BTreeMap::new(),
                     toward: BTreeMap::new(),
                     produce: BTreeMap::new(),
+                    hold: BTreeMap::new(),
                     build: vec![],
                     wagons: vec![],
                     trade: BTreeMap::new(),
