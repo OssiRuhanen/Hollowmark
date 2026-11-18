@@ -443,7 +443,7 @@
     "militia": { "name": "militia", "strength": 10, "carry": 6, "gather_rate": 0.4, "upkeep": { "bread": 1 }, "upkeep_or": [{ "coins": 4 }], "remains": { "hardened_spear": 1 } },
     "watchman": { "name": "watchman", "strength": 11, "carry": 6, "gather_rate": 0.3, "upkeep": { "bread": 1 }, "upkeep_or": [{ "coins": 4 }], "remains": { "hardened_spear": 1, "lantern": 1 } },
     "archer": { "name": "archer", "strength": 14, "carry": 6, "gather_rate": 0.4, "upkeep": { "bread": 1 }, "upkeep_or": [{ "coins": 4 }], "remains": { "longbow": 1 } },
-    "man_at_arms": { "name": "man-at-arms", "strength": 20, "carry": 6, "gather_rate": 0.3, "upkeep": { "bread": 1, "coins": 2 }, "upkeep_or": [{ "garrison_biscuit": 1, "coins": 1 }, { "coins": 6 }], "remains": { "sword": 1, "mail": 1 } },
+    "man_at_arms": { "name": "man-at-arms", "strength": 20, "carry": 6, "gather_rate": 0.3, "upkeep": { "bread": 1, "coins": 2 }, "upkeep_or": [{ "garrison_biscuit": 1, "coins": 1 }, { "coins": 6 }], "remains": { "sword": 1, "brigandine": 1 } },
     "rider": { "name": "rider", "strength": 26, "carry": 8, "gather_rate": 0.3, "upkeep": { "bread": 1, "wheat": 2 }, "upkeep_or": [{ "coins": 8 }], "remains": { "horse": 1, "sword": 1 } },
     "hired_hand": { "name": "hired hand", "strength": 4, "carry": 10, "gather_rate": 0.9, "upkeep": { "bread": 1 }, "upkeep_or": [{ "coins": 4 }], "remains": { "sickle": 1 }, "gathers": ["farming", "foraging", "woodcutting", "fishing", "digging", "mining", "herbalism", "beekeeping", "husbandry", "poisoning"] },
     "sworn_lance": { "name": "Free Company lance", "strength": 22, "carry": 6, "gather_rate": 0.3, "upkeep": { "coins": 10 }, "remains": { "sword": 1, "leather_armor": 1 } },
