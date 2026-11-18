@@ -584,7 +584,14 @@
     "id": "no_awake_line",
     "born": 1661,
     "note": "A cut of the tiredness line (session 1661): 'Awake 17h: past 18h you will work slower. Sleep mends it; at 72h you drop asleep wherever you are.' stands in every day prompt, while the sleep option already names the hours awake and what a sleep rests ('sleep in your people's hideout: 12h rests only 16 of your 17h awake'); 61 sleep and 28 rest choices in 1,457, idle 14.5% in plain. Does the day play as well without it, and shorter?",
-    "cut": ["Awake "]
+    "cut": ["Awake "],
+    "ended": "even (mixed): idle 13.7% vs plain 16.9% (-3.2), deeds 41.0% vs 40.6%, but failed 9.8% vs 7.6% (+2.2), with others 33.2% vs 34.4%, 1% shorter (not 5%), 3,147 decisions (session 1672); fewer idle hours bought with more failures"
+  },
+  {
+    "id": "no_professions_line",
+    "born": 1672,
+    "note": "A cut of the professions line (session 1672): 'Your professions: beekeeper and carpenter; anything else you may do and learn as well.' heads every day's options, while the night already plans by trade and the day lists 'craft in your trade by its id' under it; professions give a direction, not a bonus. Does the day play as well without it, and shorter?",
+    "cut": ["Your professions: "]
   },
   {
     "id": "dark_and_day",
