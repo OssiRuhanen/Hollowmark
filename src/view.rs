@@ -2473,6 +2473,85 @@ pub fn work_offers(world: &World, content: &Content, c: &Character) -> String {
     format!("Work offered you, awaiting your answer: {}. Their pass keeps you safe on their land while the work lasts: none of them may lay hands on you there, nor you on them. Take it up (plan the road and the work) or turn it down (say why in your plan).\n", list.join("; "))
 }
 
+/// Who needs whom, said at night where plans are made (the user, Nov 15 2026: specialisation and
+/// cooperation through needs; failure hints named makers only by day, at the moment of failure).
+/// A master (best trade skill 40+) hears the best work of their trade they lack goods for and who
+/// they know that makes or keeps each; a maker hears who wants what they make.
+pub fn chain_lines(world: &World, content: &Content, c: &Character) -> String {
+    let mut s = String::new();
+    let top = actions::top_skills(c);
+    let may = |o: &Character, r: &crate::content::RecipeDef| r.creature.is_none() && skill_level(o, &r.skill) >= r.min_skill && (r.species.is_empty() || r.species.contains(&o.species)) && (r.factions.is_empty() || r.factions.contains(&o.faction));
+    let mine: Vec<&crate::content::RecipeDef> = content.recipes.values().filter(|r| top.contains(&&r.skill) && r.min_skill >= 10 && may(c, r)).collect();
+    if mine.is_empty() {
+        return s;
+    }
+    let makes = |o: &Character, k: &str| content.recipes.values().filter(|r| r.outputs.contains_key(k) && may(o, r)).map(|r| (skill_level(o, &r.skill), r.skill.as_str())).max();
+    // Those one knows: one's own people, and whoever one has a word on.
+    let known: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id && (o.faction == c.faction || c.mind.relations.contains_key(&o.id))).collect();
+    let foe = |fid: &str| world.is_hostile(fid, &c.faction);
+    // "Seraphine Voss [seraphine_]", not her title too: the line stays short.
+    let bare = |n: &str| n.split(" — ").next().unwrap_or(n).to_string();
+    let best = top.iter().map(|k| skill_level(c, k)).max().unwrap_or(0);
+    if best >= 40 {
+        // What one has to hand at night: pack, home and one's people's store.
+        let mut have = actions::own_goods(world, c);
+        if let Some(f) = world.factions.get(&c.faction) {
+            for (k, v) in &f.stockpile {
+                crate::state::bag_add(&mut have, k, *v);
+            }
+        }
+        let pick = mine.iter().filter_map(|r| {
+            let lack: Vec<(&String, u32)> = r.inputs.iter().filter(|(k, n)| *k != COINS && have.get(*k).copied().unwrap_or(0) < **n && makes(c, k).is_none()).map(|(k, n)| (k, *n)).collect();
+            if lack.is_empty() {
+                return None;
+            }
+            let ways: Vec<String> = lack.iter().map(|(k, n)| {
+                let mut who: Vec<(u32, String)> = known.iter().filter_map(|o| makes(o, k).map(|(l, sk)| (l, format!("{} [{}] {sk} {l}", bare(&o.name), o.id)))).collect();
+                who.sort_by(|a, b| b.0.cmp(&a.0));
+                let mut by: Vec<String> = who.into_iter().take(2).map(|w| w.1).collect();
+                if let Some((o, m)) = world.factions.iter().filter(|(fid, o)| **fid != c.faction && !foe(fid) && world.knows_way(&c.id, &o.home)).filter_map(|(_, o)| Some((o, *o.stockpile.get(*k).filter(|m| **m >= *n)?))).max_by_key(|x| x.1) {
+                    by.push(format!("{} keeps {m}", o.name));
+                }
+                (by.len(), format!("{n} {} ({})", content.item_name(k), by.join(", ")))
+            }).filter(|(n, _)| *n > 0).map(|x| x.1).collect();
+            (ways.len() == lack.len()).then_some((r.min_skill, r.outputs.keys().map(|k| actions::going_price(world, content, k)).sum::<u32>(), r, ways))
+        }).max_by_key(|x| (x.0, x.1));
+        if let Some((_, _, r, ways)) = pick {
+            let id = content.recipes.iter().find(|(_, x)| std::ptr::eq(*x, *r)).map_or("", |x| x.0.as_str());
+            let _ = writeln!(s, "Your best work wanting others' hands: {id} ({} {}) lacks {}. Order it of them or strike a trade in talk; do not go without or fetch it all yourself.", r.skill, r.min_skill, ways.join("; "));
+        }
+    }
+    // Who wants what one makes: board orders anywhere, and the needs one's own people and those met
+    // lately fell short of today.
+    // What one's trade gathers counts too: the open board orders in w1 were for flax and herbs (Nov 15 2026).
+    let can = |k: &str| mine.iter().any(|r| r.outputs.contains_key(k)) || world.places.values().any(|p| p.resources.iter().any(|r| r.def.item == k && top.contains(&&r.def.skill)));
+    let mut want: Vec<(u32, String)> = world.orders.iter().filter(|o| o.maker.is_empty() && !o.ready && o.by != c.id && can(&o.item))
+        .map(|o| (o.pay, format!("{} [{}] {} {} for {}c (order #{} at {})", bare(&world.char_name(&o.by)), o.by, o.count, content.item_name(&o.item), o.pay, o.id, world.place_name(&o.place)))).collect();
+    let near = |o: &Character| o.faction == c.faction || c.mind.last_talk.get(&o.id).is_some_and(|t| world.tick < t + 24);
+    for o in known.iter().filter(|o| near(o)) {
+        let mut short: BTreeSet<String> = BTreeSet::new();
+        for f in o.thoughts.iter().filter(|t| world.tick < t.tick + 24).filter_map(|t| t.failed.as_deref()) {
+            let Some(rest) = f.split("missing ").nth(1) else { continue };
+            let rest = rest.split(';').next().unwrap_or_default().split(" even counting").next().unwrap_or_default();
+            for part in rest.split(", ") {
+                let Some((n, name)) = part.split_once(' ') else { continue };
+                if let (Ok(n), Some(k)) = (n.parse::<u32>(), content.items.iter().find(|(_, d)| d.name == name).map(|x| x.0)) {
+                    if can(k) && short.insert(k.clone()) {
+                        let p = actions::going_price(world, content, k);
+                        want.push((p * n, format!("{} [{}] lacked {n} {} today (going {p}c each)", bare(&o.name), o.id, content.item_name(k))));
+                    }
+                }
+            }
+        }
+    }
+    if !want.is_empty() {
+        want.sort_by(|a, b| b.0.cmp(&a.0));
+        let list: Vec<String> = want.into_iter().take(3).map(|w| w.1).collect();
+        let _ = writeln!(s, "Wanted of your trade: {}. Make or gather it and deliver, or offer it to them in talk.", list.join("; "));
+    }
+    s
+}
+
 /// The character's secret aim, for their own prompts only.
 pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
@@ -3261,6 +3340,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
     }
     s.push_str(&work_offers(world, content, c));
+    s.push_str(&chain_lines(world, content, c));
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, false));
     s.push_str(&patrol_line(world, content, c, false));
