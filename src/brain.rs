@@ -593,7 +593,7 @@ pub struct OpenAi {
     out: AtomicBool,
 }
 
-/// Dollars per million tokens: input, cached input, output (gpt-6.1-sol's list price, Nov 2026; gpt-6.2-sol costs the same).
+/// Dollars per million tokens: input, cached input, output (gpt-6.1-sol's list price, Nov 2026).
 fn oai_price(_model: &str) -> (f64, f64, f64) {
     (2.0, 0.10, 10.0)
 }

@@ -44,7 +44,7 @@ The report's `Finished` counts come from completed events.
   choice, arguments and a short in-character reason. Default model: Luna.
 - **Night (22:00)**: everyone sleeps. Each character reflects on the day
   (memories, relations, knowledge, lessons) and writes goals with concrete
-  targets and a plan for tomorrow. Default model: Sol (`gpt-6.2-sol`).
+  targets and a plan for tomorrow. Default model: Sol (`gpt-6.1-sol`).
 - **Goals drive hints.** Goal targets (`build`, `craft`, `have`) are turned
   into "you still need X; get it at Y" lines in the day view.
 - **Conversations** happen inside one tick (up to six lines). Deals are then

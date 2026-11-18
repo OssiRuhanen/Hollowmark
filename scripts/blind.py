@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Blind comparison of day decisions: w1's real prompts, the decision Luna made then, and the one
 another model makes now, judged unseen (in random order) by a third model.
-Usage: scripts/blind.py <out.jsonl> [--model local:qwen36-35b-a3b] [--reasoning low] [--judge gpt-6.2-sol] [--n 240] [--world worlds/w1] [--sessions 12]
+Usage: scripts/blind.py <out.jsonl> [--model local:qwen36-35b-a3b] [--reasoning low] [--judge gpt-6.1-sol] [--n 240] [--world worlds/w1] [--sessions 12]
 HOLLOWMARK_LOCAL_PARAMS='{"temperature": 0.7}' tries other sampling on a local model.
 Answers and verdicts are kept in out.jsonl, so a run resumes where it stopped. The summary at the
 end counts the verdicts; read out.jsonl for the reasons."""
@@ -61,7 +61,7 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("out")
     a.add_argument("--model", default="local:qwen36-35b-a3b")
-    a.add_argument("--judge", default="gpt-6.2-sol")
+    a.add_argument("--judge", default="gpt-6.1-sol")
     a.add_argument("--n", type=int, default=240)
     a.add_argument("--world", default="worlds/w1")
     a.add_argument("--sessions", type=int, default=12)
