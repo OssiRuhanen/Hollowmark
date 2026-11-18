@@ -1180,7 +1180,13 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 } else if def.aggressive && rng.gen_bool(AMBUSH) {
                     // A beast leaves the senseless lie: a troll felled Mordekai six times in a day at the
                     // Deep Stair, each fall keeping him down for the next, so he never woke to flee (w1, session 261).
-                    let near: Vec<String> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c) && !kin(c) && !actions::senseless(c) && !crate::wyrm::is(c)).map(|c| c.id.clone()).collect();
+                    let all: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c) && !kin(c) && !actions::senseless(c) && !crate::wyrm::is(c)).collect();
+                    // Jaquki's march-mantle (session 1691): the living lying in wait pass its wearer over; the dead do not.
+                    let (hid, near): (Vec<&Character>, Vec<&Character>) = all.into_iter().partition(|c| def.species.is_empty() && actions::mantle(c, content).is_some());
+                    let (hid, near): (Vec<String>, Vec<String>) = (hid.iter().map(|c| c.id.clone()).collect(), near.iter().map(|c| c.id.clone()).collect());
+                    for h in &hid {
+                        actions::wear(world, content, h, Some("mantle"), log);
+                    }
                     if let Some(v) = near.choose(&mut rng) {
                         fight_wild(world, content, id, v, true, log);
                     }

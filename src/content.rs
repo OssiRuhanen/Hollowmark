@@ -343,6 +343,9 @@ pub struct ItemDef {
     /// Carried, a war swarm loosed here does not sting one or drive one off.
     #[serde(default)]
     pub veils: bool,
+    /// Carried, the living that lie in wait at a place (bandits, beasts) pass one over; worn by it.
+    #[serde(default)]
+    pub cloaks: bool,
     /// Carried while gathering at its `skills`, only (1 - this) of what one takes is drawn from
     /// the land's stock: smoked bees leave the brood and rebuild (Adanneon's smoker, session 925,
     /// when the wild comb was stripped and nine pressings failed for want of it).
@@ -2314,6 +2317,7 @@ impl Content {
             let carry = if i.audits { format!("{carry}; carried, investigating works out an unseen theft from you or your people's store this week wherever you stand, not only where it was done") } else { carry };
             let carry = if i.attests { format!("{carry}; carried, a notice where you stand or a bird's message to you under a counterfeit seal shows whose hand truly wrote it, and a forged letter's amends do not take") } else { carry };
             let carry = if i.veils { format!("{carry}; carried, a war swarm does not sting you or drive you off") } else { carry };
+            let carry = if i.cloaks { format!("{carry}; worn, bandits and beasts lying in wait pass you over (not the dead)") } else { carry };
             let carry = if i.spares > 0.0 { format!("{carry}; carried, of what you gather by it only {:.0}% is drawn from the land, the rest grows back", (1.0 - i.spares) * 100.0) } else { carry };
             let carry = if i.pries > 0.0 { format!("{carry}; carried, prying into someone succeeds +{:.0}% likelier{}", i.pries * 100.0, if i.hushed { ", and a failed pry is never caught" } else { "" }) } else { carry };
             let carry = if i.charm > 0 { format!("{carry}; dabbed on as you open a talk, +{} charisma in its persuasion roll", i.charm) } else { carry };

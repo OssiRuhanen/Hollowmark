@@ -1906,6 +1906,11 @@ pub fn boots<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> 
         .max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// A mantle carried that the living lying in wait pass over (Jaquki's march-mantle, session 1691).
+pub fn mantle<'a>(c: &Character, content: &'a Content) -> Option<&'a str> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(id, _)| content.items.get_key_value(id.as_str()).filter(|(_, d)| d.cloaks).map(|(k, _)| k.as_str()))
+}
+
 /// What a mount carried in the pack does, for a tame label: " that carries you 2.5x as fast as you walk".
 pub fn ride_text(i: &crate::content::ItemDef) -> String {
     if i.work > 1.0 && i.skills.iter().any(|s| s == "travel") { format!(" that carries you {}x as fast as you walk", i.work) } else { String::new() }
@@ -2099,6 +2104,7 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
         Some("light") => lamp(c, content).filter(|_| in_the_dark(world, c)).map(|l| l.0).into_iter().collect(),
         Some("pry") => ear(c, content).map(|t| t.0).into_iter().collect(),
         Some("tame") => halter(c, content).map(|t| t.0).into_iter().collect(),
+        Some("mantle") => mantle(c, content).into_iter().collect(),
         Some("deft") => gloves(c, content).map(|t| t.0).into_iter().collect(),
         Some("litter") => c.inventory.keys().filter_map(|k| content.items.get_key_value(k)).filter(|(_, d)| d.mends > 0.0).max_by(|a, b| a.1.mends.total_cmp(&b.1.mends)).map(|(id, _)| id.as_str()).into_iter().collect(),
         Some(s) if content.items.contains_key(s) => vec![s],
