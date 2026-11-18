@@ -1776,8 +1776,9 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
         for (k, n) in items.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.credence > 0.0)) {
             bag_take(&mut t.inventory, k, *n);
         }
+        let cap = if items.keys().any(|k| content.items.get(k).is_some_and(|d| d.embassy)) { INNER } else { crate::state::TRUSTED };
         let s = world.characters.get_mut(from).unwrap().trust.entry(theirs.clone()).or_default();
-        *s = s.max((*s + credence).min(crate::state::TRUSTED));
+        *s = s.max((*s + credence).min(cap));
     }
     // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
     if !world.contracts.iter().any(|k| k.status != Deal::Fulfilled && k.debtor == from && k.creditor == to) {
@@ -23577,6 +23578,10 @@ mod tests {
         hand_over(&mut w, &c, "edda", &host, &Bag::from([("credence_letter".to_string(), 5)]), &mut log).unwrap();
         assert_eq!(w.characters["edda"].trust[&place], TRUSTED);
         assert_eq!(w.characters[&host].inventory.get("credence_letter").copied().unwrap_or(0), 0);
+        // An embassy patent (court 10) goes on past trusted, but no further than the inner circle.
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "embassy_patent", 3);
+        hand_over(&mut w, &c, "edda", &host, &Bag::from([("embassy_patent".to_string(), 3)]), &mut log).unwrap();
+        assert_eq!(w.characters["edda"].trust[&place], INNER);
     }
 
     // Rule: a ring is a love token: kept by its receiver, it wins trust past a fair word, but only to fondness.

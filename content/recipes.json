@@ -389,6 +389,7 @@
   "kiln_garrison_biscuit": {"inputs": {"wheat": 12, "salt": 2, "hoops": 1}, "outputs": {"garrison_biscuit": 8}, "hours": 3, "skill": "farming", "station": "farm", "min_skill": 40, "path_rank": 10},
   "kiln_sun_loaf": {"inputs": {"sunwheat": 1, "wheat": 20, "honey": 2, "linen": 1}, "outputs": {"sun_loaf": 12}, "hours": 4, "skill": "farming", "station": "farm", "min_skill": 80, "path_rank": 15},
   "seal_credence": {"inputs": {"parchment": 2, "grave_gold": 1}, "outputs": {"credence_letter": 2}, "hours": 2, "skill": "performing", "min_skill": 40, "path_rank": 5},
+  "seal_embassy_patent": {"inputs": {"credence_letter": 1, "gold_ring": 1, "silk": 1}, "outputs": {"embassy_patent": 1}, "hours": 3, "skill": "performing", "min_skill": 60, "path_rank": 10},
   "pack_stockfish_tun": {"inputs": {"stockfish": 24, "plank": 4, "hoops": 2}, "outputs": {"stockfish_tun": 1}, "hours": 3, "skill": "fishing", "station": "shipyard", "min_skill": 25, "path_rank": 10},
   "kindle_witchlight": {"inputs": {"candle": 2, "salt": 1}, "outputs": {}, "rite": {"watch": 12}, "hours": 1, "skill": "magery"},
   "chant_green_word": {"inputs": {"candle": 2, "herbs": 3}, "outputs": {}, "rite": {"quicken": 20}, "hours": 2, "skill": "magery", "min_skill": 15},

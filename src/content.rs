@@ -232,6 +232,11 @@ pub struct ItemDef {
     /// first opening: four peoples were made for court and nothing on it opened (wake 1657).
     #[serde(default)]
     pub credence: f32,
+    /// Its credence reaches past trusted to the inner circle (court 10, wake 1684): the Pact stood
+    /// at court 5 with performers of 84-90 and its letters went to the market, as trusted was all
+    /// they could win and what an envoy learns of a people's council needs the inner circle.
+    #[serde(default)]
+    pub embassy: bool,
     /// A treasure: kept in a people's store it adds its worth to their renown. Masterworks like the
     /// pearl coronet and the carved rood had no use but the caravan's price, and no master made them.
     #[serde(default)]
@@ -2299,7 +2304,8 @@ impl Content {
             // A gold ring read only "for set_garnet_ring, set_toadstone_ring" (session 1630).
             " (a love token: given or sent by bird, its receiver trusts you more, up to fondness, and keeps it)".to_string()
         } else if i.credence > 0.0 {
-            format!(" (given unmasked to one of another people, read and spent: you stand {:.0} better among their people, up to trusted)", i.credence)
+            format!(" (given unmasked to one of another people, read and spent: you stand {:.0} better among their people, up to {})", i.credence,
+                if i.embassy { "their inner circle, so spying there shows their secret allies and council" } else { "trusted" })
         } else if i.stores > 0 {
             format!(" (kept in your people's store, keeps {} of its food from rotting)", i.stores)
         } else if i.work > 0.0 {
