@@ -934,6 +934,11 @@ pub struct BuildingDef {
     /// A market court: each sale from another's stall or pack at its place pays it its fee.
     #[serde(default)]
     pub rent: bool,
+    /// A scour-gate's berths: each level standing draws the merchant fleets once more as often,
+    /// to its harbour before any other, to lie this many days longer a level; its people take a
+    /// tenth of what outsiders sell the fleet there (Artefici's idea, Nov 18 2026).
+    #[serde(default)]
+    pub berths: u32,
     /// Its people see every other people's open motions, who put them and how the ballots stand.
     #[serde(default)]
     pub councils: bool,

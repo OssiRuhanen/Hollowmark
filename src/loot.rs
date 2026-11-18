@@ -106,11 +106,14 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         let text = r.news.replace("{n}", &n.to_string()).replace("{name}", &content.wild[&r.kind].name).replace("{home}", &world.place_name(&home)).replace("{days}", &r.stays_days.to_string());
         log.push_data(tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
+    let harbours: Vec<String> = peopled_homes(world).into_iter().map(|(_, h)| h).filter(|h| coast(world, h)).collect();
+    let gates: u32 = harbours.iter().map(|h| berths(world, content, h)).sum();
+    let best = harbours.iter().map(|h| berths(world, content, h)).max().unwrap_or(0);
+    let harbours: Vec<String> = harbours.into_iter().filter(|h| berths(world, content, h) == best).collect();
     for d in &content.loot.fleets {
-        if !world.fleets.is_empty() || !rng.gen_bool(d.chance.clamp(0.0, 1.0)) {
+        if !world.fleets.is_empty() || !rng.gen_bool((d.chance * (1 + gates) as f64).clamp(0.0, 1.0)) {
             continue;
         }
-        let harbours: Vec<String> = peopled_homes(world).into_iter().map(|(_, h)| h).filter(|h| coast(world, h)).collect();
         let Some(place) = harbours.choose(&mut rng).cloned() else { continue };
         let mut pool: Vec<&String> = d.wants.iter().filter(|k| content.items.contains_key(*k)).collect();
         pool.shuffle(&mut rng);
@@ -119,11 +122,21 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             wants.insert(k.clone(), between(&mut rng, d.most));
             prices.insert(k.clone(), content.items[k].value.max(1) * between(&mut rng, d.times));
         }
-        let until = tick + d.stays_days * 24;
+        let until = tick + (d.stays_days + best as u64) * 24;
         let text = d.news.replace("{place}", &world.place_name(&place)).replace("{until}", &clock(until)).replace("{wants}", &wants_text(content, &wants, &prices));
         log.push(tick, "world_event", Some(&place), &[], text);
         world.fleets.push(Fleet { place, until, wants, prices });
     }
+}
+
+/// Scour-gate berths standing at a harbour, a level each counting.
+fn berths(world: &World, content: &Content, place: &str) -> u32 {
+    world.places.get(place).map_or(0, |p| p.buildings.iter().map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.berths) * b.level).sum())
+}
+
+/// The people whose scour-gate stands at a harbour, who take its dues.
+fn gate_people(world: &World, content: &Content, place: &str) -> Option<String> {
+    world.places.get(place)?.buildings.iter().find(|b| content.buildings.get(&b.kind).is_some_and(|d| d.berths > 0)).and_then(|b| b.faction.clone())
 }
 
 fn wants_text(content: &Content, wants: &Bag, prices: &Bag) -> String {
@@ -225,6 +238,7 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
     }
     for fi in 0..world.fleets.len() {
         let place = world.fleets[fi].place.clone();
+        let gate = gate_people(world, content, &place);
         let sellers: Vec<String> = world.characters.values().filter(|c| awake_here(c, &place) && world.fleets[fi].wants.keys().any(|k| c.inventory.get(k).is_some_and(|n| *n > 0))).map(|c| c.id.clone()).collect();
         for cid in sellers {
             let f = &mut world.fleets[fi];
@@ -242,8 +256,13 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
                 bag_add(&mut sold, k, n);
             }
             f.wants.retain(|_, n| *n > 0);
-            c.coins += paid;
-            let text = format!("{} sells the merchant fleet at {} {} for {paid} coins.", c.name, world.places[&place].name, content.bag_text(&sold));
+            let due = match &gate { Some(g) if *g != c.faction => paid / 10, _ => 0 };
+            c.coins += paid - due;
+            let mut text = format!("{} sells the merchant fleet at {} {} for {paid} coins.", c.name, world.places[&place].name, content.bag_text(&sold));
+            if let Some(g) = gate.as_ref().filter(|_| due > 0) {
+                world.factions.get_mut(g).unwrap().treasury += due;
+                text = format!("{text} {due} of it are the scour-gate's dues to {}.", world.factions[g].name);
+            }
             log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": paid}));
         }
     }
@@ -317,5 +336,13 @@ mod tests {
         assert_eq!(w.characters[&cid].coins, coins + 2000);
         assert_eq!(w.characters[&cid].inventory["mead"], 10);
         assert!(w.fleets.is_empty(), "sated, it sails");
+        // Rule: another people's scour-gate at the harbour takes a tenth of the sale to its treasury.
+        let other = w.factions.keys().find(|f| **f != fid).unwrap().clone();
+        let treasury = w.factions[&other].treasury;
+        w.places.get_mut(&t.place).unwrap().buildings.push(crate::state::Building { id: 995, kind: "scour_gate".into(), faction: Some(other.clone()), ..Default::default() });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("mead".to_string(), 10)].into(), prices: [("mead".to_string(), 100)].into() });
+        hour(&mut w, &content, &mut Log::default());
+        assert_eq!(w.characters[&cid].coins, coins + 2900);
+        assert_eq!(w.factions[&other].treasury, treasury + 100);
     }
 }
