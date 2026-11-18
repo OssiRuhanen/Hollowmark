@@ -17128,6 +17128,11 @@ mod tests {
         crate::creatures::step(&mut w, &c, &mut log);
         let m = w.creatures.iter().find(|m| m.id == 9002).unwrap();
         assert!(matches!(&m.order, Order::Gather { place, .. } if place != "quarry" && w.places[place].resources.iter().any(|r| r.def.item == "stone" && r.def.stock >= 10.0)));
+        // Bug (w1, session 1671): the Brotherhood set stone -1, yet its quarrymen went on from pit to pit.
+        w.factions.get_mut(&f).unwrap().produce.insert("stone".into(), -1);
+        w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into(), mend: false }, ..Creature::new(9003, "skeleton", Some(&f), "quarry") });
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(!matches!(&w.creatures.iter().find(|m| m.id == 9003).unwrap().order, Order::Gather { item, .. } if item == "stone"));
     }
 
     // Rule (regions, Nov 8 2026): the engine sets a people's idle labourers to work its production

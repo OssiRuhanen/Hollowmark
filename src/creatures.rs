@@ -1264,7 +1264,17 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 // what mending wanted: the Pact's five fetched bones for the wall of skulls, then idled, and
                 // Handyman ordered mending five times in a day, never done (w1, session 1362).
                 let done = mend && m.faction.as_deref().is_some_and(|f| world.factions[f].stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH);
-                if done || m.faction.as_deref().is_some_and(|f| no_room(world, content, f, &item)) {
+                let can = |r: &Resource| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill));
+                let dry = m.place == place && world.places[&place].resources.iter().filter(|r| can(r)).all(|r| r.def.stock < 1.0);
+                // A spent source sends no one on after a good its people's voice wants less of: the
+                // Brotherhood set stone -1 and held 1,219, yet Velora's five quarrymen went from pit to
+                // pit after it (w1, session 1671, chat note 452.1); they idle, and find_work sets them
+                // to what is wanted.
+                let less = dry && m.faction.as_deref().is_some_and(|f| world.factions[f].produce.get(&item).is_some_and(|w| *w < 0));
+                if less {
+                    m.order = Order::Idle;
+                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the source is spent and its people want less of it.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
+                } else if done || m.faction.as_deref().is_some_and(|f| no_room(world, content, f, &item)) {
                     m.order = if mend { Order::Mend } else { Order::Idle };
                     let why = if done { "the stockpile holds enough; it goes back to mending" } else if mend { "the stockpile is full; it goes back to mending" } else { "the stockpile is full" };
                     log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: {why}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
@@ -1273,8 +1283,6 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 // A dry source sends them on to the nearest place that holds some: Nagash's four skeletons
                 // dug Grey Quarry's spent stone for days, and he ordered them there again 7 times (w1, session 682).
                 } else if let Some(next) = {
-                    let can = |r: &Resource| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill));
-                    let dry = world.places[&place].resources.iter().filter(|r| can(r)).all(|r| r.def.stock < 1.0);
                     let far = if dry { world.distances(&m.place, guide(&m)) } else { BTreeMap::new() };
                     far.into_iter().filter(|(p, _)| *p != place && world.places[p].resources.iter().any(|r| can(r) && r.def.stock >= 10.0)).min_by_key(|(_, h)| *h).map(|(p, _)| p)
                 } {
