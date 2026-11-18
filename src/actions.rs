@@ -6609,7 +6609,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
                 // Session 384: Old Hesk asked Petra (4 times), Lyra and Tobias for a ledger board none
                 // of them had, while the Ashford and Vel stockpiles held 36: say where it is to be had.
-                for k in short.keys().filter(|k| *k != COINS && held(k) == 0 && home_holds(world, content, me, k).is_none()) {
+                // Session 1668: Pete, Ted and Jack asked Father Cain, who carried 1, for 3 wax candles 9 times,
+                // told only "ask no more than they carry": name the ways to the rest too.
+                for k in short.keys().filter(|k| *k != COINS && home_holds(world, content, me, k).is_none()) {
                     e += &where_to_get(world, content, me, k, false);
                 }
                 return Err(e);

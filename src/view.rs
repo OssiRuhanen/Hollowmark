@@ -551,6 +551,9 @@ fn source_rank(x: &str) -> u8 {
         // Alban, Corvin and Adanneon asked the empty store for stone 7 times, told first to fire bricks
         // of clay 12h off since the oven was theirs, Gullcliff Mine's 87 stone 2h off cut (session 1482).
         _ if x.starts_with("craft") && x.contains("your trade, the ") => 4,
+        // The Pact failed 18 times for wax candles, sent to piles last seen 86 and 182 days before
+        // (gone), while pour_altar_candles of flax 2h off and pitch of its 300 wood was cut (session 1668).
+        _ if x.starts_with("pick up") && x.contains(" lay there") => 7,
         _ if x.starts_with("craft") => 6,
         _ if here && x.contains("stockpile") => 2,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
@@ -4076,6 +4079,11 @@ mod tests {
         let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
         rank_sources(&w.characters["edda"], &mut src);
         assert!(src[0].starts_with("gather at"), "{src:?}");
+        // Bug: a pile seen 182 days ago outranked the craft that makes it (session 1668).
+        let mut src = vec!["pick up from the ground at The Pearl Shoals (14h away; 40 lay there on Day 6369)".to_string(),
+            "craft pour_altar_candles from 1 flax, 1 pine pitch (nearest flax at Mirelake (2h away; about 11 by now))".to_string()];
+        rank_sources(&w.characters["edda"], &mut src);
+        assert!(src[0].starts_with("craft"), "{src:?}");
     }
 
     // Bug: the store line said "It holds no fish" beside 15 cooked fish it held but did not name,
