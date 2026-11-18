@@ -685,7 +685,14 @@
     "id": "moved_lately",
     "note": "A show (session 1675): 12 of 76 failures were a move made again or undone within hours: Will took back the 20 wheat he had just stored, Roadman took his lamp from the store twice and moved his coins four times, Aki stored the same fish twice, Bob put coins back. The engine keeps each move between pack, store and home six hours and refuses its undoing, but the day never said them; each was learnt only from the failure. One line of what one moved in the last six hours, and when. Do fewer fail, and does the hour go to a deed instead?",
     "show": ["moved_lately"],
-    "born": 1675
+    "born": 1675,
+    "ended": "lost: with others 28.5% vs plain 30.9%, deeds 42.1% vs 40.5%, failed 7.4% vs 7.6%, idle 15.4% vs 15.7% (nothing 2 better), +2% longer, 3,016 decisions (session 1689); its code taken out"
+  },
+  {
+    "id": "voice_wants",
+    "born": 1689,
+    "show": ["voice_wants"],
+    "note": "A show (session 1689): the top failure was 'your people's voice wants less stone gathered' (3 of 53): Velora and Adanneon sent their hands after stone, the minions' option telling them their stores lack it, while the Brotherhood's council had set stone, fish and wheat to less. The voice's more/less/hold stood only in the night's works line and the council's levers. One line, only to those who command hands of their own: what the voice would have its hands gather. Do fewer orders fail, and do the hands go where the people wants?"
   },
   {
     "id": "where_it_sells",

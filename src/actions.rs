@@ -14452,9 +14452,26 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             continue;
         }
         if max == 0 {
+            // A rite whose implement one carries (craft_blocker asks for it) keeps its line short of its
+            // goods, saying what is lacking: the Pact's litter drill left the day whenever bread ran
+            // short, and Bob, carrying litter and salve at the infirmary with 4 of its 6 bread, talked
+            // of "shouldering the litter" with his company for hours instead (session 1689).
+            if r.rite.as_ref().is_some_and(|x| x.with.is_some()) {
+                let lack: Vec<String> = r.inputs.iter().filter(|(k, v)| usable.get(*k).copied().unwrap_or(0) < **v).map(|(k, v)| {
+                    let mut src = crate::view::missing_sources(world, content, c, k);
+                    crate::view::rank_sources(c, &mut src);
+                    format!("{} more {}{}", v - usable.get(k).copied().unwrap_or(0), content.item_name(k), src.first().map_or(String::new(), |s| format!(" ({s})")))
+                }).collect();
+                // Carrying its implement is meaning to work it: ranked with what the plan names.
+                full.push(((false, true, true, false, std::cmp::Reverse(r.min_skill)), rid.as_str(), Choice {
+                    label: format!("craft {rid}: {} -> {}; you lack {}", content.bag_text(&r.inputs), r.rite.as_ref().unwrap().text(), lack.join(", ")),
+                    template: json!({"verb":"craft","recipe":rid,"times":1}),
+                    args: "times",
+                }));
+            }
             continue;
         }
-        let meets_need = r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
+        let meets_need =r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
         // Carrying the inputs no longer earns a line: nine full crafts a prompt (session 466)
         // drew people off their trades; the rest are counted below and made by id.
         let first_work = r.min_skill == 0 && !top.contains(&&r.skill) && trade.contains(&r.skill) && r.outputs.keys().any(|k| scarce(k));

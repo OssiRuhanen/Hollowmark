@@ -1609,20 +1609,17 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
-/// What one moved between pack, store and home in the last hours (code variant moved_lately, Nov 18
-/// 2026): 12 of session 1675's 76 failures were a move made again or undone (Will took back the
-/// wheat he stored, Roadman his lamp twice and his coins four times, Aki stored fish twice), each
-/// learnt only from the failure. The engine keeps these moves six hours; the day never said them.
-fn moved_lately(world: &World, content: &Content, c: &Character) -> String {
-    let mut by: BTreeMap<(u64, &str), Vec<String>> = BTreeMap::new();
-    for (k, m) in c.mind.stocked.iter().filter(|(_, m)| m.2 > 0 && world.tick < m.0 + 6) {
-        by.entry((m.0, if m.1 { "stored in your people's store" } else { "took from your people's store" })).or_default().push(format!("{} {}", m.2, content.item_name(k).to_lowercase()));
+/// What one's people's voice would have its hands make, for one who commands hands (code variant
+/// voice_wants, session 1689): Velora and Adanneon sent theirs after stone three times, told by the
+/// minions' option that "your stores lack stone", and were refused as the voice wants less of it.
+fn voice_wants(world: &World, content: &Content, c: &Character) -> String {
+    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
+    if (f.produce.is_empty() && f.hold.is_empty()) || !world.creatures.iter().any(|m| m.owner.as_deref() == Some(c.id.as_str())) {
+        return String::new();
     }
-    for (k, &(t, put)) in c.mind.stashed.iter().filter(|&(_, &(t, _))| world.tick < t + 6) {
-        by.entry((t, if put { "put into your home" } else { "took out of your home" })).or_default().push(content.item_name(k).to_lowercase());
-    }
-    let done: Vec<String> = by.iter().map(|((t, how), goods)| format!("at {}:00 {how} {}", crate::state::hour_of(*t), clip(&goods.join(", "), 120))).collect();
-    if done.is_empty() { String::new() } else { format!("Moved in the last hours (moving them back or again is refused for 6h): {}.\n", done.join("; ")) }
+    let mut wish: Vec<String> = f.produce.iter().map(|(i, w)| format!("{} {}", if *w > 0 { "more" } else { "less" }, content.item_name(i))).collect();
+    wish.extend(f.hold.iter().map(|(i, n)| format!("about {n} {} and no more", content.item_name(i))));
+    format!("Your people's voice would have its hands gather {} (yours quit what it wants less of).\n", wish.join(", "))
 }
 
 /// A people's week of harm at home and to its own, and what guards from the treasury would cost,
@@ -2727,8 +2724,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !hints.is_empty() {
         let _ = writeln!(s, "What your goals still need:\n{hints}");
     }
-    if trying(world, content, c, false, "moved_lately") {
-        s.push_str(&moved_lately(world, content, c));
+    if trying(world, content, c, false, "voice_wants") {
+        s.push_str(&voice_wants(world, content, c));
     }
     // No "a tool would speed your ..." line: the day played better without it (variant evens_again).
     // Said once is enough: the same failure stood twice, as last and as repeated.
