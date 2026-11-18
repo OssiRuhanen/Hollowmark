@@ -588,6 +588,12 @@
     "ended": "even (mixed): idle 13.7% vs plain 16.9% (-3.2), deeds 41.0% vs 40.6%, but failed 9.8% vs 7.6% (+2.2), with others 33.2% vs 34.4%, 1% shorter (not 5%), 3,147 decisions (session 1672); fewer idle hours bought with more failures"
   },
   {
+    "id": "one_talk",
+    "born": 1674,
+    "note": "Talk that ends in a deal (session 1674): 129 talk choices and 123 persuade events against 39 trades between people and 4 offers taken; goals read 'get every sailing hand's assent', 'two taps halt us; anyone can stop', and nights plan meetings to fix the hour of the next meeting. dark_and_day (when to scheme) lost; talk_deal (a cut) ended even. Does a day told that a deal is struck in one talk trade and deliver more, and idle less?",
+    "system": "A deal is struck in one talk: name the goods, the price and the hour, then give, offer or deliver; a second talk about the same thing makes nothing."
+  },
+  {
     "id": "no_professions_line",
     "born": 1672,
     "note": "A cut of the professions line (session 1672): 'Your professions: beekeeper and carpenter; anything else you may do and learn as well.' heads every day's options, while the night already plans by trade and the day lists 'craft in your trade by its id' under it; professions give a direction, not a bonus. Does the day play as well without it, and shorter?",
@@ -596,6 +602,7 @@
   {
     "id": "dark_and_day",
     "born": 1661,
+    "ended": "lost: idle 19.2% vs plain 16.9% (+2.3), deeds 37.3% vs 39.8% (-2.5), failed 8.6% vs 7.8%, with others 32.8% vs 34.2%, +1% longer, 3,012 decisions (session 1674)",
     "note": "Deeds timed to the hour (session 1661): masked companies emptied Ashford's store three nights running and seven schemes went persuade -> steal, while 61 sleep and 28 rest choices filled the night for most and the day prompt at 02:00 tells only that night hides thieves. plunder (a store is a prize) lost and dare (a chance here) ended even; this one says nothing of whether to scheme, only when. Does a day that sets what must be unseen by dark and what must be seen by day do more deeds and more with others?",
     "system": "Night hides you and day shows you: do by dark what no one must see (a theft, a mask, a poison, a raid), and by day what others must see (a sale, a deal, a sermon, a song)."
   },

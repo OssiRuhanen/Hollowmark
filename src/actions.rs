@@ -2670,7 +2670,7 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
 
 /// "; plank: buy at ..., craft ...": the three nearest ways to come by `item`, or nothing.
 /// `store`: name one's people's stockpile here too, when what failed did not draw on it.
-fn where_to_get(world: &World, content: &Content, c: &Character, item: &str, store: bool) -> String {
+pub fn where_to_get(world: &World, content: &Content, c: &Character, item: &str, store: bool) -> String {
     let mut src = if store { crate::view::sources(world, content, c, item) } else { crate::view::missing_sources(world, content, c, item) };
     // Sherlock asked an empty store for charcoal 10 times, told of an order, a stall 8h off
     // and a 60-stone kiln, never of burn_charcoal from 3 wood (session 489): ranked as the day view ranks.

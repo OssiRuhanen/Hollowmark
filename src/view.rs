@@ -803,6 +803,13 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 if skill_level(c, &r.skill) < r.min_skill {
                     let _ = write!(line, "; needs {} level {} (yours {}): {}", r.skill, r.min_skill, skill_level(c, &r.skill), makers(world, content, c, rid));
                 }
+                // Adanneon tried hallow_salt 7 times in session 1674 lacking herbs, this line naming only the
+                // infirmary; the failure named the herbs and the moor they grow on each time, the day never.
+                let lack = bag_missing(&usable, &r.inputs);
+                if let Some(first) = lack.keys().find(|k| *k != crate::state::COINS) {
+                    let away = world.factions.get(&c.faction).is_none_or(|f| f.home != c.place);
+                    let _ = write!(line, "; you lack {}{}", content.bag_text(&lack), actions::where_to_get(world, content, c, first, away));
+                }
                 // Session 35: 108 of 158 crafts were flour and bread while Ashford's
                 // stockpile sat on 408 loaves; the hint kept sending bakers for wheat.
                 // Bob, his goal "make the missing tell-bells" for one mend, strung 316 times in sessions 1210-1212
