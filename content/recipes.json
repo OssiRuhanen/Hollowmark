@@ -386,7 +386,7 @@
   "set_master_picks": {"inputs": {"steel": 1, "hide": 1, "whetstone": 1}, "outputs": {"master_picks": 1}, "hours": 3, "skill": "stealing", "min_skill": 30, "path_rank": 10},
   "sew_night_mantle": {"inputs": {"shadow_cloak": 1, "silk": 1, "lampblack": 2}, "outputs": {"night_mantle": 1}, "hours": 4, "skill": "stealth", "min_skill": 35, "path_rank": 15},
   "compound_theriac": {"inputs": {"salve": 2, "hartshorn": 1, "honey": 2, "spice": 1}, "outputs": {"theriac": 2}, "hours": 4, "skill": "herbalism", "station": "infirmary", "min_skill": 35, "path_rank": 25},
-  "kiln_garrison_biscuit": {"inputs": {"wheat": 12, "salt": 2, "hoops": 1}, "outputs": {"garrison_biscuit": 8}, "hours": 3, "skill": "farming", "station": "farm", "min_skill": 40, "path_rank": 15},
+  "kiln_garrison_biscuit": {"inputs": {"wheat": 12, "salt": 2, "hoops": 1}, "outputs": {"garrison_biscuit": 8}, "hours": 3, "skill": "farming", "station": "farm", "min_skill": 40, "path_rank": 10},
   "seal_credence": {"inputs": {"parchment": 2, "grave_gold": 1}, "outputs": {"credence_letter": 2}, "hours": 2, "skill": "performing", "min_skill": 40, "path_rank": 5},
   "pack_stockfish_tun": {"inputs": {"stockfish": 24, "plank": 4, "hoops": 2}, "outputs": {"stockfish_tun": 1}, "hours": 3, "skill": "fishing", "station": "shipyard", "min_skill": 25, "path_rank": 10},
   "kindle_witchlight": {"inputs": {"candle": 2, "salt": 1}, "outputs": {}, "rite": {"watch": 12}, "hours": 1, "skill": "magery"},
