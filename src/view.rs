@@ -1603,30 +1603,20 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
-/// Of what one holds, what the board and notices here ask for (code variant wanted_here, Nov 17
-/// 2026): Iven's notice asked for 30 flax rope beside Ilyra, who carried 4, and the HERE and
-/// YOU lines never met. Only what is posted here, no one's private wants.
-fn wanted_here(world: &World, content: &Content, c: &Character) -> String {
-    let mine = actions::own_goods(world, c);
-    let held: Vec<(&String, &u32, String)> = mine.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (k, n, content.item_name(k).to_lowercase())).collect();
-    // A whole word: "fish" is not asked for by a notice wanting stockfish.
-    let says = |text: &str, w: &str| text.match_indices(w).any(|(i, _)| {
-        !text[..i].ends_with(|ch: char| ch.is_alphanumeric()) && !text[i + w.len()..].starts_with(|ch: char| ch.is_alphanumeric() || ch == '_')
-    });
-    let mut asks = vec![];
-    for o in world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id) {
-        if let Some(n) = mine.get(&o.item).filter(|n| **n > 0) {
-            asks.push(format!("#{} {} wants {} {} for {} coins (you hold {n})", o.id, world.char_name(&o.by), o.count, content.item_name(&o.item), o.pay));
-        }
+/// What one moved between pack, store and home in the last hours (code variant moved_lately, Nov 18
+/// 2026): 12 of session 1675's 76 failures were a move made again or undone (Will took back the
+/// wheat he stored, Roadman his lamp twice and his coins four times, Aki stored fish twice), each
+/// learnt only from the failure. The engine keeps these moves six hours; the day never said them.
+fn moved_lately(world: &World, content: &Content, c: &Character) -> String {
+    let mut by: BTreeMap<(u64, &str), Vec<String>> = BTreeMap::new();
+    for (k, m) in c.mind.stocked.iter().filter(|(_, m)| m.2 > 0 && world.tick < m.0 + 6) {
+        by.entry((m.0, if m.1 { "stored in your people's store" } else { "took from your people's store" })).or_default().push(format!("{} {}", m.2, content.item_name(k).to_lowercase()));
     }
-    for x in world.places[&c.place].notices.iter().filter(|x| world.tick < x.tick + 48 && x.by != c.id) {
-        let text = x.text.to_lowercase();
-        let hits: Vec<String> = held.iter().filter(|(k, _, name)| says(&text, name) || says(&text, k)).map(|(_, n, name)| format!("{name} (you hold {n})")).collect();
-        if !hits.is_empty() {
-            asks.push(format!("{}'s notice asks for {}", world.char_name(&x.by), hits.join(", ")));
-        }
+    for (k, &(t, put)) in c.mind.stashed.iter().filter(|&(_, &(t, _))| world.tick < t + 6) {
+        by.entry((t, if put { "put into your home" } else { "took out of your home" })).or_default().push(content.item_name(k).to_lowercase());
     }
-    if asks.is_empty() { String::new() } else { format!("Asked for here, of what you hold: {}.\n", asks.join("; ")) }
+    let done: Vec<String> = by.iter().map(|((t, how), goods)| format!("at {}:00 {how} {}", crate::state::hour_of(*t), clip(&goods.join(", "), 120))).collect();
+    if done.is_empty() { String::new() } else { format!("Moved in the last hours (moving them back or again is refused for 6h): {}.\n", done.join("; ")) }
 }
 
 /// A people's week of harm at home and to its own, and what guards from the treasury would cost,
@@ -2652,8 +2642,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !hints.is_empty() {
         let _ = writeln!(s, "What your goals still need:\n{hints}");
     }
-    if trying(world, content, c, false, "wanted_here") {
-        s.push_str(&wanted_here(world, content, c));
+    if trying(world, content, c, false, "moved_lately") {
+        s.push_str(&moved_lately(world, content, c));
     }
     // No "a tool would speed your ..." line: the day played better without it (variant evens_again).
     // Said once is enough: the same failure stood twice, as last and as repeated.

@@ -663,7 +663,14 @@
     "id": "wanted_here",
     "note": "The first code variant (the user, Nov 17 2026: the prompt may lack what nobody thought to show). Of what one holds, what the board's orders and the notices here ask for, in one line above the options: Iven's notice asked for 30 flax rope while Ilyra beside him carried 4, and the notice in HERE and the pack in YOU never met (session 1661). Only what is posted here. Do more trades and deliveries come of it?",
     "show": ["wanted_here"],
-    "born": 1662
+    "born": 1662,
+    "ended": "even: deeds 38.0% vs plain 39.5%, with others 35.3% vs 33.4%, failed 8.0% vs 7.7%, idle 18.3% vs 17.2% (all within 2), +1% longer, 3,101 decisions (session 1675); its code taken out"
+  },
+  {
+    "id": "moved_lately",
+    "note": "A show (session 1675): 12 of 76 failures were a move made again or undone within hours: Will took back the 20 wheat he had just stored, Roadman took his lamp from the store twice and moved his coins four times, Aki stored the same fish twice, Bob put coins back. The engine keeps each move between pack, store and home six hours and refuses its undoing, but the day never said them; each was learnt only from the failure. One line of what one moved in the last six hours, and when. Do fewer fail, and does the hour go to a deed instead?",
+    "show": ["moved_lately"],
+    "born": 1675
   },
   {
     "id": "where_it_sells",

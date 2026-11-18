@@ -30,12 +30,12 @@
       "pick": 3, "most": [8, 20], "times": [6, 14],
       "news": "Sails on the sea: a merchant fleet from far over the water is sighted, putting in at {place} on {comes} and lying until {until}, and its factors pay wild prices: {wants}. They buy from the pack of whoever stands there with it." },
     { "id": "famine_fleet", "chance": 0.08, "stays_days": 4,
-      "wants": ["wheat", "flour", "white_flour", "bread", "fish", "salt_fish", "stockfish", "salt_meat", "raw_meat", "garrison_biscuit", "waybread"],
+      "wants": ["wheat", "flour", "white_flour", "bread", "fish", "salt_fish", "stockfish", "stockfish_tun", "salt_meat", "raw_meat", "garrison_biscuit", "waybread"],
       "pick": 3, "most": [30, 80], "times": [4, 8],
       "news": "Hungry sails: a merchant fleet of grain ships from over the sea, where the harvest failed and the cities starve, is sighted, putting in at {place} on {comes} and lying until {until}, and its factors pay for staples by the sack: {wants}. They buy from the pack of whoever stands there with it, so a store's glut carried down to the quay is coin before it rots." },
     { "id": "war_fleet", "chance": 0.06, "stays_days": 3,
-      "wants": ["watered_blade", "lamellar", "war_lance", "longsword", "fine_mail", "brigandine", "greataxe", "halberd", "tower_shield", "longbow", "crossbow", "sword", "shield"],
+      "wants": ["watered_blade", "lamellar", "war_lance", "longsword", "fine_mail", "brigandine", "greataxe", "halberd", "tower_shield", "longbow", "crossbow", "sword", "shield", "stockfish_tun"],
       "pick": 3, "most": [4, 12], "times": [2, 4],
-      "news": "Black-hulled war-galleys of a king over the sea, arming for a war of his own, are sighted, putting in at {place} on {comes} and lying until {until}, and his quartermasters buy arms and armour: {wants}. They buy from the pack of whoever stands there with them, so an armoury's idle steel carried down to the quay is coin, and a smith's best work sails away to a war that is not the valley's." }
+      "news": "Black-hulled war-galleys of a king over the sea, arming for a war of his own, are sighted, putting in at {place} on {comes} and lying until {until}, and his quartermasters buy arms, armour and victuals for the crossing: {wants}. They buy from the pack of whoever stands there with them, so an armoury's idle steel carried down to the quay is coin, and a smith's best work sails away to a war that is not the valley's." }
   ]
 }
