@@ -212,6 +212,7 @@
   "skiff": {"sails": true, "weight": 3, "name": "fishing skiff", "kind": "tool", "value": 30, "work": 1.5, "skills": ["seafaring"], "wear": 0.01},
   "diving_bell": {"weight": 5, "name": "salvage diving bell", "kind": "tool", "value": 90, "work": 3.0, "skills": ["seafaring"], "handles": 10, "wear": 0.02},
   "cog": {"sails": true, "weight": 5, "name": "merchant cog", "kind": "tool", "value": 160, "work": 2.6, "skills": ["seafaring"], "handles": 15, "wear": 0.005},
+  "galley": {"sails": true, "weight": 5, "name": "oared galley", "kind": "tool", "value": 300, "work": 3.2, "skills": ["seafaring"], "handles": 10, "wear": 0.004},
   "carrack": {"sails": true, "weight": 6, "name": "carrack", "kind": "tool", "value": 420, "work": 4.0, "skills": ["seafaring"], "handles": 35, "wear": 0.003},
   "coral": {"weight": 1, "name": "red coral", "kind": "material", "value": 35, "hallows": true, "found": {"with": ["fish"], "skill": "seafaring", "min_skill": 3, "chance": 0.03}},
   "whalebone": {"weight": 2, "name": "whalebone", "kind": "material", "value": 25, "found": {"with": ["fish"], "skill": "seafaring", "min_skill": 6, "chance": 0.05}},
