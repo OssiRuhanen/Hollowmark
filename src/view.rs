@@ -1461,6 +1461,60 @@ fn famed_hoard(world: &World, content: &Content, c: &Character) -> String {
     }
 }
 
+/// Where the relics lie, at night: one's own people's by name and place, another's as the valley
+/// knows them (its count, who carries one, its store only to a web of spies, as on the site). With
+/// every tale's relic found, the Library's explorers searched ruins holding nothing while the Pact's
+/// store held 18 and Aki of Ashford carried 7, and no night said so (Nov 20 2026).
+fn relic_line(world: &World, content: &Content, c: &Character) -> String {
+    let relic = |k: &String| content.items.get(k).is_some_and(|d| d.renown > 0);
+    let count = |b: &Bag| b.iter().filter(|(k, _)| relic(k)).map(|(_, n)| *n).sum::<u32>();
+    let mut out = Vec::new();
+    for (fid, f) in world.factions.iter().filter(|(fid, _)| crate::wyrm::of_people(world, fid).is_none()) {
+        let folk: Vec<&Character> = world.characters.values().filter(|o| o.alive && &o.faction == fid).collect();
+        if *fid == c.faction {
+            let mut mine = Vec::new();
+            let mut put = |b: &Bag, at: String| {
+                let here: Vec<String> = b.iter().filter(|(k, n)| **n > 0 && relic(k)).map(|(k, n)| format!("{}{}", if *n > 1 { format!("{n} ") } else { String::new() }, content.item_name(k))).collect();
+                if !here.is_empty() {
+                    mine.push(format!("in {at} {}", here.join(", ")));
+                }
+            };
+            put(&f.stockpile, "the store".into());
+            for o in &folk {
+                let who = if o.id == c.id { "your".to_string() } else { format!("{}'s", o.name) };
+                put(&o.inventory, format!("{who} pack"));
+                put(&o.chest, format!("{who} chest"));
+                if let Some(s) = world.stalls.get(&o.id) {
+                    put(&s.goods, format!("{who} stall"));
+                }
+            }
+            for (pid, b) in world.places.iter().flat_map(|(pid, p)| p.buildings.iter().map(move |b| (pid, b))).filter(|(_, b)| b.faction.as_deref() == Some(fid.as_str())) {
+                put(&b.stash, format!("stash at {}", world.place_name(pid)));
+            }
+            if !mine.is_empty() {
+                out.insert(0, format!("yours {}", mine.join("; ")));
+            }
+            continue;
+        }
+        let n = count(&world.holdings(fid));
+        if n == 0 {
+            continue;
+        }
+        let mut lie: Vec<String> = folk.iter().map(|o| (o, count(&o.inventory))).filter(|(_, k)| *k > 0).map(|(o, k)| format!("{} carries {k}", world.char_name(&o.id))).collect();
+        if crate::spy::strength(world, &c.faction, fid) >= crate::spy::EYES {
+            lie.push(format!("{} in their store", count(&f.stockpile)));
+        }
+        out.push(format!("{} {n}{}", f.name, if lie.is_empty() { String::new() } else { format!(" ({})", lie.join(", ")) }));
+    }
+    if out.is_empty() {
+        return String::new();
+    }
+    // Explore found nothing more once the tales ran out; said here, once.
+    let found = content.explore.relics.iter().all(|r| world.relics_found.contains(&r.item));
+    let end = if found { "; every relic of the tales is found, and they change hands only by trade, theft, raid or treaty" } else { "" };
+    format!("Relics (each adds its renown to its people's){end}: {}.\n", out.join(". "))
+}
+
 /// Strangers in sight of one's people's watch posts, at night; nothing when the roads are quiet.
 fn watch_line(world: &World, c: &Character) -> String {
     let mut seen: BTreeMap<&str, Vec<String>> = BTreeMap::new();
@@ -3466,6 +3520,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&talk(world, content, c));
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));
+    s.push_str(&relic_line(world, content, c));
     s.push_str(&wyrm_hoard(world, content, c));
     // No renown roll at night (variant no_renown_roll won, deeds 46.5% vs 44.9%, failed 8.1% vs
     // 8.8%, 5% shorter, 638 nights, session 1443).
@@ -4426,6 +4481,24 @@ mod tests {
         let c = c.clone();
         let s = status_block(&w, &content, &c, false);
         assert!(s.contains("buy at the market at Ashford (2h away; salt meat 5 at"), "{s}");
+    }
+
+    // Rule (no teleported knowledge, VALUES): the night tells another people's relics by count and
+    // carrier, as the site does; what lies in their store only to a web of spies.
+    #[test]
+    fn anothers_store_relics_are_counted_not_placed() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let relic = content.items.iter().find(|(_, d)| d.renown > 0).unwrap().0.clone();
+        let c = w.characters["edda"].clone();
+        let other = w.factions.keys().find(|f| **f != c.faction && crate::wyrm::of_people(&w, f).is_none()).unwrap().clone();
+        bag_add(&mut w.factions.get_mut(&other).unwrap().stockpile, &relic, 2);
+        let line = relic_line(&w, &content, &c);
+        assert!(line.contains(&format!("{} 2.", w.factions[&other].name)) && !line.contains("store"), "{line}");
+        bag_add(&mut w.factions.get_mut(&c.faction).unwrap().stockpile, &relic, 1);
+        let line = relic_line(&w, &content, &c);
+        assert!(line.contains(&format!("yours in the store {}", content.item_name(&relic))), "{line}");
     }
 
     // Bug: Jack was sent to explore four wild countries for eggs, which lie only in coops (session 1097).
