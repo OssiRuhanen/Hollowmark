@@ -19,6 +19,9 @@ const MAX_CHARS = 6;
 const GROUP_CHARS = 6;
 const MAX_PEOPLES = 2;
 const EVENT_PAGE = 4000;
+// What a code's own list of what it sent shows: the words, not the hush rows, lever clicks and spoken
+// talk beside them, which filled ash-0589's last 20 with path/mark/produce rows (the bug hunt, Nov 20 2026).
+const SENT_KINDS = ["whisper", "answer", "path", "aim", "course", "proposal", "gather", "leave", "resurrect"].map((k) => `'${k}'`).join(",");
 // Events are kept 500 to a row: one row each sent a line cost ~95,000 D1 row writes
 // a day (the free tier allows 100,000), a page a row costs one write per push.
 const LINES = 500;
@@ -94,8 +97,10 @@ async function eventCount(env) {
   return n;
 }
 
-async function events(env, since, see = () => true) {
-  const count = await eventCount(env);
+// `until` ends the page where older lines meet those already held: the viewer's "Older" counted a
+// fogged page's lines as raw ones and showed up to 1,000 lines twice (the bug hunt, Nov 20 2026).
+async function events(env, since, see = () => true, until = Infinity) {
+  const count = Math.min(await eventCount(env), until);
   const from = Math.min(since, count);
   const first = Math.floor(from / LINES);
   const { results } = await env.DB.prepare("SELECT page, lines FROM event_pages WHERE page >= ? ORDER BY page LIMIT ?").bind(first, Math.ceil(EVENT_PAGE / LINES) + 1).all();
@@ -541,8 +546,7 @@ async function speak(env, code, to, text) {
   if (!g) return "this code has no group in the world";
   if (!JSON.parse(g.ids || "[]").includes(to)) return "you can speak only with your own characters";
   if (!text || text.length > 400) return "say 1-400 characters";
-  // An answer not come in five minutes is given up, so the character can be spoken to again.
-  await env.DB.prepare("UPDATE speech SET status = 'failed', answered = ? WHERE status = 'pending' AND created < ?").bind(now(), now() - 300).run();
+  await unstickSpeech(env);
   if (await env.DB.prepare("SELECT 1 FROM speech WHERE target = ? AND status = 'pending'").bind(to).first()) return "they are still answering what you said";
   const day = now() - 86400, count = async (where, ...b) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM speech WHERE created > ? AND ${where}`).bind(day, ...b).first()).n;
   if ((await count("target = ?", to)) >= SPEAK_A_DAY) return `${SPEAK_A_DAY} words a day with each character; they will hear you again tomorrow`;
@@ -551,7 +555,10 @@ async function speak(env, code, to, text) {
   await env.DB.prepare("INSERT INTO speech (code, target, said, status, created) VALUES (?, ?, ?, 'pending', ?)").bind(code, to, text, now()).run();
   return null;
 }
-const speechOf = async (env, code, to) => (await env.DB.prepare("SELECT said, reply, status, created, answered FROM speech WHERE code = ? AND target = ? ORDER BY id DESC LIMIT 20").bind(code, to).all()).results.reverse();
+// An answer not come in five minutes is given up, so the character can be spoken to again, its card
+// stops polling and voice.sh, come back, does not answer it late.
+const unstickSpeech = (env) => env.DB.prepare("UPDATE speech SET status = 'failed', answered = ? WHERE status = 'pending' AND created < ?").bind(now(), now() - 300).run();
+const speechOf = async (env, code, to) => (await unstickSpeech(env), await env.DB.prepare("SELECT said, reply, status, created, answered FROM speech WHERE code = ? AND target = ? ORDER BY id DESC LIMIT 20").bind(code, to).all()).results.reverse();
 
 // A player with a code asks Logos about the world; the world's host answers (scripts/chat.sh).
 // One question waits at a time per code.
@@ -765,6 +772,7 @@ async function admin(env, req, path, ctx) {
   // one asked in the tavern or a hall ("room": its line's id) comes with that room's talk before it.
   // The oldest word a player said to one of their own, with what passed between them before.
   if (m === "GET" && path === "/admin/voice") {
+    await unstickSpeech(env);
     const q = await env.DB.prepare("SELECT id, code, target, said FROM speech WHERE status = 'pending' ORDER BY id LIMIT 1").first();
     if (!q) return json(null);
     const { results } = await env.DB.prepare("SELECT said, reply FROM speech WHERE target = ? AND status = 'answered' AND created > ? ORDER BY id DESC LIMIT 6").bind(q.target, now() - 86400).all();
@@ -1222,7 +1230,7 @@ async function mcpTool(env, code, g, name, a) {
   if (name === "propose") return viaSite(env, message, { code, kind: "proposal", text: a.text });
   if (name === "ask_logos") return viaSite(env, ask, { code, text: a.text });
   if (name === "my_messages") {
-    const { results: sent } = await env.DB.prepare("SELECT kind, target, text, created FROM messages WHERE code = ? ORDER BY id DESC LIMIT 20").bind(code).all();
+    const { results: sent } = await env.DB.prepare(`SELECT kind, target, text, created FROM messages WHERE code = ? AND kind IN (${SENT_KINDS}) ORDER BY id DESC LIMIT 20`).bind(code).all();
     const { results: asked } = await env.DB.prepare("SELECT question, answer, status, created FROM chats WHERE code = ? AND room IS NULL ORDER BY id DESC LIMIT 10").bind(code).all();
     return { sent, asked };
   }
@@ -1293,7 +1301,7 @@ export default {
       if (path === "/mcp") return await mcp(env, req, url);
       // Whatever takes an invite code is rate limited by address: the codes (once one word and four
       // digits) could otherwise be swept in an hour.
-      const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/") || path.startsWith("/api/talk/") || path.startsWith("/api/voices/");
+      const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/") || path.startsWith("/api/talk/") || path.startsWith("/api/voices/") || path.startsWith("/api/speak/");
       if (coded && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
       if (coded && path !== "/api/feedback") {
         const code = (req.method === "POST" ? String((await req.clone().json().catch(() => ({}))).code || "") : decodeURIComponent(path.split("/")[3] || "")).trim().toLowerCase();
@@ -1318,7 +1326,7 @@ export default {
           return raw(`{"state":${state},"at":${at},"log":${await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes))}}`, 5);
         }
         // /api/log: content blockers drop paths like /api/events as analytics.
-        return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes)), 5);
+        return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes), parseInt(url.searchParams.get("until"), 10) || Infinity), 5);
       }
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
       if (req.method === "POST" && path === "/api/groups") return await submit(env, req);
@@ -1369,7 +1377,7 @@ export default {
       // A code's own whispers and proposals, newest first, so its player sees what was sent.
       if (req.method === "GET" && path.startsWith("/api/messages/")) {
         const code = decodeURIComponent(path.slice("/api/messages/".length)).trim().toLowerCase();
-        const { results } = await env.DB.prepare("SELECT id, kind, target, text, created FROM messages WHERE code = ? ORDER BY id DESC LIMIT 20").bind(code).all();
+        const { results } = await env.DB.prepare(`SELECT id, kind, target, text, created FROM messages WHERE code = ? AND kind IN (${SENT_KINDS}) ORDER BY id DESC LIMIT 20`).bind(code).all();
         return json(results);
       }
       // Which characters have a portrait, and since when (the viewer's cache key).

@@ -43,7 +43,11 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
                 // ?since=<line number>: events appended after that many lines.
                 let since: usize = query.split('&').find_map(|q| q.strip_prefix("since=")?.parse().ok()).unwrap_or(0);
                 let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
-                let lines: Vec<&str> = text.lines().collect();
+                let mut lines: Vec<&str> = text.lines().collect();
+                // ?until=<line number>: the page ends there (the viewer's "Older", up to the lines it holds).
+                if let Some(until) = query.split('&').find_map(|q| q.strip_prefix("until=")?.parse::<usize>().ok()) {
+                    lines.truncate(until);
+                }
                 // With ?code=<people>, the lines that people sees as if they stood where they stand now.
                 let eyes = eyes.and_then(|p| {
                     let mut w = crate::state::World::load(world).ok()?;

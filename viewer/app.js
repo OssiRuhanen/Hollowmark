@@ -28,7 +28,7 @@ let lives = null, livesAt = 0;
 let logosSaid = {}, logosChange = {};
 let eventTotal = 0;
 // The log is long: a visit loads the latest events and older ones only when asked.
-const RECENT = 3000, OLDER = 3000;
+const RECENT = 3000, OLDER = 4000;
 let eventStart = -1;
 let selectedPerson = null;
 // Character id -> when their portrait last changed (public mirror only).
@@ -214,8 +214,9 @@ async function loadOlder() {
   loadingOlder = true;
   try {
     const from = Math.max(0, eventStart - OLDER);
-    const e = await fetch(coded(`${API.events}?since=${from}`), { cache: "no-store" }).then((r) => r.json());
-    events = e.events.slice(0, eventStart - e.from).concat(events);
+    // The page ends where the lines held begin: counted in raw lines, a fogged page kept the ~1,000 after them twice.
+    const e = await fetch(coded(`${API.events}?since=${from}&until=${eventStart}`), { cache: "no-store" }).then((r) => r.json());
+    events = e.events.concat(events);
     eventStart = e.from;
   } finally {
     loadingOlder = false;

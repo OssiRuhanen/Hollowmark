@@ -91,7 +91,9 @@ while [ ! -e "$dir/STOP" ]; do
     --disallowedTools "Edit Write NotebookEdit WebFetch WebSearch Agent Task" \
     --allowedTools "Read(/$world/**) Read(/$tree/**) Glob Grep Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*)" \
     <<< "$prompt" 2> "$dir/last.err")
-  answer=$(jq -r '.result // empty' <<< "$out" 2> /dev/null)
+  # A failed run (an expired login) holds its error in .result: seven players read "Failed to
+  # authenticate" as Logos's answer on Nov 19 (the bug hunt, Nov 20 2026).
+  answer=$(jq -r 'select(.is_error != true) | .result // empty' <<< "$out" 2> /dev/null)
   jq -c --arg id "$id" --arg g "$group" '{time: (now | todate), id: ($id | tonumber), group: $g, cost: .total_cost_usd, turns: .num_turns, usage: .usage}' <<< "$out" >> "$dir/usage.jsonl" 2> /dev/null
   last=$id
   if [ -z "$answer" ]; then
