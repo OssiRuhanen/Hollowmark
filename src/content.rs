@@ -2003,6 +2003,12 @@ pub struct FleetDef {
     pub crew: (u32, u32),
     #[serde(default)]
     pub shore_pay: u32,
+    /// What it is called in the view and the log ("merchant fleet" when empty).
+    #[serde(default)]
+    pub name: String,
+    /// It runs in at a cove on the sea lanes, no people's home, so no harbour's dues.
+    #[serde(default)]
+    pub cove: bool,
     /// Told to the valley at dawn: {place}, {comes}, {until}, {wants}.
     pub news: String,
 }

@@ -210,6 +210,13 @@ fn left_text(world: &World, n: u32, t: u64) -> String {
     if t == world.tick { format!("about {n} by now") } else { format!("{n} left on Day {}", day_of(t)) }
 }
 
+/// A market's price past one's purse (code variant price_past_purse, session 1715): 15 of 63
+/// failures were buys at a market with too few coins, Will trying damask steel at 270 four times
+/// with 133-227, and Jack a cut garnet at 90 with 20 and 65; the way named the price, never the purse.
+fn price_past_purse(c: &Character, ask: u32) -> String {
+    format!(": you have {} coins, {} short", c.coins, ask - c.coins)
+}
+
 /// Where can an item be obtained? Used for "missing X" hints.
 pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
     // Hester, 190 of 200 stone in her cart, was shown 9 quarries and 8 pit sites for
@@ -310,7 +317,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     for (pid, m) in world.markets.iter().filter(|(pid, _)| **pid == c.place || world.factions.get(&c.faction).is_some_and(|f| f.home == **pid)) {
         if let (Some(n), Some(&h), true) = (m.stock.get(item).filter(|n| **n > 0), hours.get(pid), !c.lich && crate::economy::open_to(world, &c.faction, pid)) {
             let at = if h == 0 { "here".to_string() } else { format!("{h}h away") };
-            out.push(format!("buy at the market at {} ({at}; {n} at {}c)", world.place_name(pid), crate::economy::asks(world, content, pid, item)));
+            let ask = crate::economy::asks(world, content, pid, item);
+            let short = if ask > c.coins && trying(world, content, c, false, "price_past_purse") { price_past_purse(c, ask) } else { String::new() };
+            out.push(format!("buy at the market at {} ({at}; {n} at {ask}c{short})", world.place_name(pid)));
         }
     }
     // A craft with an input none can reach goes last: Father Cain, short of beeswax for candles, was told
@@ -1618,14 +1627,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
-/// What of a debt one does not hold (code variant owed_in_hand, session 1701): 8 debts broke in
-/// session 1701, Raivo owing 1 valley steel and Will 1 sturgeon glue, the counting house finding
-/// "none of it in the debtor's purse, pack or chest"; Raivo and Vittoria tried to give what they lacked.
-fn owed_short(content: &Content, owed: &crate::content::Bag, held: &dyn Fn(&str) -> u32) -> String {
-    let short: Vec<String> = owed.iter().filter(|(k, n)| held(k) < **n).map(|(k, n)| format!("{} of {n} {}", held(k), content.item_name(k))).collect();
-    if short.is_empty() { String::new() } else { format!("; you carry {}: get the rest first", short.join(", ")) }
-}
-
 /// A people's week of harm at home and to its own, and what guards from the treasury would cost,
 /// for those who decide on them: Ashford lost five to the Brotherhood's blades in two days with
 /// 26,605 coins in its treasury, and no one proposed a guard (lab treasury, Oct 25).
@@ -2687,8 +2688,7 @@ fn debts_due(world: &World, content: &Content, c: &Character) -> String {
         world.characters.get(&k.creditor).is_some_and(|o| o.place == c.place) || k.owed.keys().any(|i| i != "coins" && c.inventory.get(i).copied().unwrap_or(0) > 0)
     }).map(|k| {
         let by = if k.status == Deal::Broken { format!("BROKEN, made good by {}", clock(k.due + LATE_HOURS)) } else { format!("by {}", clock(k.due)) };
-        let short = if trying(world, content, c, false, "owed_in_hand") { owed_short(content, &k.owed, &|i: &str| c.inventory.get(i).copied().unwrap_or(0)) } else { String::new() };
-        format!("{} to {} ({by}{short})", bag_text_coins(content, &k.owed), world.true_name(&k.creditor))
+        format!("{} to {} ({by})",bag_text_coins(content, &k.owed), world.true_name(&k.creditor))
     }).collect();
     if lines.is_empty() { String::new() } else { format!("You OWE {}: give it to them to repay.\n", lines.join("; ")) }
 }

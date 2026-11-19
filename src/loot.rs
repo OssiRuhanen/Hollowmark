@@ -44,6 +44,14 @@ pub struct Fleet {
     pub crew: u32,
     #[serde(default)]
     pub ashore: u32,
+    #[serde(default)]
+    pub name: String,
+}
+
+impl Fleet {
+    fn called(&self) -> &str {
+        if self.name.is_empty() { "merchant fleet" } else { &self.name }
+    }
 }
 
 /// A far lord's tourney: fought at `at` among all who stand at `place` awake and armed, with
@@ -194,11 +202,16 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     let gates: u32 = harbours.iter().map(|h| berths(world, content, h)).sum();
     let best = harbours.iter().map(|h| berths(world, content, h)).max().unwrap_or(0);
     let harbours: Vec<String> = harbours.into_iter().filter(|h| berths(world, content, h) == best).collect();
+    let homes: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
+    let mut coves: Vec<String> = world.lanes.iter().flat_map(|(a, b)| [a, b]).filter(|p| !homes.contains(p) && world.places.get(*p).is_some_and(|x| !x.hidden)).cloned().collect();
+    coves.sort();
+    coves.dedup();
     for d in &content.loot.fleets {
         if !world.fleets.is_empty() || !rng.gen_bool((d.chance * (1 + gates) as f64).clamp(0.0, 1.0)) {
             continue;
         }
-        let Some(place) = harbours.choose(&mut rng).cloned() else { continue };
+        let Some(place) = (if d.cove { coves.choose(&mut rng) } else { harbours.choose(&mut rng) }).cloned() else { continue };
+        let best = if d.cove { 0 } else { best };
         let mut pool: Vec<&String> = d.wants.iter().filter(|k| content.items.contains_key(*k)).collect();
         pool.shuffle(&mut rng);
         let (mut wants, mut prices) = (Bag::new(), Bag::new());
@@ -215,7 +228,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             let _ = write!(text, " {crew} of its sailors will come ashore with {ashore} coins of shore pay for shows, dice and drink.");
         }
         log.push(tick, "world_event", Some(&place), &[], text);
-        world.fleets.push(Fleet { place, until, wants, prices, comes, crew, ashore });
+        world.fleets.push(Fleet { place, until, wants, prices, comes, crew, ashore, name: d.name.clone() });
     }
 }
 
@@ -437,7 +450,7 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
             }
             let due = match &gate { Some(g) if *g != c.faction => paid / 10, _ => 0 };
             c.coins += paid - due;
-            let mut text = format!("{} sells the merchant fleet at {} {} for {paid} coins.", c.name, world.places[&place].name, content.bag_text(&sold));
+            let mut text = format!("{} sells the {} at {} {} for {paid} coins.", c.name, f.called(), world.places[&place].name, content.bag_text(&sold));
             if let Some(g) = gate.as_ref().filter(|_| due > 0) {
                 world.factions.get_mut(g).unwrap().treasury += due;
                 text = format!("{text} {due} of it are the scour-gate's dues to {}.", world.factions[g].name);
@@ -538,7 +551,7 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
         let far = world.route(&c.place, &f.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
         let when = if f.comes > world.tick { format!("its sails are sighted: it puts in at {}{far} on {} and lies until {}", world.place_name(&f.place), clock(f.comes), clock(f.until)) } else { format!("it lies at {}{far} until {}", world.place_name(&f.place), clock(f.until)) };
         let tars = if f.ashore > 0 { format!(" Its {} sailors come ashore with {} coins of shore pay for shows, dice and drink.", f.crew, f.ashore) } else { String::new() };
-        let _ = writeln!(s, "A merchant fleet: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.{tars}", wants_text(content, &f.wants, &f.prices));
+        let _ = writeln!(s, "A {}: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.{tars}", f.called(), wants_text(content, &f.wants, &f.prices));
     }
     for t in &world.tourneys {
         let far = world.route(&c.place, &t.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
@@ -577,7 +590,7 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
     }
     for f in world.fleets.iter().filter(|f| f.place == c.place && f.comes <= world.tick) {
         let tars = if f.ashore > 0 { format!(" {} of its sailors are ashore with {} coins left to spend on shows, dice and drink (ale, mead, kilju from your pack).", f.crew, f.ashore) } else { String::new() };
-        let _ = writeln!(s, "A merchant fleet lies here until {}, paying {}: it buys them from your pack within the hour.{tars}", clock(f.until), wants_text(content, &f.wants, &f.prices));
+        let _ = writeln!(s, "A {} lies here until {}, paying {}: it buys them from your pack within the hour.{tars}", f.called(), clock(f.until), wants_text(content, &f.wants, &f.prices));
     }
     for t in world.tourneys.iter().filter(|t| t.place == c.place) {
         let _ = writeln!(s, "A far lord's lists stand here: his tourney is at {}; stay, awake with a weapon in hand, to fight for {} coins and {}.", clock(t.at), t.purse, content.item_name(&t.prize));
@@ -628,7 +641,7 @@ mod tests {
         let coins = w.characters[&cid].coins;
         bag_add(&mut w.characters.get_mut(&cid).unwrap().inventory, "mead", 30);
         // Rule: a fleet only sighted buys nothing until it puts in.
-        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 96, wants: [("mead".to_string(), 20)].into(), prices: [("mead".to_string(), 100)].into(), comes: w.tick + 1, crew: 0, ashore: 0 });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 96, wants: [("mead".to_string(), 20)].into(), prices: [("mead".to_string(), 100)].into(), comes: w.tick + 1, crew: 0, ashore: 0, name: String::new() });
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.characters[&cid].coins, coins, "sighted, not yet in");
         w.fleets[0].comes = w.tick;
@@ -640,14 +653,14 @@ mod tests {
         let other = w.factions.keys().find(|f| **f != fid).unwrap().clone();
         let treasury = w.factions[&other].treasury;
         w.places.get_mut(&t.place).unwrap().buildings.push(crate::state::Building { id: 995, kind: "scour_gate".into(), faction: Some(other.clone()), ..Default::default() });
-        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("mead".to_string(), 10)].into(), prices: [("mead".to_string(), 100)].into(), comes: 0, crew: 0, ashore: 0 });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("mead".to_string(), 10)].into(), prices: [("mead".to_string(), 100)].into(), comes: 0, crew: 0, ashore: 0, name: String::new() });
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.characters[&cid].coins, coins + 2900);
         assert_eq!(w.factions[&other].treasury, treasury + 100);
         // Rule: a fleet's sailors ashore buy drink from packs at its harbour, a fifth of the crew in
         // cups an hour at three times its worth, paid from their shore pay and no more.
         w.characters.get_mut(&cid).unwrap().inventory = [("kilju".to_string(), 20)].into();
-        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("pearl".to_string(), 5)].into(), prices: [("pearl".to_string(), 100)].into(), comes: 0, crew: 10, ashore: 30 });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("pearl".to_string(), 5)].into(), prices: [("pearl".to_string(), 100)].into(), comes: 0, crew: 10, ashore: 30, name: String::new() });
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.characters[&cid].coins, coins + 2924);
         assert_eq!((w.characters[&cid].inventory["kilju"], w.fleets[0].ashore), (18, 6));
@@ -713,6 +726,25 @@ mod tests {
         let c = &w.characters[&folk[0]];
         assert_eq!((c.coins, c.inventory.get("lance_bond").copied()), (40, Some(1)));
         assert!(w.fallen[0].borne.is_empty());
+    }
+
+    // Rule: a smugglers' lugger runs in at a cove on the sea lanes, never a people's home (world wake
+    // 1715: the Brotherhood's course asks for smuggling, and 366 kilju lay in its store).
+    #[test]
+    fn a_lugger_lies_at_a_cove_not_a_home() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let mut content = Content::load(&dir).unwrap();
+        (content.loot.raids, content.loot.tourneys, content.loot.fallen) = (vec![], vec![], vec![]);
+        content.loot.fleets.retain(|f| f.cove);
+        content.loot.fleets[0].chance = 1.0;
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let homes: Vec<String> = w.factions.values().map(|f| f.home.clone()).collect();
+        let cove = w.places.keys().find(|p| !homes.contains(p) && !w.places[*p].hidden).unwrap().clone();
+        w.lanes = vec![(homes[0].clone(), cove.clone())];
+        dawn(&mut w, &content, &mut Log::default());
+        assert_eq!(w.fleets.len(), 1);
+        assert_eq!(w.fleets[0].place, cove);
+        assert!(night_lines(&w, &content, w.characters.values().next().unwrap()).contains("smugglers' lugger"));
     }
 
     // Rule: a Free Company rides on the fattest treasury only, and on none below its floor.

@@ -53,6 +53,10 @@
     { "id": "herring_fleet", "chance": 0.06, "stays_days": 3,
       "wants": ["salt", "cask", "hoops", "rope", "net", "pitch", "plank"],
       "pick": 3, "most": [20, 60], "times": [3, 6], "crew": [30, 60], "shore_pay": 4,
-      "news": "Busses of the far herring fleet are sighted, following the shoals into the valley's waters and putting in at {place} on {comes}, lying until {until}; they have more fish than they can cure, and their masters pay over the odds for what puts a catch down in brine: {wants}. They buy from the pack of whoever stands there with it, so the salt pans' glut and a cooper's or roper's idle stock carried down to the quay are coin." }
+      "news": "Busses of the far herring fleet are sighted, following the shoals into the valley's waters and putting in at {place} on {comes}, lying until {until}; they have more fish than they can cure, and their masters pay over the odds for what puts a catch down in brine: {wants}. They buy from the pack of whoever stands there with it, so the salt pans' glut and a cooper's or roper's idle stock carried down to the quay are coin." },
+    { "id": "smugglers_lugger", "chance": 0.06, "stays_days": 2, "name": "smugglers' lugger", "cove": true,
+      "wants": ["kilju", "spirit", "doctored_arrack", "poison", "nightshade", "night_musk", "belladonna", "mirewort", "loaded_dice", "false_seal", "false_coin", "picks", "calling_bird", "spice"],
+      "pick": 3, "most": [10, 30], "times": [4, 8], "crew": [10, 20], "shore_pay": 6,
+      "news": "A lugger with no flag at her mast is seen standing off {place}: free-traders out of the far ports, who run in by dark on {comes} and lie in the cove until {until}, paying hard silver and asking no questions for what no honest harbour lets aboard: {wants}. They buy from the pack of whoever stands there with it; a cove is no people's harbour, so no dues are taken, and whatever goes down the road to her goes past every thief in the valley." }
   ]
 }
