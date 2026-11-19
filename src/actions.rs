@@ -12575,7 +12575,7 @@ fn inside_clue(world: &mut World, content: &Content, thief: &str, fid: &str, k: 
 fn home_watch(world: &World, content: &Content, fid: &str, home: &str, awake: &[String]) -> (u32, String) {
     let mut eyes: Vec<(u32, String)> = awake.iter().map(|a| (10 + skill_level(&world.characters[a], "investigation"), world.char_name(a))).collect();
     let guard = |m: &&crate::state::Creature| m.faction.as_deref() == Some(fid) && m.place == home && m.busy_until <= world.tick && m.order == crate::state::Order::Guard;
-    eyes.extend(world.creatures.iter().filter(guard).map(|m| (25, format!("a guarding {}", m.kind.replace('_', " ")))));
+    eyes.extend(world.creatures.iter().filter(guard).map(|m| (world.creature_kinds.get(&m.kind).map_or(25, |d| d.eye()), format!("a guarding {}", m.kind.replace('_', " ")))));
     if let Some(b) = world.places[home].buildings.iter().find(|b| b.faction.as_deref() == Some(fid) && content.buildings.get(&b.kind).is_some_and(|d| d.sight || d.watch)) {
         eyes.push((30, format!("the {}'s watch", content.buildings[&b.kind].name)));
     }
@@ -14613,7 +14613,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             // A hired hand is no guard: told to gather, it fills the store at twice a sellsword's pace.
             Some(k) => match world.creature_kinds.get(k) {
                 Some(d) if d.strength < 6 => format!("a {} (strength {}; you command it{}; ordered to gather, it fills your store all day)", d.name, d.strength, keep_text(world, content, k)),
-                d => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store)", d.map_or(3, |d| d.strength), keep_text(world, content, k)),
+                d => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store{})", d.map_or(3, |d| d.strength), keep_text(world, content, k), d.filter(|d| d.watch > 0).map_or(String::new(), |d| format!(", a thief's eye {} where a common guard's is 25", d.watch))),
             },
             None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they {}eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, r.drunk, if r.loosens > 0 { format!("; for {}h after, prying into them hardly fails", r.loosens) } else { String::new() }),
             None if r.feast => format!("a feast for the {} others here: they {}eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }) + &r.rite.as_ref().map_or(String::new(), |x| format!("; and {}", x.text())),

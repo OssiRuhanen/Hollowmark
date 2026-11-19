@@ -1106,9 +1106,18 @@ pub struct CreatureDef {
     pub rides: f32,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub saddle: String,
+    /// Its eye against thieves while guarding its people's home (0: a common guard's, 25). The war
+    /// path's lance-sergeant went unsworn 20 sessions at the Brotherhood's war 15, its store robbed
+    /// of nine relics, while any guard watched alike (craft wake 1717).
+    #[serde(default)]
+    pub watch: u32,
 }
 
 impl CreatureDef {
+    /// Its eye against thieves on guard at home.
+    pub fn eye(&self) -> u32 {
+        if self.watch > 0 { self.watch } else { 25 }
+    }
     pub fn can_gather(&self, skill: &str) -> bool {
         self.gathers.as_ref().is_none_or(|g| g.iter().any(|s| s == skill))
     }
