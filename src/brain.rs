@@ -24,6 +24,8 @@ pub struct Decision {
     pub plan: Option<String>,
     /// The deed to do next, from the same list, when this one is done (choice, args).
     pub then: Option<(usize, Value)>,
+    /// A question to the voice, when the day may ask one.
+    pub ask_voice: Option<String>,
 }
 
 pub trait Brain: Sync {
@@ -108,6 +110,7 @@ pub fn parse_decision(raw: &str, n: usize) -> anyhow::Result<Decision> {
         why: v.get("why").and_then(|w| w.as_str()).unwrap_or("").chars().take(400).collect(),
         plan: v.get("plan").and_then(|p| p.as_str()).map(str::trim).filter(|p| !p.is_empty()).map(|p| p.chars().take(800).collect()),
         then: v.get("then").and_then(|t| Some((t.get("choice")?.as_u64()? as usize, t.get("args").cloned().unwrap_or(json!({}))))).filter(|(c, _)| (1..=n).contains(c)).map(|(c, a)| (c - 1, a)),
+        ask_voice: v.get("ask_voice").and_then(|q| q.as_str()).map(str::trim).filter(|q| !q.is_empty()).map(str::to_string),
     })
 }
 
@@ -775,7 +778,7 @@ impl Brain for Scripted {
             }
             _ => json!({}),
         };
-        Ok((Decision { choice, args, why: "scripted".into(), plan: None, then: None }, String::new()))
+        Ok((Decision { choice, args, why: "scripted".into(), plan: None, then: None, ask_voice: None }, String::new()))
     }
     fn reflect(&self, c: &Character, _s: &str, _p: &str) -> anyhow::Result<Value> {
         Ok(json!({"memories": [format!("{} slept.", c.name)], "plan": "keep working"}))

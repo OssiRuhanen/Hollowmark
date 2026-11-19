@@ -1754,6 +1754,9 @@ impl<'a> Sim<'a> {
                     if let Some(p) = &d.plan {
                         self.world.characters.get_mut(&id).unwrap().mind.plan = p.clone();
                     }
+                    if let Some(q) = &d.ask_voice {
+                        ask_voice(&mut self.world, &mut self.log, &id, q, "day");
+                    }
                     let mut args = d.args.clone();
                     actions::name_building(&self.world, self.content, &self.world.characters[&id], ch, &mut args);
                     match actions::resolve(ch, &args) {
@@ -2212,6 +2215,9 @@ impl<'a> Sim<'a> {
                     if c.alive {
                         apply_reflection(&mut self.world, self.content, &id, &v);
                         self.idea(tick, &id, &v);
+                        if let Some(q) = v.get("ask_voice").and_then(|q| q.as_str()) {
+                            ask_voice(&mut self.world, &mut self.log, &id, q, "night");
+                        }
                         actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                     actions::forgive(&mut self.world, &id, &v, &mut self.log);
                     }
@@ -2263,6 +2269,9 @@ impl<'a> Sim<'a> {
                     let vowed = self.world.characters[&id].vowed;
                     apply_reflection(&mut self.world, self.content, &id, &v);
                     self.idea(tick, &id, &v);
+                    if let Some(q) = v.get("ask_voice").and_then(|q| q.as_str()) {
+                        ask_voice(&mut self.world, &mut self.log, &id, q, "night");
+                    }
                     actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                     actions::forgive(&mut self.world, &id, &v, &mut self.log);
                     let c = &self.world.characters[&id];
@@ -3325,6 +3334,18 @@ fn aside(dir: &Path, tick: u64, id: &str, v: &mut Value) {
     let _ = std::fs::OpenOptions::new().create(true).append(true).open(path).and_then(|mut f| writeln!(f, "{line}"));
 }
 
+/// One of the voice's own asks it something, if their player would be asked now: it waits on
+/// their card for an answer (site::apply_message "answer"), the player's alone to read.
+pub fn ask_voice(world: &mut World, log: &mut Log, id: &str, q: &str, by: &str) {
+    let tick = world.tick;
+    let q: String = q.trim().chars().filter(|c| !c.is_control()).take(300).collect();
+    let Some(c) = world.characters.get_mut(id) else { return };
+    let Some((kind, _)) = c.may_ask(tick, by).filter(|_| !q.is_empty()) else { return };
+    c.asked = Some(crate::state::Asked { tick, text: q.clone(), kind: kind.into(), from: by.into(), answered: 0, rated: 0 });
+    let (place, line) = (c.place.clone(), format!("{} asks the voice that guides them: \"{q}\"", c.name));
+    log.push_data(tick, "whisper", Some(&place), &[id], line, json!({"asked": kind, "from": by}));
+}
+
 pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Value) {
     let tick = world.tick;
     // The dead are no longer someone to feel anew about.
@@ -3650,7 +3671,7 @@ mod tests {
         let c = world.characters.get_mut("edda").unwrap();
         let wait = |tick| Thought { tick, action: "wait: does no work {\"hours\":1}".into(), why: String::new(), failed: None };
         c.thoughts.push_back(wait(5));
-        c.whisper = Some(Whisper { tick: 10, text: "Rest at home.".into(), did: vec![], answer: String::new(), done: 0, how: String::new(), step: String::new() });
+        c.whisper = Some(Whisper { tick: 10, text: "Rest at home.".into(), did: vec![], answer: String::new(), done: 0, how: String::new(), step: String::new(), asked: String::new() });
         c.thoughts.push_back(wait(11));
         assert!(!set_down_idle(c, 11) && c.whisper.is_some());
         // A deed between two waits: no two hours in a row.
@@ -3691,7 +3712,7 @@ mod tests {
     fn a_whisper_goes_with_the_character() {
         let (mut world, content) = world();
         world.tick = 20 * 24 + 10;
-        world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into(), done: 0, how: String::new(), step: String::new() });
+        world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into(), done: 0, how: String::new(), step: String::new(), asked: String::new() });
         let choices = actions::choices(&world, &content, "edda");
         let day = view::day_prompt(&world, &content, &world.characters["edda"], &choices);
         let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
@@ -3704,6 +3725,33 @@ mod tests {
         assert!(c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.done > 0 && w.how == "mine" && w.answer == "The gaol stands."));
         // Carried through, it is trusted more.
         assert_eq!(c.heed, Some(2));
+    }
+
+    // Rule: a player's own asks their voice only as often as the player set, and the answer reaches
+    // them as the whisper they carry, knowing what it answers (the user, Nov 20 2026).
+    #[test]
+    fn a_question_to_the_voice_waits_its_days_and_its_answer_knows_it() {
+        let (mut world, content) = world();
+        world.tick = 20 * 24 + 22;
+        let c = world.characters.get_mut("edda").unwrap();
+        (c.player, c.asking) = (true, "night:2".into());
+        let mut log = Log::default();
+        ask_voice(&mut world, &mut log, "edda", "What are you?", "day");
+        assert!(world.characters["edda"].asked.is_none(), "the day asks only when set to");
+        // The first is asked on the character's own day among the days between.
+        if world.characters["edda"].may_ask(world.tick, "night").is_none() {
+            world.tick += 24;
+        }
+        assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"ask_voice\""));
+        ask_voice(&mut world, &mut log, "edda", "What are you?", "night");
+        world.tick += 24;
+        assert!(!view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"ask_voice\""), "not again until its days are past");
+        crate::site::apply_message(&mut world, &content, &mut log, "answer", "edda", "Your hunger.".into(), "A player");
+        let w = world.characters["edda"].whisper.clone().unwrap();
+        assert_eq!((w.text.as_str(), w.asked.as_str()), ("Your hunger.", "What are you?"));
+        assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains("answering what you asked it: \"What are you?\""));
+        world.tick += 24;
+        assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"ask_voice\""));
     }
 
     // Rule: whispers wait in line behind the one carried, the day sees only that one, and setting it
@@ -3877,7 +3925,7 @@ mod tests {
     fn a_zero_stand_in_gives_way_to_then() {
         let choice = |verb: &str| actions::Choice { label: String::new(), template: json!({"verb": verb}), args: "" };
         let choices = [choice("sell"), choice("offer")];
-        let d = |args: Value| Decision { choice: 0, args, why: String::new(), plan: None, then: Some((1, json!({"to": "nick", "want": {"plank": 1}}))) };
+        let d = |args: Value| Decision { choice: 0, args, why: String::new(), plan: None, then: Some((1, json!({"to": "nick", "want": {"plank": 1}}))), ask_voice: None };
         assert_eq!(placeholder_then(d(json!({"items": {"wax candle": 0}})), &choices).choice, 1);
         assert_eq!(placeholder_then(d(json!({"items": {"wax candle": 2}})), &choices).choice, 0);
         // Bug (sessions 995-999): sleep {"hours": 0} is "until rested", not a stand-in; the sleep was lost.

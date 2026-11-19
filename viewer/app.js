@@ -293,6 +293,14 @@ const heedText = (c) => c.heed ? ` · trusts the voice ${c.heed > 0 ? "+" : ""}$
 const heedLine = (c) => `<div class="whisper-now">🤫 Trusts the voice <b>${c.heed > 0 ? "+" : ""}${c.heed || 0}</b> <span class="muted">· ${
   (c.heed || 0) >= 6 ? "follows it readily" : (c.heed || 0) >= 2 ? "it has led them well before" : (c.heed || 0) < 0 ? "weighs it before heeding" : "neither trusts nor doubts it yet"}</span></div>`;
 
+// A question one of one's own put to their voice and waits on (sim::ask_voice), and what it is about.
+const asking = (c) => c.alive && c.asked && !c.asked.answered;
+const ASK_KINDS = { voice: "about you, the voice", choice: "a choice before them", open: "what they want of you" };
+// Who asks their player, and how often (Character::may_ask): by night, by day or both, every so many days.
+const ASKING = [["", "by night, every couple of days"], ["night:150", "by night, about once a day"], ["night:40", "by night, a few times a day"], ["night:6", "by night, about hourly"], ["day:40", "by day, a few times a day"], ["day:6", "by day, about hourly"], ["both:1", "night and day, as often as they will"], ["off", "never"]];
+const askingLine = (c) => !(BASE && c.alive && myIds.includes(c.id)) ? "" : `<div class="whisper-now">❓ <b>Asks you</b> <select onchange="sendMessage({ kind: 'asking', to: '${esc(c.id)}', text: this.value || 'night:300' }, '#card-asking-out')">${
+  ASKING.map(([k, t]) => `<option value="${k}" ${(c.asking || "") === k ? "selected" : ""}>${t}</option>`).join("")}</select> <span class="muted">the night asks from all they have lived; the day of what is before them now</span> <span id="card-asking-out" class="muted"></span></div>`;
+
 // A whisper stays with them until another comes.
 const hearing = (c) => c.alive && c.whisper;
 
@@ -322,7 +330,8 @@ function whispersOf(c) {
   return heardBy(c).map((w) => {
     const how = setDown(w);
     const now = w.done ? ` <span class="chip">${how} ${clock(w.done)}</span>` : w === c.whisper ? ` <span class="chip">carried</span>` : inLine(c, w) ? ` <span class="chip">waiting in line</span>` : "";
-    return `<div class="whisper-block"><div>🤫 <b>“${esc(w.text)}”</b> <span class="muted">${clock(w.tick)}</span>${now}</div>${cameOf(c, w, 6)}</div>`;
+    const asked = w.asked ? `<div class="muted">❓ They asked: “${esc(w.asked)}”</div>` : "";
+    return `<div class="whisper-block">${asked}<div>${w.asked ? "🗣" : "🤫"} <b>“${esc(w.text)}”</b> <span class="muted">${clock(w.tick)}</span>${now}</div>${cameOf(c, w, 6)}</div>`;
   }).join("");
 }
 

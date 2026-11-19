@@ -510,6 +510,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     if !course_text.is_empty() {
         let _ = writeln!(s, "\n## Courses and deeds (successful day choices by its living members)\n\n{course_text}");
     }
+    let _ = writeln!(s, "\n## Questions to the voice (players' own characters ask them; more if answered and liked)\n\n{}", voice_questions(&world, &events));
     let _ = writeln!(s, "\n## Lessons the living hold, by theme (fix why they fail there)\n\n{}", lessons(&world));
     let _ = writeln!(s, "\n## Characters\n");
     // The long dead (16 of 46 in session 480) only hid the living.
@@ -690,4 +691,34 @@ fn prompt_parts(decisions: &[Value]) -> String {
         v.into_iter().take(k).map(|(h, c)| format!("{h} {}", c / n)).collect::<Vec<_>>().join(", ")
     };
     format!("- Day prompt by section (mean chars): {}.\n- Longest options (mean chars a prompt): {}.", top(parts, 10), top(options, 8))
+}
+
+/// The characters' questions to their players (sim::ask_voice): asked this session by kind and by
+/// night or day, answered and rated, and how the players set them to ask.
+fn voice_questions(world: &World, events: &[Event]) -> String {
+    // By kind: asked by night, by day, answered, 👍, 👎.
+    let mut by: BTreeMap<String, [u32; 5]> = BTreeMap::new();
+    for e in events.iter().filter(|e| e.kind == "whisper") {
+        let d = &e.data;
+        let (kind, i) = match (d["asked"].as_str(), d["answered"].as_str(), d["rated"].as_str()) {
+            (Some(k), _, _) => (k, if d["from"] == "day" { 1 } else { 0 }),
+            (_, Some(k), _) => (k, 2),
+            (_, _, Some(r)) => (d["kind"].as_str().unwrap_or("?"), if r == "up" { 3 } else { 4 }),
+            _ => continue,
+        };
+        by.entry(kind.into()).or_default()[i] += 1;
+    }
+    let session: Vec<String> = by.iter().map(|(k, [n, d, a, u, down])| format!("{k}: asked {n} by night, {d} by day, answered {a}, 👍 {u} 👎 {down}")).collect();
+    let players: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.player).collect();
+    let open = players.iter().filter(|c| c.asked.as_ref().is_some_and(|q| q.answered == 0)).count();
+    let mut set: BTreeMap<&str, u32> = BTreeMap::new();
+    for c in &players {
+        *set.entry(if c.asking.is_empty() { "night (default)" } else { c.asking.as_str() }).or_default() += 1;
+    }
+    format!(
+        "- This session: {}\n- Open now: {open} of {} players' characters\n- Asking set: {}",
+        if session.is_empty() { "none".into() } else { session.join("; ") },
+        players.len(),
+        set.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")
+    )
 }

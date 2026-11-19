@@ -16,7 +16,7 @@ function followPerson(id) {
 // One's own characters (by the code on the Players tab), a click from being followed.
 function drawMine_() {
   const mine = myIds.map((id) => state.characters[id]).filter((c) => c?.alive);
-  const html = mine.map((c) => `<button class="${stage.follow === c.id ? "on" : ""}" onclick="followPerson('${esc(c.id)}')" title="Follow ${esc(c.name)}">${faceOf(c)}${esc(c.name.split(" ")[0])}</button>`).join("");
+  const html = mine.map((c) => `<button class="${stage.follow === c.id ? "on" : ""}" onclick="followPerson('${esc(c.id)}')" title="Follow ${esc(c.name)}${asking(c) ? " — they ask you something" : ""}">${faceOf(c)}${esc(c.name.split(" ")[0])}${asking(c) ? " ❓" : ""}</button>`).join("");
   if (stage.mineHtml !== html) $("#stage-mine").innerHTML = stage.mineHtml = html;
 }
 
@@ -112,6 +112,14 @@ async function cardWhisper(ev, id) {
   stage.cardNote = $("#card-whisper-out")?.textContent || "";
   if (sent) ta.value = "";
 }
+// The voice answers what one of its own asked it: the answer goes to them as a whisper that knows the question.
+async function cardAnswer(ev, id) {
+  ev.preventDefault();
+  const ta = ev.target.querySelector("textarea");
+  const sent = await sendMessage({ kind: "answer", to: id, text: ta.value }, "#card-ask-out");
+  stage.askNote = $("#card-ask-out")?.textContent || "";
+  if (sent) ta.value = "";
+}
 // Their path is set apart from whispers: the long way, not the next deed (players missed it as a third whisper button).
 async function cardPath(ev, id, text) {
   ev?.preventDefault();
@@ -146,7 +154,7 @@ function personCard(c) {
     <p>${esc(c.persona || "")}</p>${knownBlock(c, "What your people know of them")}${veiledNote}`;
   const ideas = lives?.people?.[c.id]?.ideas?.length || 0;
   const tabs = CARD_TABS.filter(([t]) => (t !== "whispers" || heard) && (t !== "ideas" || ideas));
-  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>${knownBlock(c, "What others think of them")}`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + whispersOf(c) + pathsOf(c), ideas: (c) => `<h3>💡 Ideas made real · ${ideas}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
+  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>${knownBlock(c, "What others think of them")}`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + askingLine(c) + whispersOf(c) + pathsOf(c), ideas: (c) => `<h3>💡 Ideas made real · ${ideas}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
       <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${where}</div>${flawLine(c)}</div></div>
@@ -183,9 +191,12 @@ function nowTab(c) {
   // What they bring home is unpacked by the engine: to their home, their people's store, or half each.
   const shares = { "": "their own home", people: "their people's store", half: "half to each" };
   const share = c.alive && mine && state.factions[c.faction] ? `<div class="whisper-now">📦 <b>Brings home to ${shares[c.share || ""]}</b> ${["", "people", "half"].filter((k) => k !== (c.share || "")).map((k) => `<button onclick="sendMessage({ kind: 'share', to: '${esc(c.id)}', text: '${k || "own"}' }, '#card-whisper-out')">${k === "" ? "own home" : k === "people" ? "people's store" : "half"}</button>`).join(" ")}</div>` : "";
+  // A question they put to their voice stands first, for their player to answer.
+  const q = c.asked, rate = (k, t) => `<button class="${q?.rated === (k === "up" ? 1 : -1) ? "on" : ""}" title="${k === "up" ? "a good question" : "not a good question"}" onclick="sendMessage({ kind: 'rate', to: '${esc(c.id)}', text: '${k}' }, '#card-ask-out')">${t}</button>`;
+  const ask = mine && q && (!q.answered || state.tick - q.answered < 24) ? `<div class="whisper-now asked">❓ <b>${first} asks you</b> <span class="muted">${clock(q.tick)} · ${ASK_KINDS[q.kind] || ""}</span> ${rate("up", "👍")} ${rate("down", "👎")}<div class="why">“${esc(q.text)}”</div>${q.answered ? `<div class="muted">You answered ${clock(q.answered)}: it reaches them as a whisper.</div>` : `<form class="card-whisper" onsubmit="cardAnswer(event, '${esc(c.id)}')"><textarea data-keep="answer" maxlength="400" rows="2" placeholder="Answer ${first} (it comes to them as a whisper, in place of the one they carry)" required></textarea><div class="row"><button>🗣 Answer</button></div></form>`}<span id="card-ask-out" class="muted">${esc(stage.askNote || "")}</span></div>` : "";
   if (!c.alive) return `<h3>Dead</h3><div>☠️ ${deathOf(c)}</div>
     ${memory ? `<h3>Their last night's memory</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
-  return `${patrol}${share}${path}${carried}${whisperForm}${needBars(c)}
+  return `${ask}${patrol}${share}${path}${carried}${whisperForm}${needBars(c)}
     <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
     ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
     ${c.mind?.goals?.length ? `<h3>Wants</h3><div>${esc(c.mind.goals[0].text)}</div>` : ""}

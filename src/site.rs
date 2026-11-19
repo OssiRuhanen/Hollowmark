@@ -700,6 +700,33 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}{wait}: \"{text}\"", c.name));
             }
         }
+        // The voice answers what one of its own asked it: the answer is a whisper, carried at once, that
+        // knows the question; a 👍 or 👎 on the question; and how often, by night or day, one asks.
+        Some("answer") => {
+            if let Some(c) = world.characters.get_mut(to).filter(|c| c.asked.as_ref().is_some_and(|q| q.answered == 0)) {
+                let q = c.asked.as_mut().unwrap();
+                q.answered = tick;
+                let (asked, kind) = (q.text.clone(), q.kind.clone());
+                c.whisper_now(tick, text.clone());
+                c.whisper.as_mut().unwrap().asked = asked;
+                log.push_data(tick, "whisper", Some(&c.place), &[to], format!("The voice answers {}: \"{text}\"", c.name), serde_json::json!({"answered": kind}));
+            }
+        }
+        Some("rate") => {
+            if let Some(q) = world.characters.get_mut(to).and_then(|c| c.asked.as_mut()) {
+                q.rated = match text.trim() { "up" => 1, "down" => -1, _ => 0 };
+                let kind = q.kind.clone();
+                // Told to no one: no actor or place, so no character reads it among the day's news.
+                log.push_data(tick, "whisper", None, &[], format!("A voice weighs a question asked of it: {}", text.trim()), serde_json::json!({"rated": text.trim(), "kind": kind, "who": to}));
+            }
+        }
+        Some("asking") => {
+            if let Some(c) = world.characters.get_mut(to) {
+                let t = text.trim();
+                let ok = t == "off" || t.split_once(':').is_some_and(|(f, d)| ["night", "day", "both"].contains(&f) && d.parse::<u64>().is_ok_and(|d| (1..=999).contains(&d)));
+                c.asking = if ok && t != format!("night:{}", crate::state::ASK_EVERY) { t.into() } else { String::new() };
+            }
+        }
         Some("drop") => {
             if let Some(c) = world.characters.get_mut(to) {
                 c.drop_whisper(tick, &text);

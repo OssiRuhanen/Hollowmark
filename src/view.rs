@@ -2428,7 +2428,8 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
         None if !c.nature.is_empty() => format!("\nYour nature, in how you take a bidding: {}", c.nature),
         None => String::new(),
     };
-    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{own}{new}{step}{word}{next}{nature}\n", clock(w.tick), w.text)
+    let asked = if w.asked.is_empty() { String::new() } else { format!(", answering what you asked it: \"{}\"", w.asked) };
+    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}{asked}): \"{}\" {follow}{own}{new}{step}{word}{next}{nature}\n", clock(w.tick), w.text)
 }
 
 /// On patrol at war, and by night the people's lands the enemy scorched.
@@ -2806,8 +2807,13 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     let _ = writeln!(
         s,
-        "\nChoose ONE action. Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args], if any}}, \"why\": \"<one or two sentences, in character>\", \"plan\": \"<only if it changes: the rest of today's plan, short>\", \"then\": {{\"choice\": <number>, \"args\": {{...}}}} <optional: your next deed from this list, done when this one ends without asking you, unless something happens>}}"
+        "\nChoose ONE action. Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args], if any}}, \"why\": \"<one or two sentences, in character>\", \"plan\": \"<only if it changes: the rest of today's plan, short>\", \"then\": {{\"choice\": <number>, \"args\": {{...}}}} <optional: your next deed from this list, done when this one ends without asking you, unless something happens>{}}}",
+        c.may_ask(world.tick, "day").map_or(String::new(), |_| ", \"ask_voice\": \"<your question to the voice>\"".into())
     );
+    // The model of the day passed an optional field by (Nov 20 2026): the voice's nearness is its own line.
+    if let Some((_, what)) = c.may_ask(world.tick, "day") {
+        let _ = writeln!(s, "The voice that guides your fate is near this hour and may answer: with your choice, ask it one thing in \"ask_voice\", {what}, in your own voice, under 300 characters.");
+    }
     s
 }
 
@@ -3715,7 +3721,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let ask = if content.creeds.get(&c.faction).is_some_and(|d| d.kin_known) {
         ",\n  \"ask\": \"optional, your word to your people for tomorrow, under 200 characters: the deed you go to, where and when, and the help or goods you need of them (they see it all day and choose; one in danger says so); leave out if you need nothing\""
     } else { "" };
-    let extra = [secret, whisper, path, &votes, stances, vow, &nature, &patrol, &share, ask].concat();
+    // The voice is near: one of its own may ask it something, as often as their player would be asked.
+    let voice = c.may_ask(world.tick, "night").map_or(String::new(), |(_, what)| format!(",\n  \"ask_voice\": \"the voice that guides your fate is near tonight, and may answer: ask it one thing, {what}, in your own voice and manner, from what you have lived with it, under 300 characters\""));
+    let extra = [secret, whisper, path, &votes, stances, vow, &nature, &patrol, &share, ask, &voice].concat();
     let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,

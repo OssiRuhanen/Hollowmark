@@ -1395,6 +1395,14 @@ pub struct Character {
     /// None until counted from the whispers they remember (state from before Oct 27).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heed: Option<i32>,
+    /// The last thing they asked their voice, open until it answers (a friend of the user's, Nov 19 2026:
+    /// a character that asks its player is a new way to play). The next is due by `asking`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Asked>,
+    /// How their player would be asked: "" (by night, about every two real days), "off", or who and how
+    /// often as "night:150", "day:6", "both:1" (game days between questions; ASK_EVERY).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub asking: String,
     /// The people whose players whisper them, once a player character has gone over to another
     /// (empty: their own). The new people's players see no whispers on their card; the old see them still.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1748,6 +1756,8 @@ impl Character {
             reflected: 0,
             whispers: vec![],
             heed: Some(0),
+            asked: None,
+            asking: String::new(),
             secret: String::new(),
             nature: String::new(),
             marks: BTreeMap::new(),
@@ -1826,15 +1836,71 @@ pub struct Whisper {
     /// sent another in its place).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub how: String,
+    /// The question of theirs it answers, when it is the voice's answer.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub asked: String,
 }
+
+/// A question one of the voice's own puts to it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Asked {
+    pub tick: u64,
+    pub text: String,
+    /// What it asks of (ASK_KINDS), and who wrote it: the night or the day.
+    pub kind: String,
+    pub from: String,
+    /// When the voice answered (0: open).
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub answered: u64,
+    /// The player's 👍 (1) or 👎 (-1) on the question.
+    #[serde(default, skip_serializing_if = "is_zero_i8")]
+    pub rated: i8,
+}
+
+fn is_zero_i8(n: &i8) -> bool {
+    *n == 0
+}
+
+/// Game days between a character's questions to their voice unless their player sets otherwise:
+/// about two real days, w1 playing ~146 game days a real day (Nov 2026), a game day ~10 minutes.
+/// Rare to begin with, more if the questions are liked (the user, Nov 19 2026).
+pub const ASK_EVERY: u64 = 300;
+
+/// What a question to the voice is about, dealt in turn so that every kind is tried (the user,
+/// Nov 19 2026: "I want to test all kinds of questions"): kind, and how the prompt asks for it.
+pub const ASK_KINDS: &[(&str, &str)] = &[
+    ("voice", "about the voice itself: what it is, what it wants of you, why it chose you, or whether it can be trusted"),
+    ("choice", "a choice before you now: name the two or three ways you could go and ask which"),
+    ("open", "the thing you most want to know or need from it now"),
+];
 
 impl Whisper {
     pub fn new(tick: u64, text: String) -> Whisper {
-        Whisper { tick, text, did: vec![], answer: String::new(), step: String::new(), done: 0, how: String::new() }
+        Whisper { tick, text, did: vec![], answer: String::new(), step: String::new(), done: 0, how: String::new(), asked: String::new() }
     }
 }
 
 impl Character {
+    /// The kind of question this one may put to the voice now, by night or by day ("night", "day"):
+    /// only a player's own, as often as the player set (`asking`).
+    pub fn may_ask(&self, tick: u64, by: &str) -> Option<(&'static str, &'static str)> {
+        let (from, days) = match self.asking.as_str() {
+            "" => ("night", ASK_EVERY),
+            "off" => return None,
+            a => a.split_once(':').and_then(|(f, d)| Some((f, d.parse::<u64>().ok()?.max(1))))?,
+        };
+        let n = tick / 24 + self.id.bytes().map(u64::from).sum::<u64>();
+        // The first questions are spread over the days between, not all asked the first night.
+        let due = match &self.asked {
+            Some(q) => tick >= q.tick + days * 24,
+            None => n % days == 0,
+        };
+        if !self.player || !self.alive || (from != by && from != "both") || !due {
+            return None;
+        }
+        Some(ASK_KINDS[(n % ASK_KINDS.len() as u64) as usize])
+    }
+
     /// Set the carried whisper down as `how`, and take up the next one waiting, heard from now.
     /// The path set down: walked ("done"), let go, or replaced by the voice; empty text only sets it down.
     pub fn set_path(&mut self, tick: u64, text: String, how: &str) {
