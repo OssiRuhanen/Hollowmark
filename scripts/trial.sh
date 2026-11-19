@@ -103,6 +103,63 @@ $(git log -1 --format=%b)" && scripts/gate.sh "$world" > /dev/null && git push -
   done
 }
 
+# A trial live a while is looked at again in the live world (the user, Nov 19 2026: see how it
+# really went, and mend from live data what still does not work): 8 sessions after it went live
+# (20 if its plan says Pace: slow), Opus reads its plan's signs against the live events since
+# (logos/TRIAL_FOLLOWUP.md). Not used or partly: its mend goes to the queue as a new trial, twice
+# at most for one root; then it is Ossi's (the daily review's Katso tätä). Harmful: shown to Logos
+# as a revert to make or keep. All that are due, before the next trial (each some minutes).
+followup() {
+  [ -e "$T/live.jsonl" ] || return 1
+  local now l id s due root runs o mends st why; now=$(session)
+  l=$(jq -c 'select((.hand | not) and (.followed | not))' "$T/live.jsonl" | while read -r e; do
+    i=$(jq -r .id <<< "$e"); p=$(grep -qx 'Pace: slow' "$T/runs/$i/plan.md" 2>/dev/null && echo 20 || echo 8)
+    [ "$now" -ge "$(jq --argjson p "$p" '.due // (.session + $p)' <<< "$e")" ] && { echo "$e"; break; }
+  done)
+  [ -n "$l" ] || return 1
+  id=$(jq -r .id <<< "$l"); s=$(jq .session <<< "$l"); root=$(jq -r '.root // .id' <<< "$l"); runs=$T/runs/$id
+  mark() { jq -c --arg id "$id" "if .id == \$id then $1 else . end" "$T/live.jsonl" > "$T/live.tmp" && mv "$T/live.tmp" "$T/live.jsonl"; }
+  if [ -n "$(git -C "$main" log origin/main -1 --format=%h --grep="^Revert trial $id")" ] || grep -q "\"id\": *\"$id\", *\"status\": *\"reverted\"" "$T/log.jsonl"; then
+    mark '.followed = true'; return 0
+  fi
+  fresh; o=$tree.follow; rm -rf "$o"; mkdir -p "$o"
+  cp "$runs"/{idea,plan,commits}.md "$runs"/commits.txt "$runs"/verdict.json "$o/" 2>/dev/null
+  # The live sessions since it went live: their events (the tail of the archive holds them).
+  # (at most the last 20: an old trial is judged by how it does now)
+  local t0; t0=$(jq -r "select(.session == $(( s > now - 20 ? s : now - 20 ))) | .start_tick" "$world/sessions.jsonl")
+  tail -c 150000000 "$world/events.jsonl" | tail -n +2 | jq -c "select(.tick > ${t0:-0})" > "$o/live-events.jsonl"
+  for k in $(seq "$s" "$now"); do cp "$world/reports/session-$k.md" "$o/" 2>/dev/null; done
+  sed "s|{WORLD}|$world|g; s|{OUT}|$o|g; s|{ID}|$id|g; s|{SINCE}|$s|g; s|{NOW}|$now|g" logos/TRIAL_FOLLOWUP.md > "$o/prompt.md"
+  opus "$o/prompt.md" "$o" "Read Glob Grep Edit(/$o/followup.json) Write(/$o/followup.json) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(wc:*) Bash(git log:*) Bash(git show:*) Bash(./target/release/hollowmark prompt:*)"
+  mkdir -p "$runs"; cp "$o/followup.json" "$runs/" 2>/dev/null; cp "$o/opus.log" "$runs/followup.log" 2>/dev/null
+  st=$(jq -r '.status // empty' "$runs/followup.json" 2>/dev/null)
+  why=$(jq -r '.why // empty' "$runs/followup.json" 2>/dev/null)
+  # Not yet (a slow change still filling): looked at again in 10 sessions, twice; then as unused.
+  if [ "$st" = later ]; then
+    if [ "$(jq '.laters // 0' <<< "$l")" -ge 2 ]; then st=unused
+    else record "$id" follow-later "$why"; mark ".due = $((now + 10)) | .laters = ((.laters // 0) + 1)"; return 0; fi
+  fi
+  case "$st" in
+    works) record "$id" follow-works "$why"; mark '.followed = true' ;;
+    harms) record "$id" follow-harms "$why"; mark ".followed = true | .revert_failed = \"live review: $(tr -d '"\\' <<< "${why:0:300}")\"" ;;
+    partly|unused)
+      mark '.followed = true'
+      mends=$(jq -r --arg r "$root" 'select(.status == "mend-queued" and .commit == $r) | .id' "$T/log.jsonl" | wc -l)
+      if [ "$mends" -ge 2 ] || ! jq -e '.mend | length > 40' "$runs/followup.json" > /dev/null 2>&1; then
+        record "$id" to-ossi "$why"; say "follow-up $id: $st, to Ossi"
+      else
+        { echo "Mend of trial $root (try $((mends + 1)) of 2; this one: $id, live since session $s)."
+          echo "Its run, with the live review: $runs (followup.json, plan.md, commits.txt)."; echo
+          jq -r .mend "$runs/followup.json"; } > "$T/queue/mend-$(date +%m%d%H%M)-$((mends + 1)).md"
+        record "$id" "follow-$st" "$why"; record "mend-$id" mend-queued "try $((mends + 1))" "$root"
+        say "follow-up $id: $st, mend queued"
+      fi ;;
+    # No review (Opus down): tried again next session, three times.
+    *) record "$id" "not followed" "no review written"
+       mark ".due = $((now + 1)) | .fails = ((.fails // 0) + 1) | if .fails >= 3 then .followed = true else . end" ;;
+  esac
+}
+
 # With the queue empty, Opus thinks up a trial itself from the world, the past trials and players'
 # feedback (logos/TRIAL_IDEAS.md), at most once in TRIAL_THINK_MIN minutes (the user, Nov 16
 # 2026: the loop as free as it can be; ideas self-*). Off while <world>/trials/NOTHINK exists.
@@ -119,7 +176,7 @@ think() {
 }
 
 while [ ! -e "$T/STOP" ]; do
-  enlist; watch_live
+  enlist; watch_live; while [ ! -e "$T/STOP" ] && followup; do :; done
   idea=$(ls "$T"/queue/*.md 2>/dev/null | head -1)
   [ -n "$idea" ] || { think; idea=$(ls "$T"/queue/*.md 2>/dev/null | head -1); }
   [ -n "$idea" ] || { sleep 600; continue; }
@@ -143,8 +200,11 @@ while [ ! -e "$T/STOP" ]; do
   git log --format='%h %s%n%n%b' "$before"..HEAD > "$run/commits.txt"; git diff "$before" HEAD > "$run/change.diff"
 
   # 2. Shadows: the last 3 sessions, played with the change.
-  SHADOW_WAIT=1 scripts/shadow.sh "trial-$id" "${TRIAL_SESSIONS:-3}" HEAD > "$run/shadow.txt" 2>&1
+  # A quick change's signs (plan.md) must show in the first shadow, or the other two are not played.
+  probe=$(grep -qx 'Pace: quick' "$run/plan.md" 2>/dev/null && sed -n 's/^Signs: *//p' "$run/plan.md" | head -1 | tr -d '`')
+  SHADOW_PROBE=$probe SHADOW_WAIT=1 scripts/shadow.sh "trial-$id" "${TRIAL_SESSIONS:-3}" HEAD > "$run/shadow.txt" 2>&1
   sh=$main/worlds/lab/shadow/trial-$id
+  if [ -e "$sh/stopped" ]; then record "$id" rejected "Ei käytetty ensimmäisessä varjossa: $(cat "$sh/stopped")"; continue; fi
   cp "$sh/compare.md" "$run/" 2>/dev/null || { record "$id" "not judged" "no shadow finished"; continue; }
   # The live sessions' events beside the shadows' own, for the judge.
   cp "$run/compare.md" "$run/change.diff" "$run/commits.txt" "$o/"
@@ -173,8 +233,9 @@ while [ ! -e "$T/STOP" ]; do
   if git pull -q --rebase origin main && scripts/gate.sh "$world" > "$run/gate2.txt" 2>&1 && git push -q origin HEAD:main; then
     git -C "$(dirname "$main")/hollowmark-host" checkout -q --detach origin/main
     c=$(git rev-parse --short HEAD)
-    jq -nc --arg id "$id" --arg c "$c" --arg why "$why" --arg title "$(git log -1 --format=%s | cut -c1-200)" --argjson s "$(( $(session) + 1 ))" \
-      '{id: $id, commit: $c, title: $title, why: $why, session: $s}' >> "$T/live.jsonl"
+    root=$(sed -n 's/^Mend of trial \([^ ]*\).*/\1/p' "$run/idea.md" | head -1)
+    jq -nc --arg id "$id" --arg c "$c" --arg why "$why" --arg title "$(git log -1 --format=%s | cut -c1-200)" --argjson s "$(( $(session) + 1 ))" --arg root "${root:-$id}" \
+      '{id: $id, commit: $c, title: $title, why: $why, session: $s, root: $root}' >> "$T/live.jsonl"
     record "$id" live "$why" "$c"; say "live $id $c"
   else
     record "$id" "not applied" "would not rebase or pass the gate on today's main"

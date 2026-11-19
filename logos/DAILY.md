@@ -55,9 +55,13 @@ Check a number before you write it. Say so when you could not.
 5. **Katso tätä**: at most 2 things for Ossi to look at or decide, or none.
    One that Logos's uptake wakes tried twice (`Uptake:` lines in its reports)
    and the health report still lists unused is his to cut or rethink: name it.
+   So is a trial the live review left unused after two mends (`to-ossi` in
+   trials/log.jsonl), and one it found harmful (`follow-harms`).
 
 The trial loop's day is in {WORLD}/trials/log.jsonl (what each trial became, and why) and
-{WORLD}/trials/live.jsonl: say in Logosin päivä what went live, was turned down or reverted.
+{WORLD}/trials/live.jsonl: say in Logosin päivä what went live, was turned down or reverted,
+and how the live reviews (`follow-*` entries, runs/<id>/followup.json) found trials live a while:
+which work in the live world, which are being mended.
 
 Then, if the day showed something the world lacks (above all ways between peoples: work,
 trade, alliances, shared danger) or something going wrong that no one is mending, write one or

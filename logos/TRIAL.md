@@ -18,7 +18,11 @@ When it builds and `scripts/gate.sh {WORLD}` passes, commit it (one commit or a 
 message saying what changed and why, beginning "Trial: ". Then write {OUT}/plan.md, at most 15
 lines: what the change should bring about in the world, who it concerns, and what in a session's
 events would show it working or failing (event kinds, which characters or peoples) — the judge
-reads it.
+reads it, and a review reads it again once the change has been live a while. End it with two lines:
+`Signs: <event kinds, space separated, that appear only when the change is used>` (empty if none)
+`Pace: quick` or `Pace: slow`: slow when its use needs more than one session to show (a long
+build, a goal that takes days, a chain that must fill first). A quick change whose signs do not
+appear once in the first shadow session is turned down without the other two.
 
 If the idea cannot be built well (it is unclear, already done, against AGENTS.md or VALUES.md, or needs what
 you may not touch), commit nothing and write {OUT}/declined.md: why, in 3 lines.

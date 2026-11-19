@@ -27,7 +27,22 @@ if [ "${1:-}" = --play ]; then   # one shadow: <out> <session> <ticks> <tree>
 fi
 if [ "${1:-}" = --all ]; then    # all of a trial's shadows, then the comparison
   out=$2
-  xargs -P "${SHADOW_MAX:-2}" -L 1 "$here/shadow.sh" --play "$out" < "$out/runs" || true
+  # SHADOW_PROBE (event kinds): the newest session plays first, alone; if none of the kinds
+  # happens in it, the rest are not played (8 of 18 trials turned down Nov 17-19 2026 were
+  # simply not used, which one session shows). The wall time is the same when it passes.
+  rest=$out/runs
+  if [ -n "${SHADOW_PROBE:-}" ]; then
+    tail -1 "$out/runs" | xargs -L 1 "$here/shadow.sh" --play "$out" || true
+    k=$(tail -1 "$out/runs" | cut -d' ' -f1)
+    used=$(jq -c --arg ks "$SHADOW_PROBE" 'select(.kind as $k | $ks | split(" ") | index($k))' "$out/s-$k/events.jsonl" 2>/dev/null | wc -l)
+    if [ "$used" -eq 0 ]; then
+      echo "no $SHADOW_PROBE in the first shadow (session $k)" > "$out/stopped"
+      while read -r _ _ tree; do git -C "$main" worktree remove --force "$tree"; done < "$out/runs"
+      rm -f "$out"/s-*/hollowmark; exit 0
+    fi
+    rest=$out/runs.rest; head -n -1 "$out/runs" > "$rest"
+  fi
+  xargs -P "${SHADOW_MAX:-2}" -L 1 "$here/shadow.sh" --play "$out" < "$rest" || true
   python3 "$here/shadow_compare.py" "$out" "$w1" > "$out/compare.md"
   while read -r _ _ tree; do git -C "$main" worktree remove --force "$tree"; done < "$out/runs"
   rm -f "$out"/s-*/hollowmark
@@ -98,6 +113,6 @@ cat "$out/about.txt"
 
 # Play them, SHADOW_MAX at a time, then compare and clear the trees away.
 # SHADOW_WAIT=1 plays them here and returns when the comparison is written (scripts/trial.sh).
-if [ -n "${SHADOW_WAIT:-}" ]; then "$here/shadow.sh" --all "$out" > "$out/driver.log" 2>&1; cat "$out/compare.md"; exit 0; fi
+if [ -n "${SHADOW_WAIT:-}" ]; then "$here/shadow.sh" --all "$out" > "$out/driver.log" 2>&1; cat "$out/compare.md" "$out/stopped" 2>/dev/null; exit 0; fi
 setsid nohup "$here/shadow.sh" --all "$out" > "$out/driver.log" 2>&1 < /dev/null &
 echo "shadow $name playing (pid $!): tail $out/s-*/run.err; results in $out/compare.md"

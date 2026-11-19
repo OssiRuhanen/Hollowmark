@@ -319,7 +319,8 @@ Rules:
   one of them has harmed the world, your change may be its revert
   (`git revert <commit>`, the message saying what harm you saw).
   A trial whose guardrails fell but whose revert the loop could not make
-  (later changes built on it) waits on you until a report of yours says
+  (later changes built on it), or that the loop's live review found harmful
+  ("live review: ..."), waits on you until a report of yours says
   "Trial <id>: kept: <why>" (the guardrails came back, or the harm was
   another's) or "Trial <id>: reverted: <how>" (undone by hand, on a fix wake):
   `jq -Rrn '[inputs] | [.[] | scan("Trial ([0-9a-z-]+): (?:kept|reverted)")[0]] as $done | .[] | fromjson? | objects | select(.revert_failed and (.id as $i | $done | index([$i]) | not)) | "\(.id) \(.commit): \(.revert_failed)"' {WORLD}/reports/logos-*.md {WORLD}/trials/live.jsonl`
