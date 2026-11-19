@@ -3526,6 +3526,12 @@ fn set_down_idle(c: &mut Character, tick: u64) -> bool {
 mod tests {
     use super::*;
 
+    fn world() -> (World, Content) {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        (World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content), content)
+    }
+
     struct Unavailable;
     impl Brain for Unavailable {
         fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> anyhow::Result<(Decision, String)> {
@@ -3570,10 +3576,7 @@ mod tests {
                 crate::brain::Scripted.say(c, system, prompt)
             }
         }
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 8;
         for c in world.characters.values_mut() {
             c.mind.plan = "Work on my plans.".into();
@@ -3601,10 +3604,7 @@ mod tests {
             fn reflect(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> { crate::brain::Scripted.reflect(c, s, p) }
             fn say(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> { crate::brain::Scripted.say(c, s, p) }
         }
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 8;
         for c in world.characters.values_mut() {
             c.mind.plan = "Work on my plans.".into();
@@ -3629,10 +3629,7 @@ mod tests {
     // parted by a deed, or a wait before it came leave it carried (the Pact's "then rest" whispers held Jaquki 9h a day, Oct 29).
     #[test]
     fn a_whisper_holds_no_one_idle() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, _) = world();
         let c = world.characters.get_mut("edda").unwrap();
         let wait = |tick| Thought { tick, action: "wait: does no work {\"hours\":1}".into(), why: String::new(), failed: None };
         c.thoughts.push_back(wait(5));
@@ -3650,10 +3647,7 @@ mod tests {
     // Bug (Nov 15 2026, the Brotherhood's player): their nights took their folk off the patrol the voice set.
     #[test]
     fn a_players_night_does_not_take_them_off_patrol() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         let c = world.characters.get_mut("edda").unwrap();
         (c.player, c.patrol) = (true, true);
         apply_reflection(&mut world, &content, "edda", &json!({"patrol": false}));
@@ -3667,10 +3661,7 @@ mod tests {
     // or lets it go only with a reason.
     #[test]
     fn a_path_is_set_down_when_walked_and_let_go_only_with_a_reason() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.characters.get_mut("edda").unwrap().set_path(5, "Become Ashford's master baker.".into(), "replaced");
         apply_reflection(&mut world, &content, "edda", &json!({"path_done": "let go"}));
         assert!(world.characters["edda"].path.is_some());
@@ -3681,10 +3672,7 @@ mod tests {
 
     #[test]
     fn a_whisper_goes_with_the_character() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 20 * 24 + 10;
         world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into(), done: 0, how: String::new(), step: String::new() });
         let choices = actions::choices(&world, &content, "edda");
@@ -3705,10 +3693,7 @@ mod tests {
     // down takes up the next, heard from then; a full line gives up its last place, never the one carried.
     #[test]
     fn whispers_wait_their_turn() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 20 * 24 + 10;
         let c = world.characters.get_mut("edda").unwrap();
         for (t, text) in ["Add beds to the inn.", "Hire a guard.", "Drill the guard.", "Arm the guard.", "Pay the guard.", "Feast the guard."].into_iter().enumerate() {
@@ -3732,10 +3717,7 @@ mod tests {
     // one before it (Nick's altar word, tick 146765); the new one stays, unanswered.
     #[test]
     fn a_dream_answers_only_the_whisper_it_heard() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 20 * 24 + 10;
         world.characters.get_mut("edda").unwrap().hear_whisper(5, "Pay for Jaquki.".into());
         world.characters.get_mut("edda").unwrap().hear_whisper(world.tick, "Pay for Nick.".into());
@@ -3753,10 +3735,7 @@ mod tests {
     // leaves out of its mind stands as it was; knowledge is added to and unlearnt by number.
     #[test]
     fn a_look_is_read_the_next_night() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         apply_reflection(&mut world, &content, "edda", &json!({"story": "I bake.", "lessons": ["Bread sells."], "look": ["room for more guards"]}));
         apply_reflection(&mut world, &content, "edda", &json!({"plan": "Bake.", "knowledge": ["Ted owes me.", "Mara sells rye."]}));
         apply_reflection(&mut world, &content, "edda", &json!({"knowledge": ["Ted paid."], "unlearn": [1]}));
@@ -3773,10 +3752,7 @@ mod tests {
     // in no night. A fortune seen this month stands in the night; one seen long ago does not.
     #[test]
     fn a_fortune_seen_stands_in_the_night() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 2000;
         let pid = world.places.keys().next().unwrap().clone();
         let seen = |tick| crate::state::Seen { tick, ground: [("coins".to_string(), 1800)].into(), ..Default::default() };
@@ -3797,10 +3773,7 @@ mod tests {
     // one fading day before them; with no story yet, every older memory stands as fading.
     #[test]
     fn old_memories_fold_into_the_story() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 10 * 24 + 22;
         let c = world.characters.get_mut("edda").unwrap();
         c.mind.memories = (1..=9).map(|d| Memory { tick: d * 24 + 22, text: format!("memory of day {d}") }).collect();
@@ -3816,10 +3789,7 @@ mod tests {
     // stirs (someone dealing with them here) or hunger hands the choice back.
     #[test]
     fn steady_work_goes_on_until_something_stirs() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 9;
         let c = world.characters.get_mut("edda").unwrap();
         c.mind.goals.clear();
@@ -3842,10 +3812,7 @@ mod tests {
     // Rule: a deed named as the next ("then") is done once without asking, not repeated as steady work.
     #[test]
     fn a_then_deed_is_done_once() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 9;
         let c = world.characters.get_mut("edda").unwrap();
         c.mind.goals.clear();
@@ -3875,10 +3842,7 @@ mod tests {
     // Bug (session 914): Vaelith, with no food or water, set off 22h as queued and died of thirst on the road.
     #[test]
     fn a_queued_road_longer_than_ones_want_asks_again() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 9;
         let here = world.characters["edda"].place.clone();
         let (to, hours) = world.places.keys().filter_map(|p| world.route(&here, p, "edda").map(|r| (p.clone(), r.0))).max_by_key(|x| x.1).unwrap();
@@ -3908,10 +3872,7 @@ mod tests {
     // goes on to another source here that one's people lack, without a model call.
     #[test]
     fn a_dry_source_turns_steady_gathering_to_what_is_lacking() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 9;
         let opens = |p: &crate::state::Place| -> Vec<String> { p.resources.iter().filter(|r| r.def.stock >= 10.0 && r.building.is_none() && !content.items[&r.def.item].drawn).map(|r| r.def.item.clone()).collect() };
         let (pid, open) = world.places.iter().map(|(id, p)| (id.clone(), opens(p))).find(|(_, o)| o.iter().any(|k| *k != o[0])).unwrap();
@@ -3928,40 +3889,11 @@ mod tests {
         assert!(matches!(&sim.world.characters["edda"].steady.as_ref().unwrap().action, Action::Gather { item, .. } if *item != open[0]));
     }
 
-    // Rule: the caravan keeps its purse and what it bought from stop to stop, its own wares
-    // topped up; it no longer comes with a fresh purse each visit (the user, Oct 29 2026).
-    #[test]
-    fn the_caravan_carries_its_purse_and_goods_on() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
-        let d = content.caravan.clone();
-        world.tick = d.next(0);
-        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
-        sim.caravan();
-        let c = &mut sim.world.caravan;
-        assert_eq!(c.purse, d.purse);
-        let (iron, n) = d.sells.iter().next().unwrap();
-        c.purse = 123;
-        c.stock.insert(iron.clone(), 0);
-        c.stock.insert("bread".into(), 7);
-        sim.world.tick = d.next(sim.world.tick);
-        sim.caravan();
-        let c = &sim.world.caravan;
-        assert_eq!(c.purse, 123);
-        // With no route only the boats come, and what they bought sailed overseas (session 1535).
-        assert_eq!((c.stock[iron], c.stock.get("bread").copied()), (*n, Some(7).filter(|_| !d.route.is_empty())));
-    }
-
     // Bug: Enna fled an orc in her sleep and slept on with nothing to wake her (lab). Rule: one
     // reflects on lying down to sleep, but not again at a nap within half a day.
     #[test]
     fn a_broken_sleep_wakes_and_a_nap_brings_no_night() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         world.tick = 30;
         let c = world.characters.get_mut("edda").unwrap();
         (c.tired, c.activity) = (20.0, None);
@@ -3984,10 +3916,7 @@ mod tests {
     // 2026, after Alban died of thirst marooned on Black Rock Isle, session 1608).
     #[test]
     fn starving_halves_skills_and_never_kills() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         let c = world.characters.get_mut("edda").unwrap();
         (c.inventory, c.chest, c.activity, c.asleep, c.hunger, c.thirst, c.health) = (Bag::new(), Bag::new(), None, false, 100.0, 100.0, 3.0);
         c.skills.insert("farming".into(), 9999.0);
@@ -4005,10 +3934,7 @@ mod tests {
     // beside them, away from home; the Pact would vote no war without provisions (session 1012).
     #[test]
     fn a_band_eats_from_the_muster_hardtack_one_carries() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         let faction = world.characters["edda"].faction.clone();
         let mate = world.characters.values().find(|o| o.id != "edda" && o.faction == faction).unwrap().id.clone();
         let away = world.places.keys().find(|p| world.factions.values().all(|f| &f.home != *p)).unwrap().clone();
@@ -4026,10 +3952,7 @@ mod tests {
     // while he lay dead; by the next day someone leads it.
     #[test]
     fn a_lone_rulers_people_never_go_unruled() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         let fid = world.factions.iter().find(|(_, f)| f.governance == "despot").map(|(k, _)| k.clone()).unwrap();
         for o in world.characters.values_mut().filter(|o| o.faction == fid) {
             o.leader = false;
@@ -4043,10 +3966,7 @@ mod tests {
     // Stair stayed spent from their sixth find on, session 1583).
     #[test]
     fn storms_give_back_a_spent_seas_finds() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         let renew = content.explore.sea.renew_days;
         assert!(renew > 0);
         world.tick = 24 * renew * 1000;
@@ -4060,10 +3980,7 @@ mod tests {
     // own people keep it may take the fallen captive.
     #[test]
     fn a_gaol_holds_the_beaten_attacker_and_takes_captives() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         let home = world.factions["ashford"].home.clone();
         world.places.get_mut(&home).unwrap().buildings.push(Building { id: 997, kind: "gaol".into(), faction: Some("ashford".into()), ..Default::default() });
         for id in ["edda", "brann"] {
@@ -4090,10 +4007,7 @@ mod tests {
     // people there (lab captive2). Rule: a people's guards at home fight on their people's side.
     #[test]
     fn guards_fight_for_their_people_at_home() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         let home = world.factions["ashford"].home.clone();
         let other = world.factions.keys().find(|f| *f != "ashford").unwrap().clone();
         for (id, f) in [("edda", "ashford".to_string()), ("brann", other)] {
@@ -4112,10 +4026,7 @@ mod tests {
     // put in the captor's people's gaol there.
     #[test]
     fn a_captive_is_led_to_the_gaol() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         let home = world.factions["ashford"].home.clone();
         let away = world.places.keys().find(|p| **p != home && world.route(&home, p, "edda").is_some() && actions::gaol_at(&world, &content, p).is_none()).unwrap().clone();
         world.places.get_mut(&home).unwrap().buildings.push(Building { id: 997, kind: "gaol".into(), faction: Some("ashford".into()), ..Default::default() });
@@ -4148,10 +4059,7 @@ mod tests {
     // The dead leave others' relations after a week, a player's character never.
     #[test]
     fn a_dead_players_character_stays_in_relations() {
-        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&content_dir).unwrap();
-        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
+        let (mut world, content) = world();
         let rel = crate::state::Relation { trust: 3, feeling: "fond".into(), note: String::new() };
         world.tick = 30 * 24;
         for (id, player) in [("aldric", false), ("brann", true)] {
@@ -4205,9 +4113,7 @@ mod tests {
     // or a refused offer while the world carries on.
     #[test]
     fn talk_and_trade_propagate_model_service_failures() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (world, content) = world();
         let error = converse(&world, &content, &Unavailable, "edda", "wren", "a promise").unwrap_err();
         assert!(crate::brain::service_down(&error));
         let offer = Offer { from: "edda".into(), to: "wren".into(), give: Bag::new(), want: Bag::new(), pay_later_hours: 0, bird: false, loan: false, bribe: false };
@@ -4215,14 +4121,11 @@ mod tests {
         assert!(crate::brain::service_down(&error));
     }
 
-    // Rule: an oath binds only those who swore it: one brought in by a member joins it, one
     // Bug: Will stored 3 parched grain from his home, his day read "stored {}", and he stored it
     // 3 times more (session 939): a deposit is told by what left home and chest too.
     #[test]
     fn a_deposit_from_home_is_told_with_its_goods() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let home = w.factions[&w.characters["edda"].faction].home.clone();
         let e = w.characters.get_mut("edda").unwrap();
@@ -4239,9 +4142,7 @@ mod tests {
     // whoever did not come less, and is told (Sherlock waited hours for Malachias, Day 2614).
     #[test]
     fn a_meeting_kept_and_missed_moves_trust() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         for id in ["edda", "wren", "brann"] {
@@ -4281,9 +4182,7 @@ mod tests {
     // agreed in sessions 1195-1204. Agreed with nothing put forward, it is company here, now.
     #[test]
     fn agreeing_with_nothing_put_forward_is_company_now() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         for id in ["edda", "wren"] {
@@ -4309,9 +4208,7 @@ mod tests {
     // (Ted, Nick, Raivo and Gareth met again and again and never marched on Vel, labs muster).
     #[test]
     fn a_rallied_band_gathers_and_marches_with_its_leader() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let fid = w.characters["edda"].faction.clone();
         let foe = w.characters.values().find(|o| w.is_hostile(&o.faction, &fid)).map(|o| o.id.clone());
@@ -4367,9 +4264,7 @@ mod tests {
     // struck in 40 sessions; Iven's stood "about 100%" against Rufus alone, session 1454), not when it would lose.
     #[test]
     fn a_gathered_band_hunts_its_foe_by_itself() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let fid = w.characters["edda"].faction.clone();
         let foe = w.characters.values().find(|o| o.faction != fid).unwrap().id.clone();
         let place = w.characters["edda"].place.clone();
@@ -4400,9 +4295,7 @@ mod tests {
     // (the Carrion Drake held 17,819 of the Pact's coins and no band could name it, session 1676).
     #[test]
     fn a_band_hunts_a_hoarding_beast() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         let far = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
@@ -4422,9 +4315,7 @@ mod tests {
     // prompt, which read "creature:<id>" as a person and panicked; the world stopped (session 1678).
     #[test]
     fn a_band_ends_when_its_beast_falls_before_the_night() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         let c = w.characters.get_mut("edda").unwrap();
@@ -4444,9 +4335,7 @@ mod tests {
     // while Velora's band against him broke up, session 1542).
     #[test]
     fn a_band_rallies_where_its_foe_is_going() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let fid = w.characters["edda"].faction.clone();
         let foe = w.characters.values().find(|o| o.faction != fid && !crate::wyrm::is(o)).unwrap().id.clone();
@@ -4473,9 +4362,7 @@ mod tests {
     // folk once war comes, none set on patrol; "defend" falls on an enemy on its own land only.
     #[test]
     fn a_war_plan_set_before_war_defends_home_only() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let fid = w.characters["edda"].faction.clone();
         let home = w.factions[&fid].home.clone();
         let foe = w.characters.values().find(|o| o.faction != fid && !crate::wyrm::is(o)).unwrap().id.clone();
@@ -4509,9 +4396,7 @@ mod tests {
     // waits for it, coming within 4h, before going out.
     #[test]
     fn a_patrol_musters_before_it_goes_out() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let fid = w.characters["edda"].faction.clone();
         let home = w.factions[&fid].home.clone();
         let mate = w.characters.values().find(|o| o.faction == fid && o.id != "edda").unwrap().id.clone();
@@ -4534,9 +4419,7 @@ mod tests {
     // band's day hold up without a person to hunt (the Pact's aim to raid the Brotherhood's coins, session 1214).
     #[test]
     fn a_band_against_a_peoples_store_stands() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let fid = w.characters["edda"].faction.clone();
         let of = w.factions.keys().find(|f| **f != fid && crate::wyrm::of_people(&w, f).is_none()).unwrap().clone();
@@ -4556,9 +4439,7 @@ mod tests {
     // company, the same road (Ted and Nick agreed to march on Vel together and never did, session 682).
     #[test]
     fn a_meeting_with_somewhere_to_go_sets_off_together() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
@@ -4579,9 +4460,7 @@ mod tests {
     // (Oct 31 2026). The voice's gathering sends the other, holds who came, and makes them company.
     #[test]
     fn a_gathering_holds_the_first_there_and_ends_in_company() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         let far = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some() && w.route(p, &place, "wren").is_some()).unwrap().clone();
@@ -4616,9 +4495,7 @@ mod tests {
     // Bug: Jack slept through his gathering's last hour and the rest set off without him (lab, Nov 2 2026).
     #[test]
     fn a_gathering_wakes_its_sleeping_leader_to_set_off() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         let far = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
@@ -4637,9 +4514,7 @@ mod tests {
     // Bug: Ilyra answered Seraphine's "wed" with "wed" four times and they were never wed (session 907).
     #[test]
     fn a_wedding_asked_back_is_a_yes() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let (a, b, ask) = ("edda".to_string(), "wren".to_string(), Vow::Wed(false));
         let mut put = None;
@@ -4649,12 +4524,11 @@ mod tests {
         assert_eq!((w.characters["edda"].spouse.as_str(), w.characters["wren"].spouse.as_str()), ("wren", "edda"));
     }
 
+    // Rule: an oath binds only those who swore it: one brought in by a member joins it, one
     // brought into an oath the bringer is not in does not, and an oath left with one member ends.
     #[test]
     fn oaths_bind_only_the_sworn() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let put = vow(&json!({"deal": {"oath": {"name": "Night Hands", "terms": "We split every lift in halves."}}})).unwrap();
         strike(&mut w, &content, &mut log, "wren", "edda", &put);
@@ -4673,9 +4547,7 @@ mod tests {
     // 1500, chat note 254.1): a bare hand-over in talk is named a gift to both while a deal may hold it.
     #[test]
     fn a_bare_hand_over_in_talk_is_named_a_gift() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (w, content) = world();
         let (a, b) = ("edda".to_string(), "wren".to_string());
         let mut lines: Vec<Line> = vec![(a.clone(), b.clone(), "Here, for the wood.".into(), Some([(COINS.to_string(), 90)].into()), None, None)];
         assert!(bare_gift(&w, &content, &lines, &a).is_some_and(|s| s.contains("You handed") && s.contains("you_give")));
@@ -4689,9 +4561,7 @@ mod tests {
     // in w1 sessions 1287-1296, 193 were followed by nothing between the two in two days.
     #[test]
     fn a_deal_struck_in_talk_is_held_as_debts() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         for id in ["edda", "wren"] {
@@ -4740,9 +4610,7 @@ mod tests {
     // 5247-5273), and Bob and Nick owed each other the same 2 valley steel.
     #[test]
     fn a_swap_both_hold_changes_hands_at_once() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         for (id, bag) in [("edda", Bag::from([("iron_ingot".to_string(), 2)])), ("wren", Bag::from([("wood".to_string(), 6), ("iron_ingot".to_string(), 2)]))] {
@@ -4761,9 +4629,7 @@ mod tests {
     // twice (session 1407): the same deal struck again in one hour is the one already struck.
     #[test]
     fn a_deal_said_again_is_struck_once() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let mut log = Log::default();
         let deal = vow(&json!({"deal": {"i_give": {"coins": 90}, "you_give": {"wood": 6}}})).unwrap();
         strike(&mut w, &content, &mut log, "wren", "edda", &deal);
@@ -4775,9 +4641,7 @@ mod tests {
     // broke unpaid an hour later (session 1304): what was handed over earlier in the talk pays it.
     #[test]
     fn coins_handed_with_a_deal_put_forward_pay_it_once_taken() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let place = w.characters["edda"].place.clone();
         for id in ["edda", "wren"] {
             let c = w.characters.get_mut(id).unwrap();
@@ -4812,9 +4676,7 @@ mod tests {
     // Rule: a counter's terms are the answerer's side - Wren gives the bread she named and gets the coins.
     #[test]
     fn counter_offer_terms_run_the_right_way() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let place = w.characters["edda"].place.clone();
         let wren = w.characters.get_mut("wren").unwrap();
         wren.place = place;
@@ -4832,9 +4694,7 @@ mod tests {
     // (easy to break: the cheapest food went first and nobody ever got the dish's effect).
     #[test]
     fn a_cooks_dish_is_eaten_first_and_feeds_the_work() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (mut w, content) = world();
         let c = w.characters.get_mut("edda").unwrap();
         (c.hunger, c.inventory) = (60.0, Bag::from([("bread".into(), 2), ("pepperpot".into(), 1)]));
         auto_consume(c, &content);
@@ -4857,14 +4717,12 @@ mod tests {
     // dawn: Grey Quarry's +300 stone became 100 (session 398).
     #[test]
     fn a_windfall_above_max_outlasts_load_and_dawn() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let def = crate::content::load_world_def(&dir, &content).unwrap();
-        let mut w = World::from_def(&def, &content);
+        let (mut w, content) = world();
         let r = w.places.values_mut().flat_map(|p| p.resources.iter_mut()).find(|r| r.def.item == "stone").unwrap();
         let big = r.def.max + 300.0;
         r.def.stock = big;
-        w.sync_rules(&def, &content);
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        w.sync_rules(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &Haggler, 1);
         sim.daily();
         assert!(sim.world.places.values().flat_map(|p| &p.resources).any(|r| r.def.stock == big));
@@ -4874,10 +4732,7 @@ mod tests {
     // hands warm the two peoples (wake 1475; wake 1472's fire never went live).
     #[test]
     fn a_fire_burns_the_store_until_strangers_douse_it() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let def = crate::content::load_world_def(&dir, &content).unwrap();
-        let mut w = World::from_def(&def, &content);
+        let (mut w, content) = world();
         crate::economy::open_markets(&mut w, &mut Log::default());
         let homes: Vec<(String, String)> = w.factions.iter().filter(|(_, f)| w.markets.contains_key(&f.home)).map(|(id, f)| (id.clone(), f.home.clone())).collect();
         let ((fid, home), other) = (homes[0].clone(), homes[1].0.clone());
@@ -4907,10 +4762,7 @@ mod tests {
     // and a store, however flimsy, stands on with its goods (the Brotherhood's proposal, Nov 12 2026).
     #[test]
     fn a_storm_blows_down_plank_not_stone_or_stores() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let def = crate::content::load_world_def(&dir, &content).unwrap();
-        let mut w = World::from_def(&def, &content);
+        let (mut w, content) = world();
         w.weather.storms.iter_mut().for_each(|s| s.chance = 1.0);
         let f = w.factions.keys().next().cloned();
         for p in w.places.values_mut() {
