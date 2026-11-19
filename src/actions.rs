@@ -3280,6 +3280,9 @@ pub fn burnable(world: &World, fid: &str, place: &str) -> Option<u64> {
 
 /// Odds a patrol needs to fall on an enemy by itself.
 pub const PATROL_ODDS: f32 = 0.6;
+/// Odds a gathered band needs to go after its foe by itself: even odds are enough for many
+/// together (the user, Nov 19 2026; Iven's band of four stood at 35% and broke, session 1713).
+pub const BAND_ODDS: f32 = 0.5;
 /// Days a land stays scorched once its holder's building there is burnt.
 pub const SCORCH_DAYS: u64 = 7;
 

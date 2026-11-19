@@ -1372,7 +1372,7 @@ impl<'a> Sim<'a> {
             }
             // The foe set off last hour for where the band would win: the leader hears of it.
             if let Some((to, when)) = world.characters.get(&b.target).filter(|o| !crate::wyrm::is(o) && o.activity.as_ref().is_some_and(|a| a.started + 1 == tick)).and_then(actions::bound_for) {
-                if to != lead.place && actions::hunt_odds_at(world, self.content, &b, &[], to) >= actions::PATROL_ODDS {
+                if to != lead.place && actions::hunt_odds_at(world, self.content, &b, &[], to) >= actions::BAND_ODDS {
                     let text = format!("{} is on the road to {}, there at {}: your band would win there; rally it there to lie in wait.", world.char_name(&b.target), world.place_name(to), clock(when));
                     let c = world.characters.get_mut(&b.leader).unwrap();
                     c.stirred = true;
@@ -1561,7 +1561,7 @@ impl<'a> Sim<'a> {
         true
     }
 
-    /// A gathered band against one person goes after them without asking while it would win 60 in
+    /// A gathered band against one person goes after them without asking while it would win 50 in
     /// 100 where they stand: bands against the Brotherhood's outlaws (600-1,634 coins a head) were
     /// raised some 60 times in sessions 1414-1454, gathered at Bloodbriar and broke up, none struck;
     /// Iven's of three stood "about 100%" against Rufus alone at Gullcliff Mine (session 1454).
@@ -1570,7 +1570,7 @@ impl<'a> Sim<'a> {
         let c = &world.characters[id];
         // The wyrm is fought only in its lair, by the leader's own choice (assail).
         let Some(b) = world.bands.iter().find(|b| b.leader == id && tick < b.march && (world.foe_beast(&b.target).is_some() || world.characters.get(&b.target).is_some_and(|f| f.alive && !crate::wyrm::is(f)))) else { return false };
-        if (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 || actions::hunt_odds(world, content, b, &[]) < actions::PATROL_ODDS {
+        if (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 || actions::hunt_odds(world, content, b, &[]) < actions::BAND_ODDS {
             return false;
         }
         // A beast in its nest: march there, and fall on it when it is home.
@@ -4383,7 +4383,7 @@ mod tests {
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.world.characters.get_mut(&foe).unwrap().health = 100.0;
         sim.world.characters.get_mut("edda").unwrap().health = 50.0;
-        if actions::hunt_odds(&sim.world, &content, &sim.world.bands[0], &[]) < actions::PATROL_ODDS {
+        if actions::hunt_odds(&sim.world, &content, &sim.world.bands[0], &[]) < actions::BAND_ODDS {
             assert!(!sim.hunt("edda"));
         }
         sim.world.characters.get_mut(&foe).unwrap().health = 1.0;

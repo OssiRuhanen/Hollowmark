@@ -3238,7 +3238,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let name = content.wild.get(&m.kind).map_or(m.kind.as_str(), |d| d.name.as_str());
             let band: Vec<&Character> = std::iter::once(&b.leader).chain(&b.members).map(|x| &world.characters[x]).collect();
             let with: Vec<&str> = b.members.iter().filter(|x| world.characters[*x].place == c.place && !actions::travelling(&world.characters[*x])).map(String::as_str).collect();
-            let state = if world.tick < b.march { format!("gathered, they go where you set off until {}; while all of you would win 60 in 100, the band goes to it and falls on it by itself", clock(b.march)) } else if b.rally { "rallied, coming to you".to_string() } else { "rally to call them to you".to_string() };
+            let state = if world.tick < b.march { format!("gathered, they go where you set off until {}; while all of you would win 50 in 100, the band goes to it and falls on it by itself", clock(b.march)) } else if b.rally { "rallied, coming to you".to_string() } else { "rally to call them to you".to_string() };
             let road = world.route(&c.place, &m.place, &c.id).map_or(String::new(), |r| format!(", {}h from here", r.0));
             let _ = writeln!(s, "You lead band #{} against the {name} [{}] at {}{road}: with you {}; {} members in all, {state}. All of you against it win {}; its {} coins go alike to all of you who stand at its fall.{fed}", b.id, b.target, world.place_name(&m.place), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len(), actions::beast_odds(world, content, &band, m), m.carrying.get(crate::state::COINS).copied().unwrap_or(0));
         }
@@ -3260,9 +3260,9 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             // far the foe is and when the march ends.
             let march = if world.tick < b.march {
                 let road = world.route(&c.place, &foe.place, &c.id).map_or(String::new(), |r| format!(", {}h from here", r.0));
-                format!(" Gathered, they go where you set off until {} ({}h left); {} is at {}{road}. While you would win 60 in 100 there, the band goes after them by itself and falls on them where it finds them.", clock(b.march), b.march - world.tick, foe.name, world.place_name(&foe.place))
+                format!(" Gathered, they go where you set off until {} ({}h left); {} is at {}{road}. While you would win 50 in 100 there, the band goes after them by itself and falls on them where it finds them.", clock(b.march), b.march - world.tick, foe.name, world.place_name(&foe.place))
             } else {
-                " Rallied and gathered, the band goes after them by itself while it would win 60 in 100 where they stand, and falls on them.".to_string()
+                " Rallied and gathered, the band goes after them by itself while it would win 50 in 100 where they stand, and falls on them.".to_string()
             };
             let now = match actions::bound_for(foe) {
                 Some((to, at)) => format!("on the road to {}, there at {}", world.place_name(to), clock(at)),
