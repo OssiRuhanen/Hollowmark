@@ -2963,7 +2963,10 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         // shows each one's inputs where it can be made, and a night replayed from one live state
         // with names only planned as well (12 characters, blind judge 6-6, inputs named as often;
         // 15% less night, Nov 2 2026).
-        let full = targets.iter().any(|t| t.craft.as_deref() == Some(rid)) || r.outputs.keys().any(|k| wanted.contains(&k)) || r.skill == c.mind.study;
+        // A path opening one's people has reached stands in full: by name only, the war lance (wanting
+        // steel the valley hardly held) went unshod 54 sessions at the Brotherhood's war 16 (craft wake 1696).
+        let opened = r.path_rank > 0 && content.path_of(&r.skill).is_some_and(|p| world.path_rank(content, &c.faction, p) >= r.path_rank);
+        let full = opened || targets.iter().any(|t| t.craft.as_deref() == Some(rid)) || r.outputs.keys().any(|k| wanted.contains(&k)) || r.skill == c.mind.study;
         if !full {
             by_name.entry(r.skill.as_str()).or_default().push(rid);
             continue;
