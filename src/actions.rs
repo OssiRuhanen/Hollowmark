@@ -3468,7 +3468,8 @@ pub fn enlarge(world: &World, content: &Content, c: &Character, at: &str) -> Str
     // Name the walls that could go up here next: nobody guessed them.
     let walls: Vec<String> = content.buildings.iter()
         // Hester at full Ashford was told to raise the Brotherhood's thieves' den (session 243).
-        .filter(|(id, d)| d.plots > 0 && (d.factions.is_empty() || d.factions.iter().any(|f| f == fid)) && (d.species.is_empty() || d.species.contains(&c.species)) && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_required(at, r, content)) && foreign_ground(world, content, at, id).is_none())
+        .filter(|(id, d)| d.plots > 0 && (d.factions.is_empty() || d.factions.iter().any(|f| f == fid)) && (d.species.is_empty() || d.species.contains(&c.species)) && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_required(at, r, content)) && foreign_ground(world, content, at, id).is_none()
+            && path_short(world, content, fid, d.path.as_deref(), d.path_rank).is_none())
         .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&d.cost)))
         // Session 75: Ashford and the Fields sat full while their own
         // palisades could be raised a level for more room.
