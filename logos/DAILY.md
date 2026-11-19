@@ -53,6 +53,8 @@ Check a number before you write it. Say so when you could not.
    an empty view. Where and at which width, in one line each. Leave the
    section out when nothing is wrong; not taste, only what is broken.
 5. **Katso tätä**: at most 2 things for Ossi to look at or decide, or none.
+   One that Logos's uptake wakes tried twice (`Uptake:` lines in its reports)
+   and the health report still lists unused is his to cut or rethink: name it.
 
 The trial loop's day is in {WORLD}/trials/log.jsonl (what each trial became, and why) and
 {WORLD}/trials/live.jsonl: say in Logosin päivä what went live, was turned down or reverted.

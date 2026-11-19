@@ -12,7 +12,7 @@ something they cannot escape). The game must keep running; fix that before
 anything else, a proposal included. Then a buildable player proposal (below).
 Otherwise the wake number decides, so the valley grows instead of only being
 repaired:
-- {N} divisible by 3, a **fix** wake: what characters keep failing at, a bug.
+- {N} divisible by 4, a **fix** wake: what characters keep failing at, a bug.
 - {N} one more than that, a **craft** wake: prune and deepen the valley's
   crafts. The valley has 763 recipes and about 690 goods; in sessions
   1100-1200 hardly 90 recipes were made in any 14 days, 286 with outputs not
@@ -68,6 +68,19 @@ repaired:
   happening each world wake, and a trial's revert could no longer be made
   under them. A happening of yours that nothing came of in 20 sessions is
   mended before another kind is added.
+- {N} three more, an **uptake** wake (the user, Nov 19 2026: what nobody uses
+  is made more tempting, not cut). Take one thing from the health report's
+  "New in the world: Unused" or "Fallen out of play" (a verb, building, good,
+  happening) that no earlier report of yours has tried twice:
+  `grep -h '^Uptake: ' {WORLD}/reports/logos-*.md`
+  Find why first: does anyone who could use it see it (`hollowmark prompt`
+  for one who should), can anyone afford or reach it, is it worth more than
+  what they do instead, does anyone need what it gives? Then answer that
+  why: its cost, its worth, a people who wants it (a buyer, a need), a line
+  in the night of those it concerns; data before code. Do not add a new
+  thing on this wake. End your report with one line
+  `Uptake: <kind> <id>: <why it went unused> -> <what you changed>`.
+  One tried twice and still unused is Ossi's to cut or rethink, not yours.
 A wake whose kind has nothing worth doing may do another kind.
 
 The current directory is a git worktree reset to origin/main. Read AGENTS.md

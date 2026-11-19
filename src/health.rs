@@ -86,6 +86,8 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
         let use_ = match kind {
             "recipe" if content.recipes.contains_key(id) => world.made.get(id).map(|t| format!("made {}h ago", world.tick.saturating_sub(*t))),
             "building" if content.buildings.contains_key(id) => Some(world.places.values().flat_map(|p| &p.buildings).filter(|b| b.kind == id).count()).filter(|n| *n > 0).map(|n| format!("{n} standing")),
+            // A broken piece is made by wear, not chosen (20 of the unused list, Nov 19 2026).
+            "item" if id.starts_with("broken_") => continue,
             "item" if content.items.contains_key(id) => held.get(id).filter(|n| **n > 0).map(|n| format!("{n} held")),
             _ => continue, // folded away or removed since
         };
