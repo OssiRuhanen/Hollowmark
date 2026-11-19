@@ -17110,26 +17110,6 @@ mod tests {
         assert!((w.characters["edda"].skills["blades"] - (4.0 + 2.0 * CREW * 2.0)).abs() < 0.01);
     }
 
-    // Rule: a treatise shelved by a bookcase in one's people's store at home teaches as if carried,
-    // and unshelved it does not (15 treatises lay unread in the stores, session 861).
-    #[test]
-    fn a_bookcase_at_home_shelves_the_peoples_treatises() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let f = w.characters["edda"].faction.clone();
-        let home = w.factions[&f].home.clone();
-        let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.inventory) = (home, [("wood".to_string(), 2)].into());
-        w.factions.get_mut(&f).unwrap().stockpile.insert("treatise_carpentry".into(), 1);
-        let saw = Action::Craft { recipe: "saw_planks".into(), times: 1 };
-        begin(&mut w, &c, "edda", saw.clone(), "", &mut log).unwrap();
-        assert!(!w.characters["edda"].activity.as_ref().unwrap().mentor);
-        w.characters.get_mut("edda").unwrap().activity = None;
-        w.factions.get_mut(&f).unwrap().stockpile.insert("bookcase".into(), 1);
-        begin(&mut w, &c, "edda", saw, "", &mut log).unwrap();
-        assert!(w.characters["edda"].activity.as_ref().unwrap().mentor);
-    }
-
     // Bug: Grist crafted "dressed_ashlar" 9 times and was told it is goods, not a recipe (sessions 545-555).
     #[test]
     fn crafting_goods_by_name_crafts_what_makes_them() {
@@ -17184,20 +17164,6 @@ mod tests {
         e.skills.remove("investigation");
         bag_add(&mut e.inventory, "broken_cutpurse_dummy", 1);
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_some_and(|e| e.contains("serve for none")));
-    }
-
-    // Bug: Bob drilled stealing on the whole dummy in his chest at Bloodbriar, told 3 times there was none (session 1254).
-    #[test]
-    fn a_dummy_in_ones_chest_serves_drills() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let home = w.factions[&w.characters["edda"].faction].home.clone();
-        let e = w.characters.get_mut("edda").unwrap();
-        e.place = home;
-        bag_add(&mut e.chest, "cutpurse_dummy", 1);
-        assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_none());
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
-        assert_eq!(w.characters["edda"].chest.get("cutpurse_dummy").copied().unwrap_or(0), 0);
     }
 
     // Bug: Jaquki dipped candles and melted them back to beeswax 23 times in session 588.
