@@ -3134,6 +3134,9 @@ pub fn rise(world: &mut World, who: &str, here: &str) {
     r.mind.today.clear();
     r.mind.plan.clear();
     r.mind.memories.push(Memory { tick, text });
+    // The cause goes with the death: a players' agent read Father Cain's on his card, alive, and
+    // put aim after aim to raise him (the bug hunt, Nov 20 2026).
+    r.died_of.clear();
     if r.leader {
         let faction = r.faction.clone();
         for o in world.characters.values_mut().filter(|o| o.faction == faction && o.id != who) {

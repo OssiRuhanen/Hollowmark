@@ -474,8 +474,12 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let mut by_verb: BTreeMap<String, u32> = BTreeMap::new();
     let mut failures: BTreeMap<String, u32> = BTreeMap::new();
     let mut prompt_sizes = vec![];
+    // A deed carried on (then, patrol, hunt) is counted by what was done, but it asked no model and
+    // cannot fail: counted beside the asked, its third of the rows read failure 5.7% where the asked
+    // failed 8.4%, and its moves and sleeps as productive (session 1721; the bug hunt, Nov 20 2026).
+    let kept = |d: &&Value| !d["kept"].is_null();
     for d in &decisions {
-        let verb = d["verb"].as_str().unwrap_or("?").to_string();
+        let verb = if kept(&d) { d["kept"]["verb"].as_str() } else { d["verb"].as_str() }.unwrap_or("?").to_string();
         *by_verb.entry(verb).or_default() += 1;
         if let Some(f) = d["failed"].as_str() {
             let key: String = f.split(['(', ':']).next().unwrap_or(f).chars().take(50).collect();
@@ -485,16 +489,17 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         // it pulled the median down (session 1375 of the w2 copy read 13,531 where the asked ones' was 15,404).
         prompt_sizes.extend(d["prompt_chars"].as_u64().filter(|n| *n > 0));
     }
-    let total = decisions.len() as u32;
-    let failed: u32 = decisions.iter().filter(|d| d["failed"].is_string()).count() as u32;
+    let asked: Vec<&Value> = decisions.iter().filter(|d| !kept(d)).collect();
+    let (total, carried_on) = (asked.len() as u32, (decisions.len() - asked.len()) as u32);
+    let failed: u32 = asked.iter().filter(|d| d["failed"].is_string()).count() as u32;
     let unproductive = ["move", "rest", "sleep", "?"];
-    let productive: u32 = decisions
+    let productive: u32 = asked
         .iter()
         .filter(|d| d["failed"].is_null() && !unproductive.contains(&d["verb"].as_str().unwrap_or("?")))
         .count() as u32;
 
     let physical = ["gather", "craft", "build", "upgrade", "pickup", "work", "supply", "give", "deposit", "withdraw", "raid", "attack", "command", "steal", "poison", "sell", "buy", "stall", "tend", "pray", "douse"];
-    let world_changing: u32 = decisions.iter().filter(|d| d["failed"].is_null() && physical.contains(&d["verb"].as_str().unwrap_or("?"))).count() as u32;
+    let world_changing: u32 = asked.iter().filter(|d| d["failed"].is_null() && physical.contains(&d["verb"].as_str().unwrap_or("?"))).count() as u32;
     // A -> B -> A travel bounces per character.
     let mut arrivals: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for e in events.iter().filter(|e| e.kind == "arrive") {
@@ -509,7 +514,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = writeln!(s, "# {} - session {session} health\n", world.name);
     let _ = writeln!(s, "Ticks {} .. {} (now {}).\n", start, world.tick.min(end), clock(world.tick));
     let _ = writeln!(s, "## Decisions\n");
-    let _ = writeln!(s, "- {total} decisions, {failed} failed ({:.0}%), {productive} successful actions excluding move/rest/? ({:.0}%; not goal completion).", pct(failed), pct(productive));
+    let _ = writeln!(s, "- {total} decisions asked, {failed} failed ({:.0}%), {productive} successful actions excluding move/rest/? ({:.0}%; not goal completion); {carried_on} deeds carried on unasked.", pct(failed), pct(productive));
     let _ = writeln!(s, "- {world_changing} successful physical-action decisions ({:.0}%: gather, craft, build, trade, raid...; completed results below).", pct(world_changing));
     if !prompt_sizes.is_empty() {
         prompt_sizes.sort();
@@ -524,9 +529,12 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let buys: Vec<&crate::events::Event> = events.iter().filter(|e| e.kind == "market" && e.actors.len() == 2).collect();
     let across = buys.iter().filter(|e| world.characters.get(&e.actors[0]).map(|c| &c.faction) != world.characters.get(&e.actors[1]).map(|c| &c.faction)).count();
     let coins: u64 = buys.iter().filter_map(|e| e.data["coins"].as_u64()).sum();
-    let caravan = events.iter().filter(|e| e.kind == "market" && e.actors.len() == 1).count();
+    // One-actor market lines are mostly a people's own market ("at the market"): all 115 read "with
+    // the caravan", 20 were (session 1721; the bug hunt, Nov 20 2026).
+    let caravan = events.iter().filter(|e| e.kind == "market" && e.actors.len() == 1 && e.text.contains("the caravan for")).count();
+    let home = events.iter().filter(|e| e.kind == "market" && e.actors.len() == 1 && e.text.contains(" at the market")).count();
     let _ = writeln!(s, "- Finished: {} gathers, {} crafts, {} buildings, {} trades between people ({} buys at stalls and packs, {} offers taken), {} debts repaid, {} raids.", done("gathered"), done("crafted"), done("built"), buys.len() + done("trade") as usize, buys.len(), done("trade"), done("debt_paid"), done("raid"));
-    let _ = writeln!(s, "- Market: {} buys from others' stalls and packs ({across} across peoples{}), {caravan} with the caravan; {} offers made, {} declined; {} wagon deliveries of wanted goods to other peoples ({} coins, {} the last a site lacked).", buys.len(), if coins > 0 { format!(", {coins} coins") } else { String::new() }, done("offer"), done("decline"), done("delivery") / 2, events.iter().filter(|e| e.kind == "delivery").filter_map(|e| e.data["coins"].as_u64()).sum::<u64>() / 2, events.iter().filter(|e| e.kind == "delivery" && e.data["finished"] == true).count() / 2);
+    let _ = writeln!(s, "- Market: {} buys from others' stalls and packs ({across} across peoples{}), {caravan} with the caravan, {home} at their own people's market; {} offers made, {} declined; {} wagon deliveries of wanted goods to other peoples ({} coins, {} the last a site lacked).", buys.len(), if coins > 0 { format!(", {coins} coins") } else { String::new() }, done("offer"), done("decline"), done("delivery") / 2, events.iter().filter(|e| e.kind == "delivery").filter_map(|e| e.data["coins"].as_u64()).sum::<u64>() / 2, events.iter().filter(|e| e.kind == "delivery" && e.data["finished"] == true).count() / 2);
     let hauled: u64 = events.iter().filter(|e| e.kind == "supply" && e.data["haul"].is_u64()).filter_map(|e| e.data["pieces"].as_u64()).sum();
     let _ = writeln!(s, "- Hauls: {} wagon runs from a people's store to its own far sites, {hauled} pieces put in.", events.iter().filter(|e| e.kind == "wagon" && e.data["haul"].is_u64()).count());
     let fleet: u64 = events.iter().filter(|e| e.kind == "fleet").filter_map(|e| e.data["coins"].as_u64()).sum();
@@ -689,7 +697,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = write!(s, "{}", models(&decisions, &physical));
 
     let summary = json!({
-        "session": session, "decisions": total, "failed": failed, "productive": productive, "world_changing": world_changing,
+        "session": session, "decisions": total, "kept": carried_on, "failed": failed, "productive": productive, "world_changing": world_changing,
         "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "course_deeds": course_deeds, "interest": interest, "variants": arms["variants"], "night_variants": arms["night_variants"], "rust_lines": src, "viewer_lines": viewer,
     });
     std::fs::create_dir_all(dir.join("reports"))?;
@@ -729,6 +737,8 @@ mod tests {
         for (verb, failed) in [("talk", Value::Null), ("gather", Value::Null), ("move", Value::Null), ("rest", Value::Null), ("?", Value::Null), ("craft", json!("missing inputs"))] {
             writeln!(trace, "{}", json!({"tick": 10, "who": "edda", "verb": verb, "failed": failed})).unwrap();
         }
+        // A kept deed is no decision: its move counted as productive and its rows hid failures (Nov 20 2026).
+        writeln!(trace, "{}", json!({"tick": 11, "who": "edda", "verb": "then", "kept": {"verb": "move", "to": "x"}})).unwrap();
         let report = report(&dir, &content, Some(1)).unwrap();
         let summary: Value = serde_json::from_slice(&std::fs::read(dir.join("reports/session-1.json")).unwrap()).unwrap();
         assert_eq!(summary["stuck_goals"], 1);
@@ -736,7 +746,7 @@ mod tests {
         assert!(!report.contains(&format!("{} well (2 nights)", world.char_name("edda"))));
         assert!(!report.contains("12345"));
         assert_eq!(summary["productive"], 2);
-        assert_eq!(summary["world_changing"], 1);
+        assert_eq!((&summary["decisions"], &summary["kept"], &summary["world_changing"]), (&json!(6), &json!(1), &json!(1)));
         assert!(report.contains("not goal completion"));
         assert!(report.contains("Finished: 0 gathers, 0 crafts, 2 buildings"));
         std::fs::remove_dir_all(dir).unwrap();

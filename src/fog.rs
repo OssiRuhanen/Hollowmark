@@ -18,7 +18,7 @@ const PRIVATE: &[&str] = &[
 /// Lines at another people's home its folk keep to those they trust: their store's comings and goings
 /// to one KNOWN, their orders and minions' work to one TRUSTED (the user, Nov 17 2026: a spy standing
 /// in a home saw its whole store at once). A stranger there sees the rest: who comes, works, talks.
-const KNOWN_LINES: &[&str] = &["withdraw", "deposit", "supply", "wagon"];
+const KNOWN_LINES: &[&str] = &["withdraw", "deposit", "supply", "wagon", "vats", "bank", "keep"];
 const TRUSTED_LINES: &[&str] = &["order", "minion_work", "minion_move", "company"];
 /// A character's whispers: only the people whose players send them read them.
 const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "paths", "asked", "asking"];
@@ -38,8 +38,8 @@ pub struct Eyes {
     /// Others at their own people's hideout, unseen as in play: the mirror showed them and their
     /// doings to any people standing there (Oct 29 2026).
     veiled: BTreeSet<String>,
-    /// Others' homes where the people's eyes stand: the hosts and the best trust of those there.
-    guests: BTreeMap<String, (BTreeSet<String>, f32)>,
+    /// Others' homes where the people's eyes stand: the host people, its folk and the best trust of those there.
+    guests: BTreeMap<String, (String, BTreeSet<String>, f32)>,
 }
 
 impl Eyes {
@@ -64,7 +64,7 @@ impl Eyes {
         let veiled = world.characters.values().filter(|c| Some(c.faction.as_str()) != people && world.hideout(&c.faction, &c.place)).map(|c| c.id.clone()).collect();
         let guests = world.factions.iter().filter(|(f, h)| Some(f.as_str()) != people && here.contains(&h.home)).map(|(f, h)| {
             let trust = members.iter().filter(|m| { let c = &world.characters[*m]; c.alive && c.place == h.home && !crate::actions::travelling(c) }).map(|m| world.trust(m, f)).fold(0.0, f32::max);
-            (h.home.clone(), (world.characters.values().filter(|c| &c.faction == f).map(|c| c.id.clone()).collect(), trust))
+            (h.home.clone(), (f.clone(), world.characters.values().filter(|c| &c.faction == f).map(|c| c.id.clone()).collect(), trust))
         }).collect();
         Eyes { people: people.map(String::from), members, here, known, veiled, guests }
     }
@@ -73,11 +73,18 @@ impl Eyes {
         self.members.contains(id)
     }
 
-    /// Does this people see the line: its own did it, or it happened where they stand.
+    /// Does this people see the line: its own did it, it was written for them, or it happened where they stand.
+    /// A people's store, wagon and treasury lines name no doer but carry `news_for`: no player of
+    /// theirs saw a theft from their stockpile or their aim set down, and a stranger at their home
+    /// saw their store's work whatever the trust (the bug hunt, Nov 20 2026).
     pub fn sees(&self, e: &Event) -> bool {
+        let news_for = e.data["news_for"].as_str();
+        if news_for.is_some() && news_for == self.people.as_deref() {
+            return true;
+        }
         let unseen = !e.actors.is_empty() && e.actors.iter().all(|a| self.veiled.contains(a))
-            || e.place.as_ref().and_then(|p| self.guests.get(p)).is_some_and(|(hosts, t)| {
-                e.actors.iter().any(|a| hosts.contains(a)) && (KNOWN_LINES.contains(&e.kind.as_str()) && *t < crate::state::KNOWN || TRUSTED_LINES.contains(&e.kind.as_str()) && *t < crate::state::TRUSTED)
+            || e.place.as_ref().and_then(|p| self.guests.get(p)).is_some_and(|(host, hosts, t)| {
+                (e.actors.iter().any(|a| hosts.contains(a)) || news_for == Some(host.as_str())) && (KNOWN_LINES.contains(&e.kind.as_str()) && *t < crate::state::KNOWN || TRUSTED_LINES.contains(&e.kind.as_str()) && *t < crate::state::TRUSTED)
             });
         e.actors.iter().any(|a| self.ours(a)) || (!PRIVATE.contains(&e.kind.as_str()) && !unseen && e.place.as_ref().is_some_and(|p| self.here.contains(p)))
     }
@@ -328,6 +335,11 @@ mod tests {
         assert!(Eyes::of(&w, Some("vel")).shows(&at("crafted")) && !Eyes::of(&w, Some("vel")).shows(&at("withdraw")));
         w.characters.get_mut("grist").unwrap().trust.insert("ashford".into(), crate::state::KNOWN);
         assert!(Eyes::of(&w, Some("vel")).shows(&at("withdraw")) && !Eyes::of(&w, Some("vel")).shows(&at("order")));
+        // A line written for a people reaches it, though none of its folk did it or stand there; at its
+        // home, a stranger sees it by trust as any store line (the bug hunt, Nov 20 2026: thefts from
+        // a stockpile reached no player, a wagon at home every stranger there).
+        let news = |kind: &str, place: Option<String>| Event { tick: 1, kind: kind.into(), place, actors: vec![], text: String::new(), data: serde_json::json!({"news_for": "ashford"}) };
+        assert!(Eyes::of(&w, Some("ashford")).shows(&news("theft", None)) && !Eyes::of(&w, Some("vel")).shows(&news("theft", None)));
         // Where one stands is their own people's to see (the card's 🤝 line), not the hosts'.
         let whole = serde_json::to_value(&w).unwrap();
         assert!(view(&w, &whole, &Eyes::of(&w, Some("vel")))["characters"]["grist"].get("trust").is_some());
@@ -338,6 +350,7 @@ mod tests {
         assert_eq!(seen("ashford"), crate::state::STRANGER);
         let v = Eyes::of(&w, Some("vel"));
         assert!(!v.shows(&at("withdraw")), "a masked guest is a stranger: its trust is not its face's");
+        assert!(!v.shows(&news("wagon", Some(home.clone()))));
     }
 
     // Bug (Nov 4 2026): Bennet went over to the Brotherhood and its players read the Library's whispers on his card.

@@ -2885,6 +2885,9 @@ impl World {
         for c in world.characters.values_mut().filter(|c| !c.alive && c.whisper.is_some()) {
             c.whispers_die(c.died);
         }
+        for c in world.characters.values_mut().filter(|c| c.alive) {
+            c.died_of.clear();
+        }
         // A purse wrapped below nothing is empty: Corvin's read 4294966145 (session 743).
         for c in world.characters.values_mut().filter(|c| c.coins > u32::MAX / 2) {
             c.coins = 0;

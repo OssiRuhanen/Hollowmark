@@ -46,9 +46,12 @@ w, s = sys.argv[1], int(sys.argv[2])
 def m(k):
     try: r = json.load(open(f"{w}/reports/session-{k}.json"))
     except Exception: return None
-    d = r.get("decisions") or 1
-    return {"failed": 100 * r["failed"] / d, "productive": 100 * r["productive"] / d}
-before = [x for x in map(m, range(s - 20, s)) if x]; after = [x for x in map(m, range(s, s + 5)) if x]
+    # Reports before Nov 20 2026 counted kept deeds ("then") as decisions, all productive, none failed.
+    then = 0 if "kept" in r else r.get("by_verb", {}).get("then", 0)
+    d = r["decisions"] - then or 1
+    return {"failed": 100 * r["failed"] / d, "productive": 100 * (r["productive"] - then) / d}
+# The first 5 reports from s on: a session that broke off has none (1678 in trial 1118's window).
+before = [x for x in map(m, range(s - 20, s)) if x]; after = [x for x in map(m, range(s, s + 10)) if x][:5]
 if len(after) < 5 or len(before) < 10: sys.exit(1)
 out, seen = [], []
 for k, bad in (("failed", 1), ("productive", -1)):
@@ -80,10 +83,13 @@ watch_live() {
     local id c s why
     id=$(jq -r .id <<< "$l"); c=$(jq -r .commit <<< "$l"); s=$(jq .session <<< "$l")
     [ $((now - s)) -ge 5 ] || continue
+    # Too few reports yet (exit 1): looked at again next time, not settled unseen, for 15 sessions.
+    why=$(fallen "$s"); st=$?
+    [ $st -eq 1 ] && [ $((now - s)) -lt 15 ] && continue
     if [ "$(jq .hand <<< "$l")" = true ]; then
-      if why=$(fallen "$s"); then record "$id" fell "$why" "$c"; say "hand change $c fell: $why"
-      elif [ $? -eq 2 ]; then record "$id" held "$why" "$c"; fi
-    elif why=$(fallen "$s"); then
+      if [ $st -eq 0 ]; then record "$id" fell "$why" "$c"; say "hand change $c fell: $why"
+      elif [ $st -eq 2 ]; then record "$id" held "$why" "$c"; fi
+    elif [ $st -eq 0 ]; then
       fresh
       if git revert --no-edit "$c" && git commit --amend -q -m "Revert trial $id: $why in the 5 sessions after it went live
 

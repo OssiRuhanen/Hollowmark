@@ -288,9 +288,8 @@ impl Site {
         }
         for m in msgs {
             world.mailbox_seen = world.mailbox_seen.max(m["id"].as_u64().unwrap_or(0));
-            let text: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(1000).collect();
             let to = m["to"].as_str().unwrap_or("");
-            apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), to, text, m["group"].as_str().unwrap_or("A player"));
+            apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), to, mail_text(&m), m["group"].as_str().unwrap_or("A player"));
         }
         Ok(())
     }
@@ -683,14 +682,20 @@ mod tests {
     }
 }
 
+/// A mail's text, cut to 1000 characters; a talk with one's voice is JSON of up to 400 said and 800
+/// answered, cut at 1000 it would not parse and the talk was lost unheard (the bug hunt, Nov 20 2026).
+fn mail_text(m: &Value) -> String {
+    let cap = if m["kind"] == "voice" { 2000 } else { 1000 };
+    m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(cap).collect()
+}
+
 /// What the viewer of a world played here (hollowmark serve) sent since the last hour: mail.jsonl, taken and emptied.
 pub fn local_mail(dir: &Path, world: &mut World, content: &crate::content::Content, log: &mut Log) {
     let path = dir.join("mail.jsonl");
     let Ok(text) = std::fs::read_to_string(&path) else { return };
     let _ = std::fs::remove_file(&path);
     for m in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
-        let said: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(1000).collect();
-        apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), m["to"].as_str().unwrap_or(""), said, "A player");
+        apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), m["to"].as_str().unwrap_or(""), mail_text(&m), "A player");
     }
 }
 
@@ -700,8 +705,7 @@ pub fn replay_mail(dir: &Path, world: &mut World, content: &crate::content::Cont
     let Ok(text) = std::fs::read_to_string(dir.join("replay-mail.jsonl")) else { return };
     let tick = world.tick;
     for m in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|m| m["tick"].as_u64() == Some(tick)) {
-        let said: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(1000).collect();
-        apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), m["to"].as_str().unwrap_or(""), said, m["group"].as_str().unwrap_or("A player"));
+        apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), m["to"].as_str().unwrap_or(""), mail_text(&m), m["group"].as_str().unwrap_or("A player"));
     }
 }
 
