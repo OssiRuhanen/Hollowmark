@@ -2020,6 +2020,12 @@ pub struct FleetDef {
     pub cove: bool,
     /// Told to the valley at dawn: {place}, {comes}, {until}, {wants}.
     pub news: String,
+    /// What its hold gives a pirate who beats its crew, so many of each between the two, and how
+    /// hard each sailor fights (1 when unset).
+    #[serde(default)]
+    pub hold: std::collections::BTreeMap<String, (u32, u32)>,
+    #[serde(default)]
+    pub guard: u32,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -2237,7 +2243,7 @@ impl Content {
                 anyhow::bail!("loot.json cache {id}: unknown guard '{k}'");
             }
         }
-        for k in l.fleets.iter().flat_map(|f| &f.wants) {
+        for k in l.fleets.iter().flat_map(|f| f.wants.iter().chain(f.hold.keys().filter(|k| *k != crate::state::COINS))) {
             item(k, "loot.json fleet")?;
         }
         if let Some(r) = l.raids.iter().find(|r| !self.wild.contains_key(&r.kind)) {
@@ -2414,7 +2420,7 @@ impl Content {
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
         } else if i.drunk > 0 {
-            format!(" (quenches {} when no other drink is at hand; drunk {}h, tongue loose, then hungover {}h: work x{HANGOVER})", i.thirst, i.drunk, i.drunk + 12)
+            format!(" (quenches {} when no other drink is at hand; {}drunk {}h, tongue loose, then hungover {}h: work x{HANGOVER})", i.thirst, if i.boons.is_empty() { String::new() } else { boons_text(&i.boons) + ", but " }, i.drunk, i.drunk + 12)
         } else if i.mess {
             format!(" (feeds {}, keeps for weeks; carried, it feeds anyone of your people beside you who has nothing to eat: a band's provisions)", i.hunger)
         } else if !i.boons.is_empty() && i.thirst > 0 {

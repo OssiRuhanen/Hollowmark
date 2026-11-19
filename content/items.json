@@ -51,7 +51,7 @@
   "cask_ale": {"weight": 2, "name": "cask of ale", "kind": "material", "value": 60},
   "mortar": {"name": "stone mortar", "kind": "tool", "value": 10, "work": 2.0, "skills": ["herbalism", "cooking", "poisoning"], "wear": 0.03},
   "spirit": {"name": "wheat spirit", "kind": "drink", "thirst": 10, "value": 15},
-  "kilju": {"name": "kilju", "kind": "drink", "thirst": 15, "value": 4, "drunk": 4},
+  "kilju": {"name": "kilju", "kind": "drink", "thirst": 15, "value": 4, "drunk": 4, "boons": {"vigour": 6}},
   "ladder": {"weight": 2, "name": "scaling ladder", "kind": "material", "value": 20, "scales": true},
   "battering_ram": {"weight": 8, "name": "hide-roofed battering ram", "kind": "material", "value": 150, "rams": true},
   "siege_tower": {"weight": 10, "name": "wheeled siege tower", "kind": "material", "value": 420, "screens": true},
