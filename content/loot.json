@@ -27,23 +27,23 @@
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
       "wants": ["mead", "ale", "wassail", "berserker_mead", "blackblood_ale", "troll_draught", "spider_cord", "fang_charm", "basilisk_tears", "drakefire_pot", "honeycomb", "cheese", "salt_fish", "candle", "salve", "grave_ash", "jerky"],
-      "pick": 3, "most": [8, 20], "times": [6, 14],
+      "pick": 3, "most": [8, 20], "times": [6, 14], "crew": [20, 40], "shore_pay": 8,
       "news": "Sails on the sea: a merchant fleet from far over the water is sighted, putting in at {place} on {comes} and lying until {until}, and its factors pay wild prices: {wants}. They buy from the pack of whoever stands there with it." },
     { "id": "famine_fleet", "chance": 0.08, "stays_days": 4,
       "wants": ["wheat", "flour", "white_flour", "bread", "fish", "salt_fish", "stockfish", "stockfish_tun", "salt_meat", "raw_meat", "garrison_biscuit", "waybread"],
-      "pick": 3, "most": [30, 80], "times": [4, 8],
+      "pick": 3, "most": [30, 80], "times": [4, 8], "crew": [10, 20], "shore_pay": 4,
       "news": "Hungry sails: a merchant fleet of grain ships from over the sea, where the harvest failed and the cities starve, is sighted, putting in at {place} on {comes} and lying until {until}, and its factors pay for staples by the sack: {wants}. They buy from the pack of whoever stands there with it, so a store's glut carried down to the quay is coin before it rots." },
     { "id": "war_fleet", "chance": 0.06, "stays_days": 3,
       "wants": ["watered_blade", "lamellar", "war_lance", "longsword", "fine_mail", "brigandine", "greataxe", "halberd", "tower_shield", "longbow", "crossbow", "sword", "shield", "stockfish_tun"],
-      "pick": 3, "most": [4, 12], "times": [2, 4],
+      "pick": 3, "most": [4, 12], "times": [2, 4], "crew": [40, 80], "shore_pay": 5,
       "news": "Black-hulled war-galleys of a king over the sea, arming for a war of his own, are sighted, putting in at {place} on {comes} and lying until {until}, and his quartermasters buy arms, armour and victuals for the crossing: {wants}. They buy from the pack of whoever stands there with them, so an armoury's idle steel carried down to the quay is coin, and a smith's best work sails away to a war that is not the valley's." },
     { "id": "jewel_fleet", "chance": 0.05, "stays_days": 3,
       "wants": ["pearl", "black_pearl", "coral", "ambergris", "rough_garnet", "garnet", "garnet_ring", "gold_ring", "fence_bar", "grave_gold", "silver_bar", "silver_torc", "sea_wolf_silver", "silk", "whalebone", "filigree_setting"],
-      "pick": 3, "most": [5, 15], "times": [2, 4],
+      "pick": 3, "most": [5, 15], "times": [2, 4], "crew": [15, 30], "shore_pay": 10,
       "news": "Painted carracks of a merchant prince's house over the sea are sighted, putting in at {place} on {comes} and lying until {until}, and his jewellers buy the valley's treasures for the courts beyond the water: {wants}. They buy from the pack of whoever stands there with them, so pearls, gems and gold that lie idle in a store are coin at the quay, if they get down the road to it unrobbed." },
     { "id": "herring_fleet", "chance": 0.06, "stays_days": 3,
       "wants": ["salt", "cask", "hoops", "rope", "net", "pitch", "plank"],
-      "pick": 3, "most": [20, 60], "times": [3, 6],
+      "pick": 3, "most": [20, 60], "times": [3, 6], "crew": [30, 60], "shore_pay": 4,
       "news": "Busses of the far herring fleet are sighted, following the shoals into the valley's waters and putting in at {place} on {comes}, lying until {until}; they have more fish than they can cure, and their masters pay over the odds for what puts a catch down in brine: {wants}. They buy from the pack of whoever stands there with it, so the salt pans' glut and a cooper's or roper's idle stock carried down to the quay are coin." }
   ]
 }

@@ -36,7 +36,17 @@ pub struct Fleet {
     /// When it puts in: sighted two days before, so inland folk can carry goods down to the quay.
     #[serde(default)]
     pub comes: u64,
+    /// Its sailors ashore while it lies in, and what is left of their shore pay for shows, dice
+    /// and drink: an outside crowd for the harbour's players and brewers (chat note 61.1: the
+    /// Brotherhood's revels had none to earn from).
+    #[serde(default)]
+    pub crew: u32,
+    #[serde(default)]
+    pub ashore: u32,
 }
+
+/// Drink worth this much or more a crew ashore buys (ale, mead, kilju, spirit; not water or milk).
+const GROG: u32 = 3;
 
 /// Sails are sighted so long before a fleet puts in.
 const SIGHTED: u64 = 48;
@@ -135,9 +145,14 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
         let comes = tick + SIGHTED;
         let until = comes + (d.stays_days + best as u64) * 24;
-        let text = d.news.replace("{place}", &world.place_name(&place)).replace("{comes}", &clock(comes)).replace("{until}", &clock(until)).replace("{wants}", &wants_text(content, &wants, &prices));
+        let crew = between(&mut rng, d.crew);
+        let ashore = crew * d.shore_pay;
+        let mut text = d.news.replace("{place}", &world.place_name(&place)).replace("{comes}", &clock(comes)).replace("{until}", &clock(until)).replace("{wants}", &wants_text(content, &wants, &prices));
+        if ashore > 0 {
+            let _ = write!(text, " {crew} of its sailors will come ashore with {ashore} coins of shore pay for shows, dice and drink.");
+        }
         log.push(tick, "world_event", Some(&place), &[], text);
-        world.fleets.push(Fleet { place, until, wants, prices, comes });
+        world.fleets.push(Fleet { place, until, wants, prices, comes, crew, ashore });
     }
 }
 
@@ -284,6 +299,32 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
             }
             log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": paid}));
         }
+        // Its sailors ashore drink a fifth of their number in cups an hour, at three times a cup's
+        // worth, from the packs of those at the harbour, while their shore pay lasts.
+        let mut cups = (world.fleets[fi].crew / 5).max(1);
+        let sellers: Vec<String> = world.characters.values().filter(|c| awake_here(c, &place)).map(|c| c.id.clone()).collect();
+        for cid in sellers {
+            let c = world.characters.get_mut(&cid).unwrap();
+            let f = &mut world.fleets[fi];
+            let (mut sold, mut paid) = (Bag::new(), 0);
+            for (k, d) in content.items.iter().filter(|(_, d)| d.kind == "drink" && d.value >= GROG) {
+                let price = d.value * 3;
+                let n = c.inventory.get(k).copied().unwrap_or(0).min(cups).min((f.ashore - paid) / price);
+                if n > 0 {
+                    bag_take(&mut c.inventory, k, n);
+                    bag_add(&mut sold, k, n);
+                    cups -= n;
+                    paid += n * price;
+                }
+            }
+            if sold.is_empty() {
+                continue;
+            }
+            f.ashore -= paid;
+            c.coins += paid;
+            let text = format!("{} sells the fleet's sailors ashore at {} {} for {paid} coins.", c.name, world.places[&place].name, content.bag_text(&sold));
+            log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": paid}));
+        }
     }
     world.fleets.retain(|f| !f.wants.is_empty());
 }
@@ -301,7 +342,8 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
     for f in &world.fleets {
         let far = world.route(&c.place, &f.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
         let when = if f.comes > world.tick { format!("its sails are sighted: it puts in at {}{far} on {} and lies until {}", world.place_name(&f.place), clock(f.comes), clock(f.until)) } else { format!("it lies at {}{far} until {}", world.place_name(&f.place), clock(f.until)) };
-        let _ = writeln!(s, "A merchant fleet: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.", wants_text(content, &f.wants, &f.prices));
+        let tars = if f.ashore > 0 { format!(" Its {} sailors come ashore with {} coins of shore pay for shows, dice and drink.", f.crew, f.ashore) } else { String::new() };
+        let _ = writeln!(s, "A merchant fleet: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.{tars}", wants_text(content, &f.wants, &f.prices));
     }
     s
 }
@@ -316,7 +358,8 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
         }
     }
     for f in world.fleets.iter().filter(|f| f.place == c.place && f.comes <= world.tick) {
-        let _ = writeln!(s, "A merchant fleet lies here until {}, paying {}: it buys them from your pack within the hour.", clock(f.until), wants_text(content, &f.wants, &f.prices));
+        let tars = if f.ashore > 0 { format!(" {} of its sailors are ashore with {} coins left to spend on shows, dice and drink (ale, mead, kilju from your pack).", f.crew, f.ashore) } else { String::new() };
+        let _ = writeln!(s, "A merchant fleet lies here until {}, paying {}: it buys them from your pack within the hour.{tars}", clock(f.until), wants_text(content, &f.wants, &f.prices));
     }
     s
 }
@@ -353,7 +396,7 @@ mod tests {
         let coins = w.characters[&cid].coins;
         bag_add(&mut w.characters.get_mut(&cid).unwrap().inventory, "mead", 30);
         // Rule: a fleet only sighted buys nothing until it puts in.
-        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 96, wants: [("mead".to_string(), 20)].into(), prices: [("mead".to_string(), 100)].into(), comes: w.tick + 1 });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 96, wants: [("mead".to_string(), 20)].into(), prices: [("mead".to_string(), 100)].into(), comes: w.tick + 1, crew: 0, ashore: 0 });
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.characters[&cid].coins, coins, "sighted, not yet in");
         w.fleets[0].comes = w.tick;
@@ -365,10 +408,19 @@ mod tests {
         let other = w.factions.keys().find(|f| **f != fid).unwrap().clone();
         let treasury = w.factions[&other].treasury;
         w.places.get_mut(&t.place).unwrap().buildings.push(crate::state::Building { id: 995, kind: "scour_gate".into(), faction: Some(other.clone()), ..Default::default() });
-        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("mead".to_string(), 10)].into(), prices: [("mead".to_string(), 100)].into(), comes: 0 });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("mead".to_string(), 10)].into(), prices: [("mead".to_string(), 100)].into(), comes: 0, crew: 0, ashore: 0 });
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.characters[&cid].coins, coins + 2900);
         assert_eq!(w.factions[&other].treasury, treasury + 100);
+        // Rule: a fleet's sailors ashore buy drink from packs at its harbour, a fifth of the crew in
+        // cups an hour at three times its worth, paid from their shore pay and no more.
+        w.characters.get_mut(&cid).unwrap().inventory = [("kilju".to_string(), 20)].into();
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("pearl".to_string(), 5)].into(), prices: [("pearl".to_string(), 100)].into(), comes: 0, crew: 10, ashore: 30 });
+        hour(&mut w, &content, &mut Log::default());
+        assert_eq!(w.characters[&cid].coins, coins + 2924);
+        assert_eq!((w.characters[&cid].inventory["kilju"], w.fleets[0].ashore), (18, 6));
+        hour(&mut w, &content, &mut Log::default());
+        assert_eq!(w.fleets[0].ashore, 6, "a cup they cannot pay for is not drunk");
     }
 
     // Rule: a Free Company rides on the fattest treasury only, and on none below its floor.

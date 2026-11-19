@@ -1965,6 +1965,11 @@ pub struct FleetDef {
     pub most: (u32, u32),
     /// Its price, so many times an item's worth, between the two.
     pub times: (u32, u32),
+    /// Sailors who come ashore while it lies in, and the coins each brings to spend.
+    #[serde(default)]
+    pub crew: (u32, u32),
+    #[serde(default)]
+    pub shore_pay: u32,
     /// Told to the valley at dawn: {place}, {comes}, {until}, {wants}.
     pub news: String,
 }

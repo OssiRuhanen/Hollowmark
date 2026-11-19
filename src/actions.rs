@@ -8389,6 +8389,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             };
             let crowd: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
             let sailors = sailors(world, content, &here);
+            let fleet = fleet_ashore(world, &here);
             // A road harp carried plays to the caravan's drovers where its wagons stand; they tip
             // from its purse (Viihdyttäjä Aki's idea, session 976).
             let drovers = drovers(world, content, &c);
@@ -8430,10 +8431,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Sailors ashore tip from their shore pay, as a fed fan would, until it is spent.
             let mut tars = 0;
             for _ in 0..sailors {
-                let tip = (((1 + lvl / 10) as f64 * horn * sway).round() as u32).min(world.caravan.ashore);
+                let tip = (((1 + lvl / 10) as f64 * horn * sway).round() as u32).min(*shore_pay(world, fleet));
                 if tip > 0 && rng.gen_bool(odds) {
                     tars += 1;
-                    world.caravan.ashore -= tip;
+                    *shore_pay(world, fleet) -= tip;
                     tips += tip;
                 }
             }
@@ -8492,6 +8493,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Like a show's tips: the hungry do not play, and no one stakes more than a tenth of their purse.
             let players: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.hunger < 50.0 && o.coins >= 10).map(|o| o.id.clone()).collect();
             let sailors = sailors(world, content, &here);
+            let fleet = fleet_ashore(world, &here);
             if players.is_empty() && sailors == 0 {
                 return Err("nobody here awake and fed has coins to stake".into());
             }
@@ -8500,7 +8502,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Sailors ashore stake up to 20 of their shore pay; their eye is a novice's (investigation 5).
             let (mut tars, mut tar_won) = (0, 0i64);
             for _ in 0..sailors {
-                let bet = stake.min(20).min(world.characters[cid].coins).min(world.caravan.ashore);
+                let bet = stake.min(20).min(world.characters[cid].coins).min(*shore_pay(world, fleet));
                 if bet == 0 {
                     break;
                 }
@@ -8510,7 +8512,8 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 let win = rng.gen_bool(p as f64);
                 let me_c = world.characters.get_mut(cid).unwrap();
                 if win { me_c.coins += bet } else { me_c.coins -= bet }
-                if win { world.caravan.ashore -= bet } else { world.caravan.ashore += bet }
+                let purse = shore_pay(world, fleet);
+                if win { *purse -= bet } else { *purse += bet }
                 tars += 1;
                 tar_won += if win { bet as i64 } else { -(bet as i64) };
             }
@@ -8556,7 +8559,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                         paid += bet;
                         match world.characters.get_mut(o) {
                             Some(o) => o.coins += bet,
-                            None => world.caravan.ashore += bet,
+                            None => *shore_pay(world, fleet) += bet,
                         }
                     }
                     let t = world.characters.get_mut(cid).unwrap();
@@ -12050,8 +12053,24 @@ pub fn sieges(world: &mut World, log: &mut Log) {
 /// The sailors ashore at this place: the boats' crew at the port, while they are in and have
 /// shore pay left to spend.
 pub fn sailors(world: &World, content: &Content, place: &str) -> u32 {
+    if let Some(f) = fleet_ashore(world, place) {
+        return world.fleets[f].crew;
+    }
     let d = &content.caravan;
     if d.port == place && d.stay(world.tick).is_some() && world.caravan.ashore > 0 { d.crew } else { 0 }
+}
+
+/// A merchant fleet in at this place whose sailors still have shore pay.
+fn fleet_ashore(world: &World, place: &str) -> Option<usize> {
+    world.fleets.iter().position(|f| f.place == place && f.comes <= world.tick && f.ashore > 0)
+}
+
+/// The shore pay the sailors here spend from: a fleet's crew's (`fleet_ashore`), else the caravan boats'.
+fn shore_pay(world: &mut World, fleet: Option<usize>) -> &mut u32 {
+    match fleet {
+        Some(f) => &mut world.fleets[f].ashore,
+        None => &mut world.caravan.ashore,
+    }
 }
 
 /// The caravan's drovers who watch one's show: as many as one's road harp draws, where its wagons stand.
