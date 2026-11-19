@@ -4042,6 +4042,21 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let since = if world.tick.saturating_sub(t) < 72 { "Fresh: little can have changed since" } else { "What they have added since, you cannot see" };
         let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}{by}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. {since}.{siege}{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
     }
+    // The Brotherhood's course asked for heists, at peace with all, and no mask in its store: no night
+    // named a steal-in and none was made after tick 157k, though Alban masked would have come on
+    // Ashford's store unseen 78 times in 100 (w1, session 1721). A taker hears what a mask would open.
+    if taker(c) && world.guise(c).is_none() && actions::mask_at_hand(world, content, c).is_none() {
+        let m = actions::masked(world, c);
+        let jobs: Vec<String> = actions::steal_in_targets(world, content, &m).into_iter().filter_map(|(home, h)| {
+            let (fid, o) = world.factions.iter().find(|(k, o)| o.home == home && !world.is_hostile(k, &c.faction))?;
+            Some(format!("{} ({h}h, unseen {} in 100, ~{}c)", o.name, actions::slip_by_dark(world, content, &m, &home), actions::store_take(world, content, fid).1 + o.treasury * actions::RAID_TAKE / 100))
+        }).collect();
+        let sew = content.recipes.iter().filter(|(_, r)| r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.disguises))).min_by_key(|(_, r)| r.inputs.values().sum::<u32>());
+        if let (false, Some((id, r))) = (jobs.is_empty(), sew) {
+            let held: Vec<String> = r.inputs.keys().map(|k| format!("{} {}", f.stockpile.get(k).copied().unwrap_or(0), content.item_name(k))).collect();
+            let _ = writeln!(s, "Masked, you could steal in by dark on {}. No mask at hand: {id} ({}; your store: {}).", jobs.join(", "), actions::bag_text_coins(content, &r.inputs), held.join(", "));
+        }
+    }
     // Trades no one of one's own keeps are what to buy, hire or win from others.
     let ours: BTreeSet<&String> = members.iter().flat_map(|o| &o.professions).collect();
     let mut theirs: BTreeMap<&String, BTreeSet<&str>> = BTreeMap::new();

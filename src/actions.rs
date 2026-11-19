@@ -7787,14 +7787,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if words(&name).iter().any(|w| own.contains(w)) {
                 return Err(format!("'{name}' carries your own name, and a mask under it hides nothing: go as a name not yours (a stranger's, or another's to lay the blame on them)"));
             }
-            let (mask, stored) = mask_at_hand(world, content, &c).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks)")?;
+            let (mask, from) = mask_at_hand(world, content, &c).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks)")?;
             if !people.is_empty() && !world.factions.contains_key(&people) {
                 return Err(format!("'{people}' is no people of the valley; name one, or none to go as a stranger"));
             }
-            if stored {
-                bag_take(&mut world.factions.get_mut(&c.faction).unwrap().stockpile, &mask, 1);
-                bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &mask, 1);
-            }
+            pack_mask(world, cid, &mask, from);
             let alias = format!("stranger{}", world.new_id());
             let mask = content.item_name(&mask);
             let until = tick + GUISE_HOURS;
@@ -11711,10 +11708,13 @@ pub fn steal_in_targets(world: &World, content: &Content, c: &Character) -> Vec<
 
 /// `c` as they would set out to steal in: unmasked with a mask at hand, wearing it as a stranger.
 fn masked_as_set_out(world: &World, content: &Content, c: &Character) -> Character {
+    if world.guise(c).is_none() && mask_at_hand(world, content, c).is_some() { masked(world, c) } else { c.clone() }
+}
+
+/// `c` masked as a stranger till a steal-in comes, mask or none: what a mask would open.
+pub fn masked(world: &World, c: &Character) -> Character {
     let mut c = c.clone();
-    if world.guise(&c).is_none() && mask_at_hand(world, content, &c).is_some() {
-        c.guise = Some(Guise { name: "a masked stranger".into(), alias: String::new(), faction: String::new(), until: world.tick + STEAL_IN_ROAD + 24 });
-    }
+    c.guise = Some(Guise { name: "a masked stranger".into(), alias: String::new(), faction: String::new(), until: world.tick + STEAL_IN_ROAD + 24 });
     c
 }
 
@@ -11869,12 +11869,9 @@ fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Ba
     }
     let fid = world.factions.iter().find(|(_, f)| f.home == on).map(|(k, _)| k.clone()).unwrap_or_default();
     if !world.is_hostile(&fid, &c.faction) && world.guise(c).is_none() {
-        let (mask, stored) = mask_at_hand(world, content, c).ok_or("going masked wants a mask")?;
-        let (home, name, alias) = (c.faction.clone(), c.name.clone(), format!("stranger{}", world.new_id()));
-        if stored {
-            bag_take(&mut world.factions.get_mut(&home).unwrap().stockpile, &mask, 1);
-            bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &mask, 1);
-        }
+        let (mask, from) = mask_at_hand(world, content, c).ok_or("going masked wants a mask")?;
+        let (name, alias) = (c.name.clone(), format!("stranger{}", world.new_id()));
+        pack_mask(world, cid, &mask, from);
         world.characters.get_mut(cid).unwrap().guise = Some(Guise { name: "a masked stranger".into(), alias: alias.clone(), faction: String::new(), until: world.tick + road + 2 });
         log.push(world.tick, "disguise", None, &[cid], format!("{name} puts on a {} and sets out as a masked stranger.", content.item_name(&mask)));
         log.masks.insert(cid.to_string(), alias);
@@ -15482,15 +15479,31 @@ fn bird_at_hand(world: &World, content: &Content, c: &Character) -> Option<(Stri
     world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| bird(&f.stockpile)).map(|(k, n)| (k, n, true))
 }
 
-/// A mask carried, or one from the people's store at home (true). Thirty-eight masks lay in four
-/// stores and none in a pack, so going masked, and the masked raid, was offered to nobody (w1,
-/// sessions 1433-1436: 0 raids in 20 sessions).
-fn mask_at_hand(world: &World, content: &Content, c: &Character) -> Option<(String, bool)> {
+/// A mask carried (""), one from the people's store at home ("store") or from one's own stall
+/// where one stands ("stall"). Thirty-eight masks lay in four stores and none in a pack, so going
+/// masked, and the masked raid, was offered to nobody (w1, sessions 1433-1436: 0 raids in 20
+/// sessions). The Brotherhood's last mask lay on Seraphine's stall at home, its store had none, and
+/// no steal-in was made after tick 157k (w1, session 1721).
+pub fn mask_at_hand(world: &World, content: &Content, c: &Character) -> Option<(String, &'static str)> {
     let mask = |bag: &Bag| bag.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.disguises)).map(|(k, _)| k.clone());
     if let Some(k) = mask(&c.inventory) {
-        return Some((k, false));
+        return Some((k, ""));
     }
-    world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| mask(&f.stockpile)).map(|k| (k, true))
+    if let Some(k) = world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| mask(&f.stockpile)) {
+        return Some((k, "store"));
+    }
+    world.stalls.get(&c.id).filter(|st| st.place == c.place).and_then(|st| mask(&st.goods)).map(|k| (k, "stall"))
+}
+
+/// Puts the mask `mask_at_hand` found `from` the store or one's stall into one's pack.
+fn pack_mask(world: &mut World, cid: &str, mask: &str, from: &str) {
+    let fid = world.characters[cid].faction.clone();
+    match from {
+        "store" => bag_take(&mut world.factions.get_mut(&fid).unwrap().stockpile, mask, 1),
+        "stall" => bag_take(&mut world.stalls.get_mut(cid).unwrap().goods, mask, 1),
+        _ => return,
+    };
+    bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, mask, 1);
 }
 
 /// The counts of an enemy people's home one made oneself in the last two days, newest per people:
@@ -15777,14 +15790,10 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
 }
 
-/// What a won raid carries off, as its option tells it: 8 goods a raider, dearest first, and a
-/// twentieth of the treasury each. With every treasury near 0 the options named only "a twentieth
-/// of their 1 coins" while the stores held tens of thousands in goods, and 1 raid was made in a
-/// session (w1, session 1517).
-pub fn raid_prize(world: &World, content: &Content, fid: &str) -> String {
-    let f = &world.factions[fid];
+/// The goods of `fid`'s store, dearest first, and the worth of the 8 a raider carries off.
+pub fn store_take<'a>(world: &'a World, content: &Content, fid: &str) -> (Vec<(&'a String, u32)>, u32) {
     let value = |k: &str| content.items.get(k).map_or(0, |d| d.value);
-    let mut goods: Vec<(&String, u32)> = f.stockpile.iter().filter(|(k, n)| **n > 0 && value(k) > 0).map(|(k, n)| (k, *n)).collect();
+    let mut goods: Vec<(&String, u32)> = world.factions[fid].stockpile.iter().filter(|(k, n)| **n > 0 && value(k) > 0).map(|(k, n)| (k, *n)).collect();
     goods.sort_by_key(|(k, n)| (std::cmp::Reverse(value(k)), std::cmp::Reverse(*n)));
     let (mut worth, mut left) = (0, 8);
     for (k, n) in &goods {
@@ -15792,6 +15801,17 @@ pub fn raid_prize(world: &World, content: &Content, fid: &str) -> String {
         worth += t * value(k);
         left -= t;
     }
+    (goods, worth)
+}
+
+/// What a won raid carries off, as its option tells it: 8 goods a raider, dearest first, and a
+/// twentieth of the treasury each. With every treasury near 0 the options named only "a twentieth
+/// of their 1 coins" while the stores held tens of thousands in goods, and 1 raid was made in a
+/// session (w1, session 1517).
+pub fn raid_prize(world: &World, content: &Content, fid: &str) -> String {
+    let f = &world.factions[fid];
+    let value = |k: &str| content.items.get(k).map_or(0, |d| d.value);
+    let (goods, worth) = store_take(world, content, fid);
     let top: Vec<String> = goods.iter().take(3).map(|(k, n)| format!("{n} {} {}c", content.item_name(k), value(k))).collect();
     let share = f.treasury * RAID_TAKE / 100;
     match (top.is_empty(), share) {
@@ -16248,8 +16268,8 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             template: json!({"verb":"disguise","name":""}),
             args: "",
         }),
-        (None, Some((k, stored))) => out.push(Choice {
-            label: format!("put on {} {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come){}", if stored { "a" } else { "your" }, content.item_name(&k) + if stored { " from your people's store" } else { "" },
+        (None, Some((k, from))) => out.push(Choice {
+            label: format!("put on {} {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come){}", if from.is_empty() { "your" } else { "a" }, content.item_name(&k) + match from { "store" => " from your people's store", "stall" => " from your stall", _ => "" },
                 if c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.livery)) { "; in your livery, guards and holds of that people and its friends let you be" } else { "" }),
             template: json!({"verb":"disguise","name":"","people":""}),
             args: "name (who you pass as: any name, even a real one), people (a faction id, or none for a stranger)",
@@ -20862,10 +20882,25 @@ mod tests {
         (g.place, g.activity) = (home, None);
         g.inventory.remove("mummers_mask");
         bag_add(&mut w.factions.get_mut(&f).unwrap().stockpile, "mummers_mask", 2);
-        assert!(mask_at_hand(&w, &c, &w.characters["grist"]).is_some_and(|m| m.1));
+        assert!(mask_at_hand(&w, &c, &w.characters["grist"]).is_some_and(|m| m.1 == "store"));
         begin(&mut w, &c, "grist", Action::Disguise { name: "Red Hood".into(), people: String::new() }, "", &mut log).unwrap();
         assert!(w.characters["grist"].guise.is_some());
         assert_eq!(w.factions[&f].stockpile.get("mummers_mask"), Some(&1));
+        assert_eq!(w.characters["grist"].inventory.get("mummers_mask"), Some(&1));
+    }
+
+    // Session 1721: the Brotherhood's last mask lay on Seraphine's stall at home, unseen by any steal-in.
+    #[test]
+    fn a_mask_on_ones_own_stall_here_can_be_worn() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let g = w.characters.get_mut("grist").unwrap();
+        g.activity = None;
+        g.inventory.remove("mummers_mask");
+        let place = g.place.clone();
+        w.stalls.insert("grist".into(), crate::state::Stall { place, goods: [("mummers_mask".to_string(), 1)].into(), ..Default::default() });
+        begin(&mut w, &c, "grist", Action::Disguise { name: "Red Hood".into(), people: String::new() }, "", &mut log).unwrap();
+        assert!(w.stalls["grist"].goods.get("mummers_mask").is_none_or(|n| *n == 0));
         assert_eq!(w.characters["grist"].inventory.get("mummers_mask"), Some(&1));
     }
 
