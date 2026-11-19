@@ -180,7 +180,7 @@ async function load() {
   $("trialstate").innerHTML = (TR.stopped ? "<b>Pysäytetty (trials/STOP).</b> " : "")
     + (TR.running.length ? `Käynnissä: <a href="/dash/trial/${encodeURIComponent(TR.running[0])}">${esc(TR.running[0])}</a>. ` : "Ei käynnissä. ")
     + `Jonossa ${TR.queue.length}${TR.queue.length ? ": " + TR.queue.map(esc).join(", ") : ""}`;
-  const ST = { held: "👍 käsin tehty piti", fell: "⚠ käsin tehty heikensi", live: "✅ live", rejected: "✋ hylätty", reverted: "↩ palautettu", "not built": "– ei rakennettu", "not judged": "– ei tuomittu", "not applied": "– ei mennyt läpi", "revert-failed": "⚠ palautus epäonnistui" };
+  const ST = { held: "👍 käsin tehty piti", fell: "⚠ käsin tehty heikensi", live: "✅ live", rejected: "✋ hylätty", reverted: "↩ palautettu", "not built": "– ei rakennettu", "not judged": "– ei tuomittu", "not applied": "– ei mennyt läpi", "revert-failed": "⚠ palautus epäonnistui", kept: "👍 pidetty käsin" };
   $("triallog").innerHTML = TR.log.map((e) => `<li>${ST[e.status] || esc(e.status)} · ${e.id.startsWith("hand-") ? esc(e.id) : `<a href="/dash/trial/${encodeURIComponent(e.id)}">${esc(e.id)}</a>`}${e.commit ? " · " + esc(e.commit) : ""}<div class="small">${esc(e.why)}</div></li>`).join("");
   $("shadows").innerHTML = (d.shadows || []).map((t) => `<li><a href="/dash/shadow/${encodeURIComponent(t.name)}">${esc(t.name)}</a> · ${esc(t.change)} · `
     + (t.done ? (t.marked.length ? t.marked.map((m) => `<b>${esc(m.k)}</b> ${m.live.toFixed(1)} → ${m.shadow.toFixed(1)}`).join(", ") : "ei sattumaa suurempia eroja")

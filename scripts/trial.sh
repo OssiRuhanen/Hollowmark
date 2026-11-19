@@ -90,7 +90,12 @@ watch_live() {
 $(git log -1 --format=%b)" && scripts/gate.sh "$world" > /dev/null && git push -q origin HEAD:main; then
         git -C "$(dirname "$main")/hollowmark-host" checkout -q --detach origin/main
         say "reverted $id: $why"; record "$id" reverted "$why" "$(git rev-parse HEAD)"
-      else say "could not revert $id ($why); Logos is told by trials/live.jsonl"; record "$id" revert-failed "$why" "$c"; fi
+      else
+        # Later changes built on it (crime-alert, Nov 2026: Logos's wakes had touched the same lines):
+        # Logos is shown it every wake (logos/PROMPT.md) until a report says kept or reverted.
+        say "could not revert $id ($why); left to Logos"; record "$id" revert-failed "$why" "$c"
+        jq -c --arg id "$id" --arg why "$why" 'if .id == $id then .revert_failed = $why else . end' "$T/live.jsonl" > "$T/live.tmp" && mv "$T/live.tmp" "$T/live.jsonl"
+      fi
       fresh
     fi
     # Settled either way: kept or reverted, it is looked at once.

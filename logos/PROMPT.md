@@ -62,6 +62,12 @@ repaired:
   been made in 20 sessions (the report's "Fallen out of play"), add no lord
   of the wild or other band's prey: there are already more than are
   hunted. Find why peoples do not band or raid, and answer that.
+  Carry it as data where a frame exists (a happening in content/loot.json,
+  an event, a beast, place or resource in content/) before new engine code:
+  in Nov 12-19 2026 src/ grew 9,500 lines, most of it a new kind of
+  happening each world wake, and a trial's revert could no longer be made
+  under them. A happening of yours that nothing came of in 20 sessions is
+  mended before another kind is added.
 A wake whose kind has nothing worth doing may do another kind.
 
 The current directory is a git worktree reset to origin/main. Read AGENTS.md
@@ -295,6 +301,11 @@ Rules:
   live if it works. Changes put live so are in {WORLD}/trials/live.jsonl; if
   one of them has harmed the world, your change may be its revert
   (`git revert <commit>`, the message saying what harm you saw).
+  A trial whose guardrails fell but whose revert the loop could not make
+  (later changes built on it) waits on you until a report of yours says
+  "Trial <id>: kept: <why>" (the guardrails came back, or the harm was
+  another's) or "Trial <id>: reverted: <how>" (undone by hand, on a fix wake):
+  `jq -Rrn '[inputs] | [.[] | scan("Trial ([0-9a-z-]+): (?:kept|reverted)")[0]] as $done | .[] | fromjson? | objects | select(.revert_failed and (.id as $i | $done | index([$i]) | not)) | "\(.id) \(.commit): \(.revert_failed)"' {WORLD}/reports/logos-*.md {WORLD}/trials/live.jsonl`
 - Rules in content/ (resource rates and caps, recipes, buildings, species)
   reach the live world at the next session; amounts already there stay.
 - `scripts/gate.sh {WORLD}` must pass before you commit.
