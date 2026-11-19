@@ -1473,13 +1473,17 @@ fn relic_line(world: &World, content: &Content, c: &Character) -> String {
         let folk: Vec<&Character> = world.characters.values().filter(|o| o.alive && &o.faction == fid).collect();
         if *fid == c.faction {
             let mut mine = Vec::new();
+            // The store by count: the Pact's 28 named one by one were 1,332 chars a night for each of its folk.
+            let stored = count(&f.stockpile);
+            if stored > 0 {
+                mine.push(format!("{stored} in the store"));
+            }
             let mut put = |b: &Bag, at: String| {
                 let here: Vec<String> = b.iter().filter(|(k, n)| **n > 0 && relic(k)).map(|(k, n)| format!("{}{}", if *n > 1 { format!("{n} ") } else { String::new() }, content.item_name(k))).collect();
                 if !here.is_empty() {
                     mine.push(format!("in {at} {}", here.join(", ")));
                 }
             };
-            put(&f.stockpile, "the store".into());
             for o in &folk {
                 let who = if o.id == c.id { "your".to_string() } else { format!("{}'s", o.name) };
                 put(&o.inventory, format!("{who} pack"));
@@ -1500,7 +1504,7 @@ fn relic_line(world: &World, content: &Content, c: &Character) -> String {
         if n == 0 {
             continue;
         }
-        let mut lie: Vec<String> = folk.iter().map(|o| (o, count(&o.inventory))).filter(|(_, k)| *k > 0).map(|(o, k)| format!("{} carries {k}", world.char_name(&o.id))).collect();
+        let mut lie: Vec<String> = folk.iter().map(|o| (o, count(&o.inventory))).filter(|(_, k)| *k > 0).map(|(o, k)| format!("{} carries {k}", o.name)).collect();
         if crate::spy::strength(world, &c.faction, fid) >= crate::spy::EYES {
             lie.push(format!("{} in their store", count(&f.stockpile)));
         }
@@ -3486,7 +3490,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         // Archeon's path aimed at the Garnet Throat watch post #59009 for 1,550 days after it fell, and
         // his nights kept planning to strike it (session 1719).
         let gone: String = p.text.split('#').skip(1).filter_map(|t| t.split(|ch: char| !ch.is_ascii_digit()).next()?.parse::<u64>().ok())
-            .filter(|id| !world.places.values().any(|pl| pl.buildings.iter().any(|b| b.id == *id)) && !world.creatures.iter().any(|x| x.id == *id) && !world.bands.iter().any(|x| x.id == *id))
+            .filter(|id| !world.places.values().any(|pl| pl.buildings.iter().any(|b| b.id == *id) || pl.sites.iter().any(|x| x.id == *id)) && !world.orders.iter().any(|o| o.id == *id) && !world.creatures.iter().any(|x| x.id == *id) && !world.bands.iter().any(|x| x.id == *id))
             .map(|id| format!(" (#{id} stands no more)")).collect();
         let _ = writeln!(s, "Your path, as the voice that guides your fate would have it (since {}): \"{}\"{gone} It is the long way you are to go; your goals are its steps: when one is reached, take up the next.", clock(p.tick), p.text);
     }
@@ -4111,14 +4115,25 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     // Ashford's store unseen 78 times in 100 (w1, session 1721). A taker hears what a mask would open.
     if taker(c) && world.guise(c).is_none() && actions::mask_at_hand(world, content, c).is_none() {
         let m = actions::masked(world, c);
-        let jobs: Vec<String> = actions::steal_in_targets(world, content, &m).into_iter().filter_map(|(home, h)| {
+        // Only what the day would offer (unseen at RAID_FLOOR or better), the two best by odds and prize.
+        let mut jobs: Vec<(u32, String)> = actions::steal_in_targets(world, content, &m).into_iter().filter_map(|(home, h)| {
             let (fid, o) = world.factions.iter().find(|(k, o)| o.home == home && !world.is_hostile(k, &c.faction))?;
-            Some(format!("{} ({h}h, unseen {} in 100, ~{}c)", o.name, actions::slip_by_dark(world, content, &m, &home), actions::store_take(world, content, fid).1 + o.treasury * actions::RAID_TAKE / 100))
+            let slip = actions::slip_by_dark(world, content, &m, &home);
+            let prize = actions::store_take(world, content, fid).1 + o.treasury * actions::RAID_TAKE / 100;
+            (slip >= actions::RAID_FLOOR).then(|| (slip * prize, format!("{} ({h}h, unseen {slip} in 100, ~{prize}c)", o.name)))
         }).collect();
-        let sew = content.recipes.iter().filter(|(_, r)| r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.disguises))).min_by_key(|(_, r)| r.inputs.values().sum::<u32>());
+        jobs.sort_by_key(|(w, _)| std::cmp::Reverse(*w));
+        let jobs: Vec<String> = jobs.into_iter().take(2).map(|(_, j)| j).collect();
+        let disguises = |k: &String| content.items.get(k).is_some_and(|d| d.disguises);
+        let sew = content.recipes.iter().filter(|(_, r)| r.outputs.keys().any(disguises)).min_by_key(|(_, r)| r.inputs.values().sum::<u32>());
+        let stored: u32 = f.stockpile.iter().filter(|(k, _)| disguises(k)).map(|(_, n)| *n).sum();
         if let (false, Some((id, r))) = (jobs.is_empty(), sew) {
-            let held: Vec<String> = r.inputs.keys().map(|k| format!("{} {}", f.stockpile.get(k).copied().unwrap_or(0), content.item_name(k))).collect();
-            let _ = writeln!(s, "Masked, you could steal in by dark on {}. No mask at hand: {id} ({}; your store: {}).", jobs.join(", "), actions::bag_text_coins(content, &r.inputs), held.join(", "));
+            // Away from home, the store's masks are a walk home, not a reason to sew more.
+            let get = if stored > 0 { format!("your store at home holds {stored}") } else {
+                let held: Vec<String> = r.inputs.keys().map(|k| format!("{} {}", f.stockpile.get(k).copied().unwrap_or(0), content.item_name(k))).collect();
+                format!("{id} ({}; your store: {})", actions::bag_text_coins(content, &r.inputs), held.join(", "))
+            };
+            let _ = writeln!(s, "Masked, you could steal in by dark on {}. No mask at hand: {get}.", jobs.join(", "));
         }
     }
     // Trades no one of one's own keeps are what to buy, hire or win from others.
@@ -4507,7 +4522,7 @@ mod tests {
         assert!(line.contains(&format!("{} 2.", w.factions[&other].name)) && !line.contains("store"), "{line}");
         bag_add(&mut w.factions.get_mut(&c.faction).unwrap().stockpile, &relic, 1);
         let line = relic_line(&w, &content, &c);
-        assert!(line.contains(&format!("yours in the store {}", content.item_name(&relic))), "{line}");
+        assert!(line.contains("yours 1 in the store"), "{line}");
     }
 
     // Bug: Jack was sent to explore four wild countries for eggs, which lie only in coops (session 1097).

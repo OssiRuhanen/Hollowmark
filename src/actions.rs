@@ -5070,13 +5070,13 @@ pub fn aims(c: &Character) -> String {
     format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| format!("{} {}", g.text, json!(g.targets))).collect::<String>()).to_lowercase()
 }
 
+/// Words by which a plan, course, path or whisper asks for mending.
+pub const MEND_WORDS: [&str; 4] = ["repair", "mend", "dilapid", "delapid"];
+
 /// The plan and goals, and beside them what the voice asks: one's path, one's people's course and
 /// the whispers still heard. The Pact's course asked group raids on the Brotherhood for 20 sessions,
 /// the Brotherhood's to take everything of value, and none of it opened a day's option, as only the
 /// plan and goals did: 0 bands and 0 raids (sessions 1207-1228).
-/// Words by which a plan, course, path or whisper asks for mending.
-pub const MEND_WORDS: [&str; 4] = ["repair", "mend", "dilapid", "delapid"];
-
 pub fn will(world: &World, c: &Character) -> String {
     let course = world.factions.get(&c.faction).and_then(|f| f.course.as_ref()).map_or("", |l| l.text.as_str());
     let path = c.path.as_ref().map_or("", |p| p.text.as_str());
@@ -16363,10 +16363,11 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let dregs = if case { 0 } else { world.clues.iter().filter(|k| k.poison && traceable(world, true, false, c, k)).count() };
     // Among kin only, say so and where strangers live: 30 of the Black Library's 46 pries were on its
     // own folk at home, its course asking advantage over other peoples (sessions 1700-1719).
-    let kin_only = if others.iter().any(|o| o.faction != c.faction) { String::new() } else {
+    // At another people's home its folk are within reach even when out.
+    let kin_only = if others.iter().any(|o| o.faction != c.faction) || world.factions.iter().any(|(id, f)| *id != c.faction && f.home == c.place) { String::new() } else {
         let dist = world.distances(&c.place, &c.id);
         world.factions.iter().filter(|(id, _)| **id != c.faction).filter_map(|(_, f)| dist.get(&f.home).map(|h| (h, &f.home))).min()
-            .map_or(String::new(), |(h, home)| format!("; only your own folk here, nearest other home {}, {h}h", world.place_name(home)))
+            .map_or(String::new(), |(h, home)| format!("; no stranger here, nearest other home {}, {h}h", world.place_name(home)))
     };
     out.push(Choice {
         label: format!("pry into the affairs of someone here, their home, or the dead (2h; investigation {}{}{kin_only})", skill_level(c, "investigation"),

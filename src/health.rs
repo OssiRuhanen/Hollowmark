@@ -214,14 +214,14 @@ fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String 
 const DEEDS: &[(&str, &[&str], &[&str], &[&str])] = &[
     ("raid", &["raid", "heist", "plunder", "sack ", "waylay", "wagon"], &["raid", "band", "waylay"], &["fleet_robbed"]),
     ("steal", &["steal", "theft", "thiev", "rob ", "take everything"], &["steal", "backstab"], &[]),
-    ("burn", &["burn", "raze", "arson", "sabotage"], &["raze"], &[]),
+    ("burn", &["burn", "raze", "arson", "sabotage"], &["raze", "arson"], &[]),
     ("spy", &["spy", "scout", "secret", "intel", "bribe"], &["spy", "pry", "bribe"], &[]),
     ("fight", &["attack", "kill", "fight", "slay", "war ", "fighter", "soldier"], &["attack", "backstab", "assail"], &[]),
     ("seal", &["seal", "lair", "wyrm", "riddle", "chart"], &["rite", "read_seal", "assail"], &[]),
     ("build", &["build", "fortif"], &["build", "work", "supply", "upgrade"], &[]),
     ("mend", &["mend", "repair", "dilap", "delap"], &["repair"], &[]),
     ("train", &["train", "drill", "combat", "readiness"], &[], &[]),
-    ("rescue", &["casualt", "wounded", "recover", "rescue"], &["tend"], &["rescue"]),
+    ("rescue", &["casualt", "wounded", "rescue"], &["tend"], &["rescue"]),
     ("trade", &["trade", "wealth", "sell", "market", "profit", "treasury", "treasure ", "coffer"], &["sell", "buy", "market", "stall", "hawk", "offer", "lend"], &[]),
     ("relic", &["relic", "renown", "treasures", "artifact", "artefact"], &[], &[]),
     ("faith", &["faith", "preach", "convert", "church"], &["preach"], &[]),
@@ -283,8 +283,10 @@ fn courses(world: &World, content: &Content, decisions: &[Value], events: &[Even
     let mut out = serde_json::Map::new();
     // The seals lead to the wyrm's lair; with no wyrm living they are a course done, not one failed:
     // Ashford's course asked them of its folk for 82 sessions after Vharrun fell (Nov 20 2026).
+    // A world that never had a wyrm keeps its seals unasked, not spent.
     let spent = (!world.characters.values().any(|c| c.alive && crate::wyrm::is(c)))
-        .then(|| world.characters.values().find(|c| crate::wyrm::is(c)).map_or("spent".to_string(), |w| format!("spent ({} slain Day {})", w.name, day_of(w.died))));
+        .then(|| world.characters.values().find(|c| crate::wyrm::is(c)).map(|w| format!("spent ({} slain Day {})", w.name, day_of(w.died))))
+        .flatten();
     for (fid, f) in &world.factions {
         let members: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.faction == *fid).collect();
         let since = f.course.as_ref().map_or(0, |l| l.since);
@@ -299,7 +301,8 @@ fn courses(world: &World, content: &Content, decisions: &[Value], events: &[Even
                 *did.entry(deed).or_default() += 1;
             }
         }
-        for e in events.iter().filter(|e| e.actors.first().is_some_and(|a| members.iter().any(|c| c.id == *a))) {
+        // The litter's lift and its bearing-in are one rescue: only the paid bearing-in counts.
+        for e in events.iter().filter(|e| e.actors.first().is_some_and(|a| members.iter().any(|c| c.id == *a)) && !(e.kind == "rescue" && e.data["coins"].is_null())) {
             for (deed, ..) in DEEDS.iter().filter(|(.., kinds)| kinds.contains(&e.kind.as_str())) {
                 *did.entry(deed).or_default() += 1;
             }
@@ -312,9 +315,9 @@ fn courses(world: &World, content: &Content, decisions: &[Value], events: &[Even
         let line = |ds: &[&str]| if ds.is_empty() { "-".to_string() } else { ds.iter().map(|d| format!("{d} {}", count(d))).collect::<Vec<_>>().join(", ") };
         let rest: Vec<&str> = DEEDS.iter().map(|(d, ..)| *d).filter(|d| !asks.contains(d) && did.get(d).copied().unwrap_or(0) > 0).collect();
         let short: String = course.chars().take(90).collect();
-        let _ = writeln!(s, "- **{}** ({} paths, {all} of the session's {total} choices) \"{short}…\": asks {}; did otherwise {}", f.name, paths.len(), line(&asks), line(&rest));
-        if !old.is_empty() {
-            let stale: Vec<&str> = asks_in(&old.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join(" ")).into_iter().filter(|d| !asks.contains(d)).collect();
+        let _ = writeln!(s, "- **{}** ({} paths, {all} of the session's {total} successful choices) \"{short}…\": asks {}; did otherwise {}", f.name, paths.len(), line(&asks), line(&rest));
+        let stale: Vec<&str> = asks_in(&old.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join(" ")).into_iter().filter(|d| !asks.contains(d)).collect();
+        if !stale.is_empty() {
             let _ = writeln!(s, "  - {} older paths (set before the course or {STALE_PATH} sessions ago), not counted as asks: {}", old.len(), line(&stale));
         }
         // A spent ask is the string "spent", so the site tells the voice its course is done.
@@ -580,7 +583,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let (interest_text, interest) = interest(dir, &world, session, &events);
     let _ = writeln!(s, "\n## Interest\n\n{interest_text}");
     let stale_tick = sessions.iter().find(|s| s["session"] == session.saturating_sub(STALE_PATH)).and_then(|s| s["start_tick"].as_u64()).unwrap_or(0);
-    let (course_text, course_deeds) = courses(&world, content, &decisions, &events, total, stale_tick);
+    let (course_text, course_deeds) = courses(&world, content, &decisions, &events, total - failed, stale_tick);
     if !course_text.is_empty() {
         let _ = writeln!(s, "\n## Courses and deeds (successful day choices by its living members)\n\n{course_text}");
     }
