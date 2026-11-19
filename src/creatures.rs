@@ -35,6 +35,23 @@ const WORK_REACH: u64 = 8;
 /// Hands a production building takes a level.
 pub const JOBS: usize = 2;
 
+/// What a people's works at a place must hold between them before an idle hand goes there: one unit
+/// called a hand, and skeletons went 57 times to the Necropolis ossuaries, 50 times found them spent
+/// and went on, one bone a trip, the store holding 43-61 (the bug hunt, Nov 20 2026).
+const WORKS_TRIP: f32 = 5.0;
+
+/// What a minion may take: its own people's works or one open to all for free, and land not held
+/// from it, as a character standing there is offered. The Pact's sellswords went on to the League's
+/// closed harbour booms at Isola Ardente for plank (the bug hunt, Nov 20 2026).
+fn may_take(world: &World, m: &Creature, place: &str, r: &Resource) -> bool {
+    let f = m.faction.as_deref();
+    let open = r.building.and_then(|id| world.places[place].buildings.iter().find(|b| b.id == id)).is_none_or(|b| f.is_some() && b.faction.as_deref() == f || b.fee == 0 && b.rule != "people" && b.rule != "owner");
+    open && (!r.def.held || {
+        let rulers = world.rulers(place);
+        rulers.is_empty() || f.is_some_and(|f| rulers.iter().any(|x| *x == f || world.factions[*x].allies.iter().any(|a| a == f)))
+    })
+}
+
 /// Where an idle labourer of a people goes to work. The engine sets its people's labourers to work
 /// (the user, Nov 8 2026: no agent should keep ordering them; in w1 five of nine quarrymen and hired
 /// hands stood idle at home). What the voice marks more of comes first, less of never; then its own
@@ -60,6 +77,7 @@ fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate
     for (pid, p) in &world.places {
         let Some(h) = far.get(pid).copied().or((pid == &m.place).then_some(0)) else { continue };
         let theirs = p.owner.as_deref().is_some_and(|o| o != f);
+        let own = |r: &Resource| r.building.is_some_and(|id| p.buildings.iter().any(|b| b.id == id && b.faction.as_deref() == Some(f)));
         for r in p.resources.iter().filter(|r| k.can_gather(&r.def.skill)) {
             let item = r.def.item.as_str();
             let want = fac.produce.get(item).copied().unwrap_or(0);
@@ -67,7 +85,11 @@ fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate
                 continue;
             }
             let works = match r.building.and_then(|id| p.buildings.iter().find(|b| b.id == id)) {
-                Some(b) if b.faction.as_deref() == Some(f) && r.def.stock >= 1.0 && on.get(&(pid.as_str(), item)).copied().unwrap_or(0) < JOBS * b.level.max(1) as usize => true,
+                Some(b) if b.faction.as_deref() == Some(f) && r.def.stock >= 1.0 && {
+                    let all = p.resources.iter().filter(|x| x.def.item == item && own(x) && k.can_gather(&x.def.skill));
+                    let (stock, max) = all.fold((0.0, 0.0), |(s, m), x| (s + x.def.stock, m + x.def.max));
+                    stock >= WORKS_TRIP.min(max)
+                } && on.get(&(pid.as_str(), item)).copied().unwrap_or(0) < JOBS * b.level.max(1) as usize => true,
                 None if !theirs && r.def.stock >= 10.0 && (want > 0 || h <= WORK_REACH) => false,
                 _ => continue,
             };
@@ -288,7 +310,7 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
         let newest = mine.iter().filter(|m| world.upkeep_of(&fid, &m.kind).contains_key(COINS)).map(|m| m.id).max();
         if let Some(id) = newest.filter(|_| purse < RESERVE_DAYS * coins) {
             let m = world.creatures.iter().find(|m| m.id == id).unwrap().clone();
-            let text = format!("A {} of {} leaves: its people keep {} coins a day of hired hands and hold less than a month of it ({purse} coins); each costs more the more are kept.", m.kind, world.factions[&fid].name, coins);
+            let text = format!("A {} of {} leaves: its people keep {} coins a day of hired hands and hold less than a month of it ({purse} coins); each costs more the more are kept.", world.kind_name(&m.kind), world.factions[&fid].name, coins);
             log.push_data(tick, "leave", Some(&m.place), &[], text, serde_json::json!({"news_for": fid}));
             fall(world, id);
         }
@@ -342,7 +364,7 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
                 for (k, v) in cost.iter().filter(|(k, _)| *k != COINS) {
                     bag_take(&mut f.stockpile, k, *v);
                 }
-                format!("the {} stores", f.name)
+                if f.name.starts_with("The ") { format!("{} stores", f.name) } else { format!("the {} stores", f.name) }
             })
         };
         match payer {
@@ -377,7 +399,7 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
         // valley at the dawn six hours on, ten dawns of charcoal and every plot on the egg for nothing (session 1640).
         if let Some((wild, d)) = content.wild.iter().find(|(_, d)| d.tame.as_ref().is_some_and(|t| t.into == kind)) {
             let bait = actions::bag_text_coins(content, &d.tame.as_ref().unwrap().bait);
-            log.push(tick, "leave", Some(&place), &actors, format!("{whose}'s {kind} #{id} goes unpaid ({keep} a day) and runs wild at {}, to be tamed again with {bait} or slain.", world.place_name(&place)));
+            log.push(tick, "leave", Some(&place), &actors, format!("{whose}'s {} #{id} goes unpaid ({keep} a day) and runs wild at {}, to be tamed again with {bait} or slain.", world.kind_name(&kind), world.place_name(&place)));
             let m = world.creatures.iter_mut().find(|m| m.id == id).unwrap();
             let carried = std::mem::take(&mut m.carrying);
             *m = Creature { health: m.health, ..Creature::new(id, wild, None, &place) };
@@ -387,7 +409,7 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
             }
             continue;
         }
-        log.push(tick, "leave", Some(&place), &actors, format!("{whose}'s {kind} #{id} goes unpaid ({keep} a day) and leaves; another will each dawn its keep is short."));
+        log.push(tick, "leave", Some(&place), &actors, format!("{whose}'s {} #{id} goes unpaid ({keep} a day) and leaves; another will each dawn its keep is short.", world.kind_name(&kind)));
         // What it carried stays on the ground, as with one that falls: it went with it (Oct 29 2026).
         let m = world.creatures.iter_mut().find(|m| m.id == id).unwrap();
         let carried = std::mem::take(&mut m.carrying);
@@ -400,7 +422,7 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
     for ((payer, kind, owner), (n, bag)) in kept {
         let actors: Vec<&str> = owner.iter().map(String::as_str).collect();
         let place = owner.as_ref().map(|o| world.characters[o].place.clone());
-        log.push(tick, "upkeep", place.as_deref(), &actors, format!("{payer} keep{} {n} {kind}: {}.", if payer.starts_with("the ") { "" } else { "s" }, actions::bag_text_coins(content, &bag)));
+        log.push(tick, "upkeep", place.as_deref(), &actors, format!("{payer} keep{} {n} {}: {}.", if payer.ends_with(" stores") { "" } else { "s" }, if n == 1 { world.kind_name(&kind).to_string() } else { crate::combat::many(world.kind_name(&kind)) }, actions::bag_text_coins(content, &bag)));
     }
 }
 
@@ -581,9 +603,9 @@ fn clash(world: &mut World, content: &Content, faction: &str, place: &str, log: 
     let Some(foe) = world.factions.keys().find(|f| *f != faction && world.is_hostile(f, faction) && !holders(world, f, place).is_empty()).cloned() else { return false };
     let mut side = |f: &str| {
         let ids = holders(world, f, place);
-        let kind = world.creatures.iter().find(|m| m.id == ids[0]).map_or("minion".into(), |m| m.kind.clone());
+        let kind = world.creatures.iter().find(|m| m.id == ids[0]).map_or("minion".into(), |m| world.kind_name(&m.kind).to_string());
         let roll = actions::raid_roll(holders_strength(world, &ids) + band_strength(world, content, &band(world, f, place)), rng.gen_range(1..=20));
-        (f.to_string(), format!("{} {kind}{} of {}", ids.len(), if ids.len() > 1 { "s" } else { "" }, world.factions[f].name), roll, ids[0], kind)
+        (f.to_string(), format!("{} {} of {}", ids.len(), if ids.len() > 1 { crate::combat::many(&kind) } else { kind.clone() }, world.factions[f].name), roll, ids[0], kind)
     };
     let (a, b) = (side(faction), side(&foe));
     let lost = if a.2 >= b.2 { &b } else { &a };
@@ -1237,7 +1259,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             Order::Idle => {
                 if let Some((place, item)) = find_work(world, content, &m, kind.as_ref()) {
                     let what = world.places[&place].buildings.iter().find(|b| world.places[&place].resources.iter().any(|r| r.building == Some(b.id) && r.def.item == item)).map_or(format!("gather {}", content.item_name(&item)), |b| format!("work the {}", content.building_name(&b.kind)));
-                    log.push(tick, "minion_work", Some(&m.place), &[], format!("A {} of {} goes to {what} at {}.", m.kind, world.factions[m.faction.as_ref().unwrap()].name, world.places[&place].name));
+                    log.push(tick, "minion_work", Some(&m.place), &[], format!("A {} of {} goes to {what} at {}.", world.kind_name(&m.kind), world.factions[m.faction.as_ref().unwrap()].name, world.places[&place].name));
                     m.order = Order::Gather { place: place.clone(), item, mend: false };
                     travel(world, &mut m, &place);
                 }
@@ -1268,8 +1290,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 // what mending wanted: the Pact's five fetched bones for the wall of skulls, then idled, and
                 // Handyman ordered mending five times in a day, never done (w1, session 1362).
                 let done = mend && m.faction.as_deref().is_some_and(|f| world.factions[f].stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH);
-                let can = |r: &Resource| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill));
-                let dry = m.place == place && world.places[&place].resources.iter().filter(|r| can(r)).all(|r| r.def.stock < 1.0);
+                let can = |p: &str, r: &Resource| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill)) && may_take(world, &m, p, r);
+                let ok: Vec<bool> = world.places[&place].resources.iter().map(|r| can(&place, r)).collect();
+                let dry = m.place == place && world.places[&place].resources.iter().zip(&ok).filter(|(_, ok)| **ok).all(|(r, _)| r.def.stock < 1.0);
                 // No one goes on after a good its people's voice wants less of: the Brotherhood set stone
                 // -1 and held 1,219, yet Velora's five quarrymen went from pit to pit after it (w1, session
                 // 1671, chat note 452.1); they idle, and find_work sets them to what is wanted.
@@ -1278,19 +1301,19 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 let less = !mend && m.faction.as_deref().is_some_and(|f| world.factions[f].produce.get(&item).is_some_and(|w| *w < 0));
                 if less {
                     m.order = Order::Idle;
-                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: its people want less of it.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
+                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: its people want less of it.", world.kind_name(&m.kind), m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if done || m.faction.as_deref().is_some_and(|f| no_room(world, content, f, &item)) {
                     m.order = if mend { Order::Mend } else { Order::Idle };
                     let held = m.faction.as_deref().is_some_and(|f| world.factions[f].hold.get(&item).is_some_and(|n| world.factions[f].stockpile.get(&item).copied().unwrap_or(0) >= *n));
                     let why = if done { "the stockpile holds enough; it goes back to mending" } else if mend { "the stockpile is full; it goes back to mending" } else if held { "the stockpile holds what its people would keep of it" } else { "the stockpile is full" };
-                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: {why}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
+                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: {why}.", world.kind_name(&m.kind), m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if m.place != place {
                     travel(world, &mut m, &place);
                 // A spent source with plenty of it in store sends them back to the people's spread of work
                 // (find_work): eight hands sent for wood went as one herd from wood to wood for days, the store
                 // holding 241, while its marked goods lay ungathered (w1, sessions 1683-1712).
                 } else if let Some(n) = m.faction.as_deref().map(|f| world.factions[f].stockpile.get(&item).copied().unwrap_or(0)).filter(|n| dry && !mend && *n >= STOCK_ENOUGH) {
-                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} finds the {item} at {} spent and goes to other work: the store holds {n}.", m.kind, m.faction.as_deref().map_or(String::new(), |f| world.factions[f].name.clone()), world.places[&place].name));
+                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} finds the {item} at {} spent and goes to other work: the store holds {n}.", world.kind_name(&m.kind), m.faction.as_deref().map_or(String::new(), |f| world.factions[f].name.clone()), world.places[&place].name));
                     m.order = Order::Idle;
                 // A dry source sends them on to the nearest place that holds some: Nagash's four skeletons
                 // dug Grey Quarry's spent stone for days, and he ordered them there again 7 times (w1, session 682).
@@ -1299,10 +1322,10 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 } else if let Some(next) = {
                     let far = if dry { world.distances(&m.place, guide(&m)) } else { BTreeMap::new() };
                     let going = |p: &str| world.creatures.iter().filter(|o| o.id != m.id && o.faction == m.faction && o.owner == m.owner && matches!(&o.order, Order::Gather { place: q, item: i, .. } if q == p && *i == item)).count() as f32;
-                    far.into_iter().filter(|(p, _)| *p != place && world.places[p].resources.iter().filter(|r| can(r)).map(|r| r.def.stock).sum::<f32>() >= 10.0 * (going(p) + 1.0)).min_by_key(|(_, h)| *h).map(|(p, _)| p)
+                    far.into_iter().filter(|(p, _)| *p != place && world.places[p].resources.iter().filter(|r| can(p, r)).map(|r| r.def.stock).sum::<f32>() >= 10.0 * (going(p) + 1.0)).min_by_key(|(_, h)| *h).map(|(p, _)| p)
                 } {
                     let (from, to) = (world.places[&place].name.clone(), world.places[&next].name.clone());
-                    log.push(tick, "minion_move", Some(&m.place), &[], format!("A {} of {} finds the {item} at {from} spent and goes on to gather it at {to}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
+                    log.push(tick, "minion_move", Some(&m.place), &[], format!("A {} of {} finds the {item} at {from} spent and goes on to gather it at {to}.", world.kind_name(&m.kind), m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                     m.order = Order::Gather { place: next.clone(), item, mend };
                     travel(world, &mut m, &next);
                 // The richest source: the Verge's bare roadside stone held 1 while its two pits held 100,
@@ -1312,7 +1335,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 } else if let Some(r) = world.places.get_mut(&place).and_then(|p| {
                     let own: Vec<u64> = p.buildings.iter().filter(|b| b.faction.is_some() && b.faction == m.faction).map(|b| b.id).collect();
                     let works = |r: &Resource| r.building.is_some_and(|b| own.contains(&b)) && r.def.stock >= 1.0;
-                    p.resources.iter_mut().filter(|r| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill))).max_by(|a, b| works(a).cmp(&works(b)).then(a.def.stock.total_cmp(&b.def.stock)))
+                    p.resources.iter_mut().zip(&ok).filter(|(_, ok)| **ok).map(|(r, _)| r).max_by(|a, b| works(a).cmp(&works(b)).then(a.def.stock.total_cmp(&b.def.stock)))
                 }) {
                     let rate = stirred * kind.as_ref().map_or(0.5, |k| k.gather_rate) / r.def.hours_per_unit;
                     let got = if rng.gen_bool((rate.fract() as f64).clamp(0.0, 1.0)) { rate.ceil() } else { rate.floor() } as u32;
@@ -1357,8 +1380,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         // in a day while they idled for want of 2 stone, 5h from stone (w1, session 780).
                         let far = if short.is_empty() { BTreeMap::new() } else { world.distances(&m.place, guide(&m)) };
                         let fetch = short.keys().filter(|item| !no_room(world, content, &f, item)).find_map(|item| {
-                            let can = |r: &Resource| &r.def.item == item && r.def.stock >= 10.0 && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill));
-                            far.iter().filter(|(p, _)| world.places[*p].resources.iter().any(can)).min_by_key(|(_, h)| **h).map(|(p, _)| (p.clone(), item.clone()))
+                            let can = |p: &str, r: &Resource| &r.def.item == item && r.def.stock >= 10.0 && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill)) && may_take(world, &m, p, r);
+                            far.iter().filter(|(p, _)| world.places[*p].resources.iter().any(|r| can(p, r))).min_by_key(|(_, h)| **h).map(|(p, _)| (p.clone(), item.clone()))
                         });
                         let then = fetch.as_ref().map_or(String::new(), |(p, item)| format!("; they go to gather {} at {}", content.item_name(item), world.places[p].name));
                         m.order = fetch.map_or(Order::Idle, |(place, item)| Order::Gather { place, item, mend: true });
@@ -1450,15 +1473,15 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         let fname = world.factions[&fid].name.clone();
                         if atk > def {
                             let stolen = actions::steal(world, content, &fid, &Default::default(), carry);
-                            log.push_data(tick, "raid", Some(&place), &[], format!("A {} of {} raids {} and makes off with {}!", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), fname, if stolen.is_empty() { "nothing".into() } else { content.bag_text(&stolen) }), serde_json::json!({"news_for": fid}));
+                            log.push_data(tick, "raid", Some(&place), &[], format!("A {} of {} raids {} and makes off with {}!", world.kind_name(&m.kind), m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), fname, if stolen.is_empty() { "nothing".into() } else { content.bag_text(&stolen) }), serde_json::json!({"news_for": fid}));
                             m.carrying = stolen;
                             if m.carrying.is_empty() {
                                 m.order = Order::Idle;
                             }
                         } else {
-                            match beaten.iter_mut().find(|b| b.0 == place && b.1 == m.kind && b.2 == m.faction) {
+                            match beaten.iter_mut().find(|b| b.0 == place && b.1 == world.kind_name(&m.kind) && b.2 == m.faction) {
                                 Some(b) => b.4 += 1,
-                                None => beaten.push((place.clone(), m.kind.clone(), m.faction.clone(), fname, 1)),
+                                None => beaten.push((place.clone(), world.kind_name(&m.kind).to_string(), m.faction.clone(), fname, 1)),
                             }
                             let id = m.id;
                             world.creatures[idx] = m;
@@ -1474,7 +1497,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
         world.creatures[idx] = m;
     }
     for (place, kind, faction, fname, n) in beaten {
-        let text = if n == 1 { format!("A raiding {kind} is beaten back at {fname} and falls.") } else { format!("{n} raiding {kind}s are beaten back at {fname} and fall.") };
+        let text = if n == 1 { format!("A raiding {kind} is beaten back at {fname} and falls.") } else { format!("{n} raiding {} are beaten back at {fname} and fall.", crate::combat::many(&kind)) };
         log.push_data(tick, "raid", Some(&place), &[], text, serde_json::json!({"news_for": faction}));
     }
 }

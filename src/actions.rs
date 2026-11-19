@@ -9464,23 +9464,26 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         return Err(format!("every minion you command already has that order: {}{}", order_text(world, content, &new), theirs()));
     }
     ids.sort();
-    let mut take = if count == 0 { ids.len() } else { count as usize - have };
+    let take = if count == 0 { ids.len() } else { count as usize - have };
     // A master sends at most half the people's hands after one good, unless its voice marks it more: the
     // rest keep to the voice's marks and the spread of work (the user, Nov 19 2026: Velora sent all eight
     // after flax, Corvin "60" after plank, and the hands went as one herd, the marked goods ungathered).
+    // Only hands count and are held back: sellswords gather only when sent, and Ashford's eight were
+    // refused every gather as "0 of your people's 0 hands" (the bug hunt, Nov 20 2026).
+    let hand = |id: u64| world.creatures.iter().find(|m| m.id == id).and_then(|m| world.creature_kinds.get(&m.kind)).is_some_and(|k| k.gathers.is_some() && k.gather_rate > 0.0);
+    let mut room = usize::MAX;
     if let Order::Gather { item, mend: false, .. } = &new {
         let fac = &world.factions[&c.faction];
         if !fac.produce.get(item).is_some_and(|w| *w > 0) {
-            let hands = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str()) && world.creature_kinds.get(&m.kind).is_some_and(|k| k.gathers.is_some() && k.gather_rate > 0.0));
+            let hands = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str()) && hand(m.id));
             let (all, on_it) = hands.fold((0usize, 0usize), |(a, o), m| (a + 1, o + matches!(&m.order, Order::Gather { item: i, .. } if i == item) as usize));
-            let room = all.div_ceil(2).saturating_sub(on_it);
-            if room == 0 {
+            room = all.div_ceil(2).saturating_sub(on_it);
+            if room == 0 && ids.iter().all(|&(_, _, id)| hand(id)) {
                 return Err(format!("{on_it} of your people's {all} hands already gather {}, half of them; the rest go where your people's voice marks (a council motion produce, rule \"{item}=more\", lets more go)", content.item_name(item)));
             }
-            take = take.min(room);
         }
     }
-    let chosen: Vec<u64> = ids.into_iter().take(take).map(|(_, _, id)| id).collect();
+    let chosen: Vec<u64> = ids.into_iter().map(|(_, _, id)| id).filter(|&id| !hand(id) || room.checked_sub(1).map(|r| room = r).is_some()).take(take).collect();
     // Severine sent nine skeletons (36) at the Crossroads and all fell in one hour (lab).
     if let Order::Raid { place } = &new {
         let fid = world.factions.iter().find(|(_, f)| &f.home == place).map(|(k, _)| k.clone()).unwrap_or_default();
@@ -17739,8 +17742,16 @@ mod tests {
         w.characters.get_mut("edda").unwrap().place = "quarry".into();
         let sent = |w: &World| w.creatures.iter().filter(|m| matches!(&m.order, Order::Gather { item, .. } if item == "stone")).count();
         let a = Action::Command { order: "gather".into(), place: "quarry".into(), item: "stone".into(), count: 0, kind: String::new() };
-        let _ = begin(&mut w, &c, "edda", a, "", &mut log);
+        let _ = begin(&mut w, &c, "edda", a.clone(), "", &mut log);
         assert_eq!(sent(&w), 2, "half of four");
+        // Bug (the bug hunt, Nov 20 2026): Ashford's eight sellswords were refused every gather as
+        // "0 of your people's 0 hands": sellswords are no hands and are not held back.
+        w.creatures.retain(|m| m.faction.as_deref() != Some(&f));
+        for id in 9040..9043 {
+            w.creatures.push(Creature { owner: Some("edda".into()), ..Creature::new(id, "sellsword", Some(&f), "quarry") });
+        }
+        begin(&mut w, &c, "edda", a, "", &mut log).unwrap();
+        assert_eq!(sent(&w), 3, "every sellsword goes");
     }
 
     // Bug (w1, Nov 18 2026): hands set free at once all went after the same good, the store not

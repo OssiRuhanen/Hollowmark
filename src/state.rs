@@ -3284,6 +3284,11 @@ impl World {
         if self.tick < m.empowered_until { base * (100 + m.empower as i32) / 100 } else { base }
     }
 
+    /// A minion kind as told: "hired hand", not "hired_hand" (the bug hunt, Nov 20 2026).
+    pub fn kind_name<'a>(&'a self, kind: &'a str) -> &'a str {
+        self.creature_kinds.get(kind).map_or(kind, |k| k.name.as_str())
+    }
+
     pub fn minion_count(&self, faction: &str) -> u32 {
         self.creatures.iter().filter(|c| c.faction.as_deref() == Some(faction)).count() as u32
     }

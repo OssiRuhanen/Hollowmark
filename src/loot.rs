@@ -429,7 +429,7 @@ fn guards_text(kinds: &[String]) -> String {
             None => seen.push((k.clone(), 1)),
         }
     }
-    seen.into_iter().map(|(k, n)| if n == 1 { crate::combat::a(&k) } else { format!("{n} {k}s") }).collect::<Vec<_>>().join(" and ")
+    seen.into_iter().map(|(k, n)| if n == 1 { crate::combat::a(&k) } else { format!("{n} {}", crate::combat::many(&k)) }).collect::<Vec<_>>().join(" and ")
 }
 
 fn guards_of(world: &World, content: &Content, t: &Treasure) -> Vec<String> {
@@ -650,7 +650,7 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
         let name = content.loot.caches.get(&t.cache).map_or("a cache", |d| d.name.as_str());
         let far = world.route(&c.place, &t.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h)") });
         let guards = guards_of(world, content, t);
-        let guards = if guards.is_empty() { "its guards slain: the first to stand there digs it up, so others passing may take it first".to_string() } else { format!("guarded by {}: slay them there (a band goes surer) and the first standing there digs it up, yours or a passer-by", guards_text(&guards)) };
+        let guards = if guards.is_empty() { "its guards slain: the first to stand there digs it up, so others passing may take it first".to_string() } else { format!("guarded by {}: slay them there and the first standing there digs it up, yours or a passer-by", guards_text(&guards)) };
         let _ = writeln!(s, "Your people's treasure map: {name} at {}{far}, {guards}.", world.place_name(&t.place));
     }
     for f in &world.fleets {

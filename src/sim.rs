@@ -1981,7 +1981,7 @@ impl<'a> Sim<'a> {
             let names: Vec<&str> = joined.iter().filter(|(s, _)| *s == side).map(|(_, n)| n.as_str()).collect();
             let lead = fight.fighters.iter().find(|f| f.side == side && !names.contains(&f.name.as_str()))?;
             let many = fight.fighters.iter().filter(|f| f.side == side && !f.person).count();
-            let lead = if lead.person { lead.name.clone() } else if many > 1 { format!("the {}s", lead.name) } else { format!("the {}", lead.name) };
+            let lead = if lead.person { lead.name.clone() } else if many > 1 { format!("the {}", crate::combat::many(&lead.name)) } else { format!("the {}", lead.name) };
             let who = match names.as_slice() {
                 [] => return None,
                 [one] => format!("{one} stands"),

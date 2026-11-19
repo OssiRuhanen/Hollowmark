@@ -582,7 +582,7 @@ pub fn side_text(fight: &Fight, side: usize) -> String {
             kinds.push((f.name.clone(), 1));
         }
     }
-    people.extend(kinds.into_iter().map(|(k, n)| if n > 1 { format!("{n} {k}s") } else { a(&k) }));
+    people.extend(kinds.into_iter().map(|(k, n)| if n > 1 { format!("{n} {}", many(&k)) } else { a(&k) }));
     match people.len() {
         0 => "no one".into(),
         1 => people.remove(0),
@@ -827,7 +827,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             fates.push(format!("the slaying of {name} wins {} {glory} renown", names.join(" and ")));
         }
     }
-    fates.extend(crumbled.into_iter().map(|(k, n)| if n == 1 { format!("{} crumbles", a(&k)) } else { format!("{n} {k}s crumble") }));
+    fates.extend(crumbled.into_iter().map(|(k, n)| if n == 1 { format!("{} crumbles", a(&k)) } else { format!("{n} {} crumble", many(&k)) }));
     let end = match win {
         Some(s) => format!("{} win{}", side_text(fight, s), if fight.fighters.iter().filter(|f| f.side == s).count() == 1 { "s" } else { "" }),
         None if fight.fighters.iter().any(|f| f.out == Out::Fled) => "the fight breaks up".into(),
@@ -895,6 +895,21 @@ fn easiest(content: &Content, helps: impl Fn(&crate::content::ItemDef) -> bool) 
 /// "a skeleton", "an oathsworn".
 pub fn a(noun: &str) -> String {
     format!("{} {noun}", if noun.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+}
+
+/// "skeletons", "highwaymen", "men-at-arms": "2 highwaymans" stood over a cache (the bug hunt, Nov 20 2026).
+pub fn many(noun: &str) -> String {
+    if let Some(rest) = noun.strip_prefix("man-") {
+        format!("men-{rest}")
+    } else if let Some(stem) = noun.strip_suffix("man") {
+        format!("{stem}men")
+    } else if ["dead", "sheep", "deer", "aurochs"].iter().any(|x| noun.ends_with(x)) {
+        noun.to_string()
+    } else if noun.ends_with(['s', 'x']) || noun.ends_with("ch") || noun.ends_with("sh") {
+        format!("{noun}es")
+    } else {
+        format!("{noun}s")
+    }
 }
 
 pub fn capital(s: &str) -> String {
