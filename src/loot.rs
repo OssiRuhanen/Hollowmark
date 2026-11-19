@@ -20,7 +20,8 @@ pub struct Treasure {
     /// The cache kind in loot.json.
     pub cache: String,
     pub place: String,
-    /// The people who read the map: theirs to dig up.
+    /// The people who read the map: they know where it lies, but whoever stands there first with
+    /// its guards slain digs it up (a passer-by fought the guards and walked off with nothing).
     pub faction: String,
     pub loot: Bag,
 }
@@ -267,7 +268,7 @@ fn wants_text(content: &Content, wants: &Bag, prices: &Bag) -> String {
 }
 
 /// A map held at dawn, in a pack or a people's store, is read: its cache is laid down with its
-/// guards about it, for that people to dig up.
+/// guards about it, for the first who stands there with its guards slain to dig up.
 fn read_maps(world: &mut World, content: &Content, log: &mut Log, rng: &mut impl Rng) {
     let charts: Vec<(&String, &String)> = content.items.iter().filter_map(|(k, d)| d.chart.as_ref().map(|c| (k, c))).collect();
     if charts.is_empty() {
@@ -315,7 +316,7 @@ fn read_maps(world: &mut World, content: &Content, log: &mut Log, rng: &mut impl
             kinds.push(content.wild[&kind].name.clone());
         }
         let who = reader.as_ref().map_or_else(|| format!("{}'s store", world.factions[&fid].name), |c| world.char_name(c));
-        let text = format!("A {} in {who} is read at dawn: it shows {} at {}, {} standing over it. Slain, the one of {} who stands there digs it up.", content.item_name(&k), def.name, world.place_name(&place), guards_text(&kinds), world.factions[&fid].name);
+        let text = format!("A {} in {who} is read at dawn: it shows {} at {}, {} standing over it. The first who stands there with its guards slain digs it up, of whatever people.", content.item_name(&k), def.name, world.place_name(&place), guards_text(&kinds));
         let actors: Vec<&str> = reader.iter().map(|s| s.as_str()).collect();
         log.push_data(world.tick, "treasure", Some(&place), &actors, text, serde_json::json!({"news_for": fid}));
         world.treasures.push(Treasure { id, cache, place, faction: fid, loot });
@@ -337,7 +338,8 @@ fn guards_of(world: &World, content: &Content, t: &Treasure) -> Vec<String> {
     world.creatures.iter().filter(|m| m.guards == t.id).map(|m| content.wild.get(&m.kind).map_or(m.kind.clone(), |d| d.name.clone())).collect()
 }
 
-/// Each hour: a cache whose guards are slain is dug up by one of its people standing there,
+/// Each hour: a cache whose guards are slain is dug up by whoever stands there awake, the map's
+/// people first,
 /// and a fleet buys what it wants from the packs of those at its harbour.
 pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
@@ -346,7 +348,8 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
         if world.creatures.iter().any(|m| m.guards == t.id) {
             continue;
         }
-        if let Some(c) = world.characters.values().find(|c| c.faction == t.faction && awake_here(c, &t.place)) {
+        let here = || world.characters.values().filter(|c| awake_here(c, &t.place));
+        if let Some(c) = here().find(|c| c.faction == t.faction).or_else(|| here().next()) {
             dug.push((i, c.id.clone()));
         }
     }
@@ -356,8 +359,14 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
         for (k, v) in &t.loot {
             if k == COINS { c.coins += v } else { bag_add(&mut c.inventory, k, *v) }
         }
-        let text = format!("{} digs up {} at {}, the map's guards slain: {}.", world.char_name(&cid), content.loot.caches.get(&t.cache).map_or("a cache", |d| d.name.as_str()), world.place_name(&t.place), actions::bag_text_coins(content, &t.loot));
-        log.push_data(tick, "dug", Some(&t.place), &[&cid], text, serde_json::json!({"news_for": t.faction}));
+        let (rival, faction, cname) = (c.faction != t.faction, c.faction.clone(), c.name.clone());
+        let name = content.loot.caches.get(&t.cache).map_or("a cache", |d| d.name.as_str());
+        let mut text = format!("{} digs up {name} at {}, the map's guards slain: {}.", world.char_name(&cid), world.place_name(&t.place), actions::bag_text_coins(content, &t.loot));
+        if rival {
+            let of = world.factions.get(&faction).map_or("no people".into(), |f| f.name.clone());
+            text = format!("{text} It was {}'s map; {} of {of} got there first.", world.factions[&t.faction].name, cname);
+        }
+        log.push_data(tick, "dug", Some(&t.place), &[&cid], text, serde_json::json!({"news_for": t.faction, "rival": rival}));
     }
     for fi in 0..world.fleets.len() {
         if world.fleets[fi].comes > tick {
@@ -436,7 +445,7 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
         let name = content.loot.caches.get(&t.cache).map_or("a cache", |d| d.name.as_str());
         let far = world.route(&c.place, &t.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h)") });
         let guards = guards_of(world, content, t);
-        let guards = if guards.is_empty() { "its guards slain: the first of your people to stand there digs it up".to_string() } else { format!("guarded by {}: slay them there (a band goes surer) and the first of your people standing there digs it up", guards_text(&guards)) };
+        let guards = if guards.is_empty() { "its guards slain: the first to stand there digs it up, so others passing may take it first".to_string() } else { format!("guarded by {}: slay them there (a band goes surer) and the first standing there digs it up, yours or a passer-by", guards_text(&guards)) };
         let _ = writeln!(s, "Your people's treasure map: {name} at {}{far}, {guards}.", world.place_name(&t.place));
     }
     for f in &world.fleets {
@@ -452,13 +461,14 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
-/// The day's view: only what stands where one is.
+/// The day's view: only what stands where one is; a guarded cache is seen by all there.
 pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
-    for t in world.treasures.iter().filter(|t| t.faction == c.faction && t.place == c.place) {
+    for t in world.treasures.iter().filter(|t| t.place == c.place) {
         let guards = guards_of(world, content, t);
         if !guards.is_empty() {
-            let _ = writeln!(s, "Your people's map shows its cache buried here, guarded by {}: slay them and it is yours.", guards_text(&guards));
+            let whose = if t.faction == c.faction { "Your people's map shows its cache".to_string() } else { "A cache lies".to_string() };
+            let _ = writeln!(s, "{whose} buried here, guarded by {}: slay them and it is yours.", guards_text(&guards));
         }
     }
     for f in world.fleets.iter().filter(|f| f.place == c.place && f.comes <= world.tick) {
@@ -475,7 +485,7 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
 mod tests {
     use super::*;
 
-    // Rule: a map read opens a guarded cache; it is dug up only once its guards are slain, by its own people.
+    // Rule: a map read opens a guarded cache; it is dug up only once its guards are slain.
     #[test]
     fn a_map_opens_a_guarded_cache() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
@@ -499,6 +509,17 @@ mod tests {
         hour(&mut w, &content, &mut Log::default());
         assert!(w.treasures.is_empty());
         assert!(w.characters[&cid].coins > coins);
+        // Rule: with its guards slain, a passer-by of another people digs it up.
+        let other = w.characters.values().find(|o| o.faction != fid).unwrap().id.clone();
+        w.treasures.push(t.clone());
+        let o = w.characters.get_mut(&other).unwrap();
+        (o.place, o.asleep, o.activity) = (t.place.clone(), false, None);
+        let ocoins = o.coins;
+        w.characters.get_mut(&cid).unwrap().place = "nowhere".into();
+        hour(&mut w, &content, &mut Log::default());
+        assert!(w.treasures.is_empty() && w.characters[&other].coins > ocoins, "anyone digs it");
+        w.characters.get_mut(&cid).unwrap().place = t.place.clone();
+        w.characters.get_mut(&other).unwrap().place = "nowhere".into();
         // A fleet buys from the pack of one standing at its harbour, no more than it wants.
         let coins = w.characters[&cid].coins;
         bag_add(&mut w.characters.get_mut(&cid).unwrap().inventory, "mead", 30);
