@@ -3876,6 +3876,12 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let next = p["next"].as_array().and_then(|n| n.first()).and_then(|n| n.as_str()).map_or(String::new(), |n| format!(", next opens {n}"));
             let _ = writeln!(s, "Your people stand deepest on the {} path (rank {}{next}): its {} at level {} rises a level for {}.", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"], p["next_cost"].as_str().unwrap_or(""));
         }
+        // The great works their own paths have opened, the suited and the deepest (uptake wake 1719).
+        for p in v["paths"].as_array().into_iter().flatten().filter(|p| p["suited"] == true || deep.is_some_and(|d| d["path"] == p["path"])) {
+            if let Some(g) = p["great"].as_str() {
+                let _ = writeln!(s, "Your people's great work of {}: the {g}.", p["name"].as_str().unwrap_or(""));
+            }
+        }
     }
     if let Some(line) = crate::economy::wagons_line(world, content, &c.faction) {
         let _ = writeln!(s, "{line}");

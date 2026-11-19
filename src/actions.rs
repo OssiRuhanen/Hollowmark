@@ -3408,9 +3408,18 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         let next: Vec<String> = opens.iter().filter(|(r, _)| *r > rank).take(3).map(|(r, n)| format!("{n} ({r})")).collect();
         let mut best: Vec<(u32, &str)> = folk.iter().map(|c| (on(c, p), c.name.as_str())).filter(|(l, _)| *l >= 10).collect();
         best.sort_by(|a, b| b.0.cmp(&a.0));
+        // A great work open to them and laid nowhere of theirs: in 60 sessions none was ever laid, the
+        // night naming only the hall while the Library stood at faith 25 and land 11 (uptake wake 1719).
+        let great = content.buildings.iter().filter(|(_, d)| d.ranks > 0 && d.path.as_deref() == Some(id.as_str()) && d.path_rank <= rank)
+            .find(|(k, _)| !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid)))
+            .map(|(_, d)| {
+                let what = d.note.split_once(": ").map_or("", |(_, w)| w).split("; it rises without end").next().unwrap_or("");
+                let opens = opens.iter().find(|(r, _)| *r > rank && *r <= rank + d.ranks).map_or(String::new(), |(r, n)| format!(", opening {n} ({r})"));
+                format!("{} is open to your people and laid nowhere ({}; {}h, laid by a builder of {}, then all may help; laid free, its goods go in as they come): {what}; its first level counts {} ranks ({} {}{opens}) and {} renown", d.name, content.bag_text(&d.cost), d.work, d.min_skill, d.ranks, p.name, rank + d.ranks, d.renown)
+            });
         let r = rank as f32;
         json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost),
-            "open": open, "next": next, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
+            "open": open, "next": next, "great": great, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
     }).collect();
     let mut rows: Vec<(i32, serde_json::Value)> = vec![];
     for (bid, d) in &content.buildings {
