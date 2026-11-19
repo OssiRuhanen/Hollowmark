@@ -1448,8 +1448,10 @@ impl<'a> Sim<'a> {
         let go = fresh && !needs && worth && !c.stirred && c.health >= st.health - 1.0 && goals_met(world, c) == st.met;
         // A deed named as the next was chosen knowing what comes: of 25 dropped in a lab hour run, 10 were
         // stirred (someone came or spoke), 5 crossed midnight, 7 were a meal's hunger, a scratch or the
-        // goal it was for being met. It waits up to 12 hours, for a fight, real hunger or a wound only.
-        let go = go || st.once && tick < st.since + 12 && worth && !(world.has_needs(c) && (c.hunger >= 80.0 || c.thirst >= 80.0)) && c.health >= st.health - 10.0 && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
+        // goal it was for being met. It waits up to 12 hours after the deed before it ends, for a fight, real
+        // hunger or a wound only: counted from the choice, every 12h sleep's next deed was dropped as it woke,
+        // 0 of 132 run in sessions 1715-1722, and every 13h+ road's (the bug hunt, Nov 20 2026).
+        let go = go || st.once && tick < st.since.max(st.ends) + 12 && worth && !(world.has_needs(c) && (c.hunger >= 80.0 || c.thirst >= 80.0)) && c.health >= st.health - 10.0 && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
         // Vaelith, robbed of food and water at 19 health, slept and then set off 22h to the Athenaeum as
         // queued, and died of thirst an hour short (session 914): a road one's want outlasts asks again.
         let road = match &st.action {
@@ -1755,7 +1757,7 @@ impl<'a> Sim<'a> {
                         self.world.characters.get_mut(&id).unwrap().mind.plan = p.clone();
                     }
                     if let Some(q) = &d.ask_voice {
-                        ask_voice(&mut self.world, &mut self.log, &id, q, "day");
+                        ask_voice(&mut self.world, &mut self.log, &id, q, "day", tick);
                     }
                     let mut args = d.args.clone();
                     actions::name_building(&self.world, self.content, &self.world.characters[&id], ch, &mut args);
@@ -1777,8 +1779,9 @@ impl<'a> Sim<'a> {
                             let r = if joined { Ok(()) } else { begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log) };
                             let c = &self.world.characters[&id];
                             let (health, met) = (c.health, goals_met(&self.world, c));
+                            let ends = c.activity.as_ref().map_or(tick, |a| a.ends);
                             let steady = (r.is_ok() && matches!(action, Action::Craft { .. } | Action::Gather { .. } | Action::Rest { .. }))
-                                .then(|| Steady { action: action.clone(), label: label.clone(), why: d.why.clone(), since: tick, health, met, once: false, at: c.place.clone() });
+                                .then(|| Steady { action: action.clone(), label: label.clone(), why: d.why.clone(), since: tick, ends, health, met, once: false, at: c.place.clone() });
                             // The next deed begins where this one leaves them: at the road's end, else here.
                             let at = match &action {
                                 Action::Move { to, .. } if self.world.places.contains_key(to) => to.clone(),
@@ -1805,7 +1808,7 @@ impl<'a> Sim<'a> {
                                 // for the Crimson Pact (session 879).
                                 // Nor is the wardens' rite: Archeon named it as the next deed on setting off, and it was
                                 // worked on arrival at 15:00 and at 09:00, outside the seal's 04-08, spending the offering twice (Nov 2026).
-                                (!matches!(next, Action::Talk { .. } | Action::Defect { .. } | Action::Rite { .. })).then(|| Steady { action: next, label: format!("{} {a}", ch.label), why: d.why.clone(), since: tick, health, met, once: true, at: at.clone() })
+                                (!matches!(next, Action::Talk { .. } | Action::Defect { .. } | Action::Rite { .. })).then(|| Steady { action: next, label: format!("{} {a}", ch.label), why: d.why.clone(), since: tick, ends, health, met, once: true, at: at.clone() })
                             });
                             let steady = then.or(steady);
                             self.world.characters.get_mut(&id).unwrap().steady = steady;
@@ -2213,13 +2216,17 @@ impl<'a> Sim<'a> {
                         }
                     }
                     if c.alive {
+                        let vowed = c.vowed;
                         apply_reflection(&mut self.world, self.content, &id, &v);
                         self.idea(tick, &id, &v);
+                        // The question is weighed at the hour the night was told it may ask, not when the
+                        // dream comes back: a first question's one day had often passed by then (the bug hunt, Nov 20 2026).
                         if let Some(q) = v.get("ask_voice").and_then(|q| q.as_str()) {
-                            ask_voice(&mut self.world, &mut self.log, &id, q, "night");
+                            ask_voice(&mut self.world, &mut self.log, &id, q, "night", since);
                         }
                         actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
-                    actions::forgive(&mut self.world, &id, &v, &mut self.log);
+                        actions::forgive(&mut self.world, &id, &v, &mut self.log);
+                        self.vow(tick, &id, vowed);
                     }
                     self.trace.push(json!({"tick": tick, "night": id, "variant": variant, "prompt": prompt, "reply": v}));
                 }
@@ -2246,6 +2253,17 @@ impl<'a> Sim<'a> {
         self.log.push(tick, "invent", Some(&place), &[id], line);
     }
 
+    /// A vow made tonight is told (`vowed`: whether they had one before). Only the morning's
+    /// reflect told it, so 3 vows were heard of against 89 kept (the bug hunt, Nov 20 2026).
+    fn vow(&mut self, tick: u64, id: &str, vowed: bool) {
+        let c = &self.world.characters[id];
+        if c.vowed && !vowed {
+            let text = format!("{} vows to master their {}.", c.name, actions::flaw_of(self.content, c).map_or("", |f| f.name.as_str()));
+            let place = c.place.clone();
+            self.log.push(tick, "flaw", Some(&place), &[id], text);
+        }
+    }
+
     fn reflect(&mut self, ids: &[String], morning: bool) -> anyhow::Result<()> {
         let tick = self.world.tick;
         let world = &self.world;
@@ -2270,16 +2288,11 @@ impl<'a> Sim<'a> {
                     apply_reflection(&mut self.world, self.content, &id, &v);
                     self.idea(tick, &id, &v);
                     if let Some(q) = v.get("ask_voice").and_then(|q| q.as_str()) {
-                        ask_voice(&mut self.world, &mut self.log, &id, q, "night");
+                        ask_voice(&mut self.world, &mut self.log, &id, q, "night", tick);
                     }
                     actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                     actions::forgive(&mut self.world, &id, &v, &mut self.log);
-                    let c = &self.world.characters[&id];
-                    if c.vowed && !vowed {
-                        let text = format!("{} vows to master their {}.", c.name, actions::flaw_of(self.content, c).map_or("", |f| f.name.as_str()));
-                        let place = c.place.clone();
-                        self.log.push(tick, "flaw", Some(&place), &[&id], text);
-                    }
+                    self.vow(tick, &id, vowed);
                     self.trace.push(json!({"tick": tick, "night": id, "variant": (!variant.is_empty()).then_some(&variant), "prompt": prompt, "reply": v}));
                 }
                 Err(e) => {
@@ -2365,7 +2378,9 @@ fn storm(world: &mut World, content: &Content, log: &mut Log) {
     let places: Vec<String> = over.iter().map(|p| world.place_name(p)).collect();
     for (fid, (n, down)) in hit {
         let down = if down.is_empty() { String::new() } else { format!(" Blown down to rubble anyone may pick over: {}.", down.join(", ")) };
-        let text = format!("A {} sweeps over {} at dawn: {n} of {}'s buildings there are battered, plank and wood worst, stone least; a builder mends them (repair), as the treasury's keep does not.{down} Fields, hives and herbs there lose half their standing crop.", s.name, places.join(", "), world.people_name(&fid));
+        let a = if s.name.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" };
+        // Storms come with daily() at midnight, not dawn; and "A autumn gale" (the bug hunt, Nov 20 2026).
+        let text = format!("{a} {} sweeps over {} in the night: {n} of {}'s buildings there are battered, plank and wood worst, stone least; a builder mends them (repair), as the treasury's keep does not.{down} Fields, hives and herbs there lose half their standing crop.", s.name, places.join(", "), world.people_name(&fid));
         log.push_data(world.tick, "world_event", Some(&eye), &[], text, json!({"news_for": fid}));
     }
 }
@@ -3336,11 +3351,12 @@ pub fn aside(dir: &Path, tick: u64, id: &str, v: &mut Value) {
 
 /// One of the voice's own asks it something, if their player would be asked now: it waits on
 /// their card for an answer (site::apply_message "answer"), the player's alone to read.
-pub fn ask_voice(world: &mut World, log: &mut Log, id: &str, q: &str, by: &str) {
+/// `at`: the hour the prompt that offered the question was made.
+pub fn ask_voice(world: &mut World, log: &mut Log, id: &str, q: &str, by: &str, at: u64) {
     let tick = world.tick;
     let q: String = q.trim().chars().filter(|c| !c.is_control()).take(300).collect();
     let Some(c) = world.characters.get_mut(id) else { return };
-    let Some((kind, _)) = c.may_ask(tick, by).filter(|_| !q.is_empty()) else { return };
+    let Some((kind, _)) = c.may_ask(at, by).filter(|_| !q.is_empty()) else { return };
     c.asked = Some(crate::state::Asked { tick, text: q.clone(), kind: kind.into(), from: by.into(), answered: 0, rated: 0 });
     let (place, line) = (c.place.clone(), format!("{} asks the voice that guides them: \"{q}\"", c.name));
     log.push_data(tick, "whisper", Some(&place), &[id], line, json!({"asked": kind, "from": by}));
@@ -3736,14 +3752,19 @@ mod tests {
         let c = world.characters.get_mut("edda").unwrap();
         (c.player, c.asking) = (true, "night:2".into());
         let mut log = Log::default();
-        ask_voice(&mut world, &mut log, "edda", "What are you?", "day");
+        let at = world.tick;
+        ask_voice(&mut world, &mut log, "edda", "What are you?", "day", at);
         assert!(world.characters["edda"].asked.is_none(), "the day asks only when set to");
         // The first is asked on the character's own day among the days between.
         if world.characters["edda"].may_ask(world.tick, "night").is_none() {
             world.tick += 24;
         }
         assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"ask_voice\""));
-        ask_voice(&mut world, &mut log, "edda", "What are you?", "night");
+        // Bug (the bug hunt, Nov 20 2026): a dream told at 22:00 came back after midnight, past the first question's one day, and lost it.
+        let at = world.tick;
+        world.tick += 3;
+        ask_voice(&mut world, &mut log, "edda", "What are you?", "night", at);
+        assert!(world.characters["edda"].asked.is_some());
         world.tick += 24;
         assert!(!view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"ask_voice\""), "not again until its days are past");
         crate::site::apply_message(&mut world, &content, &mut log, "answer", "edda", "Your hunger.".into(), "A player");
@@ -3860,7 +3881,7 @@ mod tests {
         c.mind.goals.clear();
         let item = world.places[&c.place].resources.iter().find(|r| r.def.stock >= 10.0).unwrap().def.item.clone();
         let c = world.characters.get_mut("edda").unwrap();
-        c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: false, at: String::new() });
+        c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, ends: 0, health: c.health, met: 0, once: false, at: String::new() });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda"));
         let offer = crate::events::Event { tick: 9, kind: "offer".into(), place: None, actors: vec!["brann".into(), "edda".into()], text: String::new(), data: Value::Null };
@@ -3883,10 +3904,15 @@ mod tests {
         c.mind.goals.clear();
         let item = world.places[&c.place].resources.iter().find(|r| r.def.stock >= 10.0).unwrap().def.item.clone();
         let c = world.characters.get_mut("edda").unwrap();
-        let st = Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true, at: c.place.clone() };
+        let st = Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, ends: 0, health: c.health, met: 0, once: true, at: c.place.clone() };
         c.steady = Some(st.clone());
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda") && sim.world.characters["edda"].steady.is_none());
+        // Bug (the bug hunt, Nov 20 2026): one waking from a 12h sleep lost every queued next deed.
+        sim.world.tick = 8 + 12;
+        sim.world.characters.get_mut("edda").unwrap().steady = Some(Steady { ends: 8 + 12, ..st.clone() });
+        assert!(sim.keep_steady("edda"));
+        sim.world.tick = 9;
         // Bug (session 1509): Velori, driven off to another place by a highwayman, walked the queued road from there and starved.
         let c = sim.world.characters.get_mut("edda").unwrap();
         (c.activity, c.steady) = (None, Some(Steady { at: "elsewhere".into(), ..st.clone() }));
@@ -3915,7 +3941,7 @@ mod tests {
         c.inventory.retain(|k, _| !content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0));
         c.thirst = 100.0 - 3.0 * (hours as f32 - 1.0);
         assert!(c.thirst < 80.0, "a road too short to test past the thirst-80 check");
-        c.steady = Some(Steady { action: Action::Move { to, carry: Bag::new() }, label: "travel".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true, at: String::new() });
+        c.steady = Some(Steady { action: Action::Move { to, carry: Bag::new() }, label: "travel".into(), why: String::new(), since: 8, ends: 0, health: c.health, met: 0, once: true, at: String::new() });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(!sim.keep_steady("edda"));
     }
@@ -3948,7 +3974,7 @@ mod tests {
         res.iter_mut().filter(|r| r.def.item == dry).for_each(|r| r.def.stock = 0.0);
         world.factions.get_mut(&c.faction).unwrap().stockpile.remove(&other);
         world.characters.get_mut("edda").unwrap().mind.goals.clear();
-        world.characters.get_mut("edda").unwrap().steady = Some(Steady { action: Action::Gather { item: dry, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: false, at: String::new() });
+        world.characters.get_mut("edda").unwrap().steady = Some(Steady { action: Action::Gather { item: dry, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, ends: 0, health: c.health, met: 0, once: false, at: String::new() });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda"));
         assert!(matches!(&sim.world.characters["edda"].steady.as_ref().unwrap().action, Action::Gather { item, .. } if *item != open[0]));

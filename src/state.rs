@@ -2074,6 +2074,9 @@ pub struct Steady {
     pub why: String,
     /// When they chose it, and their health and goal targets met then.
     pub since: u64,
+    /// When the deed it was chosen with ends: a next deed waits up to 12 hours after it.
+    #[serde(default)]
+    pub ends: u64,
     pub health: f32,
     pub met: usize,
     /// A deed named as the next ("then"), done once when the one before ends.
