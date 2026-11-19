@@ -788,6 +788,12 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     let _ = writeln!(out, "  - {rid}: only the {} can do it - drop this goal", r.species.join(", "));
                     continue;
                 }
+                // Rufus was sent to set_master_picks by this line and failed 5 times in session 1716, his
+                // people's shadow path at rank 7 of the 10 it needs; the line never said the path was short.
+                if let Some(why) = actions::path_short(world, content, &c.faction, content.path_of(&r.skill), r.path_rank) {
+                    let _ = writeln!(out, "  - {rid}: not yet: it {why}; do other work till then");
+                    continue;
+                }
                 let mut line = format!("  - {rid} ({} -> {})", content.bag_text(&r.inputs), if r.creature.is_some() { "a minion".into() } else { content.bag_text(&r.outputs) });
                 if let Some(st) = &r.station {
                     let stands: Vec<_> = world.places.iter().filter(|(pid, _)| world.station_level(pid, st, content) > 0).collect();
