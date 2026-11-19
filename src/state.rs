@@ -634,6 +634,21 @@ pub struct Faction {
     /// Treasures taken out of the store, newest last: who took one, if another of the people saw it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub taken: Vec<Taken>,
+    /// Our folk whose thefts our council paid another people for: what it cost us and what they owe back.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub thief_debts: BTreeMap<String, ThiefDebt>,
+}
+
+/// What one thief's proven thefts cost their own people's treasury in claims paid (`cost` in
+/// `claims`, the last at `tick`), and what of it they still owe (taken from their coins at dawn).
+/// Archeon and Mara Quill robbed Ashford again after their peoples had paid for them: the thief
+/// bore nothing (sessions 1668-1717).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ThiefDebt {
+    pub cost: u32,
+    pub claims: u32,
+    pub owes: u32,
+    pub tick: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1213,6 +1228,10 @@ pub struct Clue {
     /// The trail to an inside hand: `thief` is one of the robbed people in the pay of `let_in`, who stole.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub let_in: String,
+    /// Of `items`, goods its victim had themselves stolen this week: they carry no claim (Archeon
+    /// took from Mara Quill what she had taken from Ashford, and the Library was paid for it).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hot: Bag,
 }
 
 /// A theft the robbed people (`from`) proved against one of another people's folk (`against`): a
@@ -2261,6 +2280,7 @@ impl World {
                         creed: String::new(),
                         sigil: String::new(),
                         taken: vec![],
+                        thief_debts: BTreeMap::new(),
                     },
                 )
             })
@@ -3889,6 +3909,7 @@ impl World {
                     creed: String::new(),
                     sigil: g.sigil.chars().take(4).collect(),
                     taken: vec![],
+                    thief_debts: BTreeMap::new(),
                 },
             );
         }

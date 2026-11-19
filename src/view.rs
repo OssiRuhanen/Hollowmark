@@ -4143,6 +4143,12 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
             (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: a cause of war.", name(other)),
         };
     }
+    // Claims our council paid for our own thieves: what they cost us, what they owe back.
+    for (t, d) in &f.thief_debts {
+        let (name, have, whose) = if t == who { ("Your".to_string(), "you owe", "your") } else { (format!("{}'s", world.true_name(t)), "they owe", "their") };
+        let owes = if d.owes > 0 { format!("{have} {} back, taken from {whose} coins at dawn", d.owes) } else { "paid back".into() };
+        wrongs += &format!(" {name} thefts have cost your treasury {} coins in {} claims; {owes}.", d.cost, d.claims);
+    }
     format!("At war with {}.{truce} Allied with {}.{secret}{others}{treaties}{word}{stance}{owed}{wrongs}{lands}", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
 }
 

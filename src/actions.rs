@@ -1024,7 +1024,9 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
             if *give_up {
                 format!("answer {them}'s claim for what {t} stole from them ({coins} coins' worth) by giving {t} up to their gaol")
             } else {
-                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury (refused or left unanswered, they hold a grievance: a cause of war on us, and {t} known to all as a thief)")
+                let before = world.characters.get(thief).and_then(|c| world.factions.get(&c.faction)).and_then(|f| f.thief_debts.get(thief)).filter(|d| d.claims > 0)
+                    .map_or(String::new(), |d| format!("; we paid {} for {t}'s thefts already in {} claims", d.cost, d.claims));
+                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury, which {t} then owes it back, paid from their coins{before} (refused or left unanswered, they hold a grievance: a cause of war on us, and {t} known to all as a thief)")
             }
         }
         Motion::War { faction } => format!("declare war on {}", world.factions.get(faction).map_or(faction.as_str(), |f| &f.name)),
@@ -1341,6 +1343,17 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                         if let Some(o) = world.factions.get_mut(from) {
                             o.treasury += coins;
                         }
+                        // The thief owes it back to their own people, paid at once from their coins as far as they go.
+                        let d = world.factions.get_mut(fid).unwrap().thief_debts.entry(thief.clone()).or_default();
+                        (d.cost, d.claims, d.owes, d.tick) = (d.cost + coins, d.claims + 1, d.owes + coins, tick);
+                        let repaid = repay(world, fid, thief);
+                        let owes = world.factions[fid].thief_debts.get(thief).map_or(0, |d| d.owes);
+                        let back = match (repaid, owes) {
+                            (0, _) => format!("; {t} owes it all back to the treasury"),
+                            (r, 0) => format!("; {t} pays the treasury the {r} back from their own coins"),
+                            (r, o) => format!("; {t} pays the treasury {r} of it back from their own coins and owes {o} more"),
+                        };
+                        log.push_data(tick, "repay", None, &[thief], format!("{} paid {coins} coins for {t}'s theft{back}.", people_name(world, fid)), json!({"news_for": fid}));
                         Some(format!("{head} pays {} {coins} coins back for what {t} stole from them", people_name(world, from)))
                     } else {
                         done += &format!(" But the treasury holds only {} coins.", world.factions[fid].treasury);
@@ -1517,7 +1530,11 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
         let from = k.people.clone();
         let Some(against) = world.characters.get(&k.thief).map(|t| t.faction.clone()).filter(|a| *a != from && world.factions.contains_key(a) && world.factions.contains_key(&from)) else { continue };
         let Some(solver) = k.solved_by.iter().find(|s| !k.masked.contains(s) && world.characters.get(*s).is_some_and(|o| o.alive && o.faction == from)).cloned() else { continue };
-        let (thief, what, coins) = (k.thief.clone(), bag_text_coins(content, &k.items), theft_worth(content, &k.items));
+        let mut owned = k.items.clone();
+        for (i, n) in &k.hot {
+            bag_take(&mut owned, i, *n);
+        }
+        let (thief, what, coins) = (k.thief.clone(), bag_text_coins(content, &owned), theft_worth(content, &owned));
         world.clues[i].claimed = true;
         if coins < CLAIM_MIN {
             continue;
@@ -1556,10 +1573,40 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
     }
 }
 
-/// At dawn: claims proven since are laid, one left past its days stands refused, and a grievance past its days is let go.
+/// What a thief owes their people for claims paid, taken from their coins as far as they go
+/// (one gone from the people owes it nothing more). Returns what was paid.
+fn repay(world: &mut World, fid: &str, thief: &str) -> u32 {
+    let Some(owes) = world.factions.get(fid).and_then(|f| f.thief_debts.get(thief)).map(|d| d.owes) else { return 0 };
+    let Some(c) = world.characters.get_mut(thief).filter(|c| c.alive && c.faction == fid) else {
+        world.factions.get_mut(fid).unwrap().thief_debts.remove(thief);
+        return 0;
+    };
+    let paid = owes.min(c.coins);
+    c.coins -= paid;
+    let f = world.factions.get_mut(fid).unwrap();
+    f.treasury += paid;
+    f.thief_debts.get_mut(thief).unwrap().owes -= paid;
+    paid
+}
+
+/// At dawn: claims proven since are laid, one left past its days stands refused, and a grievance
+/// past its days is let go; thieves' debts to their people are paid from what they hold.
 pub fn claims_dawn(world: &mut World, content: &Content, log: &mut Log) {
     lay_claims(world, content, log);
     let tick = world.tick;
+    let debts: Vec<(String, String)> = world.factions.iter().flat_map(|(fid, f)| f.thief_debts.keys().map(|t| (fid.clone(), t.clone()))).collect();
+    for (fid, thief) in debts {
+        let paid = repay(world, &fid, &thief);
+        let Some(d) = world.factions[&fid].thief_debts.get(&thief).cloned() else { continue };
+        if paid > 0 {
+            let more = if d.owes > 0 { format!(", and owes {} more", d.owes) } else { ": the debt is paid".into() };
+            log.push_data(tick, "repay", None, &[&thief], format!("{} pays {paid} coins into {}'s treasury for the claims it paid for their thefts{more}.", world.true_name(&thief), people_name(world, &fid)), json!({"news_for": fid}));
+        }
+        // Paid off and twenty days clean, the record is let go.
+        if d.owes == 0 && tick > d.tick + GRIEVANCE_DAYS * 24 {
+            world.factions.get_mut(&fid).unwrap().thief_debts.remove(&thief);
+        }
+    }
     world.wrongs.retain(|w| world.factions.contains_key(&w.from) && world.factions.contains_key(&w.against) && (w.until == 0 || w.until > tick));
     let late: Vec<usize> = world.wrongs.iter().enumerate().filter(|(_, w)| w.until == 0 && tick > claim_due(w.tick)).map(|(i, _)| i).collect();
     for i in late {
@@ -11742,7 +11789,8 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless && !all.is_empty() {
         let the = if fname.starts_with("The ") { "" } else { "the " };
-        let k = Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![], people: fid.clone(), ..Default::default() };
+        let hot = stolen_back(world, Some(&fid), "", &all);
+        let k = Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![], people: fid.clone(), hot, ..Default::default() };
         if let Some(r) = raiders.iter().find(|r| world.bought(r, &fid).is_some()).cloned() {
             inside_clue(world, content, &r, &fid, &k, log);
         }
@@ -12322,6 +12370,16 @@ fn clue(world: &mut World, k: Clue) {
 /// Goods one took unseen this week (their clue stands) are hot.
 pub fn hot(world: &World, cid: &str, item: &str) -> u32 {
     world.clues.iter().filter(|k| k.thief == cid && !k.poison && k.let_in.is_empty() && world.tick < k.tick + CLUE_DAYS * 24).map(|k| k.items.get(item).copied().unwrap_or(0)).sum()
+}
+
+/// Of goods taken from `from`'s pack or a people's store, those its holders had themselves stolen
+/// this week (coins carry no marks): no claim is laid for them.
+fn stolen_back(world: &World, store: Option<&str>, from: &str, items: &Bag) -> Bag {
+    let holders: Vec<&str> = match store {
+        Some(fid) => world.characters.values().filter(|o| o.faction == fid).map(|o| o.id.as_str()).collect(),
+        None => vec![from],
+    };
+    items.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), (*n).min(holders.iter().map(|h| hot(world, h, k)).sum()))).filter(|(_, n)| *n > 0).collect()
 }
 
 /// Hot goods sold to a market or the caravan, `paid` what they fetched: where a fence's building
@@ -13080,7 +13138,8 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless {
         let people = victim_faction.clone().or_else(|| world.characters.get(from).map(|v| v.faction.clone())).unwrap_or_default();
-        let k = Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: named, people, ..Default::default() };
+        let hot = stolen_back(world, victim_faction.as_deref(), from, items);
+        let k = Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: named, people, hot, ..Default::default() };
         if let Some(fid) = &victim_faction {
             inside_clue(world, content, cid, fid, &k, log);
         }
@@ -20141,6 +20200,30 @@ mod tests {
         settle_motions(&mut w, &c, "ashford", &BTreeMap::from([(9901, (5, 0))]), &mut log);
         assert!(w.factions["ashford"].hostile.contains(&"vel".to_string()));
         assert!(!log.events.iter().any(|e| e.text.contains("without cause")));
+    }
+
+    // Rule: a claim paid becomes the thief's debt to their own people, taken from their coins; and
+    // goods the robbed had stolen themselves carry no claim (Archeon robbed Ashford again after the
+    // Pact paid for him, and the Library was paid for Ashford's goods Mara had taken, sessions 1668-1717).
+    #[test]
+    fn a_paid_claim_is_the_thiefs_debt_and_stolen_goods_carry_none() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let sleuth = w.characters.values().find(|o| o.faction == "ashford").unwrap().id.clone();
+        let thief = w.characters.values().find(|o| o.faction == "vel").unwrap().id.clone();
+        let sword = Bag::from([("sword".to_string(), 1)]);
+        w.clues.push(Clue { tick: w.tick, place: "ashford".into(), thief: thief.clone(), victim: "x".into(), items: sword.clone(), solved_by: vec![sleuth.clone()], people: "ashford".into(), hot: sword, ..Default::default() });
+        lay_claims(&mut w, &c, &mut log);
+        assert!(w.wrongs.is_empty(), "stolen goods carry no claim");
+        w.clues.push(Clue { tick: w.tick, place: "ashford".into(), thief: thief.clone(), victim: "x".into(), items: Bag::from([(COINS.to_string(), 500)]), solved_by: vec![sleuth], people: "ashford".into(), ..Default::default() });
+        lay_claims(&mut w, &c, &mut log);
+        let id = w.factions["vel"].proposals.iter().find(|p| matches!(p.motion, Motion::Redress { give_up: false, .. })).unwrap().id;
+        (w.factions.get_mut("vel").unwrap().treasury, w.characters.get_mut(&thief).unwrap().coins) = (1000, 200);
+        settle_motions(&mut w, &c, "vel", &BTreeMap::from([(id, (5, 0))]), &mut log);
+        assert_eq!((w.factions["vel"].treasury, w.characters[&thief].coins, w.factions["vel"].thief_debts[&thief].owes), (700, 0, 300));
+        w.characters.get_mut(&thief).unwrap().coins = 100;
+        claims_dawn(&mut w, &c, &mut log);
+        assert_eq!((w.factions["vel"].treasury, w.factions["vel"].thief_debts[&thief].owes), (800, 200));
     }
 
     // Rule: a theft nobody saw leaves a clue at the place, and investigating there can name the thief.
