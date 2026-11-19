@@ -5601,6 +5601,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Fetter { target } => Action::Fetter { target: find_char(world, &target) },
         Action::Brand { target } => Action::Brand { target: find_char(world, &target) },
         Action::Pry { whom, about } => Action::Pry { whom: find_char(world, &whom), about },
+        Action::Track { whom } if whom == THIEVES => Action::Track { whom },
         Action::Track { whom } => Action::Track { whom: find_char(world, &whom) },
         Action::Tend { who, wake } => Action::Tend { who: find_char(world, &who), wake },
         Action::Order { item, count, pay, maker } => {
@@ -8356,6 +8357,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let text = pry(world, content, cid, whom, about, log)?;
             log.push(tick, "pry", None, &[cid], text);
             start(world, cid, action, "asking around".into(), 2, why, Bag::new());
+        }
+        Action::Track { ref whom } if whom == THIEVES => {
+            let (text, data) = track_thieves(world, content, cid, log)?;
+            log.push_data(tick, "track", Some(&here), &[cid], text, data);
+            start(world, cid, action, "following thieves' tracks".into(), 2, why, Bag::new());
         }
         Action::Track { ref whom } => {
             let text = track(world, content, cid, whom, log)?;
@@ -16158,6 +16164,16 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "whom",
         });
     }
+    // A store robbed by dark keeps the thieves' tracks two days: sessions 1668-1696 saw 15 masked
+    // steal-ins, all unseen, none ever traced, the thieves' stealth (50-74) beating every investigator.
+    if let Some(k) = theft_trail(world, c).map(|i| &world.clues[i]) {
+        out.push(Choice {
+            label: format!("follow the thieves' tracks from {} robbed here at {} (2h; your tracking {}{}; read to their end, they name the thief to you and the robbed folk here)", k.victim, clock(k.tick), skill_level(c, "tracking"),
+                tool(c, content, "tracking").map_or(String::new(), |t| format!(", your {} x{}", content.item_name(t.0), t.1))),
+            template: json!({"verb":"track","whom":THIEVES}),
+            args: "",
+        });
+    }
     // A theft nobody saw left nothing to find: an investigator works out who did it.
     // Session 382: Gareth was drugged asleep four times and nobody could ever say by whom.
     let case = assays(c, content);
@@ -16204,6 +16220,69 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "",
         });
     }
+}
+
+/// What `track` takes for the thieves' tracks from a store robbed where one stands.
+pub const THIEVES: &str = "thieves";
+/// Hours a laden thief's tracks from a robbed store can be followed.
+pub const THEFT_TRACKS: u64 = 48;
+
+/// The latest theft from a people's store here whose thief's tracks `c` can still follow: one who
+/// tracks, the thief of another people, the tracks from here still in their trail.
+pub fn theft_trail(world: &World, c: &Character) -> Option<usize> {
+    if skill_level(c, "tracking") == 0 || c.faction.is_empty() {
+        return None;
+    }
+    world.clues.iter().rposition(|k| !k.poison && !k.people.is_empty() && k.let_in.is_empty() && k.victim.ends_with("stockpile") && k.place == c.place && world.tick < k.tick + THEFT_TRACKS && !k.solved_by.contains(&c.id)
+        && world.characters.get(&k.thief).is_some_and(|t| t.alive && t.faction != c.faction && t.trail.iter().any(|s| s.place == k.place && s.tick >= k.tick)))
+}
+
+/// Read a robbed store's thieves' tracks from here to where they end, place by place: lost on the
+/// way, they tell only how far they went; read to the end, they name the thief to the tracker and
+/// to the robbed people's folk awake here, who may claim or seize (the tracker may be hired from
+/// another people). A laden thief leaves heavier tracks than one walking: stealth counts a tenth.
+fn track_thieves(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(String, serde_json::Value), String> {
+    let c = world.characters[cid].clone();
+    let i = theft_trail(world, &c).ok_or("no store was robbed here in two days whose thieves' tracks you can still follow (one who tracks, of another people than the thief)")?;
+    let k = world.clues[i].clone();
+    let t = world.characters[&k.thief].clone();
+    let from = t.trail.iter().rposition(|s| s.place == k.place && s.tick >= k.tick).unwrap();
+    let mut path: Vec<String> = t.trail[from + 1..].iter().map(|s| s.place.clone()).collect();
+    if path.last().unwrap_or(&k.place) != &t.place {
+        path.push(t.place.clone());
+    }
+    let ago = world.tick - k.tick;
+    let odds = ((0.45 + 0.05 * skill_level(&c, "tracking") as f64 - 0.003 * skill_level(&t, "stealth") as f64 - 0.005 * ago as f64) * tool_mult(&c, content, "tracking") as f64).clamp(0.15, 0.95);
+    practice(world.tick, world.characters.get_mut(cid).unwrap(), "tracking", 3.0);
+    wear(world, content, cid, Some("tracking"), log);
+    let mut rng = rand::thread_rng();
+    // The first step from the store is the hard one; the road beyond follows more easily.
+    let mut read = 0;
+    while read < path.len() && rng.gen_bool(if read == 0 { odds } else { (odds + 0.3).min(0.95) }) {
+        read += 1;
+    }
+    let lost = read < path.len() || path.is_empty() && !rng.gen_bool(odds);
+    let at = format!("{:02}:00", hour_of(world.tick));
+    let (me, store) = (c.name.clone(), k.victim.clone());
+    let way: Vec<String> = path[..read].iter().map(|p| world.place_name(p)).collect();
+    let data = json!({"theft": true, "people": k.people, "thief": if lost { "" } else { k.thief.as_str() }});
+    if lost {
+        let so_far = if way.is_empty() { "lose them in the trodden ground by the store".to_string() } else { format!("follow them toward {} and lose them there", way.join(", then ")) };
+        world.characters.get_mut(cid).unwrap().mind.today.push_back(format!("{at} You read the thieves' tracks from {store} and {so_far}; they lie two days from the theft."));
+        return Ok((format!("{me} reads the thieves' tracks from {store} and {so_far}."), data));
+    }
+    let end = world.place_name(path.last().unwrap_or(&k.place));
+    let what = bag_text_coins(content, &k.items);
+    let robbed: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.faction == k.people).map(|o| o.id.clone()).collect();
+    for s in std::iter::once(cid.to_string()).chain(robbed.iter().cloned()) {
+        if !world.clues[i].solved_by.contains(&s) {
+            world.clues[i].solved_by.push(s.clone());
+        }
+        world.characters.get_mut(&s).unwrap().mind.knowledge.push(format!("{} stole {what} from {store}: {me} followed the tracks to {end} (Day {}).", t.name, day_of(world.tick)));
+    }
+    let way = if way.len() > 1 { format!(" by {}", way[..way.len() - 1].join(", ")) } else { String::new() };
+    let told = if robbed.is_empty() { String::new() } else { format!(", before {}", robbed.iter().map(|r| world.char_name(r)).collect::<Vec<_>>().join(", ")) };
+    Ok((format!("{me} follows the thieves' tracks from {store}{way} to {end}: they are {}'s, who took {what}{told}!", t.name), data))
 }
 
 /// Where in `t`'s tracks they stood at `place` within TRACKS_KEEP hours, the latest.
@@ -22603,6 +22682,37 @@ mod tests {
         assert!(!today.iter().any(|l| l.contains(&format!("toward {}", w.place_name(&z)))), "{today:?}");
         w.tick = 95 + TRACKS_KEEP + 1;
         assert!(track(&mut w, &c, "edda", "aldric", &mut log).unwrap_err().contains("no tracks"));
+    }
+
+    // Rule (trial, Nov 19 2026: 15 masked steal-ins in sessions 1668-1696, none traced): a robbed
+    // store's thieves' tracks, read to their end, name the thief to the robbed folk standing by, so
+    // a claim can follow; and only for two days.
+    #[test]
+    fn thieves_tracks_from_a_store_name_the_thief() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 100;
+        let fid = w.characters["edda"].faction.clone();
+        let other = w.factions.keys().find(|f| **f != fid).unwrap().clone();
+        let places: Vec<String> = w.places.keys().take(3).cloned().collect();
+        let (a, b, z) = (places[0].clone(), places[1].clone(), places[2].clone());
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = a.clone();
+        e.skills.insert("tracking".into(), 1e4);
+        let al = w.characters.get_mut("aldric").unwrap();
+        (al.place, al.faction) = (z.clone(), other);
+        al.skills.remove("stealth");
+        al.trail = vec![Sighting { tick: 96, place: a.clone() }, Sighting { tick: 98, place: b.clone() }, Sighting { tick: 100, place: z.clone() }];
+        w.clues.push(Clue { tick: 96, place: a.clone(), thief: "aldric".into(), victim: "the Folk stockpile".into(), items: Bag::from([(COINS.to_string(), 50)]), people: fid, ..Default::default() });
+        for _ in 0..20 {
+            if track_thieves(&mut w, &c, "edda", &mut log).is_err() {
+                break;
+            }
+        }
+        assert!(w.clues[0].solved_by.contains(&"edda".to_string()), "{:?}", log.events.iter().map(|e| &e.text).collect::<Vec<_>>());
+        w.clues[0].solved_by.clear();
+        w.tick = 96 + THEFT_TRACKS;
+        assert!(theft_trail(&w, &w.characters["edda"]).is_none());
     }
 
     // Bug seen in session 132: Mara stored 240 candles, tried again, took them out and stored them again.

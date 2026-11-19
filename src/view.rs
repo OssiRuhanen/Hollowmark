@@ -1650,7 +1650,7 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
     // The trail too: masked companies took 6,038 coins from Ashford's store in session 1646 and its
     // nights read only the count, so no plan ever went to investigate the clues wake 1643 left.
     let slain = match thefts.iter().filter(|k| k.solved_by.is_empty()).map(|k| k.tick).max() {
-        Some(t) => format!("{slain}; the thieves' trail lies there till Day {}: investigate at home by day to learn who", day_of(t + actions::CLUE_DAYS * 24)),
+        Some(t) => format!("{slain}; the thieves' trail lies there till Day {}: investigate at home by day to learn who{}", day_of(t + actions::CLUE_DAYS * 24), trackers(world, fid, &f.home)),
         None => slain,
     };
     // The Brotherhood, 122,575 coins in its treasury and its inn's one bed taken, proposed guards
@@ -1662,6 +1662,23 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
         "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.\n",
         thefts.len(), world.place_name(&f.home), f.treasury, actions::bag_text_coins(content, &r.inputs),
     )
+}
+
+/// The thieves' tracks from a store robbed at `t`, while they lie, and who in the valley reads
+/// tracks: a people with no tracker of its own may ask or hire one (15 steal-ins, none traced,
+/// sessions 1668-1696).
+fn trackers(world: &World, fid: &str, home: &str) -> String {
+    let Some(t) = world.clues.iter().filter(|k| !k.poison && k.solved_by.is_empty() && k.place == home && k.people == fid && k.victim.ends_with("stockpile") && world.tick < k.tick + actions::THEFT_TRACKS).map(|k| k.tick).max() else {
+        return String::new();
+    };
+    let mut who: Vec<(u32, String)> = world.characters.values().filter(|o| o.alive && !o.faction.is_empty() && skill_level(o, "tracking") > 0)
+        .map(|o| (skill_level(o, "tracking"), format!("{} ({}, {})", o.name, if o.faction == fid { "yours" } else { world.factions.get(&o.faction).map_or("", |f| f.name.as_str()) }, skill_level(o, "tracking")))).collect();
+    who.sort_by(|a, b| b.0.cmp(&a.0));
+    let who: Vec<String> = who.into_iter().take(4).map(|w| w.1).collect();
+    if who.is_empty() {
+        return String::new();
+    }
+    format!("; their tracks from the store lie till {}, for one who tracks standing there to follow to the thief (who tracks: {}; one of another people may be asked or hired)", clock(t + actions::THEFT_TRACKS), who.join(", "))
 }
 
 /// A people's store and treasury as one who might use them sees it.
