@@ -45,6 +45,18 @@ pub struct Fleet {
     pub ashore: u32,
 }
 
+/// A far lord's tourney: fought at `at` among all who stand at `place` awake and armed, with
+/// blunted arms; the champion takes `purse` and `prize`. The valley lay at peace since the wyrm
+/// fell (session 1637), the Pact trained a company for no fight, and folk of two peoples met at
+/// one deal in 1,429 decisions (session 1700).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Tourney {
+    pub place: String,
+    pub at: u64,
+    pub purse: u32,
+    pub prize: String,
+}
+
 /// Drink worth this much or more a crew ashore buys (ale, mead, kilju, spirit; not water or milk).
 const GROG: u32 = 3;
 
@@ -127,6 +139,17 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         let text = r.news.replace("{n}", &n.to_string()).replace("{name}", &content.wild[&r.kind].name).replace("{home}", &world.place_name(&home)).replace("{days}", &r.stays_days.to_string());
         log.push_data(tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
+    for d in &content.loot.tourneys {
+        if !world.tourneys.is_empty() || !rng.gen_bool(d.chance.clamp(0.0, 1.0)) {
+            continue;
+        }
+        let Some(place) = lists_place(world, &mut rng) else { continue };
+        let at = tick + SIGHTED + 12 - crate::sim::DAWN_HOUR;
+        let purse = between(&mut rng, d.purse);
+        let text = d.news.replace("{place}", &world.place_name(&place)).replace("{when}", &clock(at)).replace("{purse}", &purse.to_string()).replace("{prize}", &content.item_name(&d.prize));
+        log.push(tick, "world_event", Some(&place), &[], text);
+        world.tourneys.push(Tourney { place, at, purse, prize: d.prize.clone() });
+    }
     let harbours: Vec<String> = peopled_homes(world).into_iter().map(|(_, h)| h).filter(|h| coast(world, h)).collect();
     let gates: u32 = harbours.iter().map(|h| berths(world, content, h)).sum();
     let best = harbours.iter().map(|h| berths(world, content, h)).max().unwrap_or(0);
@@ -154,6 +177,79 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         log.push(tick, "world_event", Some(&place), &[], text);
         world.fleets.push(Fleet { place, until, wants, prices, comes, crew, ashore });
     }
+}
+
+/// The lists stand where the farthest home is nearest: at no home, no hidden place, no wild thing there.
+fn lists_place(world: &World, rng: &mut impl Rng) -> Option<String> {
+    let homes = peopled_homes(world);
+    let ways: Vec<_> = homes.iter().map(|(f, h)| world.distances(h, f)).collect();
+    let free = |p: &String| !homes.iter().any(|(_, h)| h == p) && !world.places[p].hidden && !world.creatures.iter().any(|m| m.faction.is_none() && &m.place == p);
+    let far = |p: &String| ways.iter().map(|w| w.get(p).copied().unwrap_or(u64::MAX)).max().unwrap_or(u64::MAX);
+    let best = world.places.keys().filter(|p| free(p)).map(far).min().filter(|h| *h < u64::MAX)?;
+    let fair: Vec<&String> = world.places.keys().filter(|p| free(p) && far(p) == best).collect();
+    fair.choose(rng).map(|p| (*p).clone())
+}
+
+/// A bout with blunted arms, blows struck as in a fight, until one has taken half their health;
+/// none of it stays. True if `a` wins.
+fn bout(world: &World, content: &Content, a: &str, b: &str, rng: &mut impl Rng) -> bool {
+    let mut f = [crate::combat::person(&world.characters[a], content, 0, "", "spare"), crate::combat::person(&world.characters[b], content, 1, "", "spare")];
+    let start = [f[0].hp.max(1.0), f[1].hp.max(1.0)];
+    let first = rng.gen_range(0..2);
+    for _ in 0..30 {
+        for s in [first, 1 - first] {
+            let (atk, def) = (&f[s], &f[1 - s]);
+            if rng.gen_range(1..=20) + atk.hit < def.ac {
+                continue;
+            }
+            let harm = (0..atk.dice.0).map(|_| rng.gen_range(1..=atk.dice.1.max(1)) as i32).sum::<i32>() + atk.bonus;
+            f[1 - s].hp -= harm.max(1) as f32;
+            if f[1 - s].hp < start[1 - s] / 2.0 {
+                return s == 0;
+            }
+        }
+    }
+    f[0].hp / start[0] >= f[1].hp / start[1]
+}
+
+/// Noon of a tourney: who stands in the lists awake with a weapon in hand fights, pair by pair, the
+/// winners on, till one is champion; every bout teaches the weapon's skill.
+fn joust(world: &mut World, content: &Content, t: &Tourney, log: &mut Log) {
+    let mut rng = rand::thread_rng();
+    let tick = world.tick;
+    let place = world.place_name(&t.place);
+    let mut left: Vec<String> = world.characters.values().filter(|c| awake_here(c, &t.place) && !crate::wyrm::is(c) && actions::wielded(c, content).0.is_some()).map(|c| c.id.clone()).collect();
+    if left.is_empty() {
+        log.push(tick, "world_event", Some(&t.place), &[], format!("At {place} the far lord's heralds wait at noon by empty lists: no one armed has come, and he rides home with his purse."));
+        return;
+    }
+    let all = left.clone();
+    left.shuffle(&mut rng);
+    let mut bouts = vec![];
+    while left.len() > 1 {
+        let mut next = vec![];
+        for pair in left.chunks(2) {
+            let [a, b] = pair else { next.push(pair[0].clone()); continue };
+            let (win, lose) = if bout(world, content, a, b, &mut rng) { (a, b) } else { (b, a) };
+            bouts.push(format!("{} beats {}", world.char_name(win), world.char_name(lose)));
+            next.push(win.clone());
+        }
+        left = next;
+    }
+    for cid in &all {
+        let c = world.characters.get_mut(cid).unwrap();
+        if let Some(arm) = actions::wielded(c, content).0.map(|k| content.items[k].arm.clone()).filter(|a| !a.is_empty()) {
+            actions::practice(tick, c, &arm, 2.0);
+        }
+    }
+    let c = world.characters.get_mut(&left[0]).unwrap();
+    c.coins += t.purse;
+    bag_add(&mut c.inventory, &t.prize, 1);
+    let people = world.factions.get(&c.faction).map_or(String::new(), |f| format!(" of {}", f.name));
+    let fights = if bouts.is_empty() { "the only one armed in the lists".to_string() } else { bouts.join(", ") };
+    let text = format!("The far lord's tourney at {place}, {} in the lists: {fights}. {}{people} is champion and takes his purse of {} coins and {}.", all.len(), c.name, t.purse, content.item_name(&t.prize));
+    let actors: Vec<&str> = all.iter().map(|s| s.as_str()).collect();
+    log.push(tick, "world_event", Some(&t.place), &actors, text);
 }
 
 /// Scour-gate berths standing at a harbour, a level each counting.
@@ -327,6 +423,10 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
         }
     }
     world.fleets.retain(|f| !f.wants.is_empty());
+    while let Some(i) = world.tourneys.iter().position(|t| t.at <= tick) {
+        let t = world.tourneys.remove(i);
+        joust(world, content, &t, log);
+    }
 }
 
 /// The night's wide view: one's people's caches and where a fleet lies.
@@ -345,6 +445,10 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
         let tars = if f.ashore > 0 { format!(" Its {} sailors come ashore with {} coins of shore pay for shows, dice and drink.", f.crew, f.ashore) } else { String::new() };
         let _ = writeln!(s, "A merchant fleet: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.{tars}", wants_text(content, &f.wants, &f.prices));
     }
+    for t in &world.tourneys {
+        let far = world.route(&c.place, &t.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
+        let _ = writeln!(s, "A tourney: a far lord's lists stand at {}{far} at {}: all who stand there then, awake with a weapon in hand, of any people, fight bouts with blunted arms, no one hurt, and learn their weapon's skill; the champion takes {} coins and {} (renown for their people).", world.place_name(&t.place), clock(t.at), t.purse, content.item_name(&t.prize));
+    }
     s
 }
 
@@ -360,6 +464,9 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
     for f in world.fleets.iter().filter(|f| f.place == c.place && f.comes <= world.tick) {
         let tars = if f.ashore > 0 { format!(" {} of its sailors are ashore with {} coins left to spend on shows, dice and drink (ale, mead, kilju from your pack).", f.crew, f.ashore) } else { String::new() };
         let _ = writeln!(s, "A merchant fleet lies here until {}, paying {}: it buys them from your pack within the hour.{tars}", clock(f.until), wants_text(content, &f.wants, &f.prices));
+    }
+    for t in world.tourneys.iter().filter(|t| t.place == c.place) {
+        let _ = writeln!(s, "A far lord's lists stand here: his tourney is at {}; stay, awake with a weapon in hand, to fight for {} coins and {}.", clock(t.at), t.purse, content.item_name(&t.prize));
     }
     s
 }
@@ -421,6 +528,36 @@ mod tests {
         assert_eq!((w.characters[&cid].inventory["kilju"], w.fleets[0].ashore), (18, 6));
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.fleets[0].ashore, 6, "a cup they cannot pay for is not drunk");
+    }
+
+    // Rule: a tourney's lists stand at no home; only the armed there at noon enter, and one is champion.
+    #[test]
+    fn a_tourney_is_fought_by_the_armed_in_the_lists() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let mut content = Content::load(&dir).unwrap();
+        content.loot.raids.clear();
+        content.loot.fleets.clear();
+        content.loot.tourneys[0].chance = 1.0;
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        dawn(&mut w, &content, &mut Log::default());
+        let t = w.tourneys[0].clone();
+        assert!(!w.factions.values().any(|f| f.home == t.place), "the lists stand at no home");
+        let folk: Vec<String> = w.characters.keys().take(3).cloned().collect();
+        for (i, id) in folk.iter().enumerate() {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.asleep, c.alive, c.coins) = (t.place.clone(), false, true, 0);
+            c.inventory.clear();
+            if i < 2 {
+                c.inventory.insert("sword".into(), 1);
+            }
+        }
+        w.tick = t.at;
+        hour(&mut w, &content, &mut Log::default());
+        assert!(w.tourneys.is_empty());
+        let champs: Vec<&String> = folk.iter().filter(|id| w.characters[*id].inventory.contains_key(&t.prize)).collect();
+        assert_eq!(champs.len(), 1);
+        assert_eq!(w.characters[champs[0]].coins, t.purse);
+        assert!(champs[0] != &folk[2], "the unarmed do not enter");
     }
 
     // Rule: a Free Company rides on the fattest treasury only, and on none below its floor.

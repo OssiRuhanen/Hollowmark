@@ -1911,6 +1911,21 @@ pub struct LootDef {
     pub raids: Vec<RaidDef>,
     #[serde(default)]
     pub fleets: Vec<FleetDef>,
+    #[serde(default)]
+    pub tourneys: Vec<TourneyDef>,
+}
+
+/// A far lord's tourney (loot.rs): proclaimed at dawn two days ahead, fought at noon.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TourneyDef {
+    pub id: String,
+    /// Chance a dawn, while none is proclaimed.
+    pub chance: f64,
+    pub purse: (u32, u32),
+    /// The champion's prize, an item (with renown).
+    pub prize: String,
+    /// Told to the valley at dawn: {place}, {when}, {purse}, {prize}.
+    pub news: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

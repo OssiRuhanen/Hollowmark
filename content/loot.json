@@ -24,6 +24,10 @@
       "news": "Banners on the road at dawn: a Free Company out of the wars over the hills, {n} lances unpaid since their last lord fell, has heard whose treasury is the fattest in the valley and rides on {home}. They fall on its store after dark and take up to a tenth of its coin each time; in {days} days they ride on with what they took. A slain lance leaves its sword and often its bond, and a bond sworn at an inn buys a lance of one's own.",
       "gone": "The Free Company rides out of the valley under its tattered banners{took}." }
   ],
+  "tourneys": [
+    { "id": "march_tourney", "chance": 0.05, "purse": [200, 600], "prize": "champions_chaplet",
+      "news": "Heralds ride every road at dawn: a far lord of the marches, bored with peace beyond the hills, proclaims a tourney at {place}, the fairest ground between the valley's homes, at {when}. Whoever stands there then, of any people, awake with a weapon in hand, fights in the lists with blunted arms, no one hurt, pair by pair till one is left; the champion takes his purse of {purse} coins and {prize}, and fame for their people." }
+  ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
       "wants": ["mead", "ale", "wassail", "berserker_mead", "blackblood_ale", "troll_draught", "spider_cord", "fang_charm", "basilisk_tears", "drakefire_pot", "honeycomb", "cheese", "salt_fish", "candle", "salve", "grave_ash", "jerky"],

@@ -144,6 +144,9 @@ pub struct World {
     /// Merchant fleets lying at a harbour home, buying at wild prices (loot.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fleets: Vec<crate::loot::Fleet>,
+    /// A far lord's tourney proclaimed, its lists where every home is nearest (loot.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tourneys: Vec<crate::loot::Tourney>,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
     /// Answers for the mailbox about submitted groups (invite code -> verdict),
     /// kept until the mailbox has them: saved with the admission itself, so a
@@ -2316,6 +2319,7 @@ impl World {
             relics_found: BTreeSet::new(),
             treasures: vec![],
             fleets: vec![],
+            tourneys: vec![],
             wyrm: Default::default(),
             oaths: vec![],
             meetings: vec![],
