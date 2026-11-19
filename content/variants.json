@@ -731,6 +731,7 @@
   {
     "id": "bare_upkeep",
     "born": 1700,
+    "ended": "even: failed 7.2% vs plain 7.5%, idle 13.5% vs 14.0%, deeds 47.5% vs 47.8%, with others 30.1% vs 29.5% (all within 2), 2% shorter (not 5%), 3,168 decisions (session 1714)",
     "note": "A cut of the rules in the YOU section (session 1700, day median 11,727 chars, YOU 1,375): every keeper of minions reads each day how upkeep works ('; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep', some 110 chars), and the tired read the draught that wakes them past 36h; the Pact alone keeps 37 minions. The night and the dawn's leaving lines tell both. short_fade (a gloss cut) ended even, 1% shorter. Does the day play as well with what it costs left and how it works cut?",
     "replace": [
       ["; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep", ""],
@@ -765,5 +766,17 @@
     "born": 1712,
     "show": ["site_goods_lie"],
     "note": "A show (session 1712): the night names what one's people's works under construction want ('black_pyramid ... wants 554 stone; well ... wants 65 stone') and never where it lies: the Pact held 74 stone while 271 lay at the Ember Caldera and 114 at the Ashen Ruins, its builders' unfinished work wanted 1,398 stone, and ten of its folk walked circuits round Bloodbriar. One line under the works: for each good they want, the three places holding the most of it to gather now (20 or more), with how far. Do more fetch what their works want, and do works rise sooner?"
+  },
+  {
+    "id": "bare_errands",
+    "born": 1714,
+    "note": "A cut (session 1714, day median 12,211 chars, WHAT YOU CAN DO NOW 6,896): glosses on errands that decide nothing once chosen, never cut before: the pigeon's 'only they read it, and an offer to one away goes sealed by it', the cried prices' 'they stand; unsold means too dear', a building for sale's 'yours to use, keep and charge for', a called-off order's 'its pay comes back', and the night clock's 'it hides thieves, and most people sleep'. bare_upkeep (a cut of the YOU rules) ended even, 2% shorter; the minion glosses ended even three times. Does the day play as well with these said by the failure message and the night alone?",
+    "replace": [
+      ["; only they read it, and an offer to one away goes sealed by it", ""],
+      ["; they stand; unsold means too dear", ""],
+      [": yours to use, keep and charge for", ""],
+      ["; its pay comes back", ""],
+      ["; it hides thieves, and most people sleep", ""]
+    ]
   }
 ]
