@@ -167,8 +167,10 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
         let Some((fid, home)) = homes.choose(&mut rng).cloned() else { continue };
         let n = between(&mut rng, r.count);
-        // On the shore or in the fields below the home all day, falling on it at dusk.
-        let dusk = 20 - crate::sim::DAWN_HOUR;
+        // On the shore or in the fields below the home all day, falling on it at dusk. This runs at
+        // the day's 00:00 (sim.rs daily), not at DAWN_HOUR: the Free Company fell on Spice Isle at
+        // 14:00 "after dark" (session 1717).
+        let dusk = 20;
         for _ in 0..n {
             let id = world.new_id();
             world.creatures.push(Creature { busy_until: tick + dusk, heading: Some(home.clone()), leaves: tick + r.stays_days * 24, ..Creature::new(id, &r.kind, None, &home) });
@@ -181,7 +183,8 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         let Some(place) = fair_place(world, &mut rng, 0, false) else { continue };
-        let at = tick + SIGHTED + 12 - crate::sim::DAWN_HOUR;
+        // Noon two days on (the day's 00:00 now): at 06:00 the lists stood among sleepers, two of three empty.
+        let at = tick + SIGHTED + 12;
         let purse = between(&mut rng, d.purse);
         let text = d.news.replace("{place}", &world.place_name(&place)).replace("{when}", &clock(at)).replace("{purse}", &purse.to_string()).replace("{prize}", &content.item_name(&d.prize));
         log.push(tick, "world_event", Some(&place), &[], text);
@@ -594,6 +597,13 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
     }
     for t in world.tourneys.iter().filter(|t| t.place == c.place) {
         let _ = writeln!(s, "A far lord's lists stand here: his tourney is at {}; stay, awake with a weapon in hand, to fight for {} coins and {}.", clock(t.at), t.purse, content.item_name(&t.prize));
+    }
+    // On its day, to the armed who can still reach it: the Pact stood 4h from Greenwood's lists,
+    // planned it at night, and none came (session 1717); the day showed it only to those there.
+    for t in world.tourneys.iter().filter(|t| t.place != c.place && t.at.saturating_sub(world.tick) <= 24 && actions::wielded(c, content).0.is_some()) {
+        if let Some((h, _)) = world.route(&c.place, &t.place, &c.id).filter(|(h, _)| world.tick + h <= t.at) {
+            let _ = writeln!(s, "A far lord's tourney is at {} ({h}h from you) at {}: be there awake with a weapon in hand to fight for {} coins and {}.", world.place_name(&t.place), clock(t.at), t.purse, content.item_name(&t.prize));
+        }
     }
     s + &fallen_lines(world, content, c, false)
 }
