@@ -1618,17 +1618,12 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
-/// What one's people's voice would have its hands make, for one who commands hands (code variant
-/// voice_wants, session 1689): Velora and Adanneon sent theirs after stone three times, told by the
-/// minions' option that "your stores lack stone", and were refused as the voice wants less of it.
-fn voice_wants(world: &World, content: &Content, c: &Character) -> String {
-    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
-    if (f.produce.is_empty() && f.hold.is_empty()) || !world.creatures.iter().any(|m| m.owner.as_deref() == Some(c.id.as_str())) {
-        return String::new();
-    }
-    let mut wish: Vec<String> = f.produce.iter().map(|(i, w)| format!("{} {}", if *w > 0 { "more" } else { "less" }, content.item_name(i))).collect();
-    wish.extend(f.hold.iter().map(|(i, n)| format!("about {n} {} and no more", content.item_name(i))));
-    format!("Your people's voice would have its hands gather {} (yours quit what it wants less of).\n", wish.join(", "))
+/// What of a debt one does not hold (code variant owed_in_hand, session 1701): 8 debts broke in
+/// session 1701, Raivo owing 1 valley steel and Will 1 sturgeon glue, the counting house finding
+/// "none of it in the debtor's purse, pack or chest"; Raivo and Vittoria tried to give what they lacked.
+fn owed_short(content: &Content, owed: &crate::content::Bag, held: &dyn Fn(&str) -> u32) -> String {
+    let short: Vec<String> = owed.iter().filter(|(k, n)| held(k) < **n).map(|(k, n)| format!("{} of {n} {}", held(k), content.item_name(k))).collect();
+    if short.is_empty() { String::new() } else { format!("; you carry {}: get the rest first", short.join(", ")) }
 }
 
 /// A people's week of harm at home and to its own, and what guards from the treasury would cost,
@@ -2692,7 +2687,8 @@ fn debts_due(world: &World, content: &Content, c: &Character) -> String {
         world.characters.get(&k.creditor).is_some_and(|o| o.place == c.place) || k.owed.keys().any(|i| i != "coins" && c.inventory.get(i).copied().unwrap_or(0) > 0)
     }).map(|k| {
         let by = if k.status == Deal::Broken { format!("BROKEN, made good by {}", clock(k.due + LATE_HOURS)) } else { format!("by {}", clock(k.due)) };
-        format!("{} to {} ({by})", bag_text_coins(content, &k.owed), world.true_name(&k.creditor))
+        let short = if trying(world, content, c, false, "owed_in_hand") { owed_short(content, &k.owed, &|i: &str| c.inventory.get(i).copied().unwrap_or(0)) } else { String::new() };
+        format!("{} to {} ({by}{short})", bag_text_coins(content, &k.owed), world.true_name(&k.creditor))
     }).collect();
     if lines.is_empty() { String::new() } else { format!("You OWE {}: give it to them to repay.\n", lines.join("; ")) }
 }
@@ -2759,9 +2755,6 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     let hints = goal_hints(world, content, c);
     if !hints.is_empty() {
         let _ = writeln!(s, "What your goals still need:\n{hints}");
-    }
-    if trying(world, content, c, false, "voice_wants") {
-        s.push_str(&voice_wants(world, content, c));
     }
     // No "a tool would speed your ..." line: the day played better without it (variant evens_again).
     // Said once is enough: the same failure stood twice, as last and as repeated.

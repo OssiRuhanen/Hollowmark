@@ -9172,7 +9172,14 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             if f.produce.get(&item).is_some_and(|w| *w < 0) {
                 let lacks = minion_wants(world, content, &c, &kind);
                 let other = if lacks.is_empty() { String::new() } else { format!("; it lacks {}", lacks.join(", ")) };
-                return Err(format!("your people's voice wants less {} gathered, so they would quit within the hour{other}", content.item_name(&item)));
+                // The Brotherhood set stone less holding 1,219; with none left, Adanneon, Velora and Corvin
+                // sent hands after it 28 times in sessions 1682-1701 for the harbour and guild, never told
+                // how a less is lifted (w1).
+                let held = f.stockpile.get(&item).copied().unwrap_or(0);
+                let lift = if held < crate::creatures::STOCK_ENOUGH {
+                    format!("; your store holds {held}: gather it yourself, buy it, or lift the less in council: propose motion produce, rule \"{item}=normal\"")
+                } else { String::new() };
+                return Err(format!("your people's voice wants less {} gathered, so they would quit within the hour{lift}{other}", content.item_name(&item)));
             }
             if let Some(n) = f.hold.get(&item).filter(|n| f.stockpile.get(&item).copied().unwrap_or(0) >= **n) {
                 return Err(format!("your people's voice would have the store hold about {n} {} and it holds that already, so they would quit within the hour", content.item_name(&item)));

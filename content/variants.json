@@ -700,7 +700,8 @@
     "id": "voice_wants",
     "born": 1689,
     "show": ["voice_wants"],
-    "note": "A show (session 1689): the top failure was 'your people's voice wants less stone gathered' (3 of 53): Velora and Adanneon sent their hands after stone, the minions' option telling them their stores lack it, while the Brotherhood's council had set stone, fish and wheat to less. The voice's more/less/hold stood only in the night's works line and the council's levers. One line, only to those who command hands of their own: what the voice would have its hands gather. Do fewer orders fail, and do the hands go where the people wants?"
+    "note": "A show (session 1689): the top failure was 'your people's voice wants less stone gathered' (3 of 53): Velora and Adanneon sent their hands after stone, the minions' option telling them their stores lack it, while the Brotherhood's council had set stone, fish and wheat to less. The voice's more/less/hold stood only in the night's works line and the council's levers. One line, only to those who command hands of their own: what the voice would have its hands gather. Do fewer orders fail, and do the hands go where the people wants?",
+    "ended": "even: deeds 46.7% vs plain 45.5%, with others 31.4% vs 31.1%, failed 8.2% vs 8.4%, idle 13.9% vs 13.2% (all within 2), 1% shorter, 3,025 decisions (session 1701); the stone refusals went on (28 in sessions 1682-1701), so wake 1701 put how a less is lifted in the refusal itself; its code taken out"
   },
   {
     "id": "where_it_sells",
@@ -732,5 +733,11 @@
       ["; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep", ""],
       [" (or, past 36h, a deep-root draught carried: steep_deeproot_draught, herbalism 15)", ""]
     ]
+  },
+  {
+    "id": "owed_in_hand",
+    "born": 1701,
+    "show": ["owed_in_hand"],
+    "note": "A show (session 1701): 8 debts broke this session, the counting house finding 'none of it in the debtor's purse, pack or chest' (Raivo owed 1 valley steel, Will 1 sturgeon glue, Vittoria 5 iron ingot and 10 stone), and Raivo and Vittoria tried to give what they did not carry; the lessons the living hold are 47% about deals (promise, pay, deliver). The day's 'You OWE' line names what is owed and when, never that one lacks it. Only to debtors short of it: how much of each owed good they carry. Do fewer debts break, and do debtors make or buy what they owe sooner?"
   }
 ]
