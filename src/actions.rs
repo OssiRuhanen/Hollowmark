@@ -3185,7 +3185,9 @@ fn unknown_item(content: &Content, k: &str) -> String {
     // Alban ordered a "great hall foundation" about ten times from three makers (session 786).
     let key = format!("_{}_", k.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), "_"));
     if let Some((_, b)) = content.buildings.iter().filter(|(id, _)| key.contains(&format!("_{id}_"))).max_by_key(|(id, _)| id.len()) {
-        return format!("a {} is a building, not goods: a builder of your people lays its foundations where it shall stand (build), with you as owner if you pay them", b.name);
+        // Alban asked for a "portable_pot_still" and was told only to build a still (the bug hunt, Nov 20 2026).
+        let kit = content.items.iter().find(|(k, d)| !k.starts_with("broken_") && d.serves.is_some() && d.serves == b.station).map_or(String::new(), |(k, d)| format!("; or carry {} ({k}), which serves as one", d.name));
+        return format!("a {} is a building, not goods: a builder of your people lays its foundations where it shall stand (build), with you as owner if you pay them{kit}", b.name);
     }
     if key.contains("_foundation") {
         return format!("'{k}' is not goods: a builder of your people lays foundations where the building shall stand (build)");
@@ -5519,7 +5521,10 @@ pub fn find_item(content: &Content, s: &str) -> String {
         .or_else(|| {
             let words = |s: &str| s.split('_').filter(|w| !w.is_empty()).map(|w| w.trim_end_matches('s').to_string()).collect::<Vec<_>>();
             let want = words(&n);
-            let hits: Vec<_> = content.items.iter().filter(|(_, d)| want.len() > 1 && want.iter().all(|w| words(&clean(&d.name)).contains(w))).collect();
+            // A broken twin yields to its whole one: "iron pot still" fit the iron pot still and worm and its
+            // broken twin, and Alban was told 7 times a still is a building (the bug hunt, Nov 20 2026).
+            let fits = |d: &crate::content::ItemDef| want.len() > 1 && want.iter().all(|w| words(&clean(&d.name)).contains(w));
+            let hits: Vec<_> = content.items.iter().filter(|(k, d)| fits(d) && !k.strip_prefix("broken_").is_some_and(|w| content.items.get(w).is_some_and(fits))).collect();
             // "bell_hung_cutpurse_dummy" fit the dummy and its broken twin alike and failed 6 times
             // (sessions 1162-1167): a name of just those words wins over one with more. A name's head
             // before its comma is name enough: Ted's "wintering hive-rack" fit the rack and its broken
@@ -5693,7 +5698,9 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
         Action::Sell { items } => Action::Sell { items: norm_bag(content, &items) },
-        Action::Buy { items, from } => Action::Buy { items: norm_bag(content, &items), from: if from.is_empty() || norm(&from) == "caravan" { String::new() } else { find_char(world, &from) } },
+        // "market" came back as Raivo Marko, two letters off "marko", and 14 buys failed as "Raivo Marko keeps
+        // no stall here" (the bug hunt, Nov 20 2026): the market, a stall or the caravan is no one by name.
+        Action::Buy { items, from } => Action::Buy { items: norm_bag(content, &items), from: if matches!(norm(&from).trim_start_matches("the_"), "" | "caravan" | "market" | "black_market" | "stall") { String::new() } else { find_char(world, &from) } },
         // A 0 here takes a ware off, so it is kept: Alban's {"golden elixir": 0, "wheat spirit": 14}
         // lost the 0 and failed as "cried already", 13 times (session 501).
         Action::Hawk { prices } => Action::Hawk { prices: prices.iter().map(|(k, p)| (find_item(content, k), *p)).collect() },
@@ -5729,7 +5736,10 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Raid { want, on } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect(), on: if on.is_empty() { on } else { find_place(world, &on) } },
         Action::Waylay { wagon } => Action::Waylay { wagon: find_faction(world, &wagon) },
         Action::Steal { from, items } => {
-            let f = find_faction(world, &from);
+            // Padlocked stores are named "The Crimson Pact' stockpile": "the_crimson_pact_stockpile" and
+            // "ashford_folk_stockpile" failed as "neither someone here nor a stockpile here" (the bug hunt, Nov 20 2026).
+            let bare = norm(&from).replace('\'', "");
+            let f = find_faction(world, bare.strip_suffix("_stockpile").or(bare.strip_suffix("_store")).unwrap_or(&bare));
             let from = if world.factions.contains_key(&f) { f } else if keeper(content, &norm(&from)) { norm(&from) } else { find_char(world, &from) };
             Action::Steal { from, items: norm_bag(content, &items) }
         }
@@ -7982,6 +7992,15 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             start(world, cid, Action::Waylay { wagon }, "waylaying a wagon".into(), 1, why, Bag::new());
         }
         Action::Steal { from, items } => {
+            // The option steals "from the stockpile": "stockpile" was refused some 60 times as "neither someone
+            // here nor a stockpile here", the Crimson Pact's store standing there (the bug hunt, Nov 20 2026).
+            let from = match from.as_str() {
+                "stockpile" | "store" => {
+                    let mut at = world.factions.iter().filter(|(fid, f)| f.home == here && **fid != c.faction);
+                    match (at.next(), at.next()) { (Some((fid, _)), None) => fid.clone(), _ => from }
+                }
+                _ => from,
+            };
             // A home is named by its #id, so its owner's people are looked up too.
             let home = home_target(world, content, &here, &from);
             let owner = home.and_then(|h| world.places[&here].buildings.iter().find(|b| b.id == h)?.owner.as_ref());
@@ -8335,7 +8354,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
         Action::Free { who, bail } => {
             let t = world.characters.get(&who).filter(|t| t.alive && t.place == here && t.gaoled > tick).cloned().ok_or("nobody here is held in the gaol by that name")?;
             let (b, d) = gaol_at(world, content, &here).map(|(b, d)| (b.clone(), d.clone())).ok_or("there is no gaol here")?;
-            if bail {
+            // Without picks bail is the one way: Bob and Velori sent bail false meaning to pay, and were told
+            // it "takes lockpicks" (22 times, the bug hunt, Nov 20 2026).
+            if bail || picks(&c, content).is_none() {
                 if c.coins < t.bail {
                     return Err(format!("{}'s bail is {} coins; you have {}", t.name, t.bail, c.coins));
                 }
@@ -8346,7 +8367,6 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 unhold(world, &who);
                 log.push(tick, "free", Some(&here), &[cid, &who], format!("{me} pays {} coins bail, and {} walks free from the {}.", t.bail, t.name, d.name));
             } else {
-                picks(&c, content).ok_or("breaking someone out of the gaol takes lockpicks")?;
                 if rand::thread_rng().gen_bool(pick_odds(&c, content, 0)) {
                     unhold(world, &who);
                     log.push(tick, "free", Some(&here), &[cid, &who], format!("{me} picks the lock of the {}, and {} slips out.", d.name, t.name));
@@ -15727,7 +15747,9 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                         Some(k) => format!("only {k} wounds it, and you carry none"),
                         None => "what wounds it is carved in its lair".into(),
                     },
-                    None => format!("with you {side} vs their {}{}", strength(&world.characters[&b.target], content), match bounty_on(world, &b.target) { 0 => String::new(), n => format!(", {n} coins on their head shared alike") }),
+                    // Handyman read "with you 400 vs their 73" while Raivo, leading, saw "win about 0%" against Corvin
+                    // among the Brotherhood: eight joined a band that never marched (the bug hunt, Nov 20 2026).
+                    None => format!("with you it wins {} where it would meet them{}", crate::combat::percent(hunt_odds(world, content, b, &[c])), match bounty_on(world, &b.target) { 0 => String::new(), n => format!(", {n} coins on their head shared alike") }),
                 };
                 (b.id, format!("#{} {}'s against {} ({} strong; {stake})", b.id, b.leader, b.target, b.members.len() + 1))
             }).collect();
@@ -16105,7 +16127,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 label: format!("free someone held in the {} ({}): pay their bail to its people (you have {} coins){brk}", d.name, held.join("; "), c.coins),
                 template: json!({"verb":"free","who":"","bail":true}),
-                args: "who (character id), bail (true or false)",
+                args: if lockpicks { "who (character id), bail (true or false)" } else { "who (character id)" },
             });
         }
         let led: Vec<String> = captives(world, &c.id).into_iter().filter(|o| !wanted.contains(&o.as_str())).collect();
@@ -16968,6 +16990,19 @@ mod tests {
         }
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Bug (the bug hunt, Nov 20 2026): a buy "from" the market went to Raivo Marko, two letters off, and a
+    // theft from "The Crimson Pact' stockpile" found no stockpile.
+    #[test]
+    fn the_market_and_a_stockpile_are_no_one() {
+        let (mut w, c) = world();
+        let mut raivo = w.characters["edda"].clone();
+        (raivo.id, raivo.name) = ("raivo".into(), "Raivo Marko".into());
+        w.characters.insert("raivo".into(), raivo);
+        assert!(matches!(normalize(&w, &c, Action::Buy { items: Bag::new(), from: "market".into() }), Action::Buy { ref from, .. } if from.is_empty()));
+        let (fid, name) = w.factions.iter().next().map(|(k, f)| (k.clone(), f.name.clone())).unwrap();
+        assert!(matches!(normalize(&w, &c, Action::Steal { from: stockpile_of(&name), items: Bag::new() }), Action::Steal { ref from, .. } if *from == fid));
     }
 
     // Rule (the user, Nov 17 2026): a spy learns only what a people's trust lets it near, and one caught

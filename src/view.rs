@@ -796,7 +796,10 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 }
                 let mut line = format!("  - {rid} ({} -> {})", content.bag_text(&r.inputs), if r.creature.is_some() { "a minion".into() } else { content.bag_text(&r.outputs) });
                 if let Some(st) = &r.station {
-                    let stands: Vec<_> = world.places.iter().filter(|(pid, _)| world.station_level(pid, st, content) > 0).collect();
+                    // Only one open to them: told "a still stands here" beside Adanneon's private one, Alban failed
+                    // distill_mash 15 times "for its owner only" (the bug hunt, Nov 20 2026).
+                    let open = |p: &crate::state::Place| p.buildings.iter().any(|b| b.level > 0 && b.open_to(c) && content.buildings.get(&b.kind).and_then(|d| d.station.as_ref()) == Some(st));
+                    let stands: Vec<_> = world.places.iter().filter(|(_, p)| open(p)).collect();
                     // Bennet walked between the Crossroads and St. Aud's farms some 30 times in session 808 to sow,
                     // both fields too full to sow, this line naming them still.
                     let out = r.outputs.values().sum::<u32>() as f32;
