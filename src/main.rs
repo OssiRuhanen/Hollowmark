@@ -85,6 +85,9 @@ enum Cmd {
         character: String,
         #[arg(long)]
         night: bool,
+        /// What they see as their voice says these words to them on the site (site voice).
+        #[arg(long)]
+        voice: Option<String>,
         /// The prompt as this variant (content/variants.json) has it, its system words first.
         #[arg(long)]
         variant: Option<String>,
@@ -218,6 +221,15 @@ enum SiteCmd {
     Sync { world: PathBuf },
     /// Send the mirror what changed since its last update, reports included.
     Push { world: PathBuf },
+    /// Answer what players said to their own characters on the site, each as the character (the
+    /// world only read; the talk reaches them through the mailbox). scripts/voice.sh runs it.
+    Voice {
+        world: PathBuf,
+        #[arg(long, default_value = "gpt-6.1-sol")]
+        model: String,
+        #[arg(long, default_value = "medium")]
+        reasoning: String,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -305,14 +317,16 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        Cmd::Prompt { world, character, night, variant } => {
+        Cmd::Prompt { world, character, night, voice, variant } => {
             let mut w = state::World::load(&world)?;
             w.read_hiding(&content);
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
             if let Some(id) = &variant {
                 let _ = view::FORCED.set(id.clone());
             }
-            let (system, prompt) = if night {
+            let (system, prompt) = if let Some(said) = &voice {
+                (view::VOICE_SYSTEM, view::voice_prompt(&w, &content, c, &[], said))
+            } else if night {
                 (view::NIGHT_SYSTEM, view::night_prompt(&w, &content, c, false))
             } else {
                 (view::DAY_SYSTEM, view::day_prompt(&w, &content, c, &actions::choices(&w, &content, &character)))
@@ -517,6 +531,33 @@ fn main() -> anyhow::Result<()> {
                         let hours = (now - f["created"].as_i64().unwrap_or(now)) / 3600;
                         let who = [f["name"].as_str(), f["code"].as_str()].into_iter().flatten().collect::<Vec<_>>().join(" / ");
                         println!("#{} {hours}h ago, {}\n{}\n", f["id"], if who.is_empty() { "anonymous" } else { &who }, f["text"].as_str().unwrap_or(""));
+                    }
+                }
+                SiteCmd::Voice { world, model, reasoning } => {
+                    let b = brain::make("codex", &model, &model, "low", &reasoning, None, None, "", None)?;
+                    while let Some(m) = site.voice_next()? {
+                        let id = m["id"].as_u64().unwrap_or(0);
+                        let mut w = state::World::load(&world)?;
+                        w.read_hiding(&content);
+                        let Some(c) = m["to"].as_str().and_then(|t| w.characters.get(t)).filter(|c| c.alive) else {
+                            site.voice_reply(id, None)?;
+                            continue;
+                        };
+                        let talk: Vec<(String, String)> = m["talk"].as_array().into_iter().flatten()
+                            .map(|t| (t["said"].as_str().unwrap_or("").to_string(), t["reply"].as_str().unwrap_or("").to_string())).collect();
+                        let prompt = view::voice_prompt(&w, &content, c, &talk, m["said"].as_str().unwrap_or(""));
+                        match b.reflect(c, view::VOICE_SYSTEM, &prompt) {
+                            Ok(mut v) => {
+                                sim::aside(&world, w.tick, &c.id, &mut v);
+                                let say: String = v["say"].as_str().unwrap_or("").trim().chars().take(800).collect();
+                                site.voice_reply(id, Some(&say).filter(|s| !s.is_empty()).map(|s| s.as_str()))?;
+                                eprintln!("{} answered the voice ({})", c.id, b.usage());
+                            }
+                            Err(e) => {
+                                eprintln!("{} could not answer: {e}", c.id);
+                                site.voice_reply(id, None)?;
+                            }
+                        }
                     }
                 }
                 SiteCmd::Tools => {

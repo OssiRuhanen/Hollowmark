@@ -120,6 +120,33 @@ async function cardAnswer(ev, id) {
   stage.askNote = $("#card-ask-out")?.textContent || "";
   if (sent) ta.value = "";
 }
+// Speaking with one of one's own: the talk so far, fetched with their card and again while they answer.
+const speech = {};
+async function loadSpeech(id) {
+  try {
+    const r = await fetch(`${BASE}api/speak/${encodeURIComponent(myCode)}?to=${encodeURIComponent(id)}`);
+    if (r.ok) speech[id] = await r.json();
+  } catch {}
+  cardRefresh(true);
+  if (speech[id]?.some((t) => t.status === "pending")) setTimeout(() => loadSpeech(id), 5000);
+}
+async function cardSpeak(ev, id) {
+  ev.preventDefault();
+  const ta = ev.target.querySelector("textarea"), out = $("#card-speak-out");
+  out.textContent = "Speaking...";
+  try {
+    const r = await fetch(`${BASE}api/speak`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, to: id, text: ta.value }) });
+    const v = await r.json();
+    stage.speakNote = r.ok ? "" : `Not heard: ${v.error}`;
+    if (r.ok) ta.value = "";
+  } catch { stage.speakNote = "Could not reach the valley; try again."; }
+  loadSpeech(id);
+}
+const speechBlock = (c, first) => {
+  if (speech[c.id] === undefined) { speech[c.id] = []; setTimeout(() => loadSpeech(c.id)); }
+  const lines = speech[c.id].slice(-4).map((t) => `<div class="muted">You: “${esc(t.said)}”</div>${t.reply ? `<div class="why">${first}: “${esc(t.reply)}”</div>` : `<div class="muted">${t.status === "pending" ? `${first} is answering…` : "no answer came"}</div>`}`).join("");
+  return `<div class="whisper-now">🗣 <b>Speak with ${first}</b> <span class="muted">they hear you in the hour they live and answer as themselves; they remember it that night</span>${lines}<form class="card-whisper" onsubmit="cardSpeak(event, '${esc(c.id)}')"><textarea data-keep="speak" maxlength="400" rows="2" placeholder="Say something to ${first}" required></textarea><div class="row"><button>🗣 Speak</button> <span id="card-speak-out" class="muted">${esc(stage.speakNote || "")}</span></div></form></div>`;
+};
 // Their path is set apart from whispers: the long way, not the next deed (players missed it as a third whisper button).
 async function cardPath(ev, id, text) {
   ev?.preventDefault();
@@ -196,7 +223,8 @@ function nowTab(c) {
   const ask = mine && q && (!q.answered || state.tick - q.answered < 24) ? `<div class="whisper-now asked">❓ <b>${first} asks you</b> <span class="muted">${clock(q.tick)} · ${ASK_KINDS[q.kind] || ""}</span> ${rate("up", "👍")} ${rate("down", "👎")}<div class="why">“${esc(q.text)}”</div>${q.answered ? `<div class="muted">You answered ${clock(q.answered)}: it reaches them as a whisper.</div>` : `<form class="card-whisper" onsubmit="cardAnswer(event, '${esc(c.id)}')"><textarea data-keep="answer" maxlength="400" rows="2" placeholder="Answer ${first} (it comes to them as a whisper, in place of the one they carry)" required></textarea><div class="row"><button>🗣 Answer</button></div></form>`}<span id="card-ask-out" class="muted">${esc(stage.askNote || "")}</span></div>` : "";
   if (!c.alive) return `<h3>Dead</h3><div>☠️ ${deathOf(c)}</div>
     ${memory ? `<h3>Their last night's memory</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
-  return `${ask}${patrol}${share}${path}${carried}${whisperForm}${needBars(c)}
+  const talk = mine ? speechBlock(c, first) : "";
+  return `${ask}${patrol}${share}${path}${carried}${whisperForm}${talk}${needBars(c)}
     <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
     ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
     ${c.mind?.goals?.length ? `<h3>Wants</h3><div>${esc(c.mind.goals[0].text)}</div>` : ""}

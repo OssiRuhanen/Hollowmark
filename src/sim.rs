@@ -3326,7 +3326,7 @@ fn str_list(v: &Value, key: &str, max: usize) -> Option<Vec<String>> {
 
 /// What a model says out of character goes to the user alone, in ~/.config/hollowmark (which
 /// Logos may not read), and not into the decisions file or any report (Oct 29, 2026).
-fn aside(dir: &Path, tick: u64, id: &str, v: &mut Value) {
+pub fn aside(dir: &Path, tick: u64, id: &str, v: &mut Value) {
     let Some(a) = v.as_object_mut().and_then(|o| o.remove("aside")) else { return };
     let Some(text) = a.as_str().map(str::trim).filter(|t| !t.is_empty()) else { return };
     let path = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".config/hollowmark/asides.jsonl");

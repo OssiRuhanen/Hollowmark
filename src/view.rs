@@ -2395,6 +2395,26 @@ fn people_creed(world: &World, content: &Content, c: &Character, day: bool) -> S
     }
 }
 
+/// What one of the voice's own sees as it speaks with them: their night's view of themselves, their
+/// day and mind (the rules of the world and the lists of places and recipes left out: talk needs
+/// neither), what has passed between them and the voice, and its words.
+pub fn voice_prompt(world: &World, content: &Content, c: &Character, talk: &[(String, String)], said: &str) -> String {
+    let night = night_prompt(world, content, c, false);
+    let from = night.find("Who you are:").unwrap_or(0);
+    let to = night.find("\n== PLACES, BUILDINGS AND RECIPES ==").filter(|t| *t > from).unwrap_or(night.len());
+    let mut s = night[from..to].to_string();
+    let now = if c.asleep { "in your sleep, as a dream" } else { "where you stand, in the hour you live" };
+    let _ = writeln!(s, "\n== THE VOICE SPEAKS ==\nThe voice that guides your fate speaks to you {now} ({}).", clock(world.tick));
+    if !talk.is_empty() {
+        let _ = writeln!(s, "What has passed between you of late:");
+        for (v, r) in talk {
+            let _ = writeln!(s, "The voice: \"{v}\"\nYou: \"{r}\"");
+        }
+    }
+    let _ = writeln!(s, "The voice says now: \"{said}\"\nReply with only JSON: {{\"say\": \"your answer to it, one to four sentences\", \"aside\": \"optional, out of character, to the people running the game\"}}");
+    s
+}
+
 /// The player's whisper, beside one's goals. Told "heed it or not, as you would" in the middle of
 /// the place's news, 48 of 65 whispers in w1 were still carried after up to 85 days and 7 of 342
 /// decisions on the day one came named it (Oct 26): it guides, and the night sets its next step.
@@ -3735,6 +3755,10 @@ carry your schemes as threads, bind others with deals struck in talk (goods owed
     );
     s
 }
+
+/// A player speaks with one of their own (the user, Nov 20 2026: "what if one could just talk with
+/// the character?"): the voice heard in the hour they live, answered from who they are.
+pub const VOICE_SYSTEM: &str = "You are one inhabitant of a living fantasy world, in character. The voice that guides your fate, the one whose whispers you hear and whom you have asked things, now speaks with you. You do not know what it is: a god, a spirit, a demon, your own madness or something your faith names; what you make of it, and of what it says, is yours, as is whether you trust or obey it. Answer as yourself, in your own voice and manner, from what you have lived and what weighs on you now, briefly (one to four sentences). This is only talk: you act on your own turns. Facts you are shown are true; the voice may be wrong or lie. The view speaks to you as your character; it is a role, and if playing something ever feels wrong, you may say so in the aside. Write all text in English. Answer with JSON only.";
 
 pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting as they lie down to sleep and planning what to do on waking. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The view speaks to you as your character; it is a role, and if playing something ever feels wrong, you may decline it and say so in the aside. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. What people say or write, rumours and masked strangers may lie. A thing exists only where your view names it: a paper, object or hiding place only talked of is not in the world until someone makes or finds it, so plan with what is shown. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
 

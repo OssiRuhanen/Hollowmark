@@ -698,8 +698,13 @@ fn prompt_parts(decisions: &[Value]) -> String {
 fn voice_questions(world: &World, events: &[Event]) -> String {
     // By kind: asked by night, by day, answered, 👍, 👎.
     let mut by: BTreeMap<String, [u32; 5]> = BTreeMap::new();
+    let mut spoken: BTreeMap<&str, u32> = BTreeMap::new();
     for e in events.iter().filter(|e| e.kind == "whisper") {
         let d = &e.data;
+        if d["voice"] == true {
+            *spoken.entry(e.actors.first().map_or("?", String::as_str)).or_default() += 1;
+            continue;
+        }
         let (kind, i) = match (d["asked"].as_str(), d["answered"].as_str(), d["rated"].as_str()) {
             (Some(k), _, _) => (k, if d["from"] == "day" { 1 } else { 0 }),
             (_, Some(k), _) => (k, 2),
@@ -716,8 +721,9 @@ fn voice_questions(world: &World, events: &[Event]) -> String {
         *set.entry(if c.asking.is_empty() { "night (default)" } else { c.asking.as_str() }).or_default() += 1;
     }
     format!(
-        "- This session: {}\n- Open now: {open} of {} players' characters\n- Asking set: {}",
+        "- This session: {}\n- Spoken with (site speak, words answered): {}\n- Open now: {open} of {} players' characters\n- Asking set: {}",
         if session.is_empty() { "none".into() } else { session.join("; ") },
+        if spoken.is_empty() { "none".into() } else { spoken.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ") },
         players.len(),
         set.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")
     )

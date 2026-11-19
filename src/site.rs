@@ -50,6 +50,19 @@ impl Site {
         })
     }
 
+    /// The oldest word a player said to one of their own that waits on an answer (what passed between
+    /// them before with it), or None.
+    pub fn voice_next(&self) -> anyhow::Result<Option<Value>> {
+        let v: Value = self.req("GET", "/admin/voice").call()?.into_json()?;
+        Ok(Some(v).filter(|v| v["id"].is_u64()))
+    }
+
+    /// Their answer, or that none came.
+    pub fn voice_reply(&self, id: u64, reply: Option<&str>) -> anyhow::Result<()> {
+        self.req("POST", "/admin/voice").send_json(json!({"id": id, "reply": reply}))?;
+        Ok(())
+    }
+
     fn req(&self, method: &str, path: &str) -> ureq::Request {
         self.agent.request(method, &format!("{}{path}", self.url)).set("Authorization", &format!("Bearer {}", self.key))
     }
@@ -725,6 +738,16 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 let t = text.trim();
                 let ok = t == "off" || t.split_once(':').is_some_and(|(f, d)| ["night", "day", "both"].contains(&f) && d.parse::<u64>().is_ok_and(|d| (1..=999).contains(&d)));
                 c.asking = if ok && t != format!("night:{}", crate::state::ASK_EVERY) { t.into() } else { String::new() };
+            }
+        }
+        // A player spoke with one of their own and was answered (site voice): they keep it in their
+        // day as anything that befell them, for their night to make sense of.
+        Some("voice") => {
+            let v: Value = serde_json::from_str(&text).unwrap_or_default();
+            let (said, reply) = (v["said"].as_str().unwrap_or(""), v["reply"].as_str().unwrap_or(""));
+            if let Some(c) = world.characters.get(to).filter(|_| !said.is_empty() && !reply.is_empty()) {
+                let line = format!("{} hears the voice that guides them: \"{said}\" They answer it: \"{reply}\"", c.name);
+                log.push_data(tick, "whisper", None, &[to], line, serde_json::json!({"voice": true}));
             }
         }
         Some("drop") => {

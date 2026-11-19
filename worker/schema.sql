@@ -49,3 +49,9 @@ CREATE TABLE IF NOT EXISTS talk (
 CREATE TABLE IF NOT EXISTS tool_calls (
   day TEXT NOT NULL, grp TEXT NOT NULL, tool TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, grp, tool)
 );
+-- A player speaking with one of their own characters (Nov 20 2026): what the player said, the character's
+-- answer (written by `hollowmark site voice`, scripts/voice.sh, as the character), pending until then.
+CREATE TABLE IF NOT EXISTS speech (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, target TEXT NOT NULL, said TEXT NOT NULL,
+  reply TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, answered INTEGER
+);

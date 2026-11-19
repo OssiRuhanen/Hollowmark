@@ -29,6 +29,8 @@ const PAINT_EVERY = 600;
 // asks 30 a day at most (one waiting at a time, so a talk goes at Logos's pace) and the whole site 100.
 const ASKS_A_DAY = 30;
 const ALL_ASKS_A_DAY = 100;
+// Speaking with one's own characters: each answer is a night-model call of ~11k tokens (Nov 20 2026).
+const SPEAK_A_DAY = 10, GROUP_SPEAKS_A_DAY = 30, ALL_SPEAKS_A_DAY = 200;
 // Feedback to the world's keepers: anyone may send it, the whole site 200 a day.
 const FEEDBACK_A_DAY = 200;
 // The tavern, where players with a code talk to each other, and each people's hall, where only its
@@ -532,6 +534,25 @@ async function message(env, req) {
   return json({ ok: true });
 }
 
+// A player speaks with one of their own characters; `hollowmark site voice` (scripts/voice.sh) answers
+// as the character, and the talk reaches them through the mailbox. One word waits at a time per character.
+async function speak(env, code, to, text) {
+  const g = await env.DB.prepare("SELECT ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first();
+  if (!g) return "this code has no group in the world";
+  if (!JSON.parse(g.ids || "[]").includes(to)) return "you can speak only with your own characters";
+  if (!text || text.length > 400) return "say 1-400 characters";
+  // An answer not come in five minutes is given up, so the character can be spoken to again.
+  await env.DB.prepare("UPDATE speech SET status = 'failed', answered = ? WHERE status = 'pending' AND created < ?").bind(now(), now() - 300).run();
+  if (await env.DB.prepare("SELECT 1 FROM speech WHERE target = ? AND status = 'pending'").bind(to).first()) return "they are still answering what you said";
+  const day = now() - 86400, count = async (where, ...b) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM speech WHERE created > ? AND ${where}`).bind(day, ...b).first()).n;
+  if ((await count("target = ?", to)) >= SPEAK_A_DAY) return `${SPEAK_A_DAY} words a day with each character; they will hear you again tomorrow`;
+  if ((await count("code = ?", code)) >= GROUP_SPEAKS_A_DAY) return `${GROUP_SPEAKS_A_DAY} words a day per group`;
+  if ((await count("1")) >= ALL_SPEAKS_A_DAY) return "the valley has heard all the voices it will today; speak again tomorrow";
+  await env.DB.prepare("INSERT INTO speech (code, target, said, status, created) VALUES (?, ?, ?, 'pending', ?)").bind(code, to, text, now()).run();
+  return null;
+}
+const speechOf = async (env, code, to) => (await env.DB.prepare("SELECT said, reply, status, created, answered FROM speech WHERE code = ? AND target = ? ORDER BY id DESC LIMIT 20").bind(code, to).all()).results.reverse();
+
 // A player with a code asks Logos about the world; the world's host answers (scripts/chat.sh).
 // One question waits at a time per code.
 async function ask(env, req) {
@@ -742,6 +763,24 @@ async function admin(env, req, path, ctx) {
   }
   // The oldest waiting question, with its group and the code's last exchanges for context;
   // one asked in the tavern or a hall ("room": its line's id) comes with that room's talk before it.
+  // The oldest word a player said to one of their own, with what passed between them before.
+  if (m === "GET" && path === "/admin/voice") {
+    const q = await env.DB.prepare("SELECT id, code, target, said FROM speech WHERE status = 'pending' ORDER BY id LIMIT 1").first();
+    if (!q) return json(null);
+    const { results } = await env.DB.prepare("SELECT said, reply FROM speech WHERE target = ? AND status = 'answered' AND created > ? ORDER BY id DESC LIMIT 6").bind(q.target, now() - 86400).all();
+    return json({ id: q.id, to: q.target, said: q.said, talk: results.reverse() });
+  }
+  // Their answer (null: none came); answered, the talk goes to the valley as mail for them to remember.
+  if (m === "POST" && path === "/admin/voice") {
+    const { id, reply } = await req.json();
+    const q = await env.DB.prepare("SELECT code, target, said FROM speech WHERE id = ? AND status = 'pending'").bind(id).first();
+    if (!q) return json({ ok: true });
+    await env.DB.batch([
+      env.DB.prepare("UPDATE speech SET reply = ?, status = ?, answered = ? WHERE id = ?").bind(reply || null, reply ? "answered" : "failed", now(), id),
+      ...(reply ? [env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES ('voice', ?, ?, ?, ?)").bind(q.code, q.target, JSON.stringify({ said: q.said, reply }), now())] : []),
+    ]);
+    return json({ ok: true });
+  }
   if (m === "GET" && path === "/admin/chat") {
     const q = await env.DB.prepare("SELECT c.id, c.code, c.question, c.room, g.body, g.ids FROM chats c LEFT JOIN groups g ON g.code = c.code WHERE c.status = 'pending' ORDER BY c.id LIMIT 1").first();
     if (!q) return json(null);
@@ -807,6 +846,7 @@ What you hold.
 - gather: bring two or more of your own characters together at a place. They go there as soon as they are free; who comes first waits there, working, until the rest come; then the rest go with the first as company for some hours (or all set off together for then). A whisper cannot do this: one sent to wait finds work of its own and leaves. Gathered, the rest stand with the first in any fight, unasked.
 - To strike together at war: gather your own and whisper the first to attack (the rest stand with them), or whisper one to raise a band against the foe and rally it, and others, of any player of your people or none, to join it by its #id: rallied, the band holds them; gathered, it goes after the foe by itself while it would win 50 in 100, and its folk at hand stand with each other against it.
 - question: now and then one of your characters asks you, their voice, something (my_group shows it as asked): what you are, which way to go, what they need of you. Answer in your own voice; the answer reaches them as a whisper that knows the question, and how you answer shapes what they make of you. Rate the question up or down, and set how often they ask (asking).
+- speak: talk with one of your own characters as their voice; they answer as themselves and remember it. Few words a day: use it to understand them, or to be who the voice is to them.
 - set_path: the long way one of your characters goes, for many days (who they are to become, what to win); their nights plan by it until they say it is walked or let go. Whispers are its single deeds.
 - set_patrol: how one of your characters fights. mode hold keeps them to defence: off their people's land they strike no one, and they raid, waylay, burn and band with no one (they leave any band), until you send them out; at home they still fight whoever comes. mode patrol puts them on patrol at war: by themselves they fall on any enemy where they stand that they would beat (60 in 100 or better), burn the enemy's unguarded buildings away from its home (scorching its land: half of what grows there spoilt, nothing growing back for a week) and set off for the nearest such within 12 hours. Their work waits meanwhile. One who carries a ship they can sail may go on patrol at peace too: at a harbour they fall on other peoples' wagons coming in by sea (piracy; it sours the two peoples).
 - set_share: where what one of your characters brings home goes when the engine unpacks their pack there: own (their home or chest), people (their people's store) or half.
@@ -858,6 +898,7 @@ const MCP_TOOLS = [
   { name: "mark_skill", description: "Mark a skill of one of your own characters, as in Ultima Online: down (it learns nothing, gives its levels to other skills once they hold the cap of 700, and its work is not offered them by day: performing, preaching, stealing, poisoning, prying, its crafts and gathering), lock (neither grows nor fades) or up (grows, the default).", inputSchema: { type: "object", properties: { to: arg("your character's id"), skill: arg("the skill, as in their skills"), mark: { type: "string", enum: ["up", "down", "lock"] } }, required: ["to", "skill", "mark"] } },
   { name: "set_nature", description: "Set how one of your own characters takes a bidding, a whisper too: kleptomaniac, mercenary, schemer, loner, team_player, zealot, devoted, glory_seeker, craven, brute, double_dealer or fair_dealer (each one's line is in rules, Natures). Or write their own in text (10-300 characters, second person: how they take what they are bidden). Once a week a character; their night picks one if none is set.", inputSchema: { type: "object", properties: { to: arg("your character's id"), nature: { type: "string", enum: ["kleptomaniac", "mercenary", "schemer", "loner", "team_player", "zealot", "devoted", "glory_seeker", "craven", "brute", "double_dealer", "fair_dealer"] }, text: arg("their nature in your own words, in place of one of the list") }, required: ["to"] } },
   { name: "question", description: "What one of your own characters asked you, their voice (my_group shows it as asked; open until answered): answer it (1-400 characters; it reaches them at once as a whisper that knows the question, the one they carry waiting behind it), rate the question up or down (tells the valley's keepers which questions are worth asking), and set who asks and how often (asking: off, or night, day or both and every how many game days, 1-600: a game day is about 10 minutes, so night:300, the default, is about every two real days, night:150 about daily and night:6 about hourly; the night asks from all they have lived, the day of what is before them). Any of answer, rate and asking.", inputSchema: { type: "object", properties: { to: arg("your character's id"), answer: arg("your answer to what they asked"), rate: arg("up or down"), asking: arg("off, or night, day or both:<game days 1-600>") }, required: ["to"] } },
+  { name: "speak", description: "Speak with one of your own characters as their voice, and read what they answer: they hear you in the hour they live (asleep, as a dream) and answer as themselves, from all they have lived; what they make of you is theirs. With text (1-400 characters) your words go to them and they answer within a minute or two; without it, the talk so far. They remember it that night. One word waits at a time; 10 a day with each character, 30 a group.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("what you say to them; leave out to read their answer") }, required: ["to"] } },
   { name: "set_path", description: "Set one of your own characters a path: their long way, for many days, 1-300 characters (\"become the valley's master smith\", \"win Jaquki's hand\", \"rise to lead the Pact\"): who they are to become or what to win, not one deed (that is a whisper) and not what to avoid. Their nights plan by it and set goals that serve it; it stands until their night says it is walked or let go (with why), or you set another; empty text sets it down. One a minute per character; change it seldom.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the path, or empty to set it down") }, required: ["to", "text"] } },
   { name: "set_course", description: "Set the course of a people you speak for (see my_group): 1-500 characters, the long way it goes (\"become the valley's smiths, so every people buys its iron from us and owes us\"), not one deed, and what the people strives for, not a list of what it must not do nor the conditions it waits for (a course of bans and \"when willing fighters can rally\" kept the Crimson Pact at chores, 0 raids in 20 sessions of war). Its members plan by it at night and their council sets aims that serve it. It stands until you or another player of that people sends another; one a minute, but change it seldom.", inputSchema: { type: "object", properties: { people: arg("faction id"), text: arg("the course") }, required: ["people", "text"] } },
   { name: "set_stance", description: "How you would have a people you speak for hold another: friend (seek their trade and treaties, stand by them), neutral, rival (outdo them, spy, drive hard bargains) or enemy (weaken them: raid, steal, war). It is a wish: their leader (or first member) weighs it at night and sets the stance their members plan by; it changes what they see, never what they may do. With trade and note, how its members should deal with them, which every member reads at night (the realm's Diplomacy panel on the map does the same).", inputSchema: { type: "object", properties: { people: arg("your people's faction id"), other: arg("the other people's faction id"), stance: arg("friend, neutral, rival or enemy"), trade: arg("shun (trade nothing with them), wary (only at a good price, nothing that arms them), open (no word) or seek (seek their trade)"), note: arg("a word on them in your own words, up to 150 characters, every member reads at night (\"\" takes it back)") }, required: ["people", "other"] } },
@@ -1116,6 +1157,15 @@ async function mcpTool(env, code, g, name, a) {
     if (!done.length) throw new Error("give answer, rate or asking");
     return `${c.name}: ${done.join("; ")}`;
   }
+  if (name === "speak") {
+    if (a.text) {
+      const no = await speak(env, code, String(a.to || ""), String(a.text).trim());
+      if (no) throw new Error(no);
+      return "said: they answer within a minute or two; call speak with to and no text to read it";
+    }
+    const talk = await speechOf(env, code, String(a.to || ""));
+    return talk.length ? talk.map((t) => `you: ${t.said}\n${t.reply ? `them: ${t.reply}` : t.status === "pending" ? "(they are answering)" : "(no answer came)"}`).join("\n") : "you have not spoken with them yet";
+  }
   if (name === "set_path") {
     const c = (await lean())?.characters?.[a.to];
     if (c?.alive === false) throw new Error("the dead walk no path");
@@ -1275,6 +1325,17 @@ export default {
       if (req.method === "POST" && path === "/api/messages") return await message(env, req);
       if (req.method === "POST" && path === "/api/portraits") return await portrait(env, req);
       if (req.method === "POST" && path === "/api/chat") return await ask(env, req);
+      // Speaking with one of one's own characters: say (POST), and the talk so far (GET /api/speak/<code>?to=).
+      if (req.method === "POST" && path === "/api/speak") {
+        let b;
+        try { b = await req.json(); } catch { return json({ error: "send JSON" }, 400); }
+        const code = String(b.code || "").trim().toLowerCase(), no = await speak(env, code, String(b.to || ""), String(b.text || "").trim());
+        return no ? json({ error: no }, 429) : json({ ok: true });
+      }
+      if (req.method === "GET" && path.startsWith("/api/speak/")) {
+        const code = decodeURIComponent(path.slice("/api/speak/".length)).trim().toLowerCase();
+        return json(await speechOf(env, code, url.searchParams.get("to") || ""));
+      }
       if (req.method === "POST" && path === "/api/feedback") return await feedback(env, req);
       if (req.method === "POST" && path === "/api/talk") return await talk(env, req);
       // The tavern's lines, the halls of the code's own peoples and their letters with other peoples after ?after= (the last 100 at first), for players with a code only.
