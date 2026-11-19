@@ -489,6 +489,8 @@ pub fn wants(world: &World, fid: &str) -> Bag {
 /// landmark stood at 199.7 of 200 work for want of 2 parchment while the Pact held 16 and the League 17.
 const SENT_KEEP: u32 = 20;
 const SENT_MIN: u32 = 20;
+/// Of each good, what a haul to a far site it does not complete leaves in the store at least.
+const HAUL_KEEP: u32 = 100;
 
 /// What a wagon at home takes to the people that wants most of what its store can spare, sold into
 /// their store at its worth from their treasury: on Day 5683 of w1 the Pact held 4,162 wood while
@@ -512,6 +514,58 @@ fn sending(world: &World, content: &Content, fid: &str, room: u32) -> Option<(St
         })
         .max_by_key(|(key, _, _)| *key)
         .map(|(_, o, bag)| (o, bag))
+}
+
+/// What a wagon at home hauls from its own store to a site of its people away from home (the site,
+/// the load): one that the load completes first, then the one with the least work left. Folk will
+/// not plan a 19-hour road with planks (w1, sessions 1680-1693): 11 of 12 unfinished sites stood
+/// away from home, Ashford's palisade lacking 209 plank while its store held 216, the Brotherhood's
+/// den 32 plank with 133 in store. It keeps back what folk asked the store for in vain, what sites
+/// at home still want, and a little of each; one wagon of a people hauls at a time.
+fn hauling(world: &World, content: &Content, fid: &str, room: u32) -> Option<(u64, Bag)> {
+    let f = &world.factions[fid];
+    if f.wagons.iter().any(|w| w.haul.is_some()) {
+        return None;
+    }
+    let mut keep = f.asked.clone();
+    for s in world.places.get(&f.home).iter().flat_map(|p| &p.sites).filter(|s| s.faction.as_deref() == Some(fid)) {
+        for (k, n) in &s.needed {
+            bag_add(&mut keep, k, *n);
+        }
+    }
+    // A load that completes a site leaves the store a little; one that only feeds it, half the pile and
+    // at least HAUL_KEEP (a scripted copy of w1 hauled the Pact's 322 stone down to 22 into a pyramid).
+    let spare = |k: &str, whole: bool| {
+        let n = f.stockpile.get(k).copied().unwrap_or(0);
+        n.saturating_sub(keep.get(k).copied().unwrap_or(0) + if whole { SENT_KEEP.min(n / 2) } else { HAUL_KEEP.max(n / 2) })
+    };
+    let load = |s: &Site, whole: bool| {
+        let (mut bag, mut left) = (Bag::new(), room);
+        for (k, n) in s.needed.iter().filter(|(k, _)| *k != COINS) {
+            let m = (*n).min(spare(k, whole)).min(left);
+            if m > 0 {
+                bag_add(&mut bag, k, m);
+                left -= m;
+            }
+        }
+        bag
+    };
+    let far = world.distances(&f.home, &guide(world, fid));
+    world.places.iter().filter(|(pid, _)| **pid != f.home && far.contains_key(*pid)).flat_map(|(_, p)| &p.sites)
+        .filter(|s| s.faction.as_deref() == Some(fid) && !s.needed.is_empty() && !actions::own_site(content, s))
+        .filter_map(|s| {
+            let bag = load(s, true);
+            let completes = s.needed.iter().all(|(k, n)| bag.get(k).copied().unwrap_or(0) >= *n);
+            let bag = if completes { bag } else { load(s, false) };
+            (completes || bag.values().sum::<u32>() >= SENT_MIN).then(|| ((completes, std::cmp::Reverse(((s.work_needed - s.work_done) * 10.0) as u32)), s.id, bag))
+        })
+        .max_by_key(|(key, _, _)| *key)
+        .map(|(_, id, bag)| (id, bag))
+}
+
+/// Where the site `id` stands, if it still does.
+fn site_place(world: &World, id: u64) -> Option<String> {
+    world.places.iter().find(|(_, p)| p.sites.iter().any(|s| s.id == id)).map(|(k, _)| k.clone())
 }
 
 /// A site of people `o` whose wants their store and `bag` together cover in full, the least work left
@@ -700,6 +754,9 @@ fn next_stop(world: &World, content: &Content, fid: &str, w: &Wagon) -> String {
     if let Some(to) = w.sent_to.as_ref().and_then(|o| world.factions.get(o)).map(|o| o.home.clone()).filter(|h| !w.sent.is_empty() && far.contains_key(h)) {
         return to;
     }
+    if let Some(to) = w.haul.and_then(|id| site_place(world, id)).filter(|p| !w.sent.is_empty() && far.contains_key(p)) {
+        return to;
+    }
     let near =|pids: Vec<String>| pids.into_iter().filter(|p| far.contains_key(p) || *p == w.place).min_by_key(|p| far.get(p).copied().unwrap_or(0));
     if held(w) < load_of(w) {
         let works: Vec<String> = world.places.iter().filter(|(pid, p)| **pid != f.home && **pid != w.place && p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && b.stash.values().sum::<u32>() >= 10)).map(|(k, _)| k.clone()).collect();
@@ -777,6 +834,33 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
     let tick = world.tick;
     let home = world.factions[fid].home.clone();
     let here = w.place.clone();
+    // A haul is put into its site here; what the site no longer wants (or the site gone) goes home.
+    if let Some(id) = w.haul.filter(|_| here != home) {
+        let at = site_place(world, id);
+        if at.as_deref() == Some(here.as_str()) {
+            let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == id).unwrap();
+            let mut got = Bag::new();
+            for (k, n) in w.sent.clone() {
+                let m = n.min(s.needed.get(&k).copied().unwrap_or(0));
+                if m > 0 {
+                    bag_take(&mut s.needed, &k, m);
+                    bag_take(&mut w.sent, &k, m);
+                    bag_add(&mut got, &k, m);
+                }
+            }
+            let (kind, rest) = (s.kind.clone(), s.needed.clone());
+            if !got.is_empty() {
+                let tail = if rest.is_empty() { ": it has all it wants, and waits only for hands".to_string() } else { format!("; it still wants {}", content.bag_text(&rest)) };
+                log.push_data(tick, "supply", Some(&here), &[], format!("{}'s wagon {} brings {} from the store at home into the {} #{id}{tail}.", world.factions[fid].name, w.id, content.bag_text(&got), content.building_name(&kind)), serde_json::json!({"news_for": fid, "haul": id, "wagon": w.id, "pieces": got.values().sum::<u32>()}));
+            }
+        }
+        if at.is_none() || at.as_deref() == Some(here.as_str()) {
+            for (k, n) in std::mem::take(&mut w.sent) {
+                bag_add(&mut w.cargo, &k, n);
+            }
+            w.haul = None;
+        }
+    }
     // The people's works here hand over what their labourers left.
     let room = load_of(w).saturating_sub(held(w));
     if here != home && room > 0 {
@@ -803,7 +887,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         for (k, n) in brought.iter().chain(w.wares.iter()).chain(w.sent.iter()) {
             bag_add(&mut f.stockpile, k, *n);
         }
-        (w.wares, w.sent, w.sent_to) = (Bag::new(), Bag::new(), None);
+        (w.wares, w.sent, w.sent_to, w.haul) = (Bag::new(), Bag::new(), None, None);
         f.asked.retain(|k, n| f.stockpile.get(k).copied().unwrap_or(0) < *n);
         f.flow("wagons", w.purse as i64);
         f.treasury += std::mem::take(&mut w.purse);
@@ -811,11 +895,24 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
             let name = f.name.clone();
             log.push_data(tick, "wagon", Some(&here), &[], format!("{name}'s wagon {} brings home {}.", w.id, content.bag_text(&brought)), serde_json::json!({"news_for": fid}));
         }
+        // First what its people's far sites lack, unless the voice set it a route.
+        if w.route.is_empty() {
+            if let Some((id, bag)) = hauling(world, content, fid, load_of(w)) {
+                let to = site_place(world, id).unwrap_or_default();
+                let f = world.factions.get_mut(fid).unwrap();
+                for (k, n) in &bag {
+                    bag_take(&mut f.stockpile, k, *n);
+                }
+                let kind = world.places[&to].sites.iter().find(|s| s.id == id).map(|s| s.kind.clone()).unwrap_or_default();
+                log.push_data(tick, "wagon", Some(&here), &[], format!("{}'s wagon {} sets out with {} from the store for the {} #{id} at {}.", world.factions[fid].name, w.id, content.bag_text(&bag), content.building_name(&kind), world.place_name(&to)), serde_json::json!({"news_for": fid, "haul": id}));
+                (w.sent, w.haul) = (bag, Some(id));
+            }
+        }
         // Wares to sell, and coins to buy with, when some market is open to them.
         if world.markets.keys().any(|p| *p != home && open_to(world, fid, p)) {
-            let mut room = load_of(w);
-            // First what another people wants, unless the voice set it a route.
-            if w.route.is_empty() {
+            let mut room = load_of(w).saturating_sub(held(w));
+            // Then what another people wants, unless the voice set it a route.
+            if w.route.is_empty() && w.haul.is_none() {
                 if let Some((to, bag)) = sending(world, content, fid, room) {
                     let f = world.factions.get_mut(fid).unwrap();
                     for (k, n) in &bag {
@@ -943,7 +1040,7 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, by_se
     for (k, n) in std::mem::take(&mut w.wares).into_iter().chain(std::mem::take(&mut w.sent)) {
         bag_add(&mut loot, &k, n);
     }
-    w.sent_to = None;
+    (w.sent_to, w.haul) = (None, None);
     let coins = std::mem::take(&mut w.purse);
     let text = content.bag_text(&loot);
     if let Some(m) = foes.first().and_then(|id| world.creatures.iter_mut().find(|m| m.id == *id)) {

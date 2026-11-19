@@ -867,6 +867,9 @@ pub struct Wagon {
     pub sent: Bag,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_to: Option<String>,
+    /// The far site of its own people it hauls `sent` to from their store.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub haul: Option<u64>,
     #[serde(default)]
     pub purse: u32,
     #[serde(default)]

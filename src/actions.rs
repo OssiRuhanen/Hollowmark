@@ -2825,7 +2825,7 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
 
 /// Working on a construction brings what the worker has at hand of what it still wants.
 /// A construction of one's own takes only what its workers carry; a common one takes from stores too.
-fn own_site(content: &Content, s: &Site) -> bool {
+pub fn own_site(content: &Content, s: &Site) -> bool {
     s.owner.is_some() && !content.buildings[&s.kind].common()
 }
 
@@ -11805,7 +11805,7 @@ pub fn wagons_passing(world: &World, c: &Character) -> Vec<(String, usize)> {
     let tick = world.tick;
     let on_road = |w: &crate::state::Wagon| {
         let (n, span) = (w.way.len() as u64, w.busy_until.saturating_sub(w.set_out).max(1));
-        w.heading.is_some() && w.busy_until > tick && (w.purse > 0 || !w.cargo.is_empty() || !w.wares.is_empty())
+        w.heading.is_some() && w.busy_until > tick && (w.purse > 0 || !w.cargo.is_empty() || !w.wares.is_empty() || !w.sent.is_empty())
             && w.way[..w.way.len().saturating_sub(1)].get((tick.saturating_sub(w.set_out) * n / span) as usize).is_some_and(|p| *p == c.place)
     };
     // On the road, not at the market it makes for: there its people's trade is done.
@@ -11855,9 +11855,10 @@ fn waylay(world: &mut World, content: &Content, cid: &str, fid: &str, log: &mut 
     }
     let w = &mut world.factions.get_mut(fid).unwrap().wagons[i];
     let (wid, coins, mut loot) = (w.id, std::mem::take(&mut w.purse), std::mem::take(&mut w.cargo));
-    for (k, n) in std::mem::take(&mut w.wares) {
+    for (k, n) in std::mem::take(&mut w.wares).into_iter().chain(std::mem::take(&mut w.sent)) {
         bag_add(&mut loot, &k, n);
     }
+    (w.sent_to, w.haul) = (None, None);
     for (k, n) in &loot {
         bag_add(&mut world.places.get_mut(&here).unwrap().ground, k, *n);
     }
@@ -15827,7 +15828,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     for (fid, i) in wagons_passing(world, c) {
         let (company, atk, def) = waylay_sides(world, content, c, &fid, i);
         let w = &world.factions[&fid].wagons[i];
-        let goods: u32 = w.cargo.values().chain(w.wares.values()).sum();
+        let goods: u32 = w.cargo.values().chain(w.wares.values()).chain(w.sent.values()).sum();
         let side = if company.len() > 1 { "you and your people here" } else { "you" };
         out.push(Choice {
             label: format!("waylay {}'s wagon on the road here ({} coins, {goods} goods; {side} {atk} vs its drivers and guards {def}: you win {} in 100): its purse shared among you, its goods left on the road; a loss costs each {RAID_LOSS} health; they learn whose people (or mask's) did it", world.factions[&fid].name, w.purse, waylay_chance(atk, def)),
@@ -17911,6 +17912,35 @@ mod tests {
         assert_eq!(w.factions[&f].stockpile.get("plank"), Some(&6), "the wagon brought the planks home");
         assert!(w.markets[&other].purse > purse, "the treasury's coin came to the market");
         assert!(w.factions[&f].asked.is_empty());
+    }
+
+    // Rule: a wagon at home hauls its own store to its people's far site, keeping back what folk asked
+    // for: 11 of w1's 12 unfinished sites stood away from home with the goods in store (sessions 1680-1693).
+    #[test]
+    fn wagons_haul_the_store_to_far_sites() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        for x in w.factions.values_mut() {
+            x.wagons.clear();
+        }
+        for p in w.places.values_mut() {
+            p.sites.clear();
+        }
+        let far = w.distances(&home, "").into_iter().find(|(p, _)| *p != home).unwrap().0;
+        w.places.get_mut(&far).unwrap().sites.push(Site { id: 7, kind: "well".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 1.0, work_needed: 18.0, upgrade: None, owner: None, needed: Bag::from([("plank".to_string(), 30)]), materials: 30, hands: vec![], purse: 0 });
+        let fac = w.factions.get_mut(&f).unwrap();
+        fac.stockpile.insert("plank".into(), 60);
+        fac.asked = Bag::from([("plank".to_string(), 10)]);
+        fac.wagons.push(crate::state::Wagon { id: 1, place: home.clone(), ..Default::default() });
+        for _ in 0..200 {
+            w.tick += 1;
+            crate::economy::step(&mut w, &c, &mut log);
+        }
+        assert!(w.places[&far].sites[0].needed.is_empty(), "the wagon brought the site its planks");
+        assert_eq!(w.factions[&f].stockpile.get("plank"), Some(&30), "it kept back what folk asked for and a little more");
+        assert!(log.events.iter().any(|e| e.kind == "supply" && e.data["haul"] == 7));
     }
 
     // Rule: a wagon takes what another people wants and its own store can spare to their home, and they
