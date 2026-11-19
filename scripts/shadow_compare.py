@@ -12,9 +12,11 @@ def report(d, k):
     except (OSError, ValueError): return None
 
 def metrics(r):
-    d = r.get("decisions") or 1
+    # Reports before Nov 20 2026 counted kept deeds ("then") as decisions, all productive, none failed.
+    then = 0 if "kept" in r else r.get("by_verb", {}).get("then", 0)
+    d = (r.get("decisions") or 0) - then or 1
     ev, it = r.get("events", {}), r.get("interest", {})
-    m = {"failed %": 100 * r.get("failed", 0) / d, "productive %": 100 * r.get("productive", 0) / d,
+    m = {"failed %": 100 * r.get("failed", 0) / d, "productive %": 100 * (r.get("productive", 0) - then) / d,
          "world-changing %": 100 * r.get("world_changing", 0) / d, "bounces": r.get("bounces", 0),
          "across peoples": it.get("coop_across", 0), "new between peoples": it.get("new", 0),
          "politics": it.get("politics", 0), "deceit": it.get("deceit", 0), "schemes": it.get("schemes", 0),

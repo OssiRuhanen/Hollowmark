@@ -7999,7 +7999,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // here nor a stockpile here", the Crimson Pact's store standing there (the bug hunt, Nov 20 2026).
             let from = match from.as_str() {
                 "stockpile" | "store" => {
-                    let mut at = world.factions.iter().filter(|(fid, f)| f.home == here && **fid != c.faction);
+                    let mut at = world.factions.iter().filter(|(fid, f)| f.home == here && **fid != c.faction && !world.hideout(fid, &here));
                     match (at.next(), at.next()) { (Some((fid, _)), None) => fid.clone(), _ => from }
                 }
                 _ => from,

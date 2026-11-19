@@ -87,7 +87,7 @@ fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate
             let works = match r.building.and_then(|id| p.buildings.iter().find(|b| b.id == id)) {
                 Some(b) if b.faction.as_deref() == Some(f) && r.def.stock >= 1.0 && {
                     let all = p.resources.iter().filter(|x| x.def.item == item && own(x) && k.can_gather(&x.def.skill));
-                    let (stock, max) = all.fold((0.0, 0.0), |(s, m), x| (s + x.def.stock, m + x.def.max));
+                    let (stock, max) = all.fold((0.0, 0.0), |(s, m), x| (s + x.def.stock.floor(), m + x.def.max));
                     stock >= WORKS_TRIP.min(max)
                 } && on.get(&(pid.as_str(), item)).copied().unwrap_or(0) < JOBS * b.level.max(1) as usize => true,
                 None if !theirs && r.def.stock >= 10.0 && (want > 0 || h <= WORK_REACH) => false,

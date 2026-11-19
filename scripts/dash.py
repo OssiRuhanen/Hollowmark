@@ -80,12 +80,14 @@ def sessions():
             continue
         md = (WORLD / f"reports/session-{n}.md").read_text() if (WORLD / f"reports/session-{n}.md").exists() else ""
         median = re.search(r"median (\d+) chars", md)
-        d = max(j.get("decisions", 0), 1)
+        # Reports before Nov 20 2026 counted kept deeds ("then") as decisions, all productive, none failed.
+        then = 0 if "kept" in j else j.get("by_verb", {}).get("then", 0)
+        d = max(j.get("decisions", 0) - then, 1)
         i = {k: v for k, v in (j.get("interest") or {}).items() if k != "signatures"}
         ev = j.get("events") or {}
         out.append({
             "n": n, "t": int(p.stat().st_mtime), "decisions": j.get("decisions", 0),
-            "failed": round(100 * j.get("failed", 0) / d, 1), "productive": round(100 * j.get("productive", 0) / d, 1),
+            "failed": round(100 * j.get("failed", 0) / d, 1), "productive": round(100 * (j.get("productive", 0) - then) / d, 1),
             "bounces": j.get("bounces", 0), "prompt": int(median.group(1)) if median else None, "deaths": (j.get("events") or {}).get("death", 0),
             "interest": i, "events": {k: ev.get(k, 0) for k in KINDS if ev.get(k)},
         })
