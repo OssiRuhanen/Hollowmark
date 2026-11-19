@@ -302,6 +302,10 @@ Leave alone: the server, the mirror (`src/site.rs`, `worker/`), the viewer,
 Rules:
 - At most one change and one commit: a fix under about 60 changed lines; a
   player proposal or a craft or world wake up to about 150.
+- A test only for a bug you saw that could come back unseen, or a rule easy
+  to break silently (AGENTS.md); a new verb, item or happening that works
+  needs none. At most one a change, short (in Nov 2026 the tests passed
+  9,700 lines, some 450 added in a month, one a change).
 - The live state.json must keep loading. Never rename or remove a
   building or place it uses; an item leaves only through
   content/retired.json; give new fields serde defaults.
