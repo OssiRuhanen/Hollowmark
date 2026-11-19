@@ -1207,10 +1207,23 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         n - known.len()
     };
     let skills: Vec<String> = known.iter().map(|(k, x)| {
-        let top = if best.get(k.as_str()).is_some_and(|b| b.0.id == c.id) { " (best in the valley)" } else { "" };
+        let mut notes: Vec<String> = vec![];
+        if best.get(k.as_str()).is_some_and(|b| b.0.id == c.id) {
+            notes.push("best in the valley".into());
+        }
+        // The night knows how often a master's work bears their name; the day does not grow.
+        let n = actions::named_in_100(level(**x));
+        if all_skills && n > 0 && actions::makes_named(content, k) {
+            notes.push(format!("{n} in 100 pieces named yours"));
+        }
         // A mark is the player's word: the night plans around a skill let go, and one held stays.
-        let mark = match c.marks.get(k.as_str()).map(String::as_str) { Some("down") => " (your voice lets it fade: using it teaches you nothing)", Some("lock") => " (held where it is)", _ => "" };
-        format!("{k} {}{top}{mark}", level(**x))
+        match c.marks.get(k.as_str()).map(String::as_str) {
+            Some("down") => notes.push("your voice lets it fade: using it teaches you nothing".into()),
+            Some("lock") => notes.push("held where it is".into()),
+            _ => {}
+        }
+        let notes = if notes.is_empty() { String::new() } else { format!(" ({})", notes.join("; ")) };
+        format!("{k} {}{notes}", level(**x))
     }).collect();
     let lesser = if lesser > 0 { format!(", and {lesser} lesser") } else { String::new() };
     let half = if actions::starving(c) && world.has_needs(c) { " (STARVING: each counts at half now)" } else { "" };
@@ -3388,9 +3401,11 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     s.push_str(&faith_line(world, content, c, false));
     // A master's name tells whom to ask for their work, so skills can be traded.
-    let best: Vec<String> = masters(world, content, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
+    // Below 30 a best hand is nobody to seek out (brewing 17, spears 18 in w1, Nov 19 2026); the
+    // room pays for saying what a master's hand is worth.
+    let best: Vec<String> = masters(world, content, c).into_iter().filter(|(_, (_, l))| *l >= 30).map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
     if !best.is_empty() {
-        let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
+        let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it; from {} some of their gear and tools bear their name, a third better, worth thrice): {}.", actions::NAMED_FROM, best.join(", "));
     }
     s.push_str(&work_offers(world, content, c));
     s.push_str(&chain_lines(world, content, c));

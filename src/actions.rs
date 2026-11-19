@@ -13210,36 +13210,63 @@ fn opened(world: &mut World, content: &Content, cid: &str, k: &str, harm: f32, f
 /// Skill level at which one's works bear one's name.
 pub const GRANDMASTER: u32 = 100;
 
+/// Skill level from which some of one's works bear one's name.
+pub const NAMED_FROM: u32 = 60;
+
+/// In 100 pieces of durable goods, how many a maker at this level makes under their name:
+/// none below 60, rising to all at 100.
+pub fn named_in_100(level: u32) -> u32 {
+    if level < NAMED_FROM { 0 } else { ((level - NAMED_FROM) * 100 / (GRANDMASTER - NAMED_FROM)).min(100) }
+}
+
+/// Gear, weapons, tools and treasures: what can bear a maker's name (not what is eaten or spent).
+fn durable(d: &crate::content::ItemDef) -> bool {
+    (d.gear || d.treasure || d.power > 0) && d.hunger == 0 && d.thirst == 0 && d.heal == 0
+}
+
+/// Whether a skill's recipes make anything that can bear its maker's name.
+pub fn makes_named(content: &Content, skill: &str) -> bool {
+    content.recipes.values().any(|r| r.skill == skill && r.outputs.keys().any(|k| content.items.get(k).is_some_and(durable)))
+}
+
 /// A grandmaster's (skill 100) gear, weapons, tools and treasures come out as their own works, each
 /// by its maker's name and rolled: a masterwork, one in ten exceptional, one in fifty legendary (the
-/// user, Nov 15 2026: rare successes, real specialisation, a maker seen in the world). Goods that are
-/// eaten or spent stay plain.
+/// user, Nov 15 2026: rare successes, real specialisation, a maker seen in the world). From 60 a
+/// master's hand shows in some pieces, (skill-60)/40 of them, always as a plain masterwork: nobody
+/// stood at 100 and 0 works were made, while Mikey at carpentry 83 made what a novice makes (trial,
+/// Nov 19 2026). Goods that are eaten or spent stay plain.
 fn masterworks(world: &mut World, content: &Content, cid: &str, recipe: &str, made: Bag, log: &mut Log) -> Bag {
     let Some(r) = content.recipes.get(recipe) else { return made };
     let c = &world.characters[cid];
-    if skill_level(c, &r.skill) < GRANDMASTER {
+    let lvl = skill_level(c, &r.skill);
+    if lvl < NAMED_FROM {
         return made;
     }
     let (maker, place) = (c.name.clone(), c.place.clone());
     let mut out = Bag::new();
     for (k, n) in made {
-        let durable = content.items.get(&k).is_some_and(|d| (d.gear || d.treasure || d.power > 0) && d.hunger == 0 && d.thirst == 0 && d.heal == 0);
-        if !durable || k.contains('@') {
+        if !content.items.get(&k).is_some_and(durable) || k.contains('@') {
             bag_add(&mut out, &k, n);
             continue;
         }
         for _ in 0..n {
+            if lvl < GRANDMASTER && rand::random::<u32>() % 100 >= named_in_100(lvl) {
+                bag_add(&mut out, &k, 1);
+                continue;
+            }
             let roll = rand::random::<f64>();
-            let tier = if roll < 0.02 { 3 } else if roll < 0.12 { 2 } else { 1 };
+            let tier = if lvl < GRANDMASTER { 1 } else if roll < 0.02 { 3 } else if roll < 0.12 { 2 } else { 1 };
             let id = format!("{k}@{}", world.works.len() + 1);
             let w = crate::content::Work { item: k.clone(), maker: maker.clone(), tier, tick: world.tick };
             world.works.insert(id.clone(), w);
             crate::content::know_works(&world.works);
             bag_add(&mut out, &id, 1);
-            if tier >= 2 {
-                let what = if tier == 3 { "a legendary work, such as the valley sees once in an age" } else { "an exceptional work, finer than a master's" };
-                log.push(world.tick, "masterwork", Some(&place), &[cid], format!("{maker} makes {}: {what}.", content.item_name(&id)));
-            }
+            let what = match tier {
+                3 => ": a legendary work, such as the valley sees once in an age",
+                2 => ": an exceptional work, finer than a master's",
+                _ => "",
+            };
+            log.push(world.tick, "masterwork", Some(&place), &[cid], format!("{maker} makes {}{what}.", content.item_name(&id)));
         }
     }
     out
@@ -23896,7 +23923,19 @@ mod tests {
         let weapon = r.outputs.keys().find(|k| c.items[*k].power > 0).unwrap().clone();
         let food = c.items.iter().find(|(_, d)| d.hunger > 0).unwrap().0.clone();
         let made = Bag::from([(weapon.clone(), 20), (food.clone(), 3)]);
-        assert_eq!(masterworks(&mut w, &c, "edda", rid, made.clone(), &mut log), made, "below 100 nothing changes");
+        assert_eq!(masterworks(&mut w, &c, "edda", rid, made.clone(), &mut log), made, "a novice's work is plain");
+        // Rule: below 60 nothing bears a name; from 60 to 99 some pieces do, and only as tier 1
+        // (exceptional and legendary stay a grandmaster's, so treasures and renown do not swell).
+        w.characters.get_mut("edda").unwrap().skills.insert(r.skill.clone(), 3500.0);
+        assert_eq!(skill_level(&w.characters["edda"], &r.skill), 59);
+        assert_eq!(masterworks(&mut w, &c, "edda", rid, made.clone(), &mut log), made, "below 60 nothing changes");
+        w.characters.get_mut("edda").unwrap().skills.insert(r.skill.clone(), 6400.0);
+        let big = Bag::from([(weapon.clone(), 400)]);
+        let out = masterworks(&mut w, &c, "edda", rid, big, &mut log);
+        let named = w.works.len();
+        assert!(named > 100 && named < 300 && out[&weapon] as usize == 400 - named, "at 80 about half bear a name: {named}");
+        assert!(w.works.values().all(|x| x.tier == 1), "below 100 only masterworks");
+        w.works.clear();
         w.characters.get_mut("edda").unwrap().skills.insert(r.skill.clone(), 10000.0);
         let out = masterworks(&mut w, &c, "edda", rid, made, &mut log);
         assert_eq!(out[&food], 3);

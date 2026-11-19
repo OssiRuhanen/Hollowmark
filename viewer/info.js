@@ -100,8 +100,8 @@ function itemInfo(k) {
   const w = work(k);
   if (w) {
     const day = Math.floor(w.tick / 24) + 1;
-    return `<h4 class="glow${w.tier}">${esc(iname(k))}</h4><div class="muted">a grandmaster's work, made on Day ${day}</div>
-      <p>${{ 1: "A masterwork: a third better than a plain one and wears half as fast.", 2: "Exceptional, one in ten of a grandmaster's works: 60% better, wears a quarter as fast, and counts as a treasure for its people's renown.", 3: "Legendary, one in fifty of a grandmaster's works: twice as good, never breaks, a treasure of great worth." }[w.tier]}</p>
+    return `<h4 class="glow${w.tier}">${esc(iname(k))}</h4><div class="muted">a master's work, made on Day ${day}</div>
+      <p>${{ 1: "A masterwork (a master from 60 makes some, a grandmaster at 100 all): a third better than a plain one and wears half as fast.", 2: "Exceptional, one in ten of a grandmaster's works: 60% better, wears a quarter as fast, and counts as a treasure for its people's renown.", 3: "Legendary, one in fifty of a grandmaster's works: twice as good, never breaks, a treasure of great worth." }[w.tier]}</p>
       <div>Of its kind: ${iref(w.item)}</div>
       <h5>Held by</h5><ul class="plain">${holders(k).map(([n, who]) => `<li>${n} · ${who}</li>`).join("") || "<li class='muted'>no one known</li>"}</ul>`;
   }
