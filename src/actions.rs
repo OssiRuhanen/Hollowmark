@@ -14506,15 +14506,28 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             // short, and Bob, carrying litter and salve at the infirmary with 4 of its 6 bread, talked
             // of "shouldering the litter" with his company for hours instead (session 1689).
             if r.rite.as_ref().is_some_and(|x| x.with.is_some()) {
+                // Choosing it while short makes the first lacking good, if it is made of what is at hand
+                // here: Will, Nick, Jack and Mikey chose the drill 18 times in 20 sessions short of bread,
+                // each told "bake_bread (all at hand here)", and failed each time (session 1698).
+                let mut first: Option<(String, u32)> = None;
                 let lack: Vec<String> = r.inputs.iter().filter(|(k, v)| usable.get(*k).copied().unwrap_or(0) < **v).map(|(k, v)| {
                     let mut src = crate::view::missing_sources(world, content, c, k);
                     crate::view::rank_sources(c, &mut src);
-                    format!("{} more {}{}", v - usable.get(k).copied().unwrap_or(0), content.item_name(k), src.first().map_or(String::new(), |s| format!(" ({s})")))
+                    let short = v - usable.get(k).copied().unwrap_or(0);
+                    if first.is_none() {
+                        first = src.first().filter(|s| s.ends_with("all at hand here)")).and_then(|s| s.strip_prefix("craft ")?.split(' ').next())
+                            .and_then(|m| content.recipes.get(m).map(|mr| (m.to_string(), short.div_ceil(mr.outputs.get(k).copied().unwrap_or(1).max(1)))));
+                    }
+                    format!("{short} more {}{}", content.item_name(k), src.first().map_or(String::new(), |s| format!(" ({s})")))
                 }).collect();
+                let (then, template) = match &first {
+                    Some((m, n)) => (format!(": this makes it first by {m} x{n}"), json!({"verb":"craft","recipe":m,"times":n})),
+                    None => (String::new(), json!({"verb":"craft","recipe":rid,"times":1})),
+                };
                 // Carrying its implement is meaning to work it: ranked with what the plan names.
                 full.push(((false, true, true, false, std::cmp::Reverse(r.min_skill)), rid.as_str(), Choice {
-                    label: format!("craft {rid}: {} -> {}; you lack {}", content.bag_text(&r.inputs), r.rite.as_ref().unwrap().text(), lack.join(", ")),
-                    template: json!({"verb":"craft","recipe":rid,"times":1}),
+                    label: format!("craft {rid}: {} -> {}; you lack {}{then}", content.bag_text(&r.inputs), r.rite.as_ref().unwrap().text(), lack.join(", ")),
+                    template,
                     args: "times",
                 }));
             }

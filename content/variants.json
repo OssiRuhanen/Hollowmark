@@ -611,7 +611,14 @@
     "id": "no_far_sites",
     "born": 1686,
     "note": "A cut of the far sites line (session 1686): Garrick's day at The Obsidian Athenaeum carries 'Your unfinished work elsewhere: black_pyramid #72713 at Necropolis of Vel (19h away; still wants 1102 stone); black_pyramid #73210 ...; ossuary #80247 ...', sites a day's road off that no hour of this day can work, while the site here and his goals' needs stand below it; 4 buildings planned night after night were never finished. Built on no_professions_line (won, a cut). Does the day build and work as well without the far sites, and shorter?",
-    "cut": ["Your unfinished work elsewhere"]
+    "cut": ["Your unfinished work elsewhere"],
+    "ended": "even: failed 8.5% vs plain 8.3%, idle 12.1% vs 13.0%, deeds 44.0% vs 43.5%, with others 32.0% vs 31.2% (all within 2), +0% longer (not 5% shorter: few carry far sites), 3,169 decisions (session 1698); the third cut of far work (no_far_work even at 1471, no_far_sites lost at 1632): the line neither helps nor hurts now"
+  },
+  {
+    "id": "bare_common",
+    "born": 1698,
+    "note": "A cut of three glosses on options in nearly every day (session 1698, day median 11,730 chars, WHAT YOU CAN DO NOW 6,791): 'invent something the valley lacks, a tool, good, building or rite (not a message, order or plan; the makers may add it)', 'spread a rumour here, true or false, about anyone (1h; heard here for two days, not as yours)' and 'go with someone here as their company: you set off when they do and stand with them in a fight, till you set off alone', some 230 chars of how the verbs work, which the night's rules and the failure text keep (1 invent, 1 rumour, 7 follow in 1,400 decisions). Does the day play as well with them named bare, and shorter?",
+    "replace": [[", a tool, good, building or rite (not a message, order or plan; the makers may add it)", ""], [", true or false, about anyone (1h; heard here for two days, not as yours)", ""], [": you set off when they do and stand with them in a fight, till you set off alone", ""]]
   },
   {
     "id": "dark_and_day",
