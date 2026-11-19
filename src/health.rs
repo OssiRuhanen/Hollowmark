@@ -529,7 +529,9 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     }
     let _ = writeln!(s, "\n## Economy\n");
     for (fid, f) in &world.factions {
-        let _ = writeln!(s, "- {}: stockpile {}; treasury {}; minions {}", f.name, content.bag_text(&f.stockpile), f.treasury, world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).count());
+        let purse = world.markets.get(&f.home).map_or(0, |m| m.purse);
+        let unkept: u64 = events.iter().filter(|e| e.kind == "keep" && e.data["news_for"] == fid.as_str()).filter_map(|e| e.data["unkept"].as_u64()).sum();
+        let _ = writeln!(s, "- {}: stockpile {}; treasury {}; market purse {purse}; buildings unkept at dawns {unkept}; minions {}", f.name, content.bag_text(&f.stockpile), f.treasury, world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).count());
     }
     for (pid, p) in &world.places {
         let mut gone: Vec<&str> = p.resources.iter().filter(|r| r.def.stock < 1.0).map(|r| r.def.item.as_str()).collect();

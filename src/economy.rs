@@ -346,6 +346,9 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     for f in world.factions.values_mut() {
         f.close_day(day);
     }
+    // Coin comes home before the keep is paid: banked after it, Ashford still left 27 buildings unkept
+    // on the first dawn with 9,169 coins on their way back.
+    bank(world, log);
     keep(world, log);
     float(world);
     let tick = world.tick;
@@ -389,6 +392,29 @@ fn float(world: &mut World) {
             f.treasury -= add;
             f.flow("market", -(add as i64));
             m.purse += add;
+        }
+    }
+}
+
+/// Coins a market keeps at the least before it banks the rest, so that a stranger selling there finds coin.
+pub const BANK_FLOOR: u32 = 1_000;
+
+/// The mirror of `float`: at dawn a market's purse past its float (and past `BANK_FLOOR`) goes back to
+/// the treasury of the people whose home it is. The keep and folk's buying flowed only into the purse:
+/// at session 1695 Ashford's purse held 10,162 while its treasury held 6 and could not keep 38 of its
+/// buildings, the Marevanti's 4,796 beside 122, and every aim their councils put was upkeep. No coin is made.
+fn bank(world: &mut World, log: &mut Log) {
+    let tick = world.tick;
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        let home = world.factions[&fid].home.clone();
+        let Some(m) = world.markets.get_mut(&home) else { continue };
+        let f = world.factions.get_mut(&fid).unwrap();
+        let back = m.purse.saturating_sub((f.treasury / FLOAT_SHARE).max(BANK_FLOOR));
+        if back > 0 {
+            m.purse -= back;
+            f.treasury += back;
+            f.flow("market", back as i64);
+            log.push_data(tick, "bank", Some(&home), &[], format!("{}'s market pays {back} coins it held past its needs into the treasury.", f.name), serde_json::json!({"news_for": fid, "coins": back}));
         }
     }
 }
