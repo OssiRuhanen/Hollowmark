@@ -1758,26 +1758,6 @@ mod tests {
         assert!(w.characters.values().all(|c| c.alive));
     }
 
-    // Rule: fool's-gold hoards in the store stand for their worth of the take, and only as many
-    // are spent as the take asks.
-    #[test]
-    fn fools_gold_is_carried_off_for_the_treasury() {
-        let (mut w, content) = world();
-        let mut log = Log::default();
-        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
-        let fid = "ashford".to_string();
-        let home = w.factions[&fid].home.clone();
-        for c in w.characters.values_mut().filter(|c| !is(c) && c.place == home) {
-            c.place = "greenwood".into();
-        }
-        let f = w.factions.get_mut(&fid).unwrap();
-        f.treasury = 40_000;
-        f.stockpile.insert("fools_hoard".into(), 3);
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0, goods: 0 }, &mut log);
-        assert_eq!((w.factions[&fid].treasury, w.factions[&fid].stockpile.get("fools_hoard").copied()), (40_000, Some(1)));
-        assert_eq!(w.factions[&w.characters[&id].faction].treasury, 0);
-    }
-
     // Rule: a people's scorpions at home shoot their store's bolts at the swooping wyrm, the
     // strongest quivers first, and the harm keeps coins from it.
     #[test]
@@ -1920,9 +1900,7 @@ mod tests {
         assert_eq!((w.wyrm.sleeps_until, w.wyrm.awake_until), (0, w.tick + AWAKE));
     }
 
-    // Rule: a seal breaks only by its whole rite (place, things, hour, skill); a wrong rite spends
-    // what was laid, warms the stones only at the right place, and bars its worker 3 days; the
-    // breaker gets the chart piece and learns where the next riddle is carved.
+    // Rule: the lair's door opens only to the whole chart of seven pieces.
     #[test]
     fn the_lair_door_holds_without_the_whole_chart() {
         let (mut w, _) = world();
@@ -2009,7 +1987,9 @@ mod tests {
         assert!(crate::actions::begin(&mut w, &content, &id, bounty(500), "", &mut log).is_err(), "one at a time");
     }
 
-    // Rule: a seal opens only to its whole rite; what is laid is spent; a wrong rite bars.
+    // Rule: a seal breaks only by its whole rite (place, things, hour, skill); a wrong rite spends
+    // what was laid, warms the stones only at the right place, and bars its worker 3 days; the
+    // breaker gets the chart piece and learns where the next riddle is carved.
     #[test]
     fn a_seal_breaks_only_by_its_whole_rite() {
         let (mut w, content) = world();

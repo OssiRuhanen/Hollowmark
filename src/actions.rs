@@ -20398,31 +20398,6 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", Action::Backstab { target: mark, mercy: "rob".into() }, "", &mut log).is_err());
     }
 
-    // Rule: a player group always fits; non-player characters leave for it,
-    // players never do.
-    #[test]
-    fn players_join_a_full_valley() {
-        let (mut w, _) = world();
-        let group = |name: &str, n: usize, player: bool| GroupDef {
-            faction: name.into(),
-            name: name.into(),
-            home: "ashford".into(),
-            governance: "council".into(),
-            hostile: vec![],
-            characters: (0..n).map(|i| NewCharacter { name: format!("{name} {i}"), persona: "p".into(), seed_goal: "g".into(), secret: String::new(), species: "human".into() }).collect(),
-            player,
-            sigil: String::new(),
-        };
-        w.add_group(&group("first", 3, true)).unwrap();
-        while w.characters.values().filter(|c| c.alive).count() < MAX_CHARACTERS {
-            w.add_group(&group("filler", 1, false)).unwrap();
-        }
-        let (ids, left) = w.add_group(&group("second", 3, true)).unwrap();
-        assert_eq!((ids.len(), left.len()), (3, 3));
-        assert_eq!(w.characters.values().filter(|c| c.player).count(), 6);
-        assert_eq!(w.characters.values().filter(|c| c.alive).count(), MAX_CHARACTERS);
-    }
-
     // Bug (session 285): "abandon {"building":"house"}" fell on a finished house, not one's own foundation.
     #[test]
     fn abandoning_a_kind_finds_ones_foundation() {

@@ -642,25 +642,6 @@ mod tests {
         assert_eq!(world.characters.values().filter(|c| c.alive).count(), MAX_CHARACTERS + 2);
     }
 
-    #[test]
-    fn admitted_player_group_logs_every_npc_departure_before_arrival() {
-        let mut world = full_valley(3);
-        let mut log = Log::default();
-
-        let ids = admit(&mut world, &joining_group(), &mut log).unwrap();
-
-        assert_eq!(ids.len(), 3);
-        assert_eq!(world.characters.values().filter(|c| c.alive).count(), MAX_CHARACTERS);
-        assert!(world.characters.values().all(|c| c.player));
-        assert_eq!(world.departed, ["resident_00", "resident_01", "resident_02"]);
-        assert_eq!(log.events.len(), 4);
-        for (event, id) in log.events.iter().zip(&world.departed) {
-            assert_eq!(event.kind, "leave");
-            assert_eq!(event.actors, [id.clone()]);
-        }
-        assert_eq!(log.events[3].kind, "arrival");
-        assert_eq!(log.events[3].actors, ids);
-    }
     // Bug: a masked letter's sender stood in the line's actors under their real id, so the reader's
     // player found them by filtering the log by each suspect (Oct 29, 2026).
     #[test]

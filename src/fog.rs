@@ -340,7 +340,6 @@ mod tests {
         assert!(!v.shows(&at("withdraw")), "a masked guest is a stranger: its trust is not its face's");
     }
 
-    // Rule: a secret alliance stays off every other people's page until one of them finds it out.
     // Bug (Nov 4 2026): Bennet went over to the Brotherhood and its players read the Library's whispers on his card.
     #[test]
     fn a_turncoat_is_the_old_peoples_eye_and_their_whispers_stay_with_it() {
@@ -358,6 +357,7 @@ mod tests {
         assert!(v["factions"]["vel"].get("treasury").is_none());
     }
 
+    // Rule: a secret alliance stays off every other people's page until one of them finds it out.
     #[test]
     fn a_secret_alliance_shows_only_to_those_who_know() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");

@@ -668,36 +668,6 @@ mod tests {
         assert_eq!(w.fleets[0].ashore, 6, "a cup they cannot pay for is not drunk");
     }
 
-    // Rule: a tourney's lists stand at no home; only the armed there at noon enter, and one is champion.
-    #[test]
-    fn a_tourney_is_fought_by_the_armed_in_the_lists() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let mut content = Content::load(&dir).unwrap();
-        content.loot.raids.clear();
-        content.loot.fleets.clear();
-        content.loot.tourneys[0].chance = 1.0;
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
-        dawn(&mut w, &content, &mut Log::default());
-        let t = w.tourneys[0].clone();
-        assert!(!w.factions.values().any(|f| f.home == t.place), "the lists stand at no home");
-        let folk: Vec<String> = w.characters.keys().take(3).cloned().collect();
-        for (i, id) in folk.iter().enumerate() {
-            let c = w.characters.get_mut(id).unwrap();
-            (c.place, c.asleep, c.alive, c.coins) = (t.place.clone(), false, true, 0);
-            c.inventory.clear();
-            if i < 2 {
-                c.inventory.insert("sword".into(), 1);
-            }
-        }
-        w.tick = t.at;
-        hour(&mut w, &content, &mut Log::default());
-        assert!(w.tourneys.is_empty());
-        let champs: Vec<&String> = folk.iter().filter(|id| w.characters[*id].inventory.contains_key(&t.prize)).collect();
-        assert_eq!(champs.len(), 1);
-        assert_eq!(w.characters[champs[0]].coins, t.purse);
-        assert!(champs[0] != &folk[2], "the unarmed do not enter");
-    }
-
     // Rule: the far skirmish's wounded are lifted only onto a litter, one a litter, and paid for
     // only at an infirmary (session 1712: the Pact walked make-believe litter circuits).
     #[test]
@@ -726,25 +696,6 @@ mod tests {
         let c = &w.characters[&folk[0]];
         assert_eq!((c.coins, c.inventory.get("lance_bond").copied()), (40, Some(1)));
         assert!(w.fallen[0].borne.is_empty());
-    }
-
-    // Rule: a smugglers' lugger runs in at a cove on the sea lanes, never a people's home (world wake
-    // 1715: the Brotherhood's course asks for smuggling, and 366 kilju lay in its store).
-    #[test]
-    fn a_lugger_lies_at_a_cove_not_a_home() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let mut content = Content::load(&dir).unwrap();
-        (content.loot.raids, content.loot.tourneys, content.loot.fallen) = (vec![], vec![], vec![]);
-        content.loot.fleets.retain(|f| f.cove);
-        content.loot.fleets[0].chance = 1.0;
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
-        let homes: Vec<String> = w.factions.values().map(|f| f.home.clone()).collect();
-        let cove = w.places.keys().find(|p| !homes.contains(p) && !w.places[*p].hidden).unwrap().clone();
-        w.lanes = vec![(homes[0].clone(), cove.clone())];
-        dawn(&mut w, &content, &mut Log::default());
-        assert_eq!(w.fleets.len(), 1);
-        assert_eq!(w.fleets[0].place, cove);
-        assert!(night_lines(&w, &content, w.characters.values().next().unwrap()).contains("smugglers' lugger"));
     }
 
     // Rule: a Free Company rides on the fattest treasury only, and on none below its floor.

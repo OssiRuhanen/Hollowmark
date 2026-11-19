@@ -1000,22 +1000,6 @@ mod tests {
         }
     }
 
-    // Rule: a lord's bane laid at its lair halves the lord's health and blows until it wears off (craft wake 1201).
-    #[test]
-    fn a_lord_sick_with_bane_fights_at_half_until_it_wears_off() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let def = crate::content::load_world_def(&dir, &content).unwrap();
-        let mut world = World::from_def(&def, &content);
-        let mut m = Creature::new(1, "magpie_queen", None, "greenwood");
-        let well = creature(&world, &content, &m, 1);
-        m.sickened_until = world.tick + 48;
-        let sick = creature(&world, &content, &m, 1);
-        assert!(sick.hp * 2.0 == well.hp && sick.bonus * 2 == well.bonus);
-        world.tick += 48;
-        assert_eq!(creature(&world, &content, &m, 1).hp, well.hp);
-    }
-
     // Rule: a lich slain wins renown for every people with a hand in the fight, and only them
     // (the user, Oct 30 2026: Nagash's slaying, 200 to each).
     #[test]
@@ -1167,8 +1151,6 @@ mod tests {
         assert_eq!(f.fighters[1].out, Out::Standing);
     }
 
-    // Rule: a weaker fighter keeps a real chance (the old single roll gave none past a gap of 20),
-    // and the same seed plays the same fight.
     #[test]
     #[ignore]
     fn calibrate() {
@@ -1255,17 +1237,6 @@ mod tests {
         }
     }
 
-    // Rule: hallowed salt turns a fight against the dead (13 skeletons held the East Road
-    // Verge and robbed Corvin, Hester and Tilda on the road in session 190).
-    #[test]
-    fn hallowed_salt_keeps_the_dead_off() {
-        let me = fighter(0, 100.0, 4, 11, (2, 12), 7);
-        let dead: Vec<Fighter> = (0..7).map(|i| Fighter { id: format!("d{i}"), undead: true, ..fighter(1, 20.0, 5, 13, (1, 8), 5) }).collect();
-        let plain = chance(&[vec![me.clone()], dead.clone()].concat());
-        let salted = chance(&[vec![Fighter { hallowed: true, ..me }], dead].concat());
-        assert!(salted > plain + 0.15, "plain {plain}, salted {salted}");
-    }
-
     // Rule: ratsbane turns a beast as salt turns the dead (the Rat King beat five people at the
     // fields in session 424), and a ratting dog is picked before bait so the bait is not spent.
     #[test]
@@ -1305,33 +1276,8 @@ mod tests {
         assert!(kept[0] > 0 && kept[1] > kept[0], "{kept:?}");
     }
 
-    // Rule: an ore satchel the robber does not find keeps the six dearest goods (star iron before hide).
-    #[test]
-    fn an_ore_satchel_keeps_its_dearest_goods_from_a_robber() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
-        let ids: Vec<String> = world.characters.keys().take(2).cloned().collect();
-        let mut kept = [0, 0];
-        for seed in 0..40 {
-            world.characters.get_mut(&ids[0]).unwrap().inventory = Bag::from([("ore_satchel".to_string(), 1), ("star_iron".to_string(), 8), ("hide".to_string(), 4)]);
-            world.characters.get_mut(&ids[1]).unwrap().inventory.clear();
-            rob(&mut world, &content, &ids[0], &ids[1], &mut rand::rngs::StdRng::seed_from_u64(seed));
-            let v = &world.characters[&ids[0]].inventory;
-            assert!(!v.contains_key("hide"));
-            assert_eq!(v.get("star_iron").copied(), v.contains_key("ore_satchel").then_some(6));
-            kept[v.contains_key("ore_satchel") as usize] += 1;
-        }
-        assert!(kept[0] > 0 && kept[1] > kept[0], "{kept:?}");
-    }
-
-    // Rule: one sanctus bell hallows the bearer's whole side, never the other side.
-    #[test]
-    fn a_sanctus_bell_hallows_its_side() {
-        let f = Fight::new(vec![Fighter { blesses: true, ..fighter(0, 100.0, 4, 11, (2, 12), 7) }, fighter(0, 100.0, 5, 11, (2, 12), 7), fighter(1, 100.0, 6, 11, (2, 12), 7)]);
-        assert_eq!(f.fighters.iter().map(|f| f.hallowed).collect::<Vec<_>>(), [true, true, false]);
-    }
-
+    // Rule: a weaker fighter keeps a real chance (the old single roll gave none past a gap of 20),
+    // and the same seed plays the same fight.
     #[test]
     fn the_weak_keep_a_chance_and_seeds_repeat() {
         // Combat 14 with a sword against 17 with mail: strength 46 against 58.

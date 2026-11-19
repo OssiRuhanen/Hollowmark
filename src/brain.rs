@@ -899,27 +899,19 @@ mod tests {
         assert_eq!(calls.lock().unwrap().last().unwrap().0, "day");
     }
 
+    // Rule: readiness asks each configured model once, takes plain text, and a down or empty
+    // service fails with the model's name and the service's words.
     #[test]
-    fn readiness_checks_both_configured_models_and_accepts_plain_text() {
+    fn readiness_checks_each_model_once_and_keeps_the_error() {
         let (brain, calls) = probe_brain("luna", "sol", Some("Available"));
         brain.check_ready().unwrap();
         assert_eq!(*calls.lock().unwrap(), vec![("day".into(), "luna".into(), "low".into()), ("night".into(), "sol".into(), "high".into())]);
-    }
-
-    #[test]
-    fn readiness_checks_shared_model_only_once() {
         let (brain, calls) = probe_brain("sol", "sol", None);
         brain.check_ready().unwrap();
         assert_eq!(calls.lock().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn readiness_retains_service_error_and_model_context() {
-        let (brain, _) = probe_brain("luna", "sol", None);
-        let error = brain.check_ready().unwrap_err();
-        assert!(service_down(&error));
-        assert!(format!("{error:#}").contains("sol"));
-        assert!(format!("{error:#}").contains("usage limit reached"));
+        let error = probe_brain("luna", "sol", None).0.check_ready().unwrap_err();
+        assert!(service_down(&error) && format!("{error:#}").contains("sol") && format!("{error:#}").contains("usage limit reached"));
+        assert!(service_down(&probe_brain("luna", "sol", Some(" \n")).0.check_ready().unwrap_err()));
     }
 
     // Rule: when the OpenAI quota is spent, the B model plays the session instead of the loop stalling (Oct 31 2026).
@@ -933,12 +925,6 @@ mod tests {
         brain.reflect(&c, "", "").unwrap();
         let used: Vec<String> = calls.lock().unwrap().iter().map(|c| c.0.clone()).collect();
         assert_eq!(used, ["day", "night", "b", "b", "b"]);
-    }
-
-    #[test]
-    fn readiness_rejects_empty_service_reply() {
-        let (brain, _) = probe_brain("luna", "sol", Some(" \n"));
-        assert!(service_down(&brain.check_ready().unwrap_err()));
     }
 
     #[test]

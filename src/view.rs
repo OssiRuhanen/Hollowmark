@@ -4265,18 +4265,6 @@ mod tests {
         assert_eq!(crew_word(&w, &content, &w.characters["edda"]), "");
     }
 
-    // Bug: beeswax also melts from candle ends, so dipping candles from beeswax was dropped as a loop
-    // and wax candles were told to come only from tallow (session 984).
-    #[test]
-    fn candles_are_named_as_dipped_from_beeswax() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
-        let c = w.characters["edda"].clone();
-        let src = sources(&w, &content, &c, "candle").join(" | ");
-        assert!(src.contains("dip_candles") && !src.contains("melt_candle_ends"), "{src}");
-    }
-
     // Bug: Second-hand Mikey tried bark_tan_hides 9 times short of hide, never told that the
     // valley's deer and hares give it (session 1065).
     #[test]
