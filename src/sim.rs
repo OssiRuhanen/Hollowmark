@@ -1884,7 +1884,14 @@ impl<'a> Sim<'a> {
         let awake = |c: &Character| c.alive && c.place == a.place && !c.asleep && c.gaoled <= world.tick && !actions::travelling(c) && !actions::senseless(c);
         let victim = fighters.iter().position(|f| f.id == a.victim && f.person && awake(&world.characters[&f.id]));
         // A company stands with the one it goes with, unasked.
-        let company: Vec<(String, usize, String)> = world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id)).filter_map(|c| fighters.iter().find(|f| f.person && f.id == c.follows).map(|f| (c.id.clone(), f.side, f.mercy.clone()))).collect();
+        // So does a band in a fight with its foe: Iven's band of four stood at the Blackthorn while
+        // each was asked alone whether to join (session 1713); a band's folk at hand join its side.
+        let band_side = |c: &Character| -> Option<&combat::Fighter> {
+            let b = world.band_of(&c.id)?;
+            let foe = fighters.iter().find(|f| f.id == b.target)?;
+            fighters.iter().find(|f| f.person && f.side != foe.side && (f.id == b.leader || b.members.contains(&f.id)))
+        };
+        let company: Vec<(String, usize, String)> = world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id)).filter_map(|c| fighters.iter().find(|f| f.person && f.id == c.follows).or_else(|| band_side(c)).map(|f| (c.id.clone(), f.side, f.mercy.clone()))).collect();
         let asks: Vec<String> = victim.map(|_| a.victim.clone()).into_iter().chain(world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id) && !company.iter().any(|k| k.0 == c.id)).map(|c| c.id.clone())).collect();
         let answers = par_map(&asks, self.parallel, |id| ask_fight(world, content, brain, a, &fighters, &opening, id));
         let (mut joined, mut first) = (vec![], String::new());
@@ -4325,6 +4332,9 @@ mod tests {
         let id = w.bands[0].id;
         begin(&mut w, &content, &mate, Action::Band { target: String::new(), join: id, rally: false, leave: false }, "", &mut log).unwrap();
         begin(&mut w, &content, "edda", Action::Band { target: String::new(), join: 0, rally: true, leave: false }, "", &mut log).unwrap();
+        // Sessions 1640-1715: members left the day a rally called them, leaders broke bands as they gathered.
+        let leave = Action::Band { target: String::new(), join: 0, rally: false, leave: true };
+        assert!(begin(&mut w, &content, &mate, leave.clone(), "", &mut log).is_err(), "a called band holds its members");
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         // Session 1311: the rally called a starving Roadman back from his food until he died.
         sim.world.characters.get_mut(&mate).unwrap().hunger = 100.0;
@@ -4339,6 +4349,8 @@ mod tests {
         sim.bands();
         assert!(!sim.world.bands[0].rally);
         assert_eq!(sim.world.characters[&mate].follows, "edda");
+        assert!(begin(&mut sim.world, &content, "edda", leave.clone(), "", &mut log).is_err(), "a marching band holds its leader");
+        assert!(!actions::choices(&sim.world, &content, "edda").iter().any(|o| o.label == "disband your band"));
         // Session 1296: gathered, the rally left Nick's list and he disbanded by its number; the march stands in.
         let foe_at = sim.world.foe_place(&foe);
         let march = actions::choices(&sim.world, &content, "edda").into_iter().find(|o| o.label.starts_with("march your band"));

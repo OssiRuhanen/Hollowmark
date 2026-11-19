@@ -457,6 +457,17 @@ pub fn held(world: &World, c: &Character) -> bool {
     c.held > world.tick && c.hunger < 70.0 && c.thirst < 70.0
 }
 
+/// A band called or marching holds its folk, leader too, unless hunger or thirst drives them off:
+/// of 27 bands gathered in sessions 1640-1715 the leader broke 30 within hours and members left
+/// the day they came (Jack and Aki from Iven's rally against Corvin), and none struck a person.
+pub fn band_holds(world: &World, c: &Character) -> Option<String> {
+    let b = world.band_of(&c.id).filter(|b| b.rally || world.tick < b.march)?;
+    if world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0) {
+        return None;
+    }
+    Some(if b.rally { "your band is called together: you stand with it till it gathers".into() } else { format!("your band marches till {}: you stand with it till then", clock(b.march)) })
+}
+
 /// One leaves the band they march in, or disbands the one they lead.
 pub fn leave_band(world: &mut World, cid: &str, log: &mut Log) -> Result<(), String> {
     let (tick, here, me) = (world.tick, world.characters[cid].place.clone(), world.char_name(cid));
@@ -7414,6 +7425,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
         Action::Band { target, join, rally, leave } => {
             let mine = world.band_of(cid).map(|b| b.id);
             if leave {
+                if let Some(why) = band_holds(world, &c) {
+                    return Err(why);
+                }
                 return leave_band(world, cid, log);
             }
             if rally {
@@ -15453,8 +15467,11 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                     out.push(Choice { label: format!("march your band on {} at {} ({h}h): they go with you", world.foe_name(&b.target), world.place_name(&foe)), template: json!({"verb":"move","to":foe}), args: "" });
                 }
             }
-            out.push(Choice { label: "disband your band".into(), template: json!({"verb":"band","leave":true}), args: "" });
+            if band_holds(world, c).is_none() {
+                out.push(Choice { label: "disband your band".into(), template: json!({"verb":"band","leave":true}), args: "" });
+            }
         }
+        Some(_) if band_holds(world, c).is_some() => {}
         Some(b) => out.push(Choice { label: format!("leave {}'s band", world.char_name(&b.leader)), template: json!({"verb":"band","leave":true}), args: "" }),
         None => {
             // Bob's band of two stood at the Stair at 52 in 100 for all seven chart pieces and a twentieth
