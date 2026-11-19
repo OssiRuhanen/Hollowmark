@@ -126,9 +126,9 @@ followup() {
   cp "$runs"/{idea,plan,commits}.md "$runs"/commits.txt "$runs"/verdict.json "$o/" 2>/dev/null
   # The live sessions since it went live: their events (the tail of the archive holds them).
   # (at most the last 20: an old trial is judged by how it does now)
-  local t0; t0=$(jq -r "select(.session == $(( s > now - 20 ? s : now - 20 ))) | .start_tick" "$world/sessions.jsonl")
+  local from=$(( s > now - 20 ? s : now - 20 )) t0; t0=$(jq -r "select(.session == $from) | .start_tick" "$world/sessions.jsonl")
   tail -c 150000000 "$world/events.jsonl" | tail -n +2 | jq -c "select(.tick > ${t0:-0})" > "$o/live-events.jsonl"
-  for k in $(seq "$s" "$now"); do cp "$world/reports/session-$k.md" "$o/" 2>/dev/null; done
+  for k in $(seq "$from" "$now"); do cp "$world/reports/session-$k.md" "$o/" 2>/dev/null; done
   sed "s|{WORLD}|$world|g; s|{OUT}|$o|g; s|{ID}|$id|g; s|{SINCE}|$s|g; s|{NOW}|$now|g" logos/TRIAL_FOLLOWUP.md > "$o/prompt.md"
   opus "$o/prompt.md" "$o" "Read Glob Grep Edit(/$o/followup.json) Write(/$o/followup.json) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(wc:*) Bash(git log:*) Bash(git show:*) Bash(./target/release/hollowmark prompt:*)"
   mkdir -p "$runs"; cp "$o/followup.json" "$runs/" 2>/dev/null; cp "$o/opus.log" "$runs/followup.log" 2>/dev/null
