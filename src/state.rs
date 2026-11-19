@@ -147,6 +147,9 @@ pub struct World {
     /// A far lord's tourney proclaimed, its lists where every home is nearest (loot.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tourneys: Vec<crate::loot::Tourney>,
+    /// Wounded of a far skirmish lying in the valley or borne on litters (loot.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallen: Vec<crate::loot::Fallen>,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
     /// Answers for the mailbox about submitted groups (invite code -> verdict),
     /// kept until the mailbox has them: saved with the admission itself, so a
@@ -2320,6 +2323,7 @@ impl World {
             treasures: vec![],
             fleets: vec![],
             tourneys: vec![],
+            fallen: vec![],
             wyrm: Default::default(),
             oaths: vec![],
             meetings: vec![],

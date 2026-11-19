@@ -1913,6 +1913,24 @@ pub struct LootDef {
     pub fleets: Vec<FleetDef>,
     #[serde(default)]
     pub tourneys: Vec<TourneyDef>,
+    #[serde(default)]
+    pub fallen: Vec<FallenDef>,
+}
+
+/// The wounded of a far skirmish (loot.rs): left at a place for `days`, paid for at an infirmary.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct FallenDef {
+    pub id: String,
+    /// Chance a dawn, while none lie unborne.
+    pub chance: f64,
+    pub men: (u32, u32),
+    /// Coins each pays, tended at an infirmary, and the item he gives besides.
+    pub pay: (u32, u32),
+    pub gives: String,
+    pub days: u64,
+    /// Told at dawn: {n}, {place}, {when}, {pay}, {gives}; when the last unborne die: {place}.
+    pub news: String,
+    pub gone: String,
 }
 
 /// A far lord's tourney (loot.rs): proclaimed at dawn two days ahead, fought at noon.

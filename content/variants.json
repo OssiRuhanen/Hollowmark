@@ -618,6 +618,7 @@
   {
     "id": "bare_common",
     "born": 1698,
+    "ended": "even: failed 7.6% vs plain 8.0%, idle 14.2% vs 13.9%, deeds 46.1% vs 46.6%, with others 30.2% vs 30.0% (all within 2), 1% shorter (not 5%), 3,252 decisions (session 1712); the three glosses neither help nor hurt",
     "note": "A cut of three glosses on options in nearly every day (session 1698, day median 11,730 chars, WHAT YOU CAN DO NOW 6,791): 'invent something the valley lacks, a tool, good, building or rite (not a message, order or plan; the makers may add it)', 'spread a rumour here, true or false, about anyone (1h; heard here for two days, not as yours)' and 'go with someone here as their company: you set off when they do and stand with them in a fight, till you set off alone', some 230 chars of how the verbs work, which the night's rules and the failure text keep (1 invent, 1 rumour, 7 follow in 1,400 decisions). Does the day play as well with them named bare, and shorter?",
     "replace": [[", a tool, good, building or rite (not a message, order or plan; the makers may add it)", ""], [", true or false, about anyone (1h; heard here for two days, not as yours)", ""], [": you set off when they do and stand with them in a fight, till you set off alone", ""]]
   },
@@ -715,6 +716,7 @@
     "id": "no_building_roll",
     "night": true,
     "born": 1685,
+    "ended": "even: failed 6.9% vs plain 8.4%, idle 14.1% vs 13.4%, deeds 45.8% vs 44.2% (+1.6), with others 31.5% vs 31.6% (all within 2), 1% shorter (not 5%), 624 nights, 5,799 decisions (session 1712); the roll of every kind neither helps nor hurts the plan",
     "note": "A cut (session 1685): the 'Buildings: your own (owner: you)...' line names every building kind the valley has, some 1,270 chars in Velora's night, while 40 kinds stand nowhere and the builder's own lines below list in full what they can raise and what is past them. no_old_findings (a cut of the findings line) won, 4% shorter; no_far_lists and no_rare_rolls (cuts of rolls) won before it. Does the night plan building as well without the roll of every kind?",
     "cut": ["Buildings: your own"]
   },
@@ -723,6 +725,7 @@
     "night": true,
     "born": 1685,
     "show": ["stations_afar"],
+    "ended": "even (mixed): deeds 47.6% vs plain 44.2% (+3.4), failed 8.3% vs 8.4%, idle 13.6% vs 13.4%, but with others 29.2% vs 31.6% (-2.4), 1% longer, 662 nights, 6,217 decisions (session 1712): the stations sent folk to work alone; its code taken out",
     "note": "A show (session 1685): a recipe line names its station ('; training_yard') and nothing at night says where one stands. Seraphine planned a training yard 5 nights at Spice Isle, which has no plot, and looked up 'where is an accessible existing training yard'; the failure messages tell the nearest station only after the try. One line: for the stations of one's trades' recipes within one's hand that one's home lacks, the nearest place where one stands and how far. Do fewer plan a station they cannot reach, and do more go to one that stands?"
   },
   {
@@ -739,5 +742,28 @@
     "born": 1701,
     "show": ["owed_in_hand"],
     "note": "A show (session 1701): 8 debts broke this session, the counting house finding 'none of it in the debtor's purse, pack or chest' (Raivo owed 1 valley steel, Will 1 sturgeon glue, Vittoria 5 iron ingot and 10 stone), and Raivo and Vittoria tried to give what they did not carry; the lessons the living hold are 47% about deals (promise, pay, deliver). The day's 'You OWE' line names what is owed and when, never that one lacks it. Only to debtors short of it: how much of each owed good they carry. Do fewer debts break, and do debtors make or buy what they owe sooner?"
+  },
+  {
+    "id": "deed_moves_goods",
+    "born": 1712,
+    "note": "Free (session 1712): the lessons the living hold are 45% about deals (promise, pay, deliver), 5 debts broke, 'no items named' failed twice, and talk was 110 of 1,322 choices while 12 offers were taken; the Pact's ten folk ended the session on goals of 'one agreed voluntary circuit' talked over day after day. One line above the options says what moves a deal: goods pass only by a give, offer, deliver or buy chosen after the talk. Do more deals pass from hand to hand, and fewer break?",
+    "add": "Words agreed in talk move nothing: goods and coins pass only when you choose give, offer, deliver or buy."
+  },
+  {
+    "id": "no_war_rules",
+    "night": true,
+    "born": 1712,
+    "note": "A cut (session 1712, night median some 66,500 chars): the diplomacy line runs some 2,600 chars in Jack's night, two parts of it rules that decide nothing tonight for peoples at war with nobody: how land is held and occupied (some 600 chars) and what a treaty's clauses may hold (some 800). no_building_roll (a cut of a roll) and no_roll_call ended even, no_old_findings won 4% shorter. Does the night plan as well without them?",
+    "replace": [
+      [" (a place becomes a people's when it holds 2 of their buildings and more than any other's; then only a treaty changes it. At war you occupy an enemy's land, not a home while one of them lives, by holding it 10 days with none of theirs or their allies there: your folk, minions or a standing watch post of yours hold it, and one of theirs coming starts it over, so burn their watch posts there. You rule what you occupy till peace, which gives it back unless the treaty asks it of them; taking the home of a people none of whose folk lives ends them, and its stores and treasury are yours)", ""],
+      [" A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep, and a union, by which two peoples become one, the smaller folding into the larger with its folk, store, lands and home; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", ""]
+    ]
+  },
+  {
+    "id": "site_goods_lie",
+    "night": true,
+    "born": 1712,
+    "show": ["site_goods_lie"],
+    "note": "A show (session 1712): the night names what one's people's works under construction want ('black_pyramid ... wants 554 stone; well ... wants 65 stone') and never where it lies: the Pact held 74 stone while 271 lay at the Ember Caldera and 114 at the Ashen Ruins, its builders' unfinished work wanted 1,398 stone, and ten of its folk walked circuits round Bloodbriar. One line under the works: for each good they want, the three places holding the most of it to gather now (20 or more), with how far. Do more fetch what their works want, and do works rise sooner?"
   }
 ]

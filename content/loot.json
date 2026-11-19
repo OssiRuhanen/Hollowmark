@@ -28,6 +28,11 @@
     { "id": "march_tourney", "chance": 0.05, "purse": [200, 600], "prize": "champions_chaplet",
       "news": "Heralds ride every road at dawn: a far lord of the marches, bored with peace beyond the hills, proclaims a tourney at {place}, the fairest ground between the valley's homes, at {when}. Whoever stands there then, of any people, awake with a weapon in hand, fights in the lists with blunted arms, no one hurt, pair by pair till one is left; the champion takes his purse of {purse} coins and {prize}, and fame for their people." }
   ],
+  "fallen": [
+    { "id": "march_wounded", "chance": 0.07, "men": [3, 8], "pay": [30, 80], "gives": "lance_bond", "days": 3,
+      "news": "Crows circle {place} at dawn: a far lord's riders met reavers beyond the hills, fled through the valley, and left {n} of their wounded men-at-arms lying at {place}. They will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has from his lord {pay} coins for each and from the man himself {gives}: sworn at an inn, his sword serves the one who carried him.",
+      "gone": "The last of the far lord's wounded at {place} die where they lay, unborne, and the crows come down." }
+  ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
       "wants": ["mead", "ale", "wassail", "berserker_mead", "blackblood_ale", "troll_draught", "spider_cord", "fang_charm", "basilisk_tears", "drakefire_pot", "honeycomb", "cheese", "salt_fish", "candle", "salve", "grave_ash", "jerky"],

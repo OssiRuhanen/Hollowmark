@@ -2809,21 +2809,21 @@ pub fn trying(world: &World, content: &Content, c: &Character, night: bool, feat
     variant(world, content, &c.id, night).is_some_and(|v| v.show.iter().any(|s| s == feature))
 }
 
-/// Night show on trial: where the nearest standing station is for one's trades' recipes when none
-/// stands at home. Seraphine planned a training yard 5 nights (session 1685) and looked up "where is
-/// an accessible existing training yard"; the recipes say "; training_yard" and nothing says where.
-fn stations_afar(world: &World, content: &Content, c: &Character, best: &[&String]) -> String {
-    let home = world.factions.get(&c.faction).map_or(c.place.as_str(), |f| f.home.as_str());
-    let at = |pid: &str, st: &str| world.places.get(pid).is_some_and(|p| p.buildings.iter().any(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st)));
-    let stations: std::collections::BTreeSet<&str> = content.recipes.values()
-        .filter(|r| best.contains(&&r.skill) && r.min_skill <= actions::skill_level(c, &r.skill) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
-        .filter_map(|r| r.station.as_deref()).filter(|st| !at(home, st)).collect();
+/// Night show on trial: where most of each good one's people's works lack lies to gather now. The
+/// Pact's black pyramid wanted 554 stone and its well 65 with 74 in store, while 271 lay at the
+/// Ember Caldera and 114 at the Ashen Ruins (session 1712); the night names the wants, not where.
+fn site_goods_lie(world: &World, c: &Character, sites: &[&crate::state::Site]) -> String {
+    let wants: std::collections::BTreeSet<&String> = sites.iter().flat_map(|x| x.needed.keys()).collect();
     let hours = world.distances(&c.place, &c.id);
-    let mut near: Vec<(u64, &str, &str)> = stations.iter().filter_map(|st| world.places.iter().filter(|(pid, _)| at(pid, st))
-        .filter_map(|(pid, p)| Some((*hours.get(pid)?, *st, p.name.as_str()))).min()).collect();
-    near.sort();
-    if near.is_empty() { return String::new() }
-    format!("Stations for your trades that your home lacks, nearest standing: {}.\n", near.iter().take(5).map(|(h, st, p)| format!("{st} at {p} ({h}h)")).collect::<Vec<_>>().join(", "))
+    let lines: Vec<String> = wants.into_iter().filter_map(|k| {
+        let mut at: Vec<(u32, &str, u64)> = world.places.iter().filter(|(_, p)| !p.hidden)
+            .filter_map(|(pid, p)| Some((p.resources.iter().filter(|r| &r.def.item == k && r.building.is_none()).map(|r| r.def.stock as u32).sum::<u32>(), p.name.as_str(), *hours.get(pid)?)))
+            .filter(|(n, _, _)| *n >= 20).collect();
+        at.sort_by(|a, b| b.0.cmp(&a.0));
+        (!at.is_empty()).then(|| format!("{k}: {}", at.iter().take(3).map(|(n, p, h)| format!("{n} at {p} ({h}h)")).collect::<Vec<_>>().join(", ")))
+    }).collect();
+    if lines.is_empty() { return String::new() }
+    format!("Where the most of what your works want lies to gather now: {}.\n", lines.join("; "))
 }
 
 /// The system text and prompt as a variant has them.
@@ -2990,9 +2990,6 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     if !by_name.is_empty() {
         let _ = writeln!(s, "Your trades' work (the day shows each one's inputs where you can make it): {}.", by_name.iter().map(|(k, v)| format!("{k}: {}", v.join(", "))).collect::<Vec<_>>().join("; "));
-    }
-    if trying(world, content, c, true, "stations_afar") {
-        s.push_str(&stations_afar(world, content, c, &best));
     }
     if !beyond.is_empty() {
         let _ = writeln!(s, "Master work beyond your hand yet: {}.", beyond.join(", "));
@@ -3546,6 +3543,10 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         .collect();
     if !sites.is_empty() {
         let _ = writeln!(s, "Your people's works under construction: {}.", sites.join("; "));
+        if trying(world, content, c, true, "site_goods_lie") {
+            let mine: Vec<&crate::state::Site> = world.places.values().flat_map(|p| &p.sites).filter(|x| x.faction.as_deref() == Some(&c.faction) || x.started_by == c.id).collect();
+            s.push_str(&site_goods_lie(world, c, &mine));
+        }
         // The Crimson Pact's forge waited all session on 4 iron ore and 33 stone, each member
         // asking another to fetch them unpaid, while 19,756 coins sat in their treasury and its
         // purse held none (session 576; the Pact asked to work more together toward common goals).
