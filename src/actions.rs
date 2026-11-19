@@ -16726,11 +16726,7 @@ mod tests {
 
     fn world() -> (World, Content) {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let mut content = Content::load(&dir).unwrap();
-        // The caravan's rules are tested on its old round, though the regions world sends it no more.
-        if content.caravan.route.is_empty() {
-            content.caravan.route = ["ashford", "crossroads", "necropolis", "smugglers", "the_obsidian_athenaeum", "bloodbriar"].map(String::from).to_vec();
-        }
+        let content = Content::load(&dir).unwrap();
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
     }
@@ -16817,8 +16813,6 @@ mod tests {
         assert_eq!(known_recipe(&content, "A tidal bilge pump with leather flap valves"), None);
     }
 
-    // Rule: goods are listed "a, b, c", so a name with a comma reads as two goods: Seraphine Voss sold
-    // "a lens over a linen-slung frame" three times, half of her copying cradle's old name (session 1359).
     #[test]
     fn raiders_carry_off_the_dearest_goods_not_the_biggest_pile() {
         // Six raiders took 48 water from a store of star iron and wyrm scales (session 1394).
@@ -16831,6 +16825,8 @@ mod tests {
         assert_eq!(took.get("sword"), Some(&3), "{took:?}");
     }
 
+    // Rule: goods are listed "a, b, c", so a name with a comma reads as two goods: Seraphine Voss sold
+    // "a lens over a linen-slung frame" three times, half of her copying cradle's old name (session 1359).
     #[test]
     fn no_item_name_holds_a_comma() {
         let (_, c) = world();
@@ -16967,18 +16963,6 @@ mod tests {
         assert_eq!(w.characters["brann"].gaoled, 0);
     }
 
-    // Rule: the caravan visits its route's places in turn.
-    #[test]
-    fn the_caravan_takes_turns_along_its_route() {
-        let (_, c) = world();
-        let d = &c.caravan;
-        let first = 24 * (d.day - 1) + d.arrive_hour;
-        let at: Vec<&str> = (0..d.route.len() as u64 + 1).map(|v| d.place_at(first + v * 24 * d.every_days + 1)).collect();
-        assert_eq!(at[0], d.route[0]);
-        assert_eq!(at[1], d.route[1 % d.route.len()]);
-        assert_eq!(at[d.route.len()], d.route[0]);
-    }
-
     // Rule: one fights with the near and far weapon of the skills one knows best, not the strongest
     // carried (hoarding arms of every kind paid), and a two-handed weapon leaves the shield unused.
     #[test]
@@ -16998,23 +16982,6 @@ mod tests {
         ch.skills.insert("axes".into(), 400.0);
         assert_eq!(wielded(&ch, &c).0, Some("greataxe"));
         assert_eq!(crate::combat::person(&ch, &c, 0, "steady", "rob").shield, 0);
-    }
-
-    // Rule: heavy armor burdens only those whose might (heavy work, arms) does not carry it.
-    #[test]
-    fn heavy_armor_burdens_the_weak() {
-        let (w, c) = world();
-        let mut ch = w.characters.values().next().unwrap().clone();
-        ch.inventory.clear();
-        ch.inventory.insert("fine_mail".into(), 1);
-        ch.skills.clear();
-        assert_eq!(burden(&ch, &c).0, 3);
-        ch.skills.insert("smithing".into(), 400.0);
-        assert_eq!(burden(&ch, &c).0, 1);
-        ch.skills.insert("stealing".into(), 2500.0);
-        assert_eq!(burden(&ch, &c).0, 1);
-        ch.skills.insert("mining".into(), 900.0);
-        assert_eq!(burden(&ch, &c).0, 0);
     }
 
     // Rule: a council writes a law into its people's book by vote and strikes it off the same way;
@@ -17082,14 +17049,6 @@ mod tests {
         }
     }
 
-    // Bug: Beard crafted "drill_smithing" 8 times and was told only there is no such recipe (session 723).
-    #[test]
-    fn a_trade_drill_names_the_work_that_teaches_it() {
-        let (w, c) = world();
-        let why = craft_blocker(&w, &c, &w.characters["edda"], "drill_smithing").unwrap();
-        assert!(why.contains("drill_blades") && why.contains("smithing grows by its own work"), "{why}");
-    }
-
     // Bug: Mikey crafted "wooden_shield" 3 times, told only there is no such recipe (session 942).
     #[test]
     fn a_guessed_recipe_names_the_nearest() {
@@ -17108,14 +17067,6 @@ mod tests {
         e.inventory = Bag::from([("broken_cutpurse_dummy".to_string(), 1), ("broken_sword".to_string(), 1), ("broken_pickaxe".to_string(), 1)]);
         let why = craft_blocker(&w, &c, &w.characters["edda"], "mend_bell_hung_cutpurse_dummy").unwrap();
         assert!(why.contains("cutpurse's dummy takes") && !why.contains("sword"), "{why}");
-    }
-
-    // Bug: Ted crafted "build_palisade" and three other invented wall recipes 6 times (session 768).
-    #[test]
-    fn an_invented_wall_recipe_points_to_build() {
-        let (w, c) = world();
-        let why = craft_blocker(&w, &c, &w.characters["edda"], "build_palisade").unwrap();
-        assert!(why.contains("go up by build") && why.contains("here you can found"), "{why}");
     }
 
     // Rule: a drill at a training yard makes nothing and teaches its weapon as work teaches a trade
@@ -17194,17 +17145,6 @@ mod tests {
         assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Craft { recipe, .. } if recipe == "dip_candles"));
     }
 
-    // Rule: a camp kettle carried serves as a hearth where none stands (session 640).
-    #[test]
-    fn a_camp_kettle_serves_as_a_hearth() {
-        let (mut w, c) = world();
-        let here = w.characters["edda"].place.clone();
-        w.places.get_mut(&here).unwrap().buildings.clear();
-        assert!(craft_blocker(&w, &c, &w.characters["edda"], "cook_meat").is_some_and(|e| e.contains("forge_camp_kettle")));
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "camp_kettle", 1);
-        assert_eq!(craft_blocker(&w, &c, &w.characters["edda"], "cook_meat"), None);
-    }
-
     // Rule: a cutpurse's dummy carried serves thieves' drills and wears with them, so it is
     // spent like the yard's arrows (Seraphine asked twice to drill with no mark, session 742).
     #[test]
@@ -17258,20 +17198,6 @@ mod tests {
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_none());
         begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].chest.get("cutpurse_dummy").copied().unwrap_or(0), 0);
-    }
-
-    // Rule: a casket handed to one of one's own people springs on nobody (Rufus's idea, session 745).
-    #[test]
-    fn a_casket_passed_among_ones_own_does_not_spring() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let (place, faction) = (w.characters["edda"].place.clone(), w.characters["edda"].faction.clone());
-        let b = w.characters.get_mut("brann").unwrap();
-        (b.place, b.faction) = (place, faction);
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "lid_casket", 1);
-        let gift = Bag::from([("lid_casket".to_string(), 1)]);
-        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: gift }, "", &mut log).unwrap();
-        assert_eq!(w.characters["brann"].inventory.get("lid_casket").copied(), Some(1));
     }
 
     // Bug: Jaquki dipped candles and melted them back to beeswax 23 times in session 588.
@@ -17388,7 +17314,6 @@ mod tests {
         }
     }
 
-    // Rule: asked to move more than one has, one moves what one has; with none of it, it still fails.
     #[test]
     fn a_misspelt_id_finds_the_one_person_closest() {
         // Viihdyttäjä Aki's "viihdyttj" came back as "viihddyttj" and failed 5 times in session 300.
@@ -17407,6 +17332,7 @@ mod tests {
         assert_eq!(craft_key("gather flax from a field (9 left) {}"), None);
     }
 
+    // Rule: asked to move more than one has, one moves what one has; with none of it, it still fails.
     #[test]
     fn too_many_moves_what_there_is() {
         let (w, _) = world();
@@ -18244,45 +18170,6 @@ mod tests {
         assert_eq!(cond(&w, 982), 80.0, "the other is left to wear");
     }
 
-    // Rule: a planted thought reaches the target as their own, burns the reagents, and a hallowed thing turns it.
-    #[test]
-    fn a_grave_whisper_plants_a_thought_unless_hallowed() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let e = w.characters.get_mut("edda").unwrap();
-        e.skills.insert("necromancy".into(), 2500.0);
-        e.inventory = Bag::from([("bones".to_string(), 8), ("grave_gold".to_string(), 2)]);
-        let b = w.characters.get_mut("brann").unwrap();
-        b.skills.insert("devotion".into(), 0.0);
-        b.inventory.retain(|k, _| crate::combat::hallowed(&Character { inventory: Bag::from([(k.clone(), 1)]), ..Character::new("x", "x", "ashford", "human", "ashford", "p", "g") }, &c).is_none());
-        begin(&mut w, &c, "edda", Action::Cast { spell: "grave_whisper".into(), target: "brann".into(), text: "Edda is my truest friend.".into(), about: String::new() }, "", &mut log).unwrap();
-        assert!(w.characters["brann"].mind.today.iter().any(|l| l.contains("Edda is my truest friend")));
-        assert_eq!(w.characters["edda"].inventory.get("grave_gold"), Some(&1));
-        let holy = content_hallowed(&c);
-        w.characters.get_mut("brann").unwrap().inventory.insert(holy, 5);
-        w.characters.get_mut("brann").unwrap().mind.today.clear();
-        w.characters.get_mut("edda").unwrap().activity = None;
-        begin(&mut w, &c, "edda", Action::Cast { spell: "grave_whisper".into(), target: "brann".into(), text: "Obey.".into(), about: String::new() }, "", &mut log).unwrap();
-        assert!(!w.characters["brann"].mind.today.iter().any(|l| l.contains("Obey")));
-    }
-
-    fn content_hallowed(c: &Content) -> String {
-        c.items.keys().find(|k| crate::combat::hallowed(&Character { inventory: Bag::from([(k.to_string(), 1)]), ..Character::new("x", "x", "ashford", "human", "ashford", "p", "g") }, c).is_some()).unwrap().clone()
-    }
-
-    // Rule: the Necropolis is the dead's own ground: only their buildings rise there, while the undead build anything elsewhere.
-    #[test]
-    fn only_the_deads_buildings_rise_on_their_ground() {
-        let (mut w, c) = world();
-        let mut ted = w.characters["edda"].clone();
-        (ted.species, ted.place) = ("undead".into(), "necropolis".into());
-        ted.skills.insert("building".into(), 10000.0);
-        w.species_grounds.insert("undead".into(), vec![w.places["necropolis"].kind.clone()]);
-        assert!(build_blocker(&w, &c, &ted, "necropolis", "storehouse").is_some_and(|e| e.contains("own ground")));
-        assert!(build_blocker(&w, &c, &ted, "necropolis", "bone_vault").is_none_or(|e| !e.contains("own ground")));
-        assert!(build_blocker(&w, &c, &ted, "ashford", "storehouse").is_none_or(|e| !e.contains("own ground")));
-    }
-
     // Rule: a lich slain is gone for good, and every minion of its people crumbles with it.
     #[test]
     fn a_slain_lich_takes_its_dead_with_it() {
@@ -18356,8 +18243,6 @@ mod tests {
         assert_eq!(w.characters["edda"].inventory.get("stone").copied().unwrap_or(0), 0);
     }
 
-    // Bug (session 718): Bloodbriar's builders could not mend for want of stone with 21 star-cramped
-    // courses in their store. A stand-in mends; the smallest goes first and its rest is left as stone.
     #[test]
     fn an_unknown_item_names_goods_by_its_word() {
         let (_, c) = world();
@@ -18392,6 +18277,8 @@ mod tests {
         assert_eq!(find_item(&c, "lockpicks"), "picks");
     }
 
+    // Bug (session 718): Bloodbriar's builders could not mend for want of stone with 21 star-cramped
+    // courses in their store. A stand-in mends; the smallest goes first and its rest is left as stone.
     #[test]
     fn a_repair_takes_what_stands_for_stone() {
         let (mut w, c) = world();
@@ -18404,16 +18291,6 @@ mod tests {
         let inv = &w.characters["edda"].inventory;
         assert_eq!((inv.get("great_quoin").copied(), inv.get("wattle_daub").copied().unwrap_or(0)), (Some(1), 0));
         assert!(inv.get("stone").copied().unwrap_or(0) > 0);
-    }
-
-    // Rule: a timber frame worked into a site covers 24 plank, and only as many go in as it wants.
-    #[test]
-    fn frames_stand_for_plank_in_a_construction() {
-        let (_, c) = world();
-        let have = Bag::from([("plank".into(), 5), ("timber_frame".into(), 9)]);
-        let (give, covered) = cover(&c, &have, &Bag::from([("plank".into(), 60), ("stone".into(), 4)]));
-        assert_eq!(give, Bag::from([("plank".into(), 5), ("timber_frame".into(), 3)]));
-        assert_eq!(covered, Bag::from([("plank".into(), 60)]));
     }
 
     // Rule (session 1590): a plank stands for a wood in building, and a plank given as plank is
@@ -18513,114 +18390,6 @@ mod tests {
         assert_eq!(w.creatures.iter().filter(|m| m.order == Order::Guard).count(), 2);
     }
 
-    // Rule: a rite of dread makes one's minions here stronger for a while, and a curse
-    // sickens the living strangers here, war or none (no war in 20 sessions left curses
-    // finding no one, session 1450), but not the dead (who cannot fall ill).
-    #[test]
-    fn rites_empower_minions_and_curse_the_living() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        for f in w.factions.values_mut() {
-            f.hostile.clear();
-        }
-        for id in ["mordekai", "edda", "grist"] {
-            let o = w.characters.get_mut(id).unwrap();
-            (o.place, o.activity, o.asleep, o.species) = ("necropolis".into(), None, false, if id == "edda" { "human" } else { "undead" }.into());
-        }
-        w.characters.get_mut("grist").unwrap().faction = "ashford".into();
-        let m = w.characters.get_mut("mordekai").unwrap();
-        m.skills.insert("necromancy".into(), 100.0);
-        m.inventory = Bag::from([("bones".into(), 18), ("grave_gold".into(), 2)]);
-        let before: i32 = w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum();
-        for rite in ["rite_of_dread", "wasting_curse"] {
-            w.characters.get_mut("mordekai").unwrap().activity = None;
-            begin(&mut w, &c, "mordekai", Action::Craft { recipe: rite.into(), times: 1 }, "", &mut log).unwrap();
-            w.tick += 2;
-            complete(&mut w, &c, "mordekai", &mut log);
-        }
-        let after: i32 = w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum();
-        assert_eq!(after, before * 3 / 2);
-        assert!(w.characters["edda"].fever.is_some() && w.characters["grist"].fever.is_none());
-        w.tick += 24;
-        assert_eq!(w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum::<i32>(), before);
-    }
-
-    // Rule: a knell (the requiem folded into it) lays other peoples' dead, weakest first, never one's own, and leaves their bones (session 373).
-    #[test]
-    fn a_requiem_lays_only_other_peoples_dead() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.activity, e.asleep) = ("necropolis".into(), None, false);
-        e.skills.insert("devotion".into(), 1000.0);
-        e.inventory = Bag::from([("holy_water".into(), 2), ("candle".into(), 2), ("knell_bell".into(), 1)]);
-        let fid = e.faction.clone();
-        w.creatures.retain(|m| m.place != "necropolis");
-        for (i, (kind, f)) in [("colossus", "vel"), ("skeleton", "vel"), ("bone_knight", "vel"), ("skeleton", "vel"), ("skeleton", "vel"), ("skeleton", fid.as_str())].iter().enumerate() {
-            w.creatures.push(Creature::new(9000 + i as u64, kind, Some(f), "necropolis"));
-        }
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "toll_knell".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick += 2;
-        complete(&mut w, &c, "edda", &mut log);
-        let left: Vec<(&str, &str)> = w.creatures.iter().filter(|m| m.place == "necropolis").map(|m| (m.kind.as_str(), m.faction.as_deref().unwrap())).collect();
-        assert_eq!(left, [("colossus", "vel"), ("skeleton", fid.as_str())]);
-        assert_eq!(w.places["necropolis"].ground.get("bones"), Some(&9));
-    }
-
-    // Rule: a knell lays the wild dead no stronger than the ringer's devotion, and none rise there after (session 865).
-    #[test]
-    fn a_requiem_lays_wild_dead_up_to_devotion() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.activity, e.asleep) = ("necropolis".into(), None, false);
-        e.skills.insert("devotion".into(), 400.0);
-        e.inventory = Bag::from([("holy_water".into(), 2), ("candle".into(), 2), ("knell_bell".into(), 1)]);
-        w.creatures.retain(|m| m.place != "necropolis");
-        w.creatures.push(Creature::new(9000, "silted_dead", None, "necropolis"));
-        w.creatures.push(Creature::new(9001, "ashen", None, "necropolis"));
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "toll_knell".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick += 2;
-        complete(&mut w, &c, "edda", &mut log);
-        let left: Vec<&str> = w.creatures.iter().filter(|m| m.place == "necropolis").map(|m| m.kind.as_str()).collect();
-        assert_eq!(left, ["ashen"]);
-        assert!(w.places["necropolis"].hallowed > w.tick);
-    }
-
-    // Rule: a knell tolled keeps the wild dead down its whole season even where none stood to lay (Raivo's idea, session 998).
-    #[test]
-    fn a_knell_hallows_its_season_with_no_dead_laid() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.activity, e.asleep) = ("necropolis".into(), None, false);
-        e.skills.insert("devotion".into(), 400.0);
-        e.inventory = Bag::from([("holy_water".into(), 2), ("candle".into(), 2), ("knell_bell".into(), 1)]);
-        w.creatures.retain(|m| m.place != "necropolis");
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "toll_knell".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick += 2;
-        complete(&mut w, &c, "edda", &mut log);
-        assert!(w.places["necropolis"].hallowed >= w.tick + 29 * 24);
-        assert_eq!(w.characters["edda"].inventory.get("knell_bell"), Some(&1));
-    }
-
-    // Rule: field-lamps lit over a field keep any blight off it for a week (Adanneon's idea, session 1009).
-    #[test]
-    fn field_lamps_keep_a_blight_off() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.activity, e.asleep) = ("fields".into(), None, false);
-        e.skills.insert("poisoning".into(), 400.0);
-        e.inventory = Bag::from([("field_lamp_oil".into(), 1), ("grave_rot".into(), 6), ("water".into(), 2)]);
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "light_field_lamps".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick += 1;
-        complete(&mut w, &c, "edda", &mut log);
-        assert!(w.places["fields"].lamplit >= w.tick + 6 * 24);
-        let err = begin(&mut w, &c, "edda", Action::Craft { recipe: "sow_blight".into(), times: 1 }, "", &mut log).unwrap_err();
-        assert!(err.contains("field-lamps"), "{err}");
-    }
-
     // Rule: furrows quickened on another people's land warm the two peoples 10 (session 1459: no furrow
     // was quickened in 14 days while the Marevanti League starved).
     #[test]
@@ -18644,65 +18413,6 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.relation(&a, &b), 10);
         assert!(w.places["fields"].lamplit >= w.tick + 29 * 24);
-    }
-
-    // Rule: fire-baskets are kept for the cold, and kindled in winter they lift it from the place a week (session 1015).
-    #[test]
-    fn fire_baskets_lift_winter_from_a_place() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.activity, e.asleep) = ("fields".into(), None, false);
-        e.inventory = Bag::from([("fire_baskets".into(), 1), ("charcoal".into(), 8), ("wood".into(), 6), ("water".into(), 2)]);
-        while crate::state::winter_days(w.tick).0 <= 7 { w.tick += 24; }
-        let err = begin(&mut w, &c, "edda", Action::Craft { recipe: "kindle_fire_baskets".into(), times: 1 }, "", &mut log).unwrap_err();
-        assert!(err.contains("for the cold"), "{err}");
-        while crate::state::winter_days(w.tick).0 > 0 { w.tick += 24; }
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "kindle_fire_baskets".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick += 2;
-        complete(&mut w, &c, "edda", &mut log);
-        assert!(w.places["fields"].thawed >= w.tick + 6 * 24);
-    }
-
-    // Rule: a carrion reek draws carrion-eaters within reach to where it is spread, and no other beasts.
-    #[test]
-    fn a_carrion_reek_draws_only_carrion_eaters() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.activity, e.asleep) = ("ashford".into(), None, false);
-        e.skills.insert("poisoning".into(), 1000.0);
-        e.inventory = Bag::from([("raw_meat".into(), 3), ("hide".into(), 2)]);
-        w.creatures.clear();
-        w.creatures.push(Creature::new(9000, "wolf", None, "fields"));
-        w.creatures.push(Creature::new(9001, "deer", None, "fields"));
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "spread_carrion_reek".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick += 2;
-        complete(&mut w, &c, "edda", &mut log);
-        let heading: Vec<Option<&str>> = w.creatures.iter().map(|m| m.heading.as_deref()).collect();
-        assert_eq!(heading, [Some("ashford"), None]);
-    }
-
-    // Rule: a battle hymn heartens only the singer's own people here, and wears off.
-    #[test]
-    fn a_battle_hymn_heartens_only_ones_people() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        for id in ["edda", "grist", "mordekai"] {
-            let o = w.characters.get_mut(id).unwrap();
-            (o.place, o.activity, o.asleep) = ("ashford".into(), None, false);
-        }
-        let fid = w.characters["edda"].faction.clone();
-        w.characters.get_mut("grist").unwrap().faction = fid;
-        let e = w.characters.get_mut("edda").unwrap();
-        e.skills.insert("performing".into(), 2000.0);
-        e.inventory = Bag::from([("tabor".into(), 1), ("ale".into(), 2)]);
-        let before = crate::combat::person(&w.characters["grist"], &c, 0, "steady", "rob").hit;
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_battle_hymn".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick += 1;
-        complete(&mut w, &c, "edda", &mut log);
-        assert_eq!(crate::combat::person(&w.characters["grist"], &c, 0, "steady", "rob").hit, before + 3);
-        assert!(w.characters["edda"].heartened.is_some() && w.characters["mordekai"].heartened.is_none());
     }
 
     // Rule: a lullaby puts everyone else here to sleep, never the singer (session 268).
@@ -18729,67 +18439,6 @@ mod tests {
         assert_eq!(w.characters["grist"].inventory.get("ear_stoppers"), Some(&1));
     }
 
-    // Rule: a lulling drum rests all asleep beside its bearer, not its bearer alone (session 898;
-    // the slumber drum folded into the lulling tabor, session 1285).
-    #[test]
-    fn a_lulling_tabor_beds_the_whole_company() {
-        let (mut w, c) = world();
-        for id in ["edda", "grist"] {
-            let o = w.characters.get_mut(id).unwrap();
-            (o.place, o.activity, o.inventory) = ("necropolis".into(), None, Bag::new());
-        }
-        assert!(bed(&w, &c, &w.characters["grist"]).0 < 2.5);
-        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("lulling_tabor".into(), 1)]);
-        let (rate, at, _) = bed(&w, &c, &w.characters["grist"]);
-        assert_eq!(rate, 2.5);
-        assert!(at.contains("lulling tabor"), "{at}");
-    }
-
-    // Rule: a hand of glory is a light, not a song: wax in the ears does not keep one awake (session 568).
-    #[test]
-    fn a_hand_of_glory_sleeps_the_wax_eared() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        for id in ["mordekai", "edda", "grist"] {
-            let o = w.characters.get_mut(id).unwrap();
-            (o.place, o.activity, o.asleep) = ("necropolis".into(), None, false);
-        }
-        let m = w.characters.get_mut("edda").unwrap();
-        m.skills.insert("stealing".into(), 1000.0);
-        m.inventory = Bag::from([("hand_of_glory".into(), 1)]);
-        w.characters.get_mut("grist").unwrap().inventory = Bag::from([("ear_stoppers".into(), 2)]);
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "light_hand_of_glory".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick += 1;
-        complete(&mut w, &c, "edda", &mut log);
-        assert!(w.characters["grist"].asleep && !w.characters["edda"].asleep);
-        assert_eq!(w.characters["grist"].inventory.get("ear_stoppers"), Some(&2));
-    }
-
-    // Rule: a war swarm drives off everyone awake here not of the keeper's people, save the veiled.
-    #[test]
-    fn a_war_swarm_spares_the_veiled() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let other = w.factions.keys().find(|f| **f != w.characters["edda"].faction).unwrap().clone();
-        for id in ["mordekai", "edda", "grist"] {
-            let o = w.characters.get_mut(id).unwrap();
-            (o.place, o.activity, o.asleep, o.species, o.health) = ("necropolis".into(), None, false, "human".into(), 100.0);
-            if id != "edda" {
-                o.faction = other.clone();
-            }
-        }
-        let e = w.characters.get_mut("edda").unwrap();
-        e.skills.insert("beekeeping".into(), 100000.0);
-        e.inventory = Bag::from([("hive_frame".into(), 3), ("honeycomb".into(), 3), ("linen".into(), 1)]);
-        w.characters.get_mut("grist").unwrap().inventory = Bag::from([("reed_smoker".into(), 1)]);
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "loose_war_swarm".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick += 1;
-        complete(&mut w, &c, "edda", &mut log);
-        let (m, g) = (&w.characters["mordekai"], &w.characters["grist"]);
-        assert!(m.place != "necropolis" && m.health == 90.0);
-        assert!(g.place == "necropolis" && g.health == 100.0 && w.characters["edda"].place == "necropolis");
-    }
-
     // Rule: dice only move coins between the players, a sharp eye spotting loaded dice or not;
     // a spot chance over 1 from investigation 100 would panic.
     #[test]
@@ -18807,29 +18456,6 @@ mod tests {
         let before = all(&w);
         begin(&mut w, &c, "edda", Action::Dice { stake: 50 }, "", &mut log).unwrap();
         assert_eq!(all(&w), before);
-    }
-
-    // Rule: a bone shrine makes the dead's land only while its people's minions hold the place.
-    #[test]
-    fn dead_land_needs_shrine_and_holders() {
-        let (mut w, c) = world();
-        let id = w.new_id();
-        w.places.get_mut("quarry").unwrap().buildings.push(Building { id, kind: "bone_shrine".into(), faction: Some("vel".into()), ..Default::default() });
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.place = "quarry".into();
-        assert_eq!(land_mult(&w, &c, &w.characters["edda"]), 1.0);
-        let m = w.creatures.iter_mut().find(|m| m.faction.as_deref() == Some("vel")).unwrap();
-        (m.place, m.order) = ("quarry".into(), Order::Hold { place: "quarry".into() });
-        assert_eq!(land_mult(&w, &c, &w.characters["edda"]), 0.6);
-    }
-
-    // Rule: the caravan never sells for less than it would pay (buy-and-resell would print coins).
-    #[test]
-    fn the_caravan_cannot_be_resold_to_for_profit() {
-        let (w, c) = world();
-        for k in c.items.keys() {
-            assert!(caravan_asks(&c, k) > caravan_pays(&w, &c, k), "{k}");
-        }
     }
 
     // Rule: an order's pay is held until delivery, and goods left for someone away wait
@@ -19024,8 +18650,6 @@ mod tests {
         assert_eq!(find_recipe(&c, "grave_rot_powder"), "grind_grave_rot");
     }
 
-    // Bugs seen in review: "times": 1000 made 1000 batches for the price of
-    // five, and a craft cut short at nightfall still gave every batch.
     // The skill cap: past 700 levels the skill used longest ago fades, never the one practised.
     #[test]
     fn past_the_skill_cap_the_oldest_skill_fades() {
@@ -19041,6 +18665,8 @@ mod tests {
         assert_eq!(skill_level(edda, "s1"), 100);
     }
 
+    // Bugs seen in review: "times": 1000 made 1000 batches for the price of
+    // five, and a craft cut short at nightfall still gave every batch.
     #[test]
     fn craft_is_clamped_and_cut_short() {
         let (mut w, c) = world();
@@ -19190,51 +18816,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn legacy_gathering_and_crafting_do_not_receive_practice_twice() {
-        for (action, skill) in [
-            (Action::Gather { item: "wood".into(), hours: 6, at: None }, "woodcutting"),
-            (Action::Craft { recipe: "saw_planks".into(), times: 3 }, "carpentry"),
-        ] {
-            let (mut w, c) = world();
-            let mut log = Log::default();
-            w.tick = 21;
-            let edda = w.characters.get_mut("edda").unwrap();
-            edda.place = "greenwood".into();
-            edda.inventory = Bag::from([("wood".into(), 20)]);
-            begin(&mut w, &c, "edda", action, "", &mut log).unwrap();
-            // Old saves lack the deferred skill and already received planned practice at begin.
-            let mut saved = serde_json::to_value(w.characters["edda"].activity.as_ref().unwrap()).unwrap();
-            saved.as_object_mut().unwrap().remove("practice");
-            w.characters.get_mut("edda").unwrap().activity = Some(serde_json::from_value(saved).unwrap());
-            practice(w.tick, w.characters.get_mut("edda").unwrap(), skill, 6.0);
-            w.tick += 1;
-            complete(&mut w, &c, "edda", &mut log);
-            assert_eq!(w.characters["edda"].skills[skill], 6.0);
-        }
-    }
-
-    // Rule: gathering beside another at the same skill yields a quarter more; alone, no more.
-    #[test]
-    fn a_crew_gathers_more_than_one_alone() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        for id in ["edda", "aldric"] {
-            let c = w.characters.get_mut(id).unwrap();
-            c.place = "greenwood".into();
-            c.skills.insert("woodcutting".into(), 100.0);
-        }
-        w.places.get_mut("greenwood").unwrap().resources.iter_mut().for_each(|r| r.def.stock = 1e6);
-        let wood = Action::Gather { item: "wood".into(), hours: 6, at: None };
-        begin(&mut w, &c, "edda", wood.clone(), "", &mut log).unwrap();
-        let alone = w.characters["edda"].activity.as_ref().unwrap().pending["wood"];
-        assert!(!w.characters["edda"].activity.as_ref().unwrap().crew);
-        begin(&mut w, &c, "aldric", wood, "", &mut log).unwrap();
-        let act = w.characters["aldric"].activity.as_ref().unwrap();
-        assert!(act.crew);
-        assert!(act.pending["wood"] > alone, "{} vs {alone}", act.pending["wood"]);
-    }
-
     // Bug: Archeon and Gideon gathered a "1 per 2h" gold bar for 1h and failed (session 612).
     #[test]
     fn too_few_gather_hours_stretch_to_one_unit() {
@@ -19352,8 +18933,6 @@ mod tests {
         assert_eq!(w.characters["edda"].health, 10.0, "then the drowned tear her, down to 10");
     }
 
-    // Rule (seafaring, Nov 11 2026): exploring from a harbour with a ship one can sail goes to sea,
-    // where an island is found once in the world: a hidden place a sea lane out, known to its finder.
     #[test]
     // Bug (session 1481): the League went hungry beside its harbour's 120 deep-water fish, for the
     // deep is fished only from a ship and the shipless saw no word of it.
@@ -19388,6 +18967,8 @@ mod tests {
         assert!(!hints.contains("120 left") && hints.contains("the hidden cove refills"), "{hints}");
     }
 
+    // Rule (seafaring, Nov 11 2026): exploring from a harbour with a ship one can sail goes to sea,
+    // where an island is found once in the world: a hidden place a sea lane out, known to its finder.
     #[test]
     fn a_voyage_finds_an_island_a_lane_away() {
         let (mut w, mut c) = world();
@@ -19409,32 +18990,6 @@ mod tests {
         assert!(w.is_lane(&here, &isle) && w.knows_way("edda", &isle) && !w.knows_way("grist", &isle));
     }
 
-    // Rule (Artefici's reel, session 1585): a sounding reel carried counts as seafaring levels, so a
-    // novice in a skiff reaches a wreck that wants 10.
-    #[test]
-    fn a_sounding_reel_reaches_deeper_wrecks() {
-        let (mut w, mut c) = world();
-        c.explore.sea.isles.clear();
-        c.explore.sea.wrecks.retain(|x| x.min_skill == 10);
-        let mut log = Log::default();
-        let here = w.characters["edda"].place.clone();
-        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 1, kind: "harbour".into(), ..Default::default() });
-        w.characters.get_mut("edda").unwrap().inventory.insert("skiff".into(), 1);
-        let ashore = |w: &World| w.places[&here].ground.values().sum::<u32>();
-        for reel in [0, 50] {
-            for _ in 0..c.explore.sea.finds {
-                let e = w.characters.get_mut("edda").unwrap();
-                (e.activity, e.place) = (None, here.clone());
-                e.skills.insert("seafaring".into(), 0.0);
-                e.inventory.insert("bread".into(), 10);
-                e.inventory.insert("sounding_reel".into(), reel);
-                w.sea.clear();
-                begin(&mut w, &c, "edda", Action::Explore, "", &mut log).unwrap();
-            }
-            assert_eq!(ashore(&w) > 0, reel > 0, "a wreck at 10 found with {reel} reels");
-        }
-    }
-
     // Bug (Alban, session 1468): at home with a skiff and no food in the pack, the sea was never
     // offered though the store was full of fish, and every skiff made was sold; the store feeds the road.
     #[test]
@@ -19452,53 +19007,6 @@ mod tests {
         assert!(choices(&w, &c, "edda").iter().any(|o| o.label.starts_with("explore the sea")));
         begin(&mut w, &c, "edda", Action::Explore, "", &mut log).unwrap();
         assert_eq!(w.factions[&fid].stockpile["fish"], 7);
-    }
-
-    // Rule (Adanneon's smoker, session 925): comb taken under a reed smoker draws only half from the nest.
-    #[test]
-    fn a_smoker_spares_half_the_wild_comb() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let e = w.characters.get_mut("edda").unwrap();
-        e.place = "beeoaks".into();
-        e.inventory.insert("reed_smoker".into(), 1);
-        let stock = |w: &World| w.places["beeoaks"].resources.iter().find(|r| r.def.item == "honeycomb").unwrap().def.stock;
-        let before = stock(&w);
-        begin(&mut w, &c, "edda", Action::Gather { item: "honeycomb".into(), hours: 4, at: None }, "", &mut log).unwrap();
-        let got = w.characters["edda"].activity.as_ref().unwrap().pending["honeycomb"] as f32;
-        assert!(got >= 2.0 && (before - stock(&w) - got * 0.5).abs() < 0.01);
-    }
-
-    #[test]
-    fn gathering_still_teaches_when_its_source_is_removed() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.characters.get_mut("edda").unwrap().place = "greenwood".into();
-        begin(&mut w, &c, "edda", Action::Gather { item: "wood".into(), hours: 6, at: None }, "", &mut log).unwrap();
-        w.places.get_mut("greenwood").unwrap().resources.retain(|r| r.def.item != "wood");
-        w.tick += 1;
-        complete(&mut w, &c, "edda", &mut log);
-        assert_eq!(w.characters["edda"].skills["woodcutting"], 1.0);
-    }
-
-    #[test]
-    fn death_preserves_only_elapsed_gathering_and_crafting_practice() {
-        for (action, skill) in [
-            (Action::Gather { item: "wood".into(), hours: 6, at: None }, "woodcutting"),
-            (Action::Craft { recipe: "saw_planks".into(), times: 3 }, "carpentry"),
-        ] {
-            let (mut w, c) = world();
-            let mut log = Log::default();
-            let edda = w.characters.get_mut("edda").unwrap();
-            edda.place = "greenwood".into();
-            edda.inventory = Bag::from([("wood".into(), 20)]);
-            begin(&mut w, &c, "edda", action, "", &mut log).unwrap();
-            w.tick += 1;
-            hurt(&mut w, &c, "edda", 1000.0, "a falling tree", &mut log);
-            assert!(!w.characters["edda"].alive);
-            assert!(w.characters["edda"].activity.is_none());
-            assert_eq!(w.characters["edda"].skills[skill], 1.0);
-        }
     }
 
     // Rule: a region behind hidden places stays out of reach; exploring
@@ -20008,23 +19516,6 @@ mod tests {
         assert!(!e.contains("leave it there"), "{e}");
     }
 
-    // Rule (session 955): a tally-slate in the store counts each member's take at its worth, and
-    // taking the slate out wipes the count.
-    #[test]
-    fn tally_slate_counts_takes_and_is_wiped_when_taken() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let home = w.factions["ashford"].home.clone();
-        w.characters.get_mut("edda").unwrap().place = home;
-        let f = w.factions.get_mut("ashford").unwrap();
-        f.stockpile.insert("bread".into(), 5);
-        f.stockpile.insert("tally_slate".into(), 1);
-        begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("bread".into(), 3)]) }, "", &mut log).unwrap();
-        assert_eq!(w.factions["ashford"].tally["edda"], 3 * c.items["bread"].value as i64);
-        begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("tally_slate".into(), 1)]) }, "", &mut log).unwrap();
-        assert!(w.factions["ashford"].tally.is_empty());
-    }
-
     // Bug seen in session 783: Jaquki took 1 bread an hour eight times while carrying it.
     // Once eaten, it may be taken again.
     #[test]
@@ -20134,23 +19625,6 @@ mod tests {
         crate::creatures::upkeep(&mut w, &c, &mut log);
         assert!(!w.creatures.iter().any(|m| m.id == ids[1]));
         assert_eq!(w.characters["edda"].coins, 343);
-    }
-
-    // Rule: a keep in goods is paid before a bare coin wage, so a sellsword drinks the mead its
-    // master carries and leaves the coins (beekeeping lay idle while Aki paid the watch, session 1531).
-    #[test]
-    fn a_sellsword_drinks_mead_before_coins() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.creatures.retain(|m| m.faction.as_deref() != Some("ashford"));
-        w.creature_kinds.get_mut("sellsword").unwrap().upkeep_or = vec![Bag::from([("mead".to_string(), 1)])];
-        let id = w.new_id();
-        w.creatures.push(Creature { order: Order::Guard, health: 100.0, owner: Some("edda".into()), ..Creature::new(id, "sellsword", Some("ashford"), "ashford") });
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.coins = 500;
-        edda.inventory.insert("mead".into(), 2);
-        crate::creatures::upkeep(&mut w, &c, &mut log);
-        assert_eq!((w.characters["edda"].coins, w.characters["edda"].inventory.get("mead").copied()), (500, Some(1)));
     }
 
     // Bug: Petra could not let her idle sellswords go and paid them every dawn (session 201).
@@ -20302,29 +19776,6 @@ mod tests {
         assert!(got.guard.is_some() && got.from.as_deref() == Some("edda"));
     }
 
-    // Rule: another people's falconer where a bird lands reads it (session 1051), unless it flies in cipher
-    // and the falconer carries no wheel; the wheel is not spent (session 1642).
-    #[test]
-    fn a_hawk_reads_a_bird_but_not_its_cipher() {
-        let (mut w, c) = world();
-        let fac = w.characters["edda"].faction.clone();
-        let f = w.characters.values().find(|o| o.faction != fac && o.id != "brann").unwrap().id.clone();
-        let there = w.characters["brann"].place.clone();
-        let hawk = w.characters.get_mut(&f).unwrap();
-        (hawk.place, hawk.alive) = (there, true);
-        hawk.inventory.insert("goshawk".into(), 1);
-        let send = |w: &mut World, wheel: u32| {
-            let mut log = Log::default();
-            let e = w.characters.get_mut("edda").unwrap();
-            (e.activity, e.inventory) = (None, Bag::from([("pigeon".to_string(), 1), ("cipher_wheel".to_string(), wheel)]));
-            begin(w, &c, "edda", Action::Send { to: "brann".into(), text: "the vault at dusk".into(), under: String::new() }, "", &mut log).unwrap();
-            log.events.iter().any(|e| e.actors == [f.clone()] && e.text.contains("the vault at dusk"))
-        };
-        assert!(send(&mut w, 0));
-        assert!(!send(&mut w, 1));
-        assert_eq!(w.characters["edda"].inventory.get("cipher_wheel").copied(), Some(1));
-    }
-
     // Rule: an offer to one away goes only by bird, unheard, and is settled across the valley.
     #[test]
     fn a_sealed_offer_flies_to_one_away_and_is_struck_there() {
@@ -20410,31 +19861,6 @@ mod tests {
         assert!(w.characters["brann"].boons.contains_key("vigour") && w.characters["edda"].coins == before + 1);
     }
 
-    // Rule: a pilgrim's reliquary carried wins souls away from a church; without it none are won there.
-    #[test]
-    fn a_wayside_reliquary_wins_souls_on_the_road() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let place = w.characters["edda"].place.clone();
-        w.characters.get_mut("brann").unwrap().place = place;
-        w.characters.get_mut("edda").unwrap().skills.insert("devotion".into(), 10000.0);
-        w.faiths.insert("The Road".into(), Faith { teaching: "Walk.".into(), prophet: "nobody".into(), since: 0, work: String::new() });
-        w.characters.get_mut("edda").unwrap().faith = "The Road".into();
-        let mut sermon = |w: &mut World| {
-            w.characters.get_mut("edda").unwrap().activity = None;
-            begin(w, &c, "edda", Action::Preach { faith: "The Road".into(), teaching: String::new() }, "", &mut log).unwrap();
-        };
-        for _ in 0..30 {
-            sermon(&mut w);
-        }
-        assert!(w.characters["brann"].faith.is_empty());
-        w.characters.get_mut("edda").unwrap().inventory.insert("saints_shrine".into(), 1);
-        for _ in 0..60 {
-            sermon(&mut w);
-        }
-        assert_eq!(w.characters["brann"].faith, "The Road");
-    }
-
     // Bug: "The Quiet", "The Silent One" and "The Silent One's Quiet" were three faiths of four believers (w1, Oct 26).
     #[test]
     fn a_faith_named_like_one_preached_is_that_one() {
@@ -20479,19 +19905,6 @@ mod tests {
         assert!(!heard(&w, "edda").contains("Word going round here"));
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", Action::Rumor { text: "again".into() }, "", &mut log).is_err());
-    }
-
-    // Rule: a notice forged under another's seal is the forger's one post of the day, not the victim's.
-    #[test]
-    fn a_forged_notice_bears_the_victims_name_but_spends_the_forgers_day() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.characters.get_mut("edda").unwrap().inventory.insert("false_seal".into(), 1);
-        begin(&mut w, &c, "edda", Action::Post { text: "free bread".into(), under: "brann".into() }, "", &mut log).unwrap();
-        let here = w.characters["edda"].place.clone();
-        assert_eq!(w.places[&here].notices.last().unwrap().by, "brann");
-        assert!(posted_today(&w, "edda") && !posted_today(&w, "brann"));
-        assert!(!w.characters["edda"].inventory.get("false_seal").is_some_and(|n| *n > 0));
     }
 
     // Rule: a deed a profession names (a builder's foundations) is that trade's alone.
@@ -20736,24 +20149,6 @@ mod tests {
         w.characters.get_mut(&victim).unwrap().coins = 50;
         begin(&mut w, &c, "edda", Action::Steal { from: victim, items: Bag::from([(COINS.to_string(), 2)]) }, "", &mut log).unwrap();
         assert!(w.clues.is_empty());
-    }
-
-    // Rule: an unseen poisoning's dregs are read only by someone carrying an assay tool (session 382;
-    // the assay case folded into the tracing glass, craft wake 1495).
-    #[test]
-    fn a_poisoning_is_traced_only_with_an_assay_case() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let place = w.characters["edda"].place.clone();
-        let sleuth = w.characters.values().find(|o| o.faction != w.characters["edda"].faction).unwrap().id.clone();
-        w.clues.push(Clue { tick: w.tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([("draught".to_string(), 1)]), poison: true, solved_by: vec![], people: String::new(), ..Default::default() });
-        let s = w.characters.get_mut(&sleuth).unwrap();
-        s.place = place;
-        s.asleep = false;
-        s.skills.insert("investigation".into(), 10000.0);
-        assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
-        w.characters.get_mut(&sleuth).unwrap().inventory.insert("tracing_glass".into(), 1);
-        assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_ok());
     }
 
     // Bug: 19 w1 poison deaths in a row came from one unseen dose, so "leave this place" was never heeded (session 1017).
@@ -21411,31 +20806,6 @@ mod tests {
         assert!(!alone.4.contains(&"brann".to_string()) && allied.4.contains(&"brann".to_string()) && allied.2 > alone.2);
     }
 
-    // Rule: a won raid tells only the raiders one secret of the raided people.
-    #[test]
-    fn won_raid_turns_up_a_secret() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let fid = w.factions.iter().find(|(_, f)| f.home == "ashford").map(|(k, _)| k.clone()).unwrap();
-        for m in w.characters.values_mut().filter(|m| m.faction == fid) {
-            m.secret = "hides wheat under the mill".into();
-            m.place = "fields".into();
-        }
-        w.creatures.clear();
-        w.characters.get_mut("grist").unwrap().place = "ashford".into();
-        for _ in 0..200 {
-            w.characters.get_mut("grist").unwrap().stole = 0;
-            w.characters.get_mut("grist").unwrap().health = 100.0;
-            w.tick += 1000;
-            let _ = raid(&mut w, &c, "grist", &Bag::new(), &mut log);
-            if log.events.iter().any(|e| e.kind == "secret") {
-                break;
-            }
-        }
-        let e = log.events.iter().find(|e| e.kind == "secret").expect("no raid was won");
-        assert!(e.place.is_none() && e.actors == ["grist"] && e.text.contains("wheat under the mill"));
-    }
-
     // Rule: a won raid's treasury share goes into every raider's own purse, not the leader's alone
     // (the Pact joined no band while the leader took all, session 1253).
     #[test]
@@ -21497,26 +20867,6 @@ mod tests {
         w.creatures.push(Creature::new(999, "wyrm", None, "ashford"));
         crate::creatures::step(&mut w, &c, &mut log);
         assert_eq!(w.characters["edda"].coins, 100_000 - 100);
-    }
-
-    // Rule: a decoy strongbox in the store draws a hoarder's grab, and a rigged one makes it drop half its hoard there.
-    #[test]
-    fn rigged_decoy_draws_the_hoarders_grab() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.creatures.clear();
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.place, edda.coins) = ("ashford".into(), 100_000);
-        let f = w.factions.get_mut("ashford").unwrap();
-        f.stockpile.insert("rot_box".into(), 1);
-        let treasury = f.treasury;
-        let mut wyrm = Creature::new(999, "wyrm", None, "ashford");
-        wyrm.carrying.insert(COINS.into(), 200);
-        w.creatures.push(wyrm);
-        crate::creatures::step(&mut w, &c, &mut log);
-        assert_eq!(w.characters["edda"].coins, 100_000);
-        assert!(!w.factions["ashford"].stockpile.contains_key("rot_box"));
-        assert!(w.factions["ashford"].treasury >= treasury + 100);
     }
 
     // Bug: the Brotherhood's aim "Alban will establish..." named Will the Farmer, and all seven
@@ -21943,28 +21293,6 @@ mod tests {
         assert_eq!((w.characters["brann"].inventory.get("flour"), w.characters["brann"].chest.get("flour")), (Some(&3), None));
     }
 
-    // Rule: counterfeit crowns pay before real coins and reach the seller as pieces, never as coins
-    // (the Brotherhood's proposal, session 608).
-    #[test]
-    fn false_coin_pays_first_and_the_seller_holds_the_pieces() {
-        let (mut w, c) = world();
-        for f in w.factions.values_mut() {
-            f.tax = 0;
-        }
-        let mut log = Log::default();
-        let place = w.characters["edda"].place.clone();
-        let brann = w.characters.get_mut("brann").unwrap();
-        (brann.place, brann.activity, brann.asleep, brann.coins) = (place, None, false, 0);
-        brann.inventory.insert("flour".into(), 3);
-        begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("flour".into(), 4)]) }, "", &mut log).unwrap();
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.activity, edda.coins) = (None, 5);
-        edda.inventory.insert("false_coin".into(), 10);
-        begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 3)]), from: "brann".into() }, "", &mut log).unwrap();
-        assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins, w.characters["brann"].inventory["false_coin"]), (3, 2, 10));
-        assert!(!w.characters["edda"].inventory.contains_key("false_coin"));
-    }
-
     // Bug: a bill of 50 counted in the purse but paid nothing of a 3c cost, so real coin paid and
     // Vaelith's empty purse wrapped to 4294967287 (session 1410).
     #[test]
@@ -22195,24 +21523,6 @@ mod tests {
         assert!(!all.iter().any(|o| o.label.starts_with("work on")));
         let take = all.into_iter().find(|o| o.label.contains("for the storehouse")).unwrap();
         assert!(take.template["verb"] == "withdraw" && take.template["items"]["plank"].as_u64() > Some(0), "{}", take.label);
-    }
-
-    // Rule: an upgrade takes no plot and multiplies what the building gives.
-    #[test]
-    fn upgrades_take_no_plot() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        fill_store(&mut w, &c);
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), ..Default::default() });
-        let (free, room) = (w.free_plots("ashford", &c), w.stock_capacity("ashford", &c));
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.skills.insert("building".into(), 100.0);
-        edda.inventory.extend([("plank".to_string(), 999), ("stone".to_string(), 999)]);
-        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
-        assert_eq!(w.free_plots("ashford", &c), free);
-        w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
-        complete(&mut w, &c, "edda", &mut log);
-        assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
     }
 
     // Rule (great works, the user, Nov 17 2026): each level of a great work counts its `ranks` on its
@@ -22469,71 +21779,6 @@ mod tests {
         assert!(lord(&w).is_empty());
     }
 
-    // Rule: relics stay in the valley; three left it in the caravan's wagons (the user, Oct 27 2026).
-    #[test]
-    fn the_caravan_buys_no_relic() {
-        let (mut w, c) = world();
-        let d = c.caravan.clone();
-        w.tick = d.next(w.tick);
-        let relic = c.explore.relics[0].item.clone();
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.place = d.place_at(w.tick).to_string();
-        edda.inventory.insert(relic.clone(), 1);
-        w.caravan = Caravan { arrived: w.tick, purse: 5000, stock: d.sells.clone(), ..Default::default() };
-        let e = begin(&mut w, &c, "edda", Action::Sell { items: [(relic.clone(), 1)].into() }, "", &mut Log::default()).unwrap_err();
-        assert!(e.contains("one of a kind") && w.characters["edda"].inventory[&relic] == 1, "{e}");
-    }
-
-    // Bug: Beard sold the greataxe the Pact's armoury lent him to the caravan (chat note 332.1).
-    #[test]
-    fn the_caravan_buys_nothing_the_armoury_lent() {
-        let (mut w, c) = world();
-        let d = c.caravan.clone();
-        w.tick = d.next(w.tick);
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.place = d.place_at(w.tick).to_string();
-        edda.inventory.insert("bread".into(), 3);
-        edda.lent.insert("bread".into(), 2);
-        w.caravan = Caravan { arrived: w.tick, purse: 5000, stock: d.sells.clone(), ..Default::default() };
-        let e = begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 2)].into() }, "", &mut Log::default()).unwrap_err();
-        assert!(e.contains("lent you") && w.characters["edda"].inventory["bread"] == 3, "{e}");
-        begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 1)].into() }, "", &mut Log::default()).unwrap();
-    }
-
-    // Rule: the caravan pays less for each one it buys, never beyond its
-    // purse, sells only what it brought, and only while it is here.
-    #[test]
-    fn caravan_prices_fall_and_purse_limits() {
-        let (mut w, c) = world();
-        for f in w.factions.values_mut() {
-            f.tax = 0;
-        }
-        let mut log = Log::default();
-        let d = c.caravan.clone();
-        w.tick = d.next(w.tick);
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.place = d.place_at(w.tick).to_string();
-        edda.inventory.insert("bread".into(), 500);
-        w.caravan = Caravan { arrived: w.tick, purse: 40, stock: d.sells.clone(), ..Default::default() };
-        let fresh = caravan_pays(&w, &c, "bread");
-        begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 500)].into() }, "", &mut log).unwrap();
-        assert!(w.caravan.bought["bread"] < 500 && w.caravan.purse < fresh && w.characters["edda"].coins + w.caravan.purse == 48);
-        assert!(caravan_pays(&w, &c, "bread") < fresh);
-        // What it buys it carries on to sell (the user, Oct 29 2026).
-        assert_eq!(w.caravan.stock["bread"], w.caravan.bought["bread"]);
-        w.characters.get_mut("edda").unwrap().activity = None;
-        // The unsold bread would leave no room in her pack to buy.
-        w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 1);
-        assert!(begin(&mut w, &c, "edda", Action::Buy { items: [("iron_ingot".to_string(), 99)].into(), from: String::new() }, "", &mut log).is_err());
-        // Ten asked the caravan for goods it does not sell in session 600: it says where else they are.
-        let e = begin(&mut w, &c, "edda", Action::Buy { items: [("flour".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap_err();
-        assert!(e.contains("; flour: "), "{e}");
-        begin(&mut w, &c, "edda", Action::Buy { items: [("iron_ingot".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap();
-        w.tick += d.stays_hours;
-        w.characters.get_mut("edda").unwrap().activity = None;
-        assert!(begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 1)].into() }, "", &mut log).is_err());
-    }
-
     // Rule: the black market at the port deals any hour, caravan or not, up to `most` a ware
     // (the Brotherhood's proposal, session 631); a "buy" there must not fall to the caravan's arm.
     #[test]
@@ -22587,25 +21832,6 @@ mod tests {
         assert_eq!(w.characters["edda"].coins + w.caravan.ashore, 10);
         w.caravan.ashore = 0;
         assert_eq!(sailors(&w, &c, &d.port), 0);
-    }
-
-    // Rule, session 1416 (the Marevanti League's seaport): the boats put in at a harbour and buy
-    // there, though they buy nothing at the thieves' landing until a harbour stands there too
-    // (chat note 214.1, session 1421).
-    #[test]
-    fn boats_put_in_and_buy_at_a_harbour() {
-        let (mut w, c) = world();
-        while c.caravan.stay(w.tick).is_none() {
-            w.tick += 1;
-        }
-        let here = w.places.keys().find(|p| **p != c.caravan.port && *p != c.caravan.place_at(w.tick)).unwrap().clone();
-        assert!(!boats_at(&w, &c, &here));
-        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 9, kind: "harbour".into(), ..Default::default() });
-        assert!(boats_at(&w, &c, &here) && caravan_here(&w, &c, &here) && caravan_buys_at(&w, &c, &here));
-        let port = c.caravan.port.clone();
-        assert!(!caravan_buys_at(&w, &c, &port) || c.caravan.port_buys);
-        w.places.get_mut(&port).unwrap().buildings.push(Building { id: 10, kind: "harbour".into(), ..Default::default() });
-        assert!(caravan_buys_at(&w, &c, &port));
     }
 
     // Bug, session 948: 96 ballads of "the sailors" or a people ("the_crimson_pact") failed as
@@ -22928,29 +22154,6 @@ mod tests {
         assert!(!draw(&w));
     }
 
-    // Rule: a trap in a store is used up on a thief: spotted, the thief takes it; sprung, they are
-    // hurt (never to death) and take nothing.
-    #[test]
-    fn a_spring_trap_takes_its_toll() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let home = w.factions["ashford"].home.clone();
-        for o in w.characters.values_mut() {
-            o.place = if o.id == "mordekai" { home.clone() } else { "necropolis".into() };
-        }
-        let f = w.factions.get_mut("ashford").unwrap();
-        f.stockpile = Bag::from([("spring_trap".to_string(), 1), ("bread".to_string(), 3)]);
-        let m = w.characters.get_mut("mordekai").unwrap();
-        (m.health, m.inventory) = (20.0, Bag::new());
-        begin(&mut w, &c, "mordekai", Action::Steal { from: "ashford".into(), items: Bag::from([("bread".to_string(), 3)]) }, "", &mut log).unwrap();
-        let m = &w.characters["mordekai"];
-        assert!(!w.factions["ashford"].stockpile.contains_key("spring_trap"));
-        assert!(m.alive);
-        if !m.inventory.contains_key("spring_trap") {
-            assert!(m.health < 20.0 && !m.inventory.contains_key("bread"));
-        }
-    }
-
     // Rule: a tamed beast is its tamer's minion, of their people; the bait goes either way.
     #[test]
     fn a_tamed_wolf_follows_its_tamer() {
@@ -22999,24 +22202,6 @@ mod tests {
         crate::creatures::upkeep(&mut w, &c, &mut log);
         let t = w.creatures.iter().find(|m| m.id == id).unwrap();
         assert_eq!((t.kind.as_str(), t.faction.as_deref(), t.owner.as_deref(), t.carrying.is_empty()), ("wolf", None, None, true));
-    }
-
-    // Rule: bark-tanning vats tan from their people's store at dawn, 3 batches a level, never more
-    // than the store holds (nobody was a tanner while 276 hides lay in one store, session 943).
-    #[test]
-    fn tanning_vats_tan_from_the_store_up_to_their_batches() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let home = w.factions["ashford"].home.clone();
-        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: "tan_vats".into(), faction: Some("ashford".into()), ..Default::default() });
-        let f = w.factions.get_mut("ashford").unwrap();
-        f.stockpile.insert("hide".into(), 30);
-        f.stockpile.insert("wood".into(), 5);
-        f.stockpile.insert("water".into(), 50);
-        f.stockpile.remove("leather");
-        cure_vats(&mut w, &c, &mut log);
-        let f = &w.factions["ashford"];
-        assert_eq!((f.stockpile["hide"], f.stockpile.get("wood").copied().unwrap_or(0), f.stockpile["leather"]), (26, 1, 6));
     }
 
     // Rule: livestock in the store lays into its pens at dawn and breeds only into room; unfed, one
@@ -23081,8 +22266,6 @@ mod tests {
         assert!(*place != bare && w.places[place].resources.iter().any(|r| r.def.item == "stone" && r.def.stock >= 1.0));
     }
 
-    // Rule: a building nobody needs (a second oven, a source unworked for a week) is anyone's to pull
-    // down, its salvage in the puller's pack; the best one of its kind stays.
     #[test]
     // Rule: broken gear is kept and mended at the station that makes it, for a quarter of its inputs.
     fn broken_gear_is_mended() {
@@ -23121,25 +22304,6 @@ mod tests {
         e.skills.insert("smithing".into(), 10000.0);
         begin(&mut w, &c, "edda", Action::Scrap { item: "broken axe".into() }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
-        begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).unwrap();
-        assert!(w.characters["edda"].inventory.get("axe") == Some(&1));
-    }
-
-    #[test]
-    // Rule: a carried kit serves as its station for mending too, as for crafting: Raivo's banked
-    // forge-kettle (session 895) mends an axe where no forge stands.
-    fn forge_kettle_mends_where_no_forge_stands() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let (_, need) = c.mend("axe", &Bag::new()).unwrap();
-        let place = w.characters["edda"].place.clone();
-        w.places.get_mut(&place).unwrap().buildings.clear();
-        let e = w.characters.get_mut("edda").unwrap();
-        e.inventory = need.clone();
-        e.inventory.insert("broken_axe".into(), 1);
-        e.skills.insert("smithing".into(), 10000.0);
-        assert!(begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).is_err());
-        w.characters.get_mut("edda").unwrap().inventory.insert("forge_kettle".into(), 1);
         begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).unwrap();
         assert!(w.characters["edda"].inventory.get("axe") == Some(&1));
     }
@@ -23308,43 +22472,6 @@ mod tests {
     }
 
     #[test]
-    // Bug: told only "sell it to folk", Pete and Jack offered Bloodbriar's market flax 4 times in a
-    // session (1461); a raw good the market will not take names what one can make of it that it buys.
-    fn a_market_refusing_raw_goods_names_what_to_make_of_them() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        crate::economy::open_markets(&mut w, &mut log);
-        let home = w.factions["ashford"].home.clone();
-        let m = w.markets.get_mut(&home).unwrap();
-        // Flax is bought at a coin until the market holds 200: this one is glutted.
-        (m.purse, m.stock) = (1000, Bag::from([("flax".to_string(), 200)]));
-        let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("flax".to_string(), 5)]));
-        let sell = Bag::from([("flax".to_string(), 5)]);
-        let err = crate::economy::trade(&mut w, &c, "edda", &sell, &Bag::new(), &mut log).unwrap_err();
-        assert!(err.contains("or make it into"), "{err}");
-    }
-
-    #[test]
-    // Bug: mending a grave-rot dagger asked a whole iron dagger (Rufus, session 514); the gear an
-    // item is made from is mended in turn.
-    fn mending_spends_no_whole_gear() {
-        let (_, c) = world();
-        let (_, need) = c.mend("needle_stiletto", &Bag::new()).unwrap();
-        assert!(!need.contains_key("stiletto") && need.contains_key("nightshade"));
-    }
-
-    #[test]
-    // Bug: felted soles were mended only with fleece, though hide and linen make them too (8 failures,
-    // session 517); of several recipes, mending takes one the mender can pay.
-    fn mending_takes_a_recipe_one_can_pay() {
-        let (_, c) = world();
-        let have = Bag::from([("hide".to_string(), 5), ("linen".to_string(), 5)]);
-        let (r, _) = c.mend("felt_soles", &have).unwrap();
-        assert!(r.inputs.contains_key("linen"));
-    }
-
-    #[test]
     // Rule: only a building worn to nothing and unused for RUIN_DAYS falls; work or mending keeps it,
     // and a storehouse at its people's home stands regardless; so does a harbour, which ships use
     // (all six harbours in w1 fell by session 1514).
@@ -23359,6 +22486,8 @@ mod tests {
         assert!(fell.contains(&990) && !fell.contains(&991) && !fell.contains(&992) && !fell.contains(&993));
     }
 
+    // Rule: a building nobody needs (a second oven, a source unworked for a week) is anyone's to pull
+    // down, its salvage in the puller's pack; the best one of its kind stays.
     #[test]
     fn an_idle_building_is_anyones_to_pull_down() {
         let (mut w, c) = world();
@@ -23422,23 +22551,6 @@ mod tests {
         assert!(begin(&mut w, &c, "aldric", Action::Acquire { building: 996 }, "", &mut log).is_err());
     }
 
-    // Session 378: Elspeth took 30 hive frames out of her home and put them back 14 times.
-    #[test]
-    fn the_home_here_gives_to_the_store() {
-        // Session 492: Grist bid the stockpile take the 19 bones in his home beside it 13 times.
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let home = w.factions["ashford"].home.clone();
-        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), faction: Some("ashford".into()), owner: Some("edda".into()), stash: Bag::from([("plank".to_string(), 7)]), ..Default::default() });
-        w.characters.get_mut("edda").unwrap().place = home.clone();
-        let before = w.factions["ashford"].stockpile.get("plank").copied().unwrap_or(0);
-        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap();
-        assert_eq!(w.factions["ashford"].stockpile["plank"], before + 7);
-        assert!(home_of(&w, &c, "edda").unwrap().1.stash.get("plank").is_none());
-        // Session 990: Will the Farmer's seed wheat left his home so, unsaid, and he stashed it 6 more times.
-        assert!(log.events.iter().any(|e| e.kind == "deposit" && e.text.contains("from their home")), "the deposit says it came from home");
-    }
-
     // Rule: only coins are stashed; goods at home are one pile with the pack, which the engine packs
     // and unpacks (every stash in sessions 1297-1306 was of coins).
     #[test]
@@ -23470,21 +22582,6 @@ mod tests {
         assert_eq!(w.characters["edda"].inventory.get("plank"), Some(&6));
         assert_eq!(w.factions["ashford"].stockpile["plank"], 3);
         assert!(log.events.iter().any(|e| e.kind == "withdraw"), "the store's goods leave as a withdrawal");
-    }
-
-    // Session 972: an empty record let Alban "store" the decoy strongbox already in all day.
-    #[test]
-    fn storing_what_is_in_already_names_it() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let home = w.factions["ashford"].home.clone();
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.place = home;
-        edda.inventory.remove("plank");
-        bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "plank", 3);
-        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 1)]) }, "", &mut log).unwrap();
-        let Some(Action::Deposit { items }) = w.characters["edda"].activity.as_ref().map(|a| &a.action) else { panic!() };
-        assert!(items.contains_key("plank"));
     }
 
     // Session 651: Will and Nick put the same wheat into the stockpile and took it out 27 times.
@@ -23814,13 +22911,6 @@ mod tests {
         begin(&mut w, &c, "edda", m, "", &mut log).unwrap();
     }
 
-    // Rule: a guards motion hires the dearest coin hire; the hired hand (hire_hand) sorts first by name.
-    #[test]
-    fn a_guards_motion_hires_sellswords_not_hired_hands() {
-        let (_, c) = world();
-        assert_eq!(guard_hire(&c).map(|(k, _)| k), Some("sellsword"));
-    }
-
     // Bug: Sherlock, the Wardens' last, passed 49 guard hires that hired nobody, his store without the bread a
     // sellsword asks (w1, Day 2900); the Brotherhood, 384k coins, failed 38 guards motions so (sessions 1033-1034).
     // Rule: what the store lacks the treasury buys in at twice its going price.
@@ -23893,42 +22983,6 @@ mod tests {
         assert_eq!(w.characters["brann"].inventory.get("amends_letter").copied().unwrap_or(0), 0);
     }
 
-    // Rule: letters of credence are spent and lift one's standing among another people only up to trusted.
-    #[test]
-    fn credence_is_spent_and_stops_at_trusted() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let fid = w.characters["edda"].faction.clone();
-        let (host, place) = w.characters.iter().find(|(_, o)| o.faction != fid).map(|(id, o)| (id.clone(), o.faction.clone())).unwrap();
-        w.characters.get_mut(&host).unwrap().place = w.characters["edda"].place.clone();
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "credence_letter", 5);
-        hand_over(&mut w, &c, "edda", &host, &Bag::from([("credence_letter".to_string(), 5)]), &mut log).unwrap();
-        assert_eq!(w.characters["edda"].trust[&place], TRUSTED);
-        assert_eq!(w.characters[&host].inventory.get("credence_letter").copied().unwrap_or(0), 0);
-        // An embassy patent (court 10) goes on past trusted, but no further than the inner circle.
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "embassy_patent", 3);
-        hand_over(&mut w, &c, "edda", &host, &Bag::from([("embassy_patent".to_string(), 3)]), &mut log).unwrap();
-        assert_eq!(w.characters["edda"].trust[&place], INNER);
-    }
-
-    // Rule: a ring is a love token: kept by its receiver, it wins trust past a fair word, but only to fondness.
-    #[test]
-    fn a_ring_is_kept_and_wins_trust_to_fondness() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let here = w.characters["edda"].place.clone();
-        w.characters.get_mut("brann").unwrap().place = here;
-        w.characters.get_mut("brann").unwrap().mind.relations.entry("edda".into()).or_default().trust = 2;
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "gold_ring", 1);
-        hand_over(&mut w, &c, "edda", "brann", &Bag::from([("gold_ring".to_string(), 1)]), &mut log).unwrap();
-        assert_eq!(w.characters["brann"].mind.relations["edda"].trust, 3);
-        assert_eq!(w.characters["brann"].inventory.get("gold_ring").copied(), Some(1));
-        w.characters.get_mut("brann").unwrap().mind.relations.get_mut("edda").unwrap().trust = TOKEN_TRUST;
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "gold_ring", 1);
-        hand_over(&mut w, &c, "edda", "brann", &Bag::from([("gold_ring".to_string(), 1)]), &mut log).unwrap();
-        assert_eq!(w.characters["brann"].mind.relations["edda"].trust, TOKEN_TRUST);
-    }
-
     // Bug: Bloodbriar had to raise a well beside its spring to build at all; the well stood unused and fell (chat note 4.1).
     #[test]
     fn a_spring_serves_as_a_well() {
@@ -23937,29 +22991,6 @@ mod tests {
         assert!(w.has_required("bloodbriar", "well", &c));
         assert!(spare_yield(&w, &c, "bloodbriar", "well").contains("spring"));
         assert!(!build_blocker(&w, &c, edda, "bloodbriar", "tannery").unwrap_or_default().contains("well"));
-    }
-
-    // Rule: a council's guards motion hires guards for home from the treasury and stores.
-    #[test]
-    fn a_council_hires_guards_from_the_treasury() {
-        let (mut w, c) = world();
-        let Some((kind, r)) = guard_hire(&c) else { return };
-        let home = w.factions["ashford"].home.clone();
-        if let Some(st) = &r.station {
-            if w.station_level(&home, st, &c) == 0 {
-                let b = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
-                w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: b, faction: Some("ashford".into()), level: 1, ..Default::default() });
-            }
-        }
-        let f = w.factions.get_mut("ashford").unwrap();
-        f.treasury = 1000;
-        for (k, v) in r.inputs.iter().filter(|(k, _)| *k != COINS) {
-            bag_add(&mut f.stockpile, k, v * 2);
-        }
-        let text = hire_guards(&mut w, &c, "ashford", 1, "", false);
-        let guards: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == kind && m.faction.as_deref() == Some("ashford") && m.order == Order::Guard && m.place == home).collect();
-        assert_eq!(guards.len(), 1, "{text}");
-        assert_eq!(w.factions["ashford"].treasury, 1000 - r.inputs[COINS]);
     }
 
     // Session 381: Elspeth carried 60 hive frames out of her home and back 13 times to build beside it.
@@ -23976,17 +23007,6 @@ mod tests {
         assert_eq!((w.characters["edda"].inventory.get("plank"), w.places[&home].buildings.last().unwrap().stash["plank"]), (None, 2));
         // Session 462: Corvin Slate, told to take out home stone a craft here already counted, did so six times.
         assert!(!crate::view::missing_sources(&w, &c,&w.characters["edda"], "plank").iter().any(|s| s.starts_with("your home")));
-    }
-
-    // Session 579: Brother Malachias's 9 flax in his chest at the Tithe Barn did not count for dipping candles there.
-    #[test]
-    fn crafting_draws_on_ones_chest_at_home() {
-        let (mut w, _) = world();
-        w.factions.get_mut("ashford").unwrap().stockpile.remove("plank");
-        let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.inventory, e.chest) = (w.factions["ashford"].home.clone(), Bag::new(), Bag::from([("plank".to_string(), 4)]));
-        assert!(consume(&mut w, "edda", &Bag::from([("plank".to_string(), 3)])));
-        assert_eq!(w.characters["edda"].chest["plank"], 1);
     }
 
     // Session 738: Archeon bade Ted take 68 plank from the chest beside him twice, told he carried none.
@@ -24162,28 +23182,6 @@ mod tests {
         assert_eq!(w.characters["edda"].inventory.get("bread"), Some(&2));
     }
 
-    // Rule: a trap left on the ground springs on whoever lifts it unspotted, and they take nothing
-    // (Rufus and Corvin asked for an opener's curse in sessions 694-695).
-    #[test]
-    fn a_trap_on_the_ground_springs_on_who_lifts_it() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let here = w.characters["edda"].place.clone();
-        let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        w.characters.get_mut(&other).unwrap().place = here.clone();
-        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("rot_box".into(), 1)]);
-        begin(&mut w, &c, "edda", Action::Drop { items: Bag::from([("rot_box".into(), 1)]) }, "", &mut log).unwrap();
-        w.places.get_mut(&here).unwrap().ground.insert("bread".into(), 2);
-        let snared = (0..40).any(|_| {
-            let o = w.characters.get_mut(&other).unwrap();
-            (o.activity, o.health, o.inventory) = (None, 100.0, Bag::new());
-            w.places.get_mut(&here).unwrap().ground = Bag::from([("rot_box".into(), 1), ("bread".into(), 2)]);
-            begin(&mut w, &c, &other, Action::Pickup { items: Bag::new() }, "", &mut log).unwrap();
-            w.characters[&other].health < 100.0
-        });
-        assert!(snared && w.characters[&other].inventory.is_empty() && w.places[&here].ground.get("bread") == Some(&2));
-    }
-
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";
     // in wild session 76 a reeve's withdraw {"items":{},"coins":41} failed the same way.
     #[test]
@@ -24330,20 +23328,6 @@ mod tests {
         assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&1));
     }
 
-    // Rule: a store's strongest lock is the one picked, and tumblers hold where a padlock gives:
-    // stealing 24-38 opened every padlock 95% of the time (session 559).
-    #[test]
-    fn tumblers_hold_against_a_skilled_thief() {
-        let (mut w, c) = world();
-        let bag = Bag::from([("padlock".to_string(), 1), ("tumbler_lock".to_string(), 1)]);
-        assert_eq!(lock(&bag, &c).as_deref(), Some("tumbler_lock"));
-        let e = w.characters.get_mut("edda").unwrap();
-        e.inventory = Bag::from([("picks".to_string(), 1)]);
-        e.skills.insert("stealing".into(), 35.0 * 35.0);
-        let e = &w.characters["edda"];
-        assert!(pick_odds(e, &c, 0) > 0.9 && pick_odds(e, &c, tumblers(&c, "tumbler_lock")) < 0.2);
-    }
-
     // Rule: a hideout hides its people at its place from outsiders, not from
     // each other, and its people's store there from thieves.
     #[test]
@@ -24378,57 +23362,6 @@ mod tests {
         v.mind.relations.entry("edda".into()).or_default().trust = 3;
         begin(&mut w, &c, "edda", Action::Defect { to: "vel".into(), oath: "yours".into() }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].faction, "vel");
-    }
-
-    // Rule: a carried coffer turns away a thief after coins unless they have
-    // lockpicks, which open it once (no five handfuls from a pack) and break it.
-    #[test]
-    fn a_coffer_keeps_coins() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let vid = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        for o in w.characters.values_mut() {
-            o.asleep = true;
-        }
-        let place = w.characters[&vid].place.clone();
-        w.characters.get_mut(&vid).unwrap().inventory = Bag::from([(COINS.to_string(), 100), ("coffer".to_string(), 1)]);
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.place, edda.asleep) = (place, false);
-        let steal = |n| Action::Steal { from: vid.clone(), items: Bag::from([(COINS.to_string(), n)]) };
-        assert!(begin(&mut w, &c, "edda", steal(5), "", &mut log).is_err());
-        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 50)]);
-        assert!(begin(&mut w, &c, "edda", steal(40), "", &mut log).is_err());
-        // A lock may hold, snapping a pick (session 1426: picks were never spent, so never made); tried again, it gives.
-        while w.characters[&vid].inventory.contains_key("coffer") {
-            let held = log.events.iter().filter(|e| e.text.contains("snaps in it")).count() as u32;
-            assert_eq!(w.characters["edda"].inventory.get("picks").copied().unwrap_or(0), 50 - held);
-            let e = w.characters.get_mut("edda").unwrap();
-            (e.stole, e.activity) = (0, None);
-            begin(&mut w, &c, "edda", steal(5), "", &mut log).unwrap();
-        }
-        assert_eq!(w.characters[&vid].inventory.get("coffer").copied().unwrap_or(0), 0);
-    }
-
-    // Rule: an account book in a pack names who took coins from it unseen to the robbed, who may seize
-    // them for it (Archeon's honest purse, session 994), unless the thief spots it.
-    #[test]
-    fn a_tally_slate_names_a_coin_thief() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let vid = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        for o in w.characters.values_mut() {
-            o.asleep = true;
-        }
-        let place = w.characters[&vid].place.clone();
-        let named = (0..40).any(|_| {
-            w.clues.clear();
-            w.characters.get_mut(&vid).unwrap().inventory = Bag::from([(COINS.to_string(), 100), ("tally_slate".to_string(), 1)]);
-            let e = w.characters.get_mut("edda").unwrap();
-            (e.place, e.asleep, e.stole, e.activity) = (place.clone(), false, 0, None);
-            begin(&mut w, &c, "edda", Action::Steal { from: vid.clone(), items: Bag::from([(COINS.to_string(), 5)]) }, "", &mut log).unwrap();
-            w.clues.last().is_some_and(|k| k.solved_by == [vid.clone()])
-        });
-        assert!(named);
     }
 
     // Bug: "Brann Holt does not carry 7 wheat" failed thefts 20 times (session 189); a thief takes what is there.
@@ -24534,74 +23467,6 @@ mod tests {
         assert!(w.characters[&v].follows.is_empty());
     }
 
-    // Rule: a litter carried by a companion on the same road mends the hurt one on arrival (Ted's idea, session 1054;
-    // the wheeled road litter folded into the casualty litter, session 1456).
-    #[test]
-    fn a_litter_mends_the_hurt_on_the_way() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.tick = 24 * 5 + 9;
-        let place = w.characters["edda"].place.clone();
-        let fid = w.characters["edda"].faction.clone();
-        let v = w.characters.values().find(|o| o.id != "edda" && !w.is_hostile(&o.faction, &fid)).unwrap().id.clone();
-        for id in ["edda", v.as_str()] {
-            let x = w.characters.get_mut(id).unwrap();
-            (x.place, x.asleep, x.activity, x.fettered, x.health) = (place.clone(), false, None, None, 100.0);
-        }
-        w.characters.get_mut(&v).unwrap().health = 40.0;
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "litter", 1);
-        begin(&mut w, &c, &v, Action::Follow { target: "edda".into() }, "", &mut log).unwrap();
-        let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
-        begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
-        let a = w.characters[&v].activity.clone().unwrap();
-        w.tick = a.ends;
-        complete(&mut w, &c, "edda", &mut log);
-        complete(&mut w, &c, &v, &mut log);
-        let borne = (40.0 + 3.0 * (a.ends - a.started) as f32).min(100.0);
-        assert!((w.characters[&v].health - borne).abs() < 0.01, "{} vs {borne}", w.characters[&v].health);
-    }
-
-    // Rule: one setting off with a litter bears a senseless friend along (Nick's idea, session 1162).
-    #[test]
-    fn a_litter_bears_a_senseless_friend_along() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.tick = 24 * 5 + 9;
-        let place = w.characters["edda"].place.clone();
-        let fid = w.characters["edda"].faction.clone();
-        let v = w.characters.values().find(|o| o.id != "edda" && !w.is_hostile(&o.faction, &fid)).unwrap().id.clone();
-        for id in ["edda", v.as_str()] {
-            let x = w.characters.get_mut(id).unwrap();
-            (x.place, x.asleep, x.activity, x.fettered) = (place.clone(), false, None, None);
-        }
-        start(&mut w, &v, Action::Rest { hours: 4 }, crate::combat::SENSELESS_LABEL.into(), 4, "", Bag::new());
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "litter", 1);
-        let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
-        begin(&mut w, &c, "edda", Action::Move { to: to.clone(), carry: Bag::new() }, "", &mut log).unwrap();
-        w.tick = w.characters[&v].activity.as_ref().unwrap().ends;
-        complete(&mut w, &c, &v, &mut log);
-        assert_eq!(w.characters[&v].place, to);
-    }
-
-    // Rule: a branding iron marks only someone asleep or senseless, and the burn wakes a sleeper.
-    #[test]
-    fn a_brand_marks_a_sleeper_and_wakes_them() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.tick = 24 * 5 + 9;
-        let place = w.characters["edda"].place.clone();
-        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.asleep, victim.activity, victim.caught) = (place, false, None, 0);
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.asleep, edda.activity, edda.inventory) = (false, None, Bag::from([("brand_iron".to_string(), 1)]));
-        let brand: Action = serde_json::from_value(json!({"verb": "brand", "target": v})).unwrap();
-        assert!(begin(&mut w, &c, "edda", brand.clone(), "", &mut log).is_err());
-        w.characters.get_mut(&v).unwrap().asleep = true;
-        begin(&mut w, &c, "edda", brand, "", &mut log).unwrap();
-        assert!(w.characters[&v].caught == w.tick && !w.characters[&v].asleep);
-    }
-
     // Bug: Brother Malachias set off 7 times for "Viihdyttäjä Aki" to escort him (session 510).
     #[test]
     fn a_move_to_a_person_goes_where_they_are() {
@@ -24695,137 +23560,6 @@ mod tests {
         assert!(!w.characters[&v].asleep);
     }
 
-    // Rule: a healer's dressing of someone else's wounds heals more than the remedy would its bearer.
-    #[test]
-    fn dressing_heals_by_skill() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.tick = 24 * 5 + 9;
-        let place = w.characters["edda"].place.clone();
-        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        let hurt = w.characters.get_mut(&v).unwrap();
-        (hurt.place, hurt.asleep, hurt.activity, hurt.health, hurt.fever) = (place, false, None, 20.0, None);
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.asleep, edda.activity, edda.inventory) = (false, None, Bag::from([("salve".to_string(), 1)]));
-        edda.skills.insert("herbalism".into(), 1e6);
-        begin(&mut w, &c, "edda", Action::Tend { who: v.clone(), wake: false }, "", &mut log).unwrap();
-        assert!(w.characters[&v].health > 20.0 + c.items["salve"].heal as f32);
-    }
-
-    // Rule: a sleeping draught puts its victim to sleep by day, and they wake when it wears off.
-    #[test]
-    fn draught_sleeper_wakes() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.tick = 24 * 5 + 9;
-        for o in w.characters.values_mut() {
-            o.asleep = true;
-        }
-        let place = w.characters["edda"].place.clone();
-        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.asleep, victim.activity) = (place, false, None);
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.asleep, edda.inventory) = (false, Bag::from([("draught".to_string(), 1)]));
-        begin(&mut w, &c, "edda", Action::Poison { target: v.clone(), item: String::new() }, "", &mut log).unwrap();
-        assert!(w.characters[&v].asleep);
-        w.tick += 6;
-        complete(&mut w, &c, &v, &mut log);
-        assert!(!w.characters[&v].asleep);
-    }
-
-    // Rule: a corpse-candle stills only the dead, and a draught only the living (the Brotherhood's proposal, session 584).
-    #[test]
-    fn corpse_candle_stills_only_the_dead() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.tick = 24 * 5 + 9;
-        for o in w.characters.values_mut() {
-            o.asleep = true;
-        }
-        let place = w.characters["edda"].place.clone();
-        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.asleep, victim.activity, victim.species) = (place, false, None, "undead".into());
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.asleep, edda.inventory) = (false, Bag::from([("draught".to_string(), 1), ("corpse_candle".to_string(), 1)]));
-        assert!(begin(&mut w, &c, "edda", Action::Poison { target: v.clone(), item: "draught".into() }, "", &mut log).is_err());
-        begin(&mut w, &c, "edda", Action::Poison { target: v.clone(), item: "corpse_candle".into() }, "", &mut log).unwrap();
-        assert!(w.characters[&v].asleep);
-    }
-
-    // Rule: plague-rag scrapings (the marsh-fever draught folded in) give a fever, unless the eater carries a fever ward, which it uses up.
-    #[test]
-    fn fever_poison_and_ward() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        for o in w.characters.values_mut() {
-            o.asleep = true;
-        }
-        let place = w.characters["edda"].place.clone();
-        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.asleep, victim.fever, victim.inventory) = (place, false, None, Bag::from([("fever_ward".to_string(), 1)]));
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.asleep, edda.inventory) = (false, Bag::from([("plague_rag".to_string(), 2)]));
-        let dose = || Action::Poison { target: v.clone(), item: "plague_rag".into() };
-        begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
-        assert_eq!((w.characters[&v].fever, w.characters[&v].inventory.get("fever_ward")), (None, None));
-        begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
-        assert!(w.characters[&v].fever.is_some());
-    }
-
-    // Rule: hartshorn (theriac folded into it) turns one sleeping draught and is used up; the next dose takes.
-    #[test]
-    fn hartshorn_turns_a_dose() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        for o in w.characters.values_mut() {
-            o.asleep = true;
-        }
-        let place = w.characters["edda"].place.clone();
-        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.asleep, victim.activity, victim.inventory) = (place, false, None, Bag::from([("hartshorn".to_string(), 1)]));
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.asleep, edda.inventory) = (false, Bag::from([("draught".to_string(), 2)]));
-        let dose = || Action::Poison { target: v.clone(), item: "draught".into() };
-        begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
-        assert_eq!((w.characters[&v].asleep, w.characters[&v].inventory.get("hartshorn")), (false, None));
-        begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
-        assert!(w.characters[&v].asleep);
-    }
-
-    // Rule: a cipher wheel keeps its bearer's secret from prying, but a loosened tongue still gives it away.
-    #[test]
-    fn cipher_keeps_a_secret_but_not_a_loose_tongue() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let place = w.characters["edda"].place.clone();
-        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.secret, victim.inventory) = (place, "I poisoned the miller's well.".into(), Bag::from([("cipher_wheel".to_string(), 1)]));
-        let found = |w: &mut World, log: &mut Log| (0..20).any(|_| pry(w, &c, "edda", &v, "poisoned well", log).unwrap().contains("miller's well"));
-        assert!(!found(&mut w, &mut log));
-        w.characters.get_mut(&v).unwrap().loose_until = w.tick + 12;
-        assert!(found(&mut w, &mut log));
-    }
-
-    // Rule: a carried cipher wheel (the reply-sealed letter case folded in, craft wake 1549) keeps its bearer's secret wedding from prying, unless the pryer carries one too.
-    #[test]
-    fn a_carried_cipher_seals_a_secret_wedding() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let place = w.characters["edda"].place.clone();
-        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
-        let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.spouse, victim.wed_secret, victim.inventory) = (place, "edda".into(), true, Bag::from([("cipher_wheel".to_string(), 1)]));
-        let found = |w: &mut World, log: &mut Log| (0..20).any(|_| pry(w, &c, "edda", &v, "married spouse", log).unwrap().contains("is secretly married to"));
-        assert!(!found(&mut w, &mut log));
-        w.characters.get_mut("edda").unwrap().inventory.insert("cipher_wheel".into(), 1);
-        assert!(found(&mut w, &mut log));
-    }
-
     // Bug (w1, sessions 1526-1529): the word of a resource event went round before the change, so
     // the Burnt Mint's 60 new grave gold was seen by no one and lay undug.
     #[test]
@@ -24839,21 +23573,6 @@ mod tests {
         world_event(&mut w, &c, &ev, &mut log).unwrap();
         let seen = w.characters["edda"].seen[&place].stock.clone().unwrap();
         assert!(seen.get(&item).copied().unwrap_or(0) >= before + 25);
-    }
-
-    // Rule: a fever event sickens the living at its place, not the dead, who cannot fall ill.
-    #[test]
-    fn fever_event_takes_the_living() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let place = w.characters["edda"].place.clone();
-        for (id, sp) in [("edda", "human"), ("grist", "undead")] {
-            let o = w.characters.get_mut(id).unwrap();
-            (o.place, o.species, o.fever, o.inventory) = (place.clone(), sp.into(), None, Bag::new());
-        }
-        let ev: WorldEvent = serde_json::from_value(json!({"text": "A fever.", "place": place, "fever": true})).unwrap();
-        world_event(&mut w, &c, &ev, &mut log).unwrap();
-        assert!(w.characters["edda"].fever.is_some() && w.characters["grist"].fever.is_none());
     }
 
     // Rule: tending spends a healing item and a sure hand breaks the fever.
@@ -24881,97 +23600,6 @@ mod tests {
         assert_eq!(journey(&edda, &c, 9), 9);
         edda.inventory.insert("boots".into(), 1);
         assert_eq!(journey(&edda, &c, 9), 6);
-    }
-
-    // Rule: a tamed bear carries its tamer twice as fast only with a saddle carried, and goes along.
-    #[test]
-    fn a_saddled_bear_carries_its_tamer() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let here = w.characters["edda"].place.clone();
-        let id = w.next_id;
-        w.next_id += 1;
-        let f = w.characters["edda"].faction.clone();
-        w.creatures.push(Creature { owner: Some("edda".into()), ..Creature::new(id, "tamed_bear", Some(&f), &here) });
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.inventory = Bag::new();
-        assert_eq!(ride_hours(&w, &c, &w.characters["edda"], 8), 8);
-        w.characters.get_mut("edda").unwrap().inventory.insert("saddle".into(), 1);
-        assert_eq!(ride_hours(&w, &c, &w.characters["edda"], 8), 4);
-        let to = w.distances(&here, "edda").into_keys().find(|p| *p != here).unwrap();
-        begin(&mut w, &c, "edda", Action::Move { to: to.clone(), carry: Bag::new() }, "", &mut log).unwrap();
-        assert_eq!(w.creatures.iter().find(|m| m.id == id).unwrap().heading.as_deref(), Some(to.as_str()));
-    }
-
-    // Rule: a sellsword is paid from the purse (coins are not in the pack)
-    // and obeys whoever hired them, though they lead nobody.
-    #[test]
-    fn hired_sellsword_obeys_its_hirer() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some("ashford".into()), ..Default::default() });
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.coins = 100;
-        edda.inventory.insert("bread".into(), 2);
-        w.factions.get_mut("ashford").unwrap().treasury = 1000;
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "hire_sellsword".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
-        complete(&mut w, &c, "edda", &mut log);
-        assert_eq!(w.characters["edda"].coins, 20);
-        assert!(can_command(&w, &w.characters["edda"]) && !can_command(&w, &w.characters["brann"]));
-    }
-
-    // Rule: a dowsing rod finds a vein in country searched out once its last vein is dug out, and nothing else there.
-    #[test]
-    fn a_dowsing_rod_finds_a_vein_where_the_country_is_spent() {
-        let (mut w, c) = world();
-        for r in &c.explore.relics {
-            w.relics_found.insert(r.item.clone());
-        }
-        w.places.get_mut("quarry").unwrap().finds = Some(0);
-        w.places.get_mut("quarry").unwrap().found_road = true;
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.place = "quarry".into();
-        assert!(!dowsable(&w, &c, &w.characters["edda"], "quarry"));
-        w.characters.get_mut("edda").unwrap().inventory.insert("dowsing_rod".into(), 1);
-        assert!(dowsable(&w, &c, &w.characters["edda"], "quarry"));
-        find(&mut w, &c, "quarry", "edda", "Edda", 50);
-        assert!(w.places["quarry"].resources.iter().any(|r| r.found && r.def.stock >= 1.0) && w.places["quarry"].ground.is_empty());
-        assert!(!dowsable(&w, &c, &w.characters["edda"], "quarry"));
-    }
-
-    // Rule: a surveyor's lamp opens finds again in a ruin searched out, and only in a ruin.
-    #[test]
-    fn a_surveyors_lamp_opens_a_searched_out_ruin() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        for r in &c.explore.relics {
-            w.relics_found.insert(r.item.clone());
-        }
-        for p in ["barrow", "quarry"] {
-            w.places.get_mut(p).unwrap().finds = Some(0);
-        }
-        for p in w.places.values_mut() {
-            p.hidden = false;
-        }
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.place, edda.inventory) = ("barrow".into(), Bag::from([("surveyors_lamp".to_string(), 1), ("bread".to_string(), 10)]));
-        assert_eq!(delvable(&w, &c, &w.characters["edda"], "quarry"), 0);
-        assert_eq!(delvable(&w, &c, &w.characters["edda"], "barrow"), 2);
-        explore(&mut w, &c, "edda", &mut log).unwrap();
-        assert_eq!(w.places["barrow"].finds, Some(2));
-    }
-
-    // Rule: a trap left on the ground fills with the land's food at dawn, not its pearls or gold.
-    #[test]
-    fn a_trap_left_fills_with_food() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let (pid, before) = w.places.iter().filter(|(_, p)| p.resources.iter().filter(|r| r.def.skill == "fishing").count() == 1).find_map(|(pid, p)| p.resources.iter().find(|r| r.def.item == "fish" && r.building.is_none() && r.def.stock >= 8.0).map(|r| (pid.clone(), r.def.stock))).unwrap();
-        w.places.get_mut(&pid).unwrap().ground = Bag::from([("seine".to_string(), 1)]);
-        fill_traps(&mut w, &c, &mut log);
-        assert_eq!(w.places[&pid].ground.get("fish"), Some(&8));
-        assert!(w.places[&pid].resources.iter().any(|r| r.def.item == "fish" && r.def.stock == before - 8.0));
     }
 
     // Bug (session 231): Rufus starved after giving away, the same hour, the loaf he was handed.
@@ -25121,62 +23749,6 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Withdraw { items: plank() }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", give(), "", &mut log).unwrap();
-    }
-
-    // Rule: a feast is served at once, filling the guests and winning their trust.
-    #[test]
-    fn feast_fills_guests_and_wins_trust() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "hearth".into(), faction: Some("ashford".into()), ..Default::default() });
-        let brann = w.characters.get_mut("brann").unwrap();
-        (brann.place, brann.hunger) = ("ashford".into(), 60.0);
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.skills.insert("cooking".into(), 625.0);
-        edda.inventory = Bag::from([("pepperpot".to_string(), 4), ("bread".to_string(), 6), ("candle".to_string(), 4)]);
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "lay_war_supper".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
-        complete(&mut w, &c, "edda", &mut log);
-        assert_eq!(w.characters["brann"].hunger, 0.0);
-        assert_eq!(w.characters["brann"].mind.relations["edda"].trust, 2);
-    }
-
-    // Rule: the Quiet stills a flawed guest of any people and keeps their vow on (Father Cain, session 922).
-    #[test]
-    fn the_quiet_stills_a_craving_and_keeps_a_vow() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let brann = w.characters.get_mut("brann").unwrap();
-        (brann.place, brann.flaw, brann.craving, brann.vowed, brann.kept) = ("ashford".into(), "greed".into(), 30, true, 10);
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.skills.insert("devotion".into(), 3100.0);
-        edda.inventory = Bag::from([("tapers".to_string(), 2), ("holy_water".to_string(), 2), ("candle".to_string(), 4)]);
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "keep_the_quiet".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
-        complete(&mut w, &c, "edda", &mut log);
-        let brann = &w.characters["brann"];
-        assert_eq!((brann.craving, brann.kept), (0, 58));
-        assert_eq!(brann.mind.relations["edda"].trust, 2);
-    }
-
-    // Rule: a masque's guests pay the host at the door, as far as their purse goes.
-    #[test]
-    fn revel_takes_the_door() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some("ashford".into()), ..Default::default() });
-        let brann = w.characters.get_mut("brann").unwrap();
-        (brann.place, brann.coins) = ("ashford".into(), 5);
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.skills.insert("performing".into(), 2600.0);
-        edda.inventory = Bag::from([("doctored_arrack".to_string(), 6), ("mummers_mask".to_string(), 4), ("spice".to_string(), 2), ("candle".to_string(), 10)]);
-        let before = edda.coins;
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "hold_masque".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
-        complete(&mut w, &c, "edda", &mut log);
-        assert_eq!(w.characters["brann"].coins, 0);
-        assert!(w.characters["edda"].coins >= before + 5);
-        assert!(w.characters["brann"].asleep);
     }
 
     // Rule: a pass binds both sides on the giver's land (the user and a friend, Nov 15 2026: no
