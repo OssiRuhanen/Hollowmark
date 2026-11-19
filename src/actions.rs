@@ -9178,7 +9178,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 // how a less is lifted (w1).
                 let held = f.stockpile.get(&item).copied().unwrap_or(0);
                 let lift = if held < crate::creatures::STOCK_ENOUGH {
-                    format!("; your store holds {held}: gather it yourself, buy it, or lift the less in council: propose motion produce, rule \"{item}=normal\"")
+                    format!("; your store holds {held}: gather it yourself, buy it, or lift the less in council: propose motion produce, rule \"{item}=normal\" (or \"{item}=hold 200\": gathered only while the store holds fewer)")
                 } else { String::new() };
                 return Err(format!("your people's voice wants less {} gathered, so they would quit within the hour{lift}{other}", content.item_name(&item)));
             }
@@ -9307,7 +9307,22 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         return Err(format!("every minion you command already has that order: {}{}", order_text(world, content, &new), theirs()));
     }
     ids.sort();
-    let take = if count == 0 { ids.len() } else { count as usize - have };
+    let mut take = if count == 0 { ids.len() } else { count as usize - have };
+    // A master sends at most half the people's hands after one good, unless its voice marks it more: the
+    // rest keep to the voice's marks and the spread of work (the user, Nov 19 2026: Velora sent all eight
+    // after flax, Corvin "60" after plank, and the hands went as one herd, the marked goods ungathered).
+    if let Order::Gather { item, mend: false, .. } = &new {
+        let fac = &world.factions[&c.faction];
+        if !fac.produce.get(item).is_some_and(|w| *w > 0) {
+            let hands = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str()) && world.creature_kinds.get(&m.kind).is_some_and(|k| k.gathers.is_some() && k.gather_rate > 0.0));
+            let (all, on_it) = hands.fold((0usize, 0usize), |(a, o), m| (a + 1, o + matches!(&m.order, Order::Gather { item: i, .. } if i == item) as usize));
+            let room = all.div_ceil(2).saturating_sub(on_it);
+            if room == 0 {
+                return Err(format!("{on_it} of your people's {all} hands already gather {}, half of them; the rest go where your people's voice marks (a council motion produce, rule \"{item}=more\", lets more go)", content.item_name(item)));
+            }
+            take = take.min(room);
+        }
+    }
     let chosen: Vec<u64> = ids.into_iter().take(take).map(|(_, _, id)| id).collect();
     // Severine sent nine skeletons (36) at the Crossroads and all fell in one hour (lab).
     if let Order::Raid { place } = &new {
@@ -17473,6 +17488,46 @@ mod tests {
         assert!(crate::creatures::no_room(&w, &c, &f, "stone"));
         crate::economy::lever(&mut w, &c, &f, "produce", "stone=normal", &mut log).unwrap();
         assert!(w.factions[&f].hold.is_empty());
+    }
+
+    // Bug (w1, sessions 1683-1712): seven hands after berries emptied each bush in an hour and went on
+    // together 176 times; eight after wood circled three woods, the store holding 241. Rule: a spent
+    // source with 30 in store sends them to other work; with less, the herd splits over the sources;
+    // a master sends at most half the people's hands after a good its voice does not mark more.
+    #[test]
+    fn a_herd_of_hands_splits_and_masters_send_half() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        w.creatures.retain(|m| m.faction.as_deref() != Some(&f));
+        w.places.get_mut("quarry").unwrap().resources.iter_mut().filter(|r| r.def.item == "stone").for_each(|r| r.def.stock = 0.0);
+        w.factions.get_mut(&f).unwrap().stockpile.insert("stone".into(), 40);
+        w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into(), mend: false }, ..Creature::new(9020, "skeleton", Some(&f), "quarry") });
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(!matches!(&w.creatures.iter().find(|m| m.id == 9020).unwrap().order, Order::Gather { place, item, .. } if item == "stone" && place != "quarry"), "40 in store: no chase");
+        w.factions.get_mut(&f).unwrap().stockpile.insert("stone".into(), 0);
+        let near: Vec<String> = w.places.iter().filter(|(p, pl)| *p != "quarry" && pl.resources.iter().any(|r| r.def.item == "stone" && r.building.is_none())).map(|(p, _)| p.clone()).collect();
+        assert!(!near.is_empty());
+        for p in &near {
+            w.places.get_mut(p).unwrap().resources.iter_mut().filter(|r| r.def.item == "stone").for_each(|r| r.def.stock = 10.0);
+        }
+        w.creatures.retain(|m| m.id != 9020);
+        for id in 9021..9023 {
+            w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into(), mend: false }, ..Creature::new(id, "skeleton", Some(&f), "quarry") });
+        }
+        crate::creatures::step(&mut w, &c, &mut log);
+        let to: Vec<String> = w.creatures.iter().filter(|m| m.id >= 9021).filter_map(|m| match &m.order { Order::Gather { place, .. } if place != "quarry" => Some(place.clone()), _ => None }).collect();
+        assert!(to.len() < 2 || to[0] != to[1], "the herd splits: {to:?}");
+        w.creatures.retain(|m| m.faction.as_deref() != Some(&f));
+        for id in 9030..9034 {
+            w.creatures.push(Creature { owner: Some("edda".into()), ..Creature::new(id, "skeleton", Some(&f), "quarry") });
+        }
+        w.places.get_mut("quarry").unwrap().resources.iter_mut().filter(|r| r.def.item == "stone").for_each(|r| r.def.stock = 100.0);
+        w.characters.get_mut("edda").unwrap().place = "quarry".into();
+        let sent = |w: &World| w.creatures.iter().filter(|m| matches!(&m.order, Order::Gather { item, .. } if item == "stone")).count();
+        let a = Action::Command { order: "gather".into(), place: "quarry".into(), item: "stone".into(), count: 0, kind: String::new() };
+        let _ = begin(&mut w, &c, "edda", a, "", &mut log);
+        assert_eq!(sent(&w), 2, "half of four");
     }
 
     // Bug (w1, Nov 18 2026): hands set free at once all went after the same good, the store not

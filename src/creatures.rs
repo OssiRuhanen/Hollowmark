@@ -1286,11 +1286,20 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: {why}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if m.place != place {
                     travel(world, &mut m, &place);
+                // A spent source with plenty of it in store sends them back to the people's spread of work
+                // (find_work): eight hands sent for wood went as one herd from wood to wood for days, the store
+                // holding 241, while its marked goods lay ungathered (w1, sessions 1683-1712).
+                } else if let Some(n) = m.faction.as_deref().map(|f| world.factions[f].stockpile.get(&item).copied().unwrap_or(0)).filter(|n| dry && !mend && *n >= STOCK_ENOUGH) {
+                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} finds the {item} at {} spent and goes to other work: the store holds {n}.", m.kind, m.faction.as_deref().map_or(String::new(), |f| world.factions[f].name.clone()), world.places[&place].name));
+                    m.order = Order::Idle;
                 // A dry source sends them on to the nearest place that holds some: Nagash's four skeletons
                 // dug Grey Quarry's spent stone for days, and he ordered them there again 7 times (w1, session 682).
+                // Enough for those already going there too, so a herd splits over the sources: seven hands
+                // after berries emptied each bush in an hour and went on together, 176 times, bringing none home.
                 } else if let Some(next) = {
                     let far = if dry { world.distances(&m.place, guide(&m)) } else { BTreeMap::new() };
-                    far.into_iter().filter(|(p, _)| *p != place && world.places[p].resources.iter().any(|r| can(r) && r.def.stock >= 10.0)).min_by_key(|(_, h)| *h).map(|(p, _)| p)
+                    let going = |p: &str| world.creatures.iter().filter(|o| o.id != m.id && o.faction == m.faction && o.owner == m.owner && matches!(&o.order, Order::Gather { place: q, item: i, .. } if q == p && *i == item)).count() as f32;
+                    far.into_iter().filter(|(p, _)| *p != place && world.places[p].resources.iter().filter(|r| can(r)).map(|r| r.def.stock).sum::<f32>() >= 10.0 * (going(p) + 1.0)).min_by_key(|(_, h)| *h).map(|(p, _)| p)
                 } {
                     let (from, to) = (world.places[&place].name.clone(), world.places[&next].name.clone());
                     log.push(tick, "minion_move", Some(&m.place), &[], format!("A {} of {} finds the {item} at {from} spent and goes on to gather it at {to}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
