@@ -40,6 +40,10 @@
     { "id": "jewel_fleet", "chance": 0.05, "stays_days": 3,
       "wants": ["pearl", "black_pearl", "coral", "ambergris", "rough_garnet", "garnet", "garnet_ring", "gold_ring", "fence_bar", "grave_gold", "silver_bar", "silver_torc", "sea_wolf_silver", "silk", "whalebone", "filigree_setting"],
       "pick": 3, "most": [5, 15], "times": [2, 4],
-      "news": "Painted carracks of a merchant prince's house over the sea are sighted, putting in at {place} on {comes} and lying until {until}, and his jewellers buy the valley's treasures for the courts beyond the water: {wants}. They buy from the pack of whoever stands there with them, so pearls, gems and gold that lie idle in a store are coin at the quay, if they get down the road to it unrobbed." }
+      "news": "Painted carracks of a merchant prince's house over the sea are sighted, putting in at {place} on {comes} and lying until {until}, and his jewellers buy the valley's treasures for the courts beyond the water: {wants}. They buy from the pack of whoever stands there with them, so pearls, gems and gold that lie idle in a store are coin at the quay, if they get down the road to it unrobbed." },
+    { "id": "herring_fleet", "chance": 0.06, "stays_days": 3,
+      "wants": ["salt", "cask", "hoops", "rope", "net", "pitch", "plank"],
+      "pick": 3, "most": [20, 60], "times": [3, 6],
+      "news": "Busses of the far herring fleet are sighted, following the shoals into the valley's waters and putting in at {place} on {comes}, lying until {until}; they have more fish than they can cure, and their masters pay over the odds for what puts a catch down in brine: {wants}. They buy from the pack of whoever stands there with it, so the salt pans' glut and a cooper's or roper's idle stock carried down to the quay are coin." }
   ]
 }
