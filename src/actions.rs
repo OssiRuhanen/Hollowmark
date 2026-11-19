@@ -4926,8 +4926,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // Shown to all with a foe and the coins, it was set 0 times in 1,118 days (sessions 1295-1296).
         "bounty" => !c.grudges.is_empty() || means(&["bounty", "kill", "revenge", "vengeance", "avenge", "his head", "her head", "dead"]),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
-        // A builder sees what of their people's here is worn to half: nobody mended unasked.
-        "repair" => means(&["repair", "mend"]) || mender && world.places[&c.place].buildings.iter().any(|b| b.worn() && b.faction.as_deref() == Some(c.faction.as_str())),
+        // A builder sees what of their people's here is worn to half: nobody mended unasked. A voice
+        // asking it opens the line below 80%: the League's course said "mend our delapitated
+        // structures" while 14 of its buildings at Isola stood at 50-73%, no repair offered (session 1719).
+        "repair" => wills(&MEND_WORDS) || mender && world.places[&c.place].buildings.iter().any(|b| b.worn() && b.faction.as_deref() == Some(c.faction.as_str())),
         // A commission a people's pass asks of one is always shown where it is to be done.
         "upgrade" => means(&["upgrade", "\"build\""]) || commission(world, c, |p| p.build == format!("#{}", ch.template["building"])).is_some(),
         "build" if ch.template["building"] == "" => means(&["build", "foundation"]),
@@ -5072,6 +5074,9 @@ pub fn aims(c: &Character) -> String {
 /// the whispers still heard. The Pact's course asked group raids on the Brotherhood for 20 sessions,
 /// the Brotherhood's to take everything of value, and none of it opened a day's option, as only the
 /// plan and goals did: 0 bands and 0 raids (sessions 1207-1228).
+/// Words by which a plan, course, path or whisper asks for mending.
+pub const MEND_WORDS: [&str; 4] = ["repair", "mend", "dilapid", "delapid"];
+
 pub fn will(world: &World, c: &Character) -> String {
     let course = world.factions.get(&c.faction).and_then(|f| f.course.as_ref()).map_or("", |l| l.text.as_str());
     let path = c.path.as_ref().map_or("", |p| p.text.as_str());
@@ -16356,8 +16361,15 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let far = audits(c, content);
     let open = world.clues.iter().filter(|k| traceable(world, case, far, c, k)).count();
     let dregs = if case { 0 } else { world.clues.iter().filter(|k| k.poison && traceable(world, true, false, c, k)).count() };
+    // Among kin only, say so and where strangers live: 30 of the Black Library's 46 pries were on its
+    // own folk at home, its course asking advantage over other peoples (sessions 1700-1719).
+    let kin_only = if others.iter().any(|o| o.faction != c.faction) { String::new() } else {
+        let dist = world.distances(&c.place, &c.id);
+        world.factions.iter().filter(|(id, _)| **id != c.faction).filter_map(|(_, f)| dist.get(&f.home).map(|h| (h, &f.home))).min()
+            .map_or(String::new(), |(h, home)| format!("; only your own folk here, nearest other home {}, {h}h", world.place_name(home)))
+    };
     out.push(Choice {
-        label: format!("pry into the affairs of someone here, their home, or the dead (2h; investigation {}{})", skill_level(c, "investigation"),
+        label: format!("pry into the affairs of someone here, their home, or the dead (2h; investigation {}{}{kin_only})", skill_level(c, "investigation"),
             ear(c, content).map_or(String::new(), |e| format!(", your {} +{:.0}%", content.item_name(e.0), e.1 * 100.0))),
         template: json!({"verb":"pry","whom":"","about":""}),
         args: "whom, about (a few words)",

@@ -3483,7 +3483,12 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
     if let Some(p) = &c.path {
-        let _ = writeln!(s, "Your path, as the voice that guides your fate would have it (since {}): \"{}\" It is the long way you are to go; your goals are its steps: when one is reached, take up the next.", clock(p.tick), p.text);
+        // Archeon's path aimed at the Garnet Throat watch post #59009 for 1,550 days after it fell, and
+        // his nights kept planning to strike it (session 1719).
+        let gone: String = p.text.split('#').skip(1).filter_map(|t| t.split(|ch: char| !ch.is_ascii_digit()).next()?.parse::<u64>().ok())
+            .filter(|id| !world.places.values().any(|pl| pl.buildings.iter().any(|b| b.id == *id)) && !world.creatures.iter().any(|x| x.id == *id) && !world.bands.iter().any(|x| x.id == *id))
+            .map(|id| format!(" (#{id} stands no more)")).collect();
+        let _ = writeln!(s, "Your path, as the voice that guides your fate would have it (since {}): \"{}\"{gone} It is the long way you are to go; your goals are its steps: when one is reached, take up the next.", clock(p.tick), p.text);
     }
     s.push_str(&faith_line(world, content, c, false));
     // A master's name tells whom to ask for their work, so skills can be traded.
@@ -3695,14 +3700,18 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
             .map_or(String::new(), |(x, o)| format!("; or upgrade the {} #{} to level {} for {}", content.building_name(&x.kind), x.id, x.level + 1, o.join(", ")));
         let _ = writeln!(s, "Your people's home {} is full, no plot free: {}{over}{ups}.", world.place_name(&home), crate::actions::enlarge(world, content, c, &home));
     }
-    // A builder hears where their people's buildings are worn to half: nobody mended unasked.
-    if crate::actions::trade_does(content, c, "repair") {
+    // A builder hears where their people's buildings are worn to half: nobody mended unasked. Below
+    // 80% when the voice asks mending: the League's course did and its night named none (session 1719).
+    let asked = { let w = crate::actions::will(world, c); crate::actions::MEND_WORDS.iter().any(|m| w.contains(m)) };
+    if asked || crate::actions::trade_does(content, c, "repair") {
+        let cut = if asked { 80.0 } else { 50.0 };
         let worn: Vec<String> = world.places.iter().filter_map(|(pid, p)| {
-            let n = p.buildings.iter().filter(|b| b.worn() && b.faction.as_deref() == Some(c.faction.as_str())).count();
+            let n = p.buildings.iter().filter(|b| b.condition < cut && b.faction.as_deref() == Some(c.faction.as_str())).count();
             (n > 0).then(|| format!("{n} at {}", world.place_name(pid)))
         }).collect();
         if !worn.is_empty() {
-            let _ = writeln!(s, "Your people's buildings worn below 50%, where stations work at half and fields and wells yield half: {}. Mending them is a builder's work, paid its wage by the hour and teaching building.", worn.join(", "));
+            let why = if asked { " (mending is asked of your people; below 50% stations work at half, fields and wells yield half)" } else { ", where stations work at half and fields and wells yield half" };
+            let _ = writeln!(s, "Your people's buildings worn below {cut}%{why}: {}. Mending them is a builder's work, paid its wage by the hour and teaching building.", worn.join(", "));
         }
     }
     let _ = writeln!(s, "\n== YOUR PROFESSIONS ==");
