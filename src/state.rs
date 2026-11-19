@@ -1232,6 +1232,9 @@ pub struct Clue {
     /// took from Mara Quill what she had taken from Ashford, and the Library was paid for it).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub hot: Bag,
+    /// What a guard on watch saw of an unseen steal-in: the way the thieves went, not who.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub seen: String,
 }
 
 /// A theft the robbed people (`from`) proved against one of another people's folk (`against`): a

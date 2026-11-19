@@ -1595,6 +1595,10 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // Not another people's hidden store: Smugglers' Stair showed every visitor the Brotherhood's (Oct 29 2026).
     for fid in world.factions.iter().filter(|(fid, f)| f.home == c.place && (**fid == c.faction || !world.hideout(fid, &c.place))).map(|(fid, _)| fid) {
         s.push_str(&store_line(world, content, c, fid));
+        // Who stands at a home robbed by dark these two days sees what its watch lets past.
+        if *fid == c.faction && world.clues.iter().any(|k| k.people == *fid && k.place == c.place && k.victim.ends_with("stockpile") && world.tick < k.tick + 48) {
+            s.push_str(&actions::watch_line(world, content, fid));
+        }
     }
     s.push_str(&walls_line(world, content, c));
     s.push_str(&actions::untooled_line(world, content, c));
@@ -1722,17 +1726,18 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
     let slain = if slain.is_empty() { String::new() } else { format!("; slain this week: {}", slain.join(", ")) };
     // The trail too: masked companies took 6,038 coins from Ashford's store in session 1646 and its
     // nights read only the count, so no plan ever went to investigate the clues wake 1643 left.
-    let slain = match thefts.iter().filter(|k| k.solved_by.is_empty()).map(|k| k.tick).max() {
-        Some(t) => format!("{slain}; the thieves' trail lies there till Day {}: investigate at home by day to learn who{}", day_of(t + actions::CLUE_DAYS * 24), trackers(world, fid, &f.home)),
+    let slain = match thefts.iter().filter(|k| k.solved_by.is_empty()).max_by_key(|k| k.tick) {
+        Some(k) => format!("{slain}; the thieves' trail lies there till Day {}{}: investigate at home by day to learn who{}", day_of(k.tick + actions::CLUE_DAYS * 24), if k.seen.is_empty() { String::new() } else { format!(" ({})", k.seen) }, trackers(world, fid, &f.home)),
         None => slain,
     };
+    let watch = if thefts.is_empty() { String::new() } else { actions::watch_line(world, content, fid) };
     // The Brotherhood, 122,575 coins in its treasury and its inn's one bed taken, proposed guards
     // five times in session 795, each refused for want of room.
     if world.minion_room(fid, content) == 0 {
-        return format!("Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; no more can be hired: {}.\n", thefts.len(), world.place_name(&f.home), actions::why_no_room(world, content, fid, None));
+        return format!("Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; no more can be hired: {}.\n{watch}", thefts.len(), world.place_name(&f.home), actions::why_no_room(world, content, fid, None));
     }
     format!(
-        "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.\n",
+        "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.\n{watch}",
         thefts.len(), world.place_name(&f.home), f.treasury, actions::bag_text_coins(content, &r.inputs),
     )
 }
