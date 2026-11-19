@@ -142,8 +142,12 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     let own = actions::own_goods(world, c);
     let kept = actions::kept_back(world, content, c, &own);
     let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k) + actions::worn_kept(content, c, k) as u32 && !actions::last_ride(content, c, k) && !kept.contains(*k)).map(|(k, _)| k).filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
-    pays_v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
-    let pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
+    // Alban sold 18 sturgeon glue here at ~50c while Will's orders for him stood at 1177c and 1456c
+    // (sessions 1698-1717): a good someone's order for one wants is named first, with that order.
+    let ordered = |k: &str| world.orders.iter().find(|o| !o.ready && o.item == k && o.by != c.id && (o.maker == c.id || o.maker == c.faction))
+        .map(|o| format!(" ({}'s #{} pays {}c for {})", world.char_name(&o.by), o.id, o.pay, o.count));
+    pays_v.sort_by_key(|(p, k)| (ordered(k).is_none(), std::cmp::Reverse(*p)));
+    let pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c{}", content.item_name(k), ordered(k).unwrap_or_default())).collect();
     // What one's goals lack is named first, then what it holds most of: the list was its glut alone
     // (belladonna, hide), and in 20 days of a copy of w1 folk sold to the markets 243 times and
     // bought 17 (Nov 10 2026).

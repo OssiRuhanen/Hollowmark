@@ -7466,6 +7466,24 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     start(world, cid, action, "raising an order".into(), 1, why, Bag::new());
                     return Ok(());
                 }
+                // Will called off and re-ordered 1 sturgeon glue from Alban some 45 times at 2 to 1456 coins
+                // (sessions 1698-1717): each a new order, so Alban, 11h off, never saw one stand. A new pay or
+                // count for the same maker changes the order in place, its number and age kept.
+                if !o.maker.is_empty() && maker == o.maker && (o.count, o.pay) != (count, pay) {
+                    if pay > c.coins + o.pay {
+                        return Err(format!("changing it holds {pay} coins from your purse, and {}", purse_short(world, content, &c, c.coins + o.pay)));
+                    }
+                    let (id, was, was_n) = (o.id, o.pay, o.count);
+                    world.characters.get_mut(cid).unwrap().coins = c.coins + was - pay;
+                    if let Some(x) = world.orders.iter_mut().find(|x| x.id == id) {
+                        (x.count, x.pay) = (count, pay);
+                    }
+                    let verb = if raise { "raises" } else if lower { "lowers" } else { "changes" };
+                    let actors: &[&str] = if world.characters.contains_key(&maker) { &[cid, &maker] } else { &[cid] };
+                    log.push(tick, "order", Some(&here), actors, format!("{me} {verb} order #{id} with {} to {count} {} for {pay} coins (was {was_n} for {was}).", world.char_name(&maker), content.item_name(&item)));
+                    start(world, cid, action, "changing an order".into(), 1, why, Bag::new());
+                    return Ok(());
+                }
             }
             let purse = c.coins + old.as_ref().map_or(0, |o| o.pay);
             if pay > purse {
@@ -18826,6 +18844,21 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 45, maker: String::new() }, "", &mut log).unwrap();
         assert_eq!((w.orders.len(), w.orders[0].pay, w.characters["edda"].coins), (1, 45, 5));
+    }
+
+    // Bug seen in sessions 1698-1717: Will called off and re-ordered glue from Alban ~45 times at new
+    // prices; a maker's order re-priced keeps its number and age.
+    #[test]
+    fn a_makers_order_is_repriced_in_place() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().coins = 100;
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into() }, "", &mut log).unwrap();
+        let (id, t) = (w.orders[0].id, w.orders[0].tick);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        w.tick += 30;
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 2, pay: 30, maker: "brann".into() }, "", &mut log).unwrap();
+        assert_eq!((w.orders.len(), w.orders[0].id, w.orders[0].tick, w.orders[0].count, w.characters["edda"].coins), (1, id, t, 2, 70));
     }
 
     // Bug seen in sessions 1533-1536 (chat note 309.1): Corvin re-posted the same board order 25 times
