@@ -7259,9 +7259,19 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 let (raise, lower) = (pay as u64 * o.count as u64 > o.pay as u64 * count as u64, (pay as u64 * o.count as u64) < o.pay as u64 * count as u64);
                 if tick < o.tick + 24 && !raise && (lower || !o.maker.is_empty() || maker.is_empty()) {
                     let mut src = crate::view::missing_sources(world, content, &c, &item);
-                    src.retain(|s| !s.starts_with("your order"));
+                    let tag = format!("[{}]", o.maker);
+                    src.retain(|s| !s.starts_with("your order") && (o.maker.is_empty() || !s.contains(&tag)));
                     crate::view::rank_sources(&c, &mut src);
-                    let ways = if src.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(&item), src.into_iter().take(3).collect::<Vec<_>>().join(", ")) };
+                    let mut ways = if src.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(&item), src.into_iter().take(3).collect::<Vec<_>>().join(", ")) };
+                    // More pay makes nothing a maker lacks the parts for (Beard, Will's plough, session 1692):
+                    // name what the recipe wants beyond the maker's people's store, if it is one's own.
+                    if let Some(m) = world.characters.get(&o.maker) {
+                        let store = world.factions.get(&m.faction).filter(|_| m.faction == c.faction).map(|f| f.stockpile.clone()).unwrap_or_default();
+                        if let Some((rid, lack)) = crate::view::order_lack(content, m, &item, &store) {
+                            let ours = if store.is_empty() { "" } else { " beyond your people's store" };
+                            ways = format!("; {} makes it by {rid}, which wants {lack}{ours}: bring or buy them those, as more pay makes nothing{ways}", m.name);
+                        }
+                    }
                     let with = match world.characters.get(&o.maker) {
                         Some(m) => format!("with {} (at {}, {}h away)", m.name, world.place_name(&m.place), world.route(&here, &m.place, cid).map_or(0, |r| r.0)),
                         None if o.maker.is_empty() && o.place == here => "on the board here".into(),
@@ -18640,6 +18650,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.characters.get_mut("edda").unwrap().coins = 100;
+        w.characters.get_mut("brann").unwrap().skills.insert("smithing".into(), 10000.0);
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "none".into() }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
         let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 30, maker: String::new() }, "", &mut log).unwrap_err();
@@ -18658,6 +18669,10 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap_err();
         assert!(e.contains("has stood with"), "{e}");
+        // Session 1692: Beard raised Will's plough order to 2,000 coins, told only to order it of Will; the
+        // refusal names the recipe the maker lacks parts for, not the maker it already stands with.
+        let (rid, _) = crate::view::order_lack(&c, &w.characters["brann"], "sword", &Bag::new()).expect("brann makes swords");
+        assert!(e.contains(&format!("makes it by {rid}")) && !e.contains("[brann]"), "{e}");
         // Session 1683: Vittoria re-posted her biscuits ~20 times from one board to the next; it stands from elsewhere too.
         let far = w.places.keys().find(|p| **p != w.characters["edda"].place).unwrap().clone();
         w.characters.get_mut("edda").unwrap().place = far;

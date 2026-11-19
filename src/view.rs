@@ -532,6 +532,15 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     out
 }
 
+/// The recipe a maker would make an ordered good by, and its inputs `have` does not cover. Beard
+/// ordered a heartwood plough of Will (farming 95) four times in session 1692, raising 500 to 2,000
+/// coins, while Will lacked its damask steel and sturgeon glue and was told only "make it".
+pub fn order_lack(content: &Content, maker: &Character, item: &str, have: &Bag) -> Option<(String, String)> {
+    let (id, r) = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(item) && r.creature.is_none() && skill_level(maker, &r.skill) >= r.min_skill && (r.species.is_empty() || r.species.contains(&maker.species)) && (r.factions.is_empty() || r.factions.contains(&maker.faction))).max_by_key(|(_, r)| r.min_skill)?;
+    let lack: Vec<String> = r.inputs.iter().filter(|(k, n)| *k != COINS && have.get(*k).copied().unwrap_or(0) < **n).map(|(k, n)| format!("{} {}", n - have.get(k).copied().unwrap_or(0).min(*n), content.item_name(k))).collect();
+    (!lack.is_empty()).then(|| (id.clone(), lack.join(", ")))
+}
+
 /// Where to get what is missing beyond the usable bag, which at home already
 /// counts the stockpile: Hester tried the wall upgrade 13 times "missing 3
 /// plank; stockpile (here) has 37" (session 81).
@@ -1982,7 +1991,17 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             if o.maker == c.faction && have.is_empty() {
                 continue;
             }
-            let how = if have.is_empty() { "make it".to_string() } else { format!("no need to make it: {}", have.join("; ")) };
+            let mut bag = actions::own_goods(world, c);
+            if let Some(f) = world.factions.get(&c.faction) {
+                for (k, v) in &f.stockpile {
+                    crate::state::bag_add(&mut bag, k, *v);
+                }
+            }
+            let how = match order_lack(content, c, &o.item, &bag) {
+                _ if !have.is_empty() => format!("no need to make it: {}", have.join("; ")),
+                Some((rid, lack)) => format!("you are its maker: make it by {rid}, for which you lack {lack} (buy or order them; its pay covers them)"),
+                None => "you are its maker: make it".to_string(),
+            };
             let at = if o.place == c.place { " (here)".to_string() } else { world.distances(&c.place, &c.id).get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)")) };
             let runner = world.factions.get(&o.maker).filter(|f| f.home != o.place).map_or(String::new(), |f| format!(", or from {} by runner", world.place_name(&f.home)));
             let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; {how}; deliver it at {}{at}{runner} or to them in person, in parts if you like.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
