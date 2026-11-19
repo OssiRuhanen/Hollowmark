@@ -26,7 +26,7 @@ pub struct Treasure {
     pub loot: Bag,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Fleet {
     pub place: String,
     pub until: u64,
@@ -46,9 +46,23 @@ pub struct Fleet {
     pub ashore: u32,
     #[serde(default)]
     pub name: String,
+    /// What a pirate who beats its crew takes from its hold (coins among them), and how hard each
+    /// sailor fights. Boarded once, won or not (the Brotherhood's pirate captain, Nov 19 2026:
+    /// no sea wagon ever came by to take, so the path stood still).
+    #[serde(default)]
+    pub hold: Bag,
+    #[serde(default)]
+    pub guard: u32,
+    #[serde(default)]
+    pub boarded: bool,
 }
 
 impl Fleet {
+    /// Its crew's strength against pirates.
+    pub fn defence(&self) -> i32 {
+        (self.crew * self.guard.max(1)) as i32
+    }
+
     fn called(&self) -> &str {
         if self.name.is_empty() { "merchant fleet" } else { &self.name }
     }
@@ -231,7 +245,8 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             let _ = write!(text, " {crew} of its sailors will come ashore with {ashore} coins of shore pay for shows, dice and drink.");
         }
         log.push(tick, "world_event", Some(&place), &[], text);
-        world.fleets.push(Fleet { place, until, wants, prices, comes, crew, ashore, name: d.name.clone() });
+        let hold = d.hold.iter().map(|(k, r)| (k.clone(), between(&mut rng, *r))).filter(|(_, n)| *n > 0).collect();
+        world.fleets.push(Fleet { place, until, wants, prices, comes, crew, ashore, name: d.name.clone(), hold, guard: d.guard, boarded: false });
     }
 }
 
@@ -429,6 +444,9 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         let place = world.fleets[fi].place.clone();
+        if board(world, content, fi, log) {
+            continue;
+        }
         let gate = gate_people(world, content, &place);
         let sellers: Vec<String> = world.characters.values().filter(|c| awake_here(c, &place) && world.fleets[fi].wants.keys().any(|k| c.inventory.get(k).is_some_and(|n| *n > 0))).map(|c| c.id.clone()).collect();
         for cid in sellers {
@@ -538,6 +556,60 @@ fn rescue(world: &mut World, content: &Content, fi: usize, log: &mut Log) {
         let text = format!("{} bears {n} of the far lord's wounded into the infirmary at {at}; tended, they pay {pay} coins and give {n} {}.", c.name, content.item_name(&d.gives));
         log.push_data(tick, "rescue", Some(&c.place.clone()), &[&cid], text, serde_json::json!({"coins": pay}));
     }
+}
+
+/// Who would fall on a fleet lying at `place`: those on patrol there, awake, with a ship they can sail.
+pub fn pirates_at(world: &World, place: &str) -> Vec<String> {
+    world.characters.values().filter(|c| awake_here(c, place) && c.patrol && world.sail_pace(&c.id) > 1.0).map(|c| c.id.clone()).collect()
+}
+
+/// Pirates on patrol at a fleet's harbour fall on it once: beaten off, each is torn as by a wagon's
+/// guards; winning, its hold and coins lie on the quay for the taking and it sails away, and the
+/// harbour's people think less of theirs. True when it sailed.
+fn board(world: &mut World, content: &Content, fi: usize, log: &mut Log) -> bool {
+    let place = world.fleets[fi].place.clone();
+    let folk = pirates_at(world, &place);
+    if world.fleets[fi].boarded || folk.is_empty() {
+        return false;
+    }
+    world.fleets[fi].boarded = true;
+    let attack: i32 = folk.iter().map(|id| actions::strength(&world.characters[id], content)).sum();
+    let roll: f32 = rand::random::<f32>() * 0.5 + 0.75;
+    let (tick, called) = (world.tick, world.fleets[fi].called().to_string());
+    let names = folk.iter().map(|id| world.characters[id].name.clone()).collect::<Vec<_>>().join(", ");
+    if attack as f32 * roll <= world.fleets[fi].defence() as f32 {
+        for id in &folk {
+            actions::hurt(world, content, id, actions::RAID_LOSS as f32, &format!("the {called}'s sailors"), log);
+        }
+        log.push(tick, "fleet", Some(&place), &folk.iter().map(String::as_str).collect::<Vec<_>>(), format!("{names} fall on the {called} at {} and are beaten off by its {} sailors.", world.place_name(&place), world.fleets[fi].crew));
+        return false;
+    }
+    let f = &mut world.fleets[fi];
+    f.wants.clear();
+    let mut loot = std::mem::take(&mut f.hold);
+    bag_add(&mut loot, COINS, std::mem::take(&mut f.ashore));
+    let g = &mut world.places.get_mut(&place).unwrap().ground;
+    for (k, n) in &loot {
+        bag_add(g, k, *n);
+    }
+    let pirates = world.characters[&folk[0]].faction.clone();
+    if let Some(owner) = world.places[&place].owner.clone().filter(|o| *o != pirates) {
+        world.relate(&pirates, &owner, -10);
+    }
+    log.push_data(tick, "fleet_robbed", Some(&place), &folk.iter().map(String::as_str).collect::<Vec<_>>(), format!("{names} fall on the {called} at {} and beat its sailors: {} left on the quay for the taking, and the fleet sails away.", world.place_name(&place), actions::bag_text_coins(content, &loot)), serde_json::json!({}));
+    true
+}
+
+/// Fleets a pirate reaches before they sail, not yet boarded: where, when, their crew and hold.
+pub fn fleets_due(world: &World, content: &Content, c: &Character) -> Vec<String> {
+    world.fleets.iter().filter(|f| !f.boarded).filter_map(|f| {
+        let (h, _) = world.route(&c.place, &f.place, &c.id)?;
+        (world.tick + h < f.until).then(|| {
+            let mut hold = f.hold.clone();
+            bag_add(&mut hold, COINS, f.ashore);
+            format!("the {} at {} until {} ({h}h from you; {} sailors fight as {}; its hold {})", f.called(), world.place_name(&f.place), clock(f.until), f.crew, f.defence(), actions::bag_text_coins(content, &hold))
+        })
+    }).collect()
 }
 
 /// The night's wide view: one's people's caches and where a fleet lies.
@@ -651,7 +723,7 @@ mod tests {
         let coins = w.characters[&cid].coins;
         bag_add(&mut w.characters.get_mut(&cid).unwrap().inventory, "mead", 30);
         // Rule: a fleet only sighted buys nothing until it puts in.
-        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 96, wants: [("mead".to_string(), 20)].into(), prices: [("mead".to_string(), 100)].into(), comes: w.tick + 1, crew: 0, ashore: 0, name: String::new() });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 96, wants: [("mead".to_string(), 20)].into(), prices: [("mead".to_string(), 100)].into(), comes: w.tick + 1, ..Default::default() });
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.characters[&cid].coins, coins, "sighted, not yet in");
         w.fleets[0].comes = w.tick;
@@ -663,19 +735,33 @@ mod tests {
         let other = w.factions.keys().find(|f| **f != fid).unwrap().clone();
         let treasury = w.factions[&other].treasury;
         w.places.get_mut(&t.place).unwrap().buildings.push(crate::state::Building { id: 995, kind: "scour_gate".into(), faction: Some(other.clone()), ..Default::default() });
-        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("mead".to_string(), 10)].into(), prices: [("mead".to_string(), 100)].into(), comes: 0, crew: 0, ashore: 0, name: String::new() });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("mead".to_string(), 10)].into(), prices: [("mead".to_string(), 100)].into(), ..Default::default() });
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.characters[&cid].coins, coins + 2900);
         assert_eq!(w.factions[&other].treasury, treasury + 100);
         // Rule: a fleet's sailors ashore buy drink from packs at its harbour, a fifth of the crew in
         // cups an hour at three times its worth, paid from their shore pay and no more.
         w.characters.get_mut(&cid).unwrap().inventory = [("kilju".to_string(), 20)].into();
-        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("pearl".to_string(), 5)].into(), prices: [("pearl".to_string(), 100)].into(), comes: 0, crew: 10, ashore: 30, name: String::new() });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("pearl".to_string(), 5)].into(), prices: [("pearl".to_string(), 100)].into(), crew: 10, ashore: 30, ..Default::default() });
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.characters[&cid].coins, coins + 2924);
         assert_eq!((w.characters[&cid].inventory["kilju"], w.fleets[0].ashore), (18, 6));
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.fleets[0].ashore, 6, "a cup they cannot pay for is not drunk");
+        // Rule: one on patrol with a ship falls on a fleet at its harbour once: beating its sailors
+        // leaves its hold and shore pay on the quay and it sails; beaten off, they are torn and it stays.
+        w.fleets.clear();
+        let c = w.characters.get_mut(&cid).unwrap();
+        (c.patrol, c.health, c.inventory) = (true, 100.0, [("skiff".to_string(), 1)].into());
+        let hold: Bag = [("silk".to_string(), 3), (COINS.to_string(), 200)].into();
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("pearl".to_string(), 5)].into(), crew: 1, ashore: 30, hold, ..Default::default() });
+        hour(&mut w, &content, &mut Log::default());
+        let ground = &w.places[&t.place].ground;
+        assert!(w.fleets.is_empty() && ground.get("silk") == Some(&3) && ground.get(COINS).is_some_and(|n| *n >= 230), "{ground:?}");
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("pearl".to_string(), 5)].into(), crew: 1000, ..Default::default() });
+        hour(&mut w, &content, &mut Log::default());
+        hour(&mut w, &content, &mut Log::default());
+        assert_eq!((w.fleets.len(), w.characters[&cid].health), (1, 85.0), "beaten off once");
     }
 
     // Rule: the far skirmish's wounded are lifted only onto a litter, one a litter, and paid for

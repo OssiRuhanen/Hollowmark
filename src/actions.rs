@@ -14876,8 +14876,11 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let have = usable_bag(world, c);
     let top = top_skills(c);
     let mut stored = 0;
-    for item in have.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")) {
-        let Some((r, need)) = content.mend(item, &have) else { continue };
+    // The best-known skill's first: Adanneon (seafaring 28) was offered his store's broken boots
+    // (leatherwork 2) and broadaxe, never its broken cog (Nov 19 2026).
+    let mut broken: Vec<(&str, &RecipeDef, Bag)> = have.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")).filter_map(|i| content.mend(i, &have).map(|(r, need)| (i, r, need))).collect();
+    broken.sort_by(|a, b| skill_level(c, &b.1.skill).cmp(&skill_level(c, &a.1.skill)));
+    for (item, r, need) in broken {
         let carried = c.inventory.contains_key(&format!("broken_{item}"));
         // A stored kit that serves as a station (a dummy, a kettle) is mended by whoever drills or works at it:
         // Bob of the Pact tried 8 ways to mend a dummy in session 1158 while 6 broken ones lay in his store.

@@ -2436,10 +2436,16 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
     let war = world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty());
     let plan = world.factions.get(&c.faction).filter(|_| war).map_or("", |f| f.war_plan.as_str());
     let mut s = if c.hold { "Your voice holds you to defence: on your people's land you may fight whoever comes; off it you strike no one, and you raid, waylay, burn and band with no one, until it sends you out. Plan for your work, your guard and your home.\n".to_string() } else if plan == "defend" && !c.patrol { "Your people's war plan is defend: on your people's land you fall by yourself on an enemy you would beat; off it you strike no one, and you raid, waylay, burn and band with no one.\n".to_string() } else if (c.patrol || plan == "attack") && war { "You are on patrol: by yourself you fall on an enemy here you would beat and burn their unguarded buildings here; your people's patrol gathers first where most of it stands (home on a tie) and sets off together for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
-    if c.patrol && world.sail_pace(&c.id) > 1.0 {
-        let due = crate::economy::ships_due(world, c);
-        let due = if due.is_empty() { "none sails into a harbour you reach within a day".to_string() } else { due.join("; ") };
-        let _ = writeln!(s, "You lie in wait for ships: standing at a harbour you fall on any other people's wagon (not an ally's) that comes in by sea, war or none, if you beat its guards; piracy sours your peoples. Ships due: {due}.");
+    // A sailor off patrol hears of the ships too by night, or never knows if lying in wait would pay
+    // (Adanneon, the Brotherhood's pirate captain, never once went on patrol: Nov 19 2026).
+    if world.sail_pace(&c.id) > 1.0 && (c.patrol || !day) {
+        let mut due = crate::economy::ships_due(world, c);
+        due.extend(crate::loot::fleets_due(world, content, c));
+        if c.patrol || !due.is_empty() {
+            let due = if due.is_empty() { "none you reach in time".to_string() } else { due.join("; ") };
+            let how = if c.patrol { "You lie in wait for ships: standing" } else { "On patrol with your ship (the patrol field), you would lie in wait: standing" };
+            let _ = writeln!(s, "{how} at a harbour you fall on any other people's wagon (not an ally's) that comes in by sea, war or none, and on a fleet lying there, if you beat its guards or sailors; piracy sours your peoples. Ships due: {due}.");
+        }
     }
     if c.patrol {
         let due = crate::economy::roads_due(world, c);
