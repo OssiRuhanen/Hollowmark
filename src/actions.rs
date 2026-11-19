@@ -4331,9 +4331,16 @@ fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> 
     let mine = Some(all(kind)).filter(|v| !v.is_empty()).unwrap_or_else(|| all(""));
     let hours = world.distances(&c.place, &c.id);
     let mut found: BTreeSet<(u64, String)> = BTreeSet::new();
+    // Adanneon sent hands after stone 13 times in sessions 1690-1695, the option saying "your stores
+    // lack stone" while the Brotherhood's voice wanted less of it and the order was refused each time:
+    // name only what the voice lets them gather (its less and its hold met stop them within the hour).
+    let wanted = |f: &crate::state::Faction, item: &str| {
+        let held = f.stockpile.get(item).copied().unwrap_or(0);
+        held < crate::creatures::STOCK_ENOUGH && !f.produce.get(item).is_some_and(|w| *w < 0) && !f.hold.get(item).is_some_and(|n| held >= *n)
+    };
     for (pid, p) in &world.places {
         let Some(h) = hours.get(pid).copied().or((*pid == c.place).then_some(0)) else { continue };
-        for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && world.factions.get(&c.faction).is_some_and(|f| f.stockpile.get(&r.def.item).copied().unwrap_or(0) < crate::creatures::STOCK_ENOUGH)) {
+        for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && world.factions.get(&c.faction).is_some_and(|f| wanted(f, &r.def.item))) {
             if mine.iter().any(|m| world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(&r.def.skill))) && beyond_leash(world, content, c, pid).is_ok() {
                 found.insert((h as u64, format!("{} at {} [{pid}]", r.def.item, p.name)));
             }
@@ -7228,7 +7235,8 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             // 33 orders failed in sessions 1484-1503 on "pay":0 (Adanneon three times for 8 planks, Vaelith
             // for 2 cows): a pay left at 0 is the going price of what is ordered.
-            let pay = if pay == 0 { (going_price(world, content, &item) * count).max(count) } else { pay };
+            let going = pay == 0;
+            let pay = if going { (going_price(world, content, &item) * count).max(count) } else { pay };
             // Corvin and Velora named "none" and themselves as maker (sessions 1530-1536): that is the board.
             let maker = if maker == cid || matches!(maker.as_str(), "none" | "any" | "anyone" | "board" | "nobody") { String::new() } else { maker };
             // Aki posted three orders for the same 3 planks within two hours, then called them off one by one (lab).
@@ -7299,7 +7307,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             let purse = c.coins + old.as_ref().map_or(0, |o| o.pay);
             if pay > purse {
-                return Err(format!("the pay is held from your purse now, and {}", purse_short(world, content, &c, purse)));
+                // Pete (three times for a plough at 20 coins), Mikey and Nick sent "pay":0 and heard only
+                // "the pay is held from your purse" (7 of 8 such failures, sessions 1690-1695): 0 asks the going price.
+                let going = if going { format!("a pay of 0 asks its going price, {pay} coins: name a pay you hold; ") } else { String::new() };
+                return Err(format!("{going}the pay is held from your purse now, and {}", purse_short(world, content, &c, purse)));
             }
             // A maker may be a people: told "Ashford Folk [ashford] keeps 1 in store", Ted and Nick ordered
             // the Pact's gin-pole from "ashford" four times and were refused (session 864). Any of them fills it.
@@ -9150,7 +9161,9 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             // The voice's less and hold stop them within the hour (creatures::step), so say it here.
             let f = &world.factions[&c.faction];
             if f.produce.get(&item).is_some_and(|w| *w < 0) {
-                return Err(format!("your people's voice wants less {} gathered, so they would quit within the hour", content.item_name(&item)));
+                let lacks = minion_wants(world, content, &c, &kind);
+                let other = if lacks.is_empty() { String::new() } else { format!("; it lacks {}", lacks.join(", ")) };
+                return Err(format!("your people's voice wants less {} gathered, so they would quit within the hour{other}", content.item_name(&item)));
             }
             if let Some(n) = f.hold.get(&item).filter(|n| f.stockpile.get(&item).copied().unwrap_or(0) >= **n) {
                 return Err(format!("your people's voice would have the store hold about {n} {} and it holds that already, so they would quit within the hour", content.item_name(&item)));
@@ -17649,6 +17662,12 @@ mod tests {
         crate::creatures::step(&mut w, &c, &mut log);
         let o = &w.creatures.iter().find(|m| m.id == 9102).unwrap().order;
         assert!(matches!(o, Order::Gather { item, .. } if item != "iron_ore"), "less keeps them off the ore; with no other works they gather on the open land: {o:?}");
+        // Bug (sessions 1690-1695): the command option told Adanneon "your stores lack stone" while
+        // the voice wanted less of it, and he sent hands after it 13 times, refused each time.
+        let edda = w.characters["edda"].clone();
+        assert!(minion_wants(&w, &c, &edda, "").iter().any(|s| s.starts_with("bones ")), "bones are named as lacking");
+        w.factions.get_mut(&f).unwrap().produce.insert("bones".into(), -1);
+        assert!(!minion_wants(&w, &c, &edda, "").iter().any(|s| s.starts_with("bones ")), "what the voice wants less of is not named as lacking");
     }
 
     // Bug (session 1548): the League's store was full of iron ore while its forge wanted stone, and
