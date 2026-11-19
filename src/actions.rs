@@ -3745,6 +3745,21 @@ pub fn level_opens(content: &Content, x: &Building) -> Vec<String> {
 /// Where a missing station stands, or what raising one takes. Petra tried
 /// distill_mash three times, told only "needs a still, and there is none
 /// here", while no still stood anywhere in the valley (session 450).
+/// Where the station a way to a good needs stands, for its line: Seraphine, starving at the
+/// Blackthorn with bones and water, was told "craft boil_broth from 2 bones, 2 water at a hearth"
+/// and tried it 5 times with the nearest hearth 6h off, cooking twice more (session 1713).
+pub fn station_at(world: &World, content: &Content, c: &Character, st: &str) -> String {
+    if world.station_for(c, st, content).is_some() || carries_kit(c, content, st) || store_kit(world, content, c, st).is_some() || mate_kit(world, content, c, st).is_some() {
+        return format!(" at the {st} here");
+    }
+    let hours = world.distances(&c.place, &c.id);
+    let is = |kind: &str| content.buildings.get(kind).and_then(|d| d.station.as_deref()) == Some(st);
+    match world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| is(&b.kind))).filter_map(|(pid, p)| Some((*hours.get(pid)?, &p.name))).min() {
+        Some((h, name)) => format!(" at a {st} (none here; the nearest at {name}, {h}h away)"),
+        None => format!(" at a {st} (none here)"),
+    }
+}
+
 fn station_where(world: &World, content: &Content, c: &Character, st: &str) -> String {
     let is = |kind: &str| content.buildings.get(kind).and_then(|d| d.station.as_deref()) == Some(st);
     let hours = world.distances(&c.place, &c.id);

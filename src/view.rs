@@ -330,7 +330,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 out.push(format!("{rid} is for the {who} alone: {}", makers(world, content, c, rid)));
                 continue;
             }
-            let st =r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
+            let st = r.station.as_ref().map(|s| actions::station_at(world, content, c, s)).unwrap_or_default();
             let mut bought = 0;
             // Brann planned Ashford's keep four nights told "craft smelt_iron", while his own
             // people carried 62 iron ore and 20 charcoal unsmelted; 3 ingots were made (session 108).
@@ -4318,6 +4318,22 @@ mod tests {
         let s = status_block(&w, &content, &c, false);
         let ways: Vec<&str> = s.lines().skip_while(|l| !l.starts_with("HUNGRY AND NO FOOD")).skip(1).take_while(|l| l.starts_with("  - ")).collect();
         assert!(!ways.is_empty() && !ways[0].contains("wheat"), "{s}");
+    }
+
+    // Bug: Seraphine, starving at the Blackthorn with bones and water, was told "craft boil_broth ...
+    // at a hearth" and tried it 5 times, the nearest hearth 6h off (session 1713): say none is here.
+    #[test]
+    fn a_way_needing_a_station_says_none_is_here() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        w.places.get_mut("fields").unwrap().buildings.clear();
+        let c = w.characters.get_mut("edda").unwrap();
+        c.place = "fields".into();
+        c.inventory.clear();
+        let c = c.clone();
+        let src = sources(&w, &content, &c, "broth").join(" | ");
+        assert!(src.contains("boil_broth") && src.contains("at a hearth (none here"), "{src}");
     }
 
     // Bug: Vittoria starved at Ashford Fields with 112 coins while Ashford's market 2h off sold salt
