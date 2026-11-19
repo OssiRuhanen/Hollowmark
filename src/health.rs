@@ -207,45 +207,118 @@ fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String 
 /// What each people's course and its members' paths ask, beside the deeds of that kind its members
 /// did this session: the Pact's course asked raids for 20 sessions and saw none, the Brotherhood's
 /// to take everything of value and saw 20 thefts to 784 performances (sessions 1207-1228).
-const DEEDS: &[(&str, &[&str], &[&str])] = &[
-    ("raid", &["raid", "heist", "plunder", "sack ", "waylay", "wagon"], &["raid", "band", "waylay"]),
-    ("steal", &["steal", "theft", "thiev", "rob ", "take everything"], &["steal", "backstab"]),
-    ("burn", &["burn", "raze", "arson", "sabotage"], &["raze"]),
-    ("spy", &["spy", "scout", "secret", "intel", "bribe"], &["spy", "pry", "bribe"]),
-    ("fight", &["attack", "kill", "fight", "slay", "war ", "fighter", "soldier"], &["attack", "backstab", "assail"]),
-    ("seal", &["seal", "lair", "wyrm", "riddle", "chart"], &["rite", "read_seal", "assail"]),
-    ("build", &["build", "claim", "fortif", "wall"], &["build", "work", "supply", "upgrade"]),
-    ("trade", &["trade", "wealth", "sell", "market", "profit"], &["sell", "buy", "stall", "hawk", "offer", "lend"]),
-    ("relic", &["relic", "renown", "treasure"], &["explore"]),
-    ("faith", &["faith", "preach", "convert", "church"], &["preach"]),
-    ("lie", &[" lie", "liar", "deceiv", "rumour", "mask", "forge"], &["rumor", "disguise"]),
+/// Words match at a word's start; one ending in a space is a whole word. "Treasure" matched the
+/// League's "our treasure is running low" and read as a relic course (Nov 20 2026): a people's
+/// treasure is its purse, relics are "treasures". Event kinds count deeds the engine does for
+/// one (wounded borne, a fleet robbed).
+const DEEDS: &[(&str, &[&str], &[&str], &[&str])] = &[
+    ("raid", &["raid", "heist", "plunder", "sack ", "waylay", "wagon"], &["raid", "band", "waylay"], &["fleet_robbed"]),
+    ("steal", &["steal", "theft", "thiev", "rob ", "take everything"], &["steal", "backstab"], &[]),
+    ("burn", &["burn", "raze", "arson", "sabotage"], &["raze"], &[]),
+    ("spy", &["spy", "scout", "secret", "intel", "bribe"], &["spy", "pry", "bribe"], &[]),
+    ("fight", &["attack", "kill", "fight", "slay", "war ", "fighter", "soldier"], &["attack", "backstab", "assail"], &[]),
+    ("seal", &["seal", "lair", "wyrm", "riddle", "chart"], &["rite", "read_seal", "assail"], &[]),
+    ("build", &["build", "fortif"], &["build", "work", "supply", "upgrade"], &[]),
+    ("mend", &["mend", "repair", "dilap", "delap"], &["repair"], &[]),
+    ("train", &["train", "drill", "combat", "readiness"], &[], &[]),
+    ("rescue", &["casualt", "wounded", "recover", "rescue"], &["tend"], &["rescue"]),
+    ("trade", &["trade", "wealth", "sell", "market", "profit", "treasury", "treasure ", "coffer"], &["sell", "buy", "market", "stall", "hawk", "offer", "lend"], &[]),
+    ("relic", &["relic", "renown", "treasures", "artifact", "artefact"], &[], &[]),
+    ("faith", &["faith", "preach", "convert", "church"], &["preach"], &[]),
+    ("poison", &["poison", "venom"], &["poison", "coat"], &[]),
+    ("lie", &["lie", "lying", "liar", "deceiv", "rumour", "mask", "forge"], &["rumor", "disguise"], &[]),
 ];
 
-fn courses(world: &World, decisions: &[Value]) -> (String, Value) {
+/// A path set before the course, or this many sessions ago, no longer speaks for its people: the
+/// Pact's "fight 0 / relic 0" came of two paths set 1,550 days before (Nov 20 2026). A hundred
+/// sessions is some three real days; twenty would set aside paths set with the course itself.
+const STALE_PATH: u64 = 100;
+
+fn asks_in(text: &str) -> Vec<&'static str> {
+    let words = format!(" {} ", text.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
+    DEEDS.iter().filter(|(_, ws, _, _)| ws.iter().any(|w| words.contains(&format!(" {w}")))).map(|(d, ..)| *d).collect()
+}
+
+/// The deeds one successful day choice did: relics are gained by explore while the tales hold
+/// some untold, then by buying, offering for or stealing what carries renown (all 22 were found
+/// and the Library's 3 explorers still counted); a pry or bribe spies only among another people
+/// (30 of the Library's 46 pries were on its own folk); a drill (`drill_` recipe) trains.
+fn deeds_of(world: &World, content: &Content, c: &Character, d: &Value) -> Vec<&'static str> {
+    let kept = d["verb"] == "then";
+    let verb = if kept { d["kept"]["verb"].as_str() } else { d["verb"].as_str() }.unwrap_or("");
+    let parsed = if kept { None } else { d["reply"].as_str().and_then(|r| crate::brain::parse_decision(r, usize::MAX).ok()) };
+    let args = if kept { d["kept"].clone() } else { parsed.as_ref().map(|p| p.args.clone()).unwrap_or_default() };
+    let mut out: Vec<&str> = DEEDS.iter().filter(|(_, _, verbs, _)| verbs.contains(&verb)).map(|(d, ..)| *d).collect();
+    let other = |k: &str| world.characters.get(&crate::actions::find_char(world, args[k].as_str().unwrap_or(""))).is_some_and(|o| o.faction != c.faction);
+    if (verb == "pry" && !other("whom")) || (verb == "bribe" && !other("to")) {
+        out.retain(|d| *d != "spy");
+    }
+    let gained = match verb {
+        "buy" | "steal" => &args["items"],
+        "market" => &args["buy"],
+        "offer" => &args["want"],
+        _ => &Value::Null,
+    };
+    let bags = gained.as_array().cloned().unwrap_or_else(|| vec![gained.clone()]);
+    let renowned = bags.iter().flat_map(|b| b.as_object().cloned().unwrap_or_default()).any(|(k, _)| content.items.get(&crate::actions::find_item(content, &k)).is_some_and(|i| i.renown > 0 || i.treasure));
+    let untold = content.explore.relics.iter().any(|r| !world.relics_found.contains(&r.item));
+    if (verb == "explore" && untold) || renowned {
+        out.push("relic");
+    }
+    if verb == "craft" {
+        // A recipe the option named is in the prompt's line for the choice, not in the args.
+        let recipe = args["recipe"].as_str().map(str::to_string).or_else(|| {
+            let line = format!("{}. craft ", parsed.as_ref()?.choice + 1);
+            d["prompt"].as_str()?.lines().find_map(|l| l.strip_prefix(line.as_str())?.split(':').next().map(str::to_string))
+        });
+        if recipe.is_some_and(|r| r.starts_with("drill_")) {
+            out.push("train");
+        }
+    }
+    out
+}
+
+fn courses(world: &World, content: &Content, decisions: &[Value], events: &[Event], total: u32, stale_tick: u64) -> (String, Value) {
     let mut s = String::new();
     let mut out = serde_json::Map::new();
+    // The seals lead to the wyrm's lair; with no wyrm living they are a course done, not one failed:
+    // Ashford's course asked them of its folk for 82 sessions after Vharrun fell (Nov 20 2026).
+    let spent = (!world.characters.values().any(|c| c.alive && crate::wyrm::is(c)))
+        .then(|| world.characters.values().find(|c| crate::wyrm::is(c)).map_or("spent".to_string(), |w| format!("spent ({} slain Day {})", w.name, day_of(w.died))));
     for (fid, f) in &world.factions {
         let members: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.faction == *fid).collect();
-        let paths: Vec<&str> = members.iter().filter_map(|c| c.path.as_ref().map(|p| p.text.as_str())).collect();
-        let Some(course) = f.course.as_ref().map(|l| l.text.as_str()).or(paths.first().copied()) else { continue };
-        let asked = format!("{course} {}", paths.join(" ")).to_lowercase();
+        let since = f.course.as_ref().map_or(0, |l| l.since);
+        let (paths, old): (Vec<&Whisper>, Vec<&Whisper>) = members.iter().filter_map(|c| c.path.as_ref()).partition(|p| p.tick >= since && p.tick >= stale_tick);
+        let Some(course) = f.course.as_ref().map(|l| l.text.as_str()).or(paths.first().map(|p| p.text.as_str())) else { continue };
         let mut did: BTreeMap<&str, u32> = BTreeMap::new();
         let mut all = 0;
-        for d in decisions.iter().filter(|d| d["failed"].is_null() && members.iter().any(|c| d["who"] == c.id.as_str())) {
+        for d in decisions.iter().filter(|d| d["failed"].is_null()) {
+            let Some(c) = members.iter().find(|c| d["who"] == c.id.as_str()) else { continue };
             all += 1;
-            let verb = if d["verb"] == "then" { d["kept"]["verb"].as_str() } else { d["verb"].as_str() }.unwrap_or("");
-            for (deed, _, verbs) in DEEDS {
-                if verbs.contains(&verb) {
-                    *did.entry(deed).or_default() += 1;
-                }
+            for deed in deeds_of(world, content, c, d) {
+                *did.entry(deed).or_default() += 1;
             }
         }
-        let asks: Vec<&str> = DEEDS.iter().filter(|(_, words, _)| words.iter().any(|w| asked.contains(w))).map(|(d, _, _)| *d).collect();
-        let line = |ds: &[&str]| ds.iter().map(|d| format!("{d} {}", did.get(d).copied().unwrap_or(0))).collect::<Vec<_>>().join(", ");
-        let rest: Vec<&str> = DEEDS.iter().map(|(d, _, _)| *d).filter(|d| !asks.contains(d) && did.get(d).copied().unwrap_or(0) > 0).collect();
+        for e in events.iter().filter(|e| e.actors.first().is_some_and(|a| members.iter().any(|c| c.id == *a))) {
+            for (deed, ..) in DEEDS.iter().filter(|(.., kinds)| kinds.contains(&e.kind.as_str())) {
+                *did.entry(deed).or_default() += 1;
+            }
+        }
+        let asks = asks_in(&format!("{course} {}", paths.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join(" ")));
+        let count = |d: &str| match (&spent, d) {
+            (Some(w), "seal") => w.clone(),
+            _ => did.get(d).copied().unwrap_or(0).to_string(),
+        };
+        let line = |ds: &[&str]| if ds.is_empty() { "-".to_string() } else { ds.iter().map(|d| format!("{d} {}", count(d))).collect::<Vec<_>>().join(", ") };
+        let rest: Vec<&str> = DEEDS.iter().map(|(d, ..)| *d).filter(|d| !asks.contains(d) && did.get(d).copied().unwrap_or(0) > 0).collect();
         let short: String = course.chars().take(90).collect();
-        let _ = writeln!(s, "- **{}** ({} paths, {all} choices) \"{short}…\": asks {}; did otherwise {}", f.name, paths.len(), if asks.is_empty() { "-".into() } else { line(&asks) }, if rest.is_empty() { "-".into() } else { line(&rest) });
-        out.insert(fid.clone(), json!(asks.iter().map(|d| (d.to_string(), did.get(d).copied().unwrap_or(0))).collect::<BTreeMap<_, _>>()));
+        let _ = writeln!(s, "- **{}** ({} paths, {all} of the session's {total} choices) \"{short}…\": asks {}; did otherwise {}", f.name, paths.len(), line(&asks), line(&rest));
+        if !old.is_empty() {
+            let stale: Vec<&str> = asks_in(&old.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join(" ")).into_iter().filter(|d| !asks.contains(d)).collect();
+            let _ = writeln!(s, "  - {} older paths (set before the course or {STALE_PATH} sessions ago), not counted as asks: {}", old.len(), line(&stale));
+        }
+        // A spent ask is the string "spent", so the site tells the voice its course is done.
+        out.insert(fid.clone(), json!(asks.iter().map(|d| (d.to_string(), if *d == "seal" && spent.is_some() { json!("spent") } else { json!(did.get(d).copied().unwrap_or(0)) })).collect::<serde_json::Map<_, _>>()));
     }
     (s, Value::Object(out))
 }
@@ -506,7 +579,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     }
     let (interest_text, interest) = interest(dir, &world, session, &events);
     let _ = writeln!(s, "\n## Interest\n\n{interest_text}");
-    let (course_text, course_deeds) = courses(&world, &decisions);
+    let stale_tick = sessions.iter().find(|s| s["session"] == session.saturating_sub(STALE_PATH)).and_then(|s| s["start_tick"].as_u64()).unwrap_or(0);
+    let (course_text, course_deeds) = courses(&world, content, &decisions, &events, total, stale_tick);
     if !course_text.is_empty() {
         let _ = writeln!(s, "\n## Courses and deeds (successful day choices by its living members)\n\n{course_text}");
     }
@@ -663,6 +737,22 @@ mod tests {
         assert!(report.contains("not goal completion"));
         assert!(report.contains("Finished: 0 gathers, 0 crafts, 2 buildings"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // The League's "treasury runs low" read as a relic course ("treasure" matched "treasury"), and
+    // Ashford's course asked seals of its folk for 82 sessions after Vharrun fell (Nov 20 2026).
+    #[test]
+    fn treasury_is_no_relic_and_seals_are_spent_with_the_wyrm() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        for c in world.characters.values_mut().filter(|c| crate::wyrm::is(c)) {
+            c.alive = false;
+        }
+        world.factions.get_mut("ashford").unwrap().course = Some(Law { text: "Our treasury runs low; find the wyrm's lair.".into(), since: 0 });
+        let (_, deeds) = courses(&world, &content, &[], &[], 0, 0);
+        assert_eq!(deeds["ashford"], json!({"trade": 0, "seal": "spent"}));
     }
 }
 

@@ -397,19 +397,23 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
     // What its course and paths ask beside what its members did, the last five sessions, for the
     // people's own voice only (fog keeps it from others): the Pact's agent whispered "no band until
     // a verified target" for 20 sessions of war and never saw that 0 bands came of its course (Nov 6 2026).
-    let mut deeds: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+    // An ask health marks "spent" (the seals once the wyrm is slain) is done, not undone: Ashford's
+    // voice read "seal 0" for 82 sessions after Vharrun fell (Nov 20 2026).
+    let mut deeds: BTreeMap<String, BTreeMap<String, (u64, bool)>> = BTreeMap::new();
     for n in world.session.saturating_sub(4)..=world.session {
         let Ok(r) = std::fs::read(dir.join(format!("reports/session-{n}.json"))) else { continue };
         let r: Value = serde_json::from_slice(&r).unwrap_or_default();
         for (fid, asks) in r["course_deeds"].as_object().into_iter().flatten() {
             for (deed, k) in asks.as_object().into_iter().flatten() {
-                *deeds.entry(fid.clone()).or_default().entry(deed.clone()).or_default() += k.as_u64().unwrap_or(0);
+                let e = deeds.entry(fid.clone()).or_default().entry(deed.clone()).or_default();
+                e.0 += k.as_u64().unwrap_or(0);
+                e.1 |= k == "spent";
             }
         }
     }
     for (fid, d) in deeds {
         if world.factions.contains_key(&fid) {
-            v["factions"][&fid]["course_deeds"] = json!(format!("what its course and paths ask, done by its members in the last 5 sessions: {}", d.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")));
+            v["factions"][&fid]["course_deeds"] = json!(format!("what its course and paths ask, done by its members in the last 5 sessions: {}", d.iter().map(|(k, (n, spent))| if *spent { format!("{k} done, nothing left to do") } else { format!("{k} {n}") }).collect::<Vec<_>>().join(", ")));
         }
     }
     // Renown is the valley's to know, whoever looks: the worth of the treasures in each store.
