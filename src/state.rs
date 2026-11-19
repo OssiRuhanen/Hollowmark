@@ -46,6 +46,31 @@ fn retire(v: &mut serde_json::Value, to: &BTreeMap<String, String>, known: &dyn 
     }
 }
 
+/// Name each work in `to` by its plain good, adding counts that meet under one key.
+fn unwork(v: &mut serde_json::Value, to: &BTreeMap<String, String>) {
+    match v {
+        serde_json::Value::Object(m) => {
+            for (k, mut x) in std::mem::take(m) {
+                unwork(&mut x, to);
+                let k = to.get(&k).cloned().unwrap_or(k);
+                match (m.get_mut(&k), x.as_u64()) {
+                    (Some(a), Some(n)) if a.is_u64() => *a = (a.as_u64().unwrap() + n).into(),
+                    (Some(_), _) => {}
+                    (None, _) => {
+                        m.insert(k, x);
+                    }
+                }
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| unwork(x, to)),
+        serde_json::Value::String(s) => {
+            if let Some(n) = to.get(s.as_str()) {
+                *s = n.clone();
+            }
+        }
+        _ => {}
+    }
+}
 
 pub const COINS: &str = "coins";
 
@@ -2545,7 +2570,13 @@ impl World {
     pub fn sync_rules(&mut self, def: &WorldDef, content: &crate::content::Content) {
         // On every load, not only when retired.json grows: a recipe that came to make two harpoons
         // took away the broken harpoon, and the caravan's "broken_harpoon" panicked it (Nov 13, 2026).
+        // Works of goods that are spent are the plain good again: Nick's 25 edge_wax@N (the bug hunt, Nov 20 2026).
+        let spent: BTreeMap<String, String> = self.works.iter().filter(|(_, w)| content.items.get(&w.item).is_some_and(|d| !crate::actions::durable(d))).map(|(k, w)| (k.clone(), w.item.clone())).collect();
+        self.works.retain(|k, _| !spent.contains_key(k));
         let mut v = serde_json::to_value(&*self).expect("world serialises");
+        if !spent.is_empty() {
+            unwork(&mut v, &spent);
+        }
         retire(&mut v, &content.retired, &|i| content.items.contains_key(i));
         *self = serde_json::from_value(v).expect("retired goods keep the world's shape");
         if self.made_since == 0 {

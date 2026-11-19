@@ -5608,6 +5608,51 @@ fn fit(world: &World, c: &Character, a: Action) -> Action {
     }
 }
 
+/// A work named by its name is the one(s) one holds of that name, not the world's first: all of
+/// Nick's masterwork edge wax read as edge_wax@1, which he had given away, and his sales by name
+/// failed 6 times while he carried 23 (the bug hunt, Nov 20 2026); Mikey's shields and carts too.
+fn own_works(world: &World, content: &Content, cid: &str, a: Action) -> Action {
+    let c = &world.characters[cid];
+    let mut have = own_goods(world, c);
+    let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| &f.stockpile);
+    let stall = world.stalls.get(cid).filter(|st| st.place == c.place).map(|st| &st.goods);
+    for (k, v) in store.into_iter().chain(stall).flatten() {
+        bag_add(&mut have, k, *v);
+    }
+    let mine = |b: Bag| -> Bag {
+        let mut out = Bag::new();
+        for (k, n) in b {
+            let name = content.items.get(&k).map(|d| d.name.clone()).filter(|_| k.contains('@') && have.get(&k).copied().unwrap_or(0) < n);
+            let Some(name) = name else {
+                bag_add(&mut out, &k, n);
+                continue;
+            };
+            let mut rest = n;
+            for (w, m) in have.iter().filter(|(w, _)| w.contains('@') && content.items.get(*w).is_some_and(|d| d.name == name)) {
+                let m = (*m).min(rest);
+                bag_add(&mut out, w, m);
+                rest -= m;
+            }
+            if rest > 0 {
+                bag_add(&mut out, &k, rest);
+            }
+        }
+        out
+    };
+    match a {
+        Action::Give { to, items } => Action::Give { to, items: mine(items) },
+        Action::Sell { items } => Action::Sell { items: mine(items) },
+        Action::Deposit { items } => Action::Deposit { items: mine(items) },
+        Action::Tribute { coins, items } => Action::Tribute { coins, items: mine(items) },
+        Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to, give: mine(give), want, pay_later_hours },
+        Action::Market { sell, buy } => Action::Market { sell: mine(sell), buy },
+        Action::Stall { put, prices, take, name } => Action::Stall { put: mine(put), prices, take, name },
+        Action::Stash { put, take } => Action::Stash { put: mine(put), take },
+        Action::Move { to, carry } => Action::Move { to, carry: mine(carry) },
+        a => a,
+    }
+}
+
 /// Models often use names instead of ids; map them before validation.
 pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
     match a {
@@ -6031,7 +6076,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
         Action::Give { to, items } if me(&to) => Action::Give { to: cid.to_string(), items },
         other => other,
     };
-    let action = normalize(world, content, action);
+    let action = own_works(world, content, cid, normalize(world, content, action));
     let tick = world.tick;
     pour_out(world, content, cid, &action, log);
     let spends = match &action {
@@ -13346,8 +13391,10 @@ pub fn named_in_100(level: u32) -> u32 {
 }
 
 /// Gear, weapons, tools and treasures: what can bear a maker's name (not what is eaten or spent).
-fn durable(d: &crate::content::ItemDef) -> bool {
-    (d.gear || d.treasure || d.power > 0) && d.hunger == 0 && d.thirst == 0 && d.heal == 0
+/// Ammo is spent: Nick's wax_edges at blades 60+ made 26 edge_wax@N, each its own good, and his
+/// drill told him he lacked edge wax while he carried 25 (the bug hunt, Nov 20 2026).
+pub fn durable(d: &crate::content::ItemDef) -> bool {
+    (d.gear || d.treasure || d.power > 0) && d.kind != "ammo" && d.hunger == 0 && d.thirst == 0 && d.heal == 0
 }
 
 /// Whether a skill's recipes make anything that can bear its maker's name.
@@ -13382,7 +13429,8 @@ fn masterworks(world: &mut World, content: &Content, cid: &str, recipe: &str, ma
             }
             let roll = rand::random::<f64>();
             let tier = if lvl < GRANDMASTER { 1 } else if roll < 0.02 { 3 } else if roll < 0.12 { 2 } else { 1 };
-            let id = format!("{k}@{}", world.works.len() + 1);
+            // Past the highest number: spent goods' works folded back to plain leave gaps.
+            let id = format!("{k}@{}", world.works.keys().filter_map(|w| w.rsplit_once('@')?.1.parse::<usize>().ok()).max().unwrap_or(0) + 1);
             let w = crate::content::Work { item: k.clone(), maker: maker.clone(), tier, tick: world.tick };
             world.works.insert(id.clone(), w);
             crate::content::know_works(&world.works);
@@ -24118,8 +24166,8 @@ mod tests {
     fn a_grandmasters_weapon_is_a_named_work_and_food_stays_plain() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        let (rid, r) = c.recipes.iter().find(|(_, r)| r.outputs.keys().any(|k| c.items[k].power > 0)).unwrap();
-        let weapon = r.outputs.keys().find(|k| c.items[*k].power > 0).unwrap().clone();
+        let (rid, r) = c.recipes.iter().find(|(_, r)| r.outputs.keys().any(|k| c.items[k].power > 0 && durable(&c.items[k]))).unwrap();
+        let weapon = r.outputs.keys().find(|k| c.items[*k].power > 0 && durable(&c.items[k])).unwrap().clone();
         let food = c.items.iter().find(|(_, d)| d.hunger > 0).unwrap().0.clone();
         let made = Bag::from([(weapon.clone(), 20), (food.clone(), 3)]);
         assert_eq!(masterworks(&mut w, &c, "edda", rid, made.clone(), &mut log), made, "a novice's work is plain");
@@ -24145,6 +24193,18 @@ mod tests {
         assert_eq!(c.items.get_key_value(works[0]).unwrap().0, works[0]);
         assert_eq!(find_item(&c, works[0]), *works[0], "named by its id");
         assert!(find_item(&c, &d.name).contains('@'), "or by its name");
+        // Bug (the bug hunt, Nov 20 2026): every masterwork edge wax of Nick's read as edge_wax@1, which
+        // he had given away, so his sales by name failed while he held 23; a name means what one holds.
+        let name = c.items[w.works.iter().find(|(_, x)| x.tier == 1).unwrap().0].name.clone();
+        let twins: Vec<String> = w.works.keys().filter(|k| c.items[k.as_str()].name == name).cloned().collect();
+        assert!(twins.len() > 2);
+        w.characters.get_mut("edda").unwrap().inventory = twins[1..].iter().map(|k| (k.clone(), 1)).collect();
+        let Action::Sell { items } = own_works(&w, &c, "edda", normalize(&w, &c, Action::Sell { items: Bag::from([(name, 2)]) })) else { panic!() };
+        assert_eq!(items, Bag::from([(twins[1].clone(), 1), (twins[2].clone(), 1)]));
+        // Bug (the same hunt): ammo is spent, yet Nick's edge wax came out as 26 works no drill took.
+        let ammo = c.items.iter().find(|(_, d)| d.kind == "ammo").unwrap().0.clone();
+        let (rid, _) = c.recipes.iter().find(|(_, r)| r.outputs.contains_key(&ammo)).unwrap();
+        assert_eq!(masterworks(&mut w, &c, "edda", rid, Bag::from([(ammo.clone(), 5)]), &mut log), Bag::from([(ammo, 5)]));
     }
 
     // Rule: work posted to anyone is taken up by whoever starts it (the user, Nov 15 2026: work that
