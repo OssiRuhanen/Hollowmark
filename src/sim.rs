@@ -98,22 +98,34 @@ fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &
 /// put 17 star iron in a full house, 5 went in, his day said 17, and he put and took them 5 times more (session 867).
 /// What `moved` weighs: a deposit draws on one's home and chest here as on the pack, so Will's
 /// store of 3 parched grain from home read "stored {}" and he stored it 3 times more (session 939).
-fn held(world: &World, id: &str, action: &Action) -> Bag {
+/// Beside it, for a take, the people's store: what the store lacks comes out of one's own chest.
+fn held(world: &World, id: &str, action: &Action) -> (Bag, Bag) {
     let c = &world.characters[id];
-    if matches!(action, Action::Deposit { .. }) { actions::own_goods(world, c) } else { c.inventory.clone() }
+    let store = if matches!(action, Action::Withdraw { .. }) { world.factions[&c.faction].stockpile.clone() } else { Bag::new() };
+    (if matches!(action, Action::Deposit { .. }) { actions::own_goods(world, c) } else { c.inventory.clone() }, store)
 }
 
 /// A take from the store too: Adanneon asked charcoal, linen and a herb smudge the store had not,
 /// his day read "took from the store {..herb smudge..}" and he crafted with it 4 times (session 1491).
-fn moved(text: String, action: &Action, before: &Bag, after: &Bag) -> String {
+/// Will's damask steel came out of his own chest, his day read "took from the store", and he asked
+/// the empty store for it 3 times more (session 1720): what the chest gave is told as the chest's.
+fn moved(text: String, action: &Action, before: &(Bag, Bag), after: &(Bag, Bag)) -> String {
     if !matches!(action, Action::Stash { .. } | Action::Deposit { .. } | Action::Withdraw { .. }) {
         return text;
     }
     let less = |a: &Bag, b: &Bag| -> Bag { a.iter().filter(|(k, n)| **n > b.get(*k).copied().unwrap_or(0)).map(|(k, n)| (k.clone(), n - b.get(k).copied().unwrap_or(0))).collect() };
-    let (lost, got) = (less(before, after), less(after, before));
+    let (lost, got) = (less(&before.0, &after.0), less(&after.0, &before.0));
+    let mut text = text;
     let parts = match action {
         Action::Deposit { .. } => vec![("items", lost)],
-        Action::Withdraw { .. } => vec![("items", got)],
+        Action::Withdraw { .. } => {
+            let store = less(&before.1, &after.1);
+            let chest = less(&got, &store);
+            if store.is_empty() && !chest.is_empty() {
+                text = "put goods or coins at home or in your chest {}".into();
+            }
+            vec![("items", store), ("take from your chest", chest)]
+        }
         _ => vec![("put", lost), ("take", got)],
     };
     let args: serde_json::Map<String, Value> = parts.into_iter().filter(|(_, b)| !b.is_empty()).map(|(k, b)| (k.to_string(), json!(b))).collect();
@@ -3549,17 +3561,22 @@ mod tests {
     fn the_days_account_tells_what_a_full_home_took_not_what_was_asked() {
         let put = Bag::from([("star_iron".to_string(), 17)]);
         let action = Action::Stash { put: put.clone(), take: Bag::new() };
-        let text = moved("put goods or coins {\"put\":{\"star_iron\":17}}".into(), &action, &put, &Bag::from([("star_iron".to_string(), 12)]));
+        let text = moved("put goods or coins {\"put\":{\"star_iron\":17}}".into(), &action, &(put.clone(), Bag::new()), &(Bag::from([("star_iron".to_string(), 12)]), Bag::new()));
         assert_eq!(text, "put goods or coins {\"put\":{\"star_iron\":5}}");
         // Bug: Corvin stored star iron already in the store; his day read "{}", so the second try
         // was not known as a repeat and spent another hour (session 1401, chat note 47.1).
         let deposit = Action::Deposit { items: Bag::from([("star_iron".to_string(), 1)]) };
-        let text = moved("deposit items {\"items\":{\"star iron\":1}}".into(), &deposit, &Bag::new(), &Bag::new());
+        let none = (Bag::new(), Bag::new());
+        let text = moved("deposit items {\"items\":{\"star iron\":1}}".into(), &deposit, &none, &none);
         assert_eq!(text, "deposit items {\"items\":{\"star iron\":1}}");
         // Bug: Adanneon's take of a herb smudge the store had not read as taken (session 1491).
         let take = Action::Withdraw { items: Bag::from([("charcoal".to_string(), 1), ("herb_smudge".to_string(), 1)]) };
-        let text = moved("take items from {\"items\":{\"charcoal\":1,\"herb smudge\":1}}".into(), &take, &Bag::new(), &Bag::from([("charcoal".to_string(), 1)]));
+        let charcoal = Bag::from([("charcoal".to_string(), 1)]);
+        let text = moved("take items from {\"items\":{\"charcoal\":1,\"herb smudge\":1}}".into(), &take, &(Bag::new(), charcoal.clone()), &(charcoal.clone(), Bag::new()));
         assert_eq!(text, "take items from {\"items\":{\"charcoal\":1}}");
+        // Bug: Will's steel from his own chest read "took from the store" (session 1720).
+        let text = moved("take items from {\"items\":{\"charcoal\":1}}".into(), &take, &none, &(charcoal, Bag::new()));
+        assert_eq!(text, "put goods or coins at home or in your chest {\"take from your chest\":{\"charcoal\":1}}");
     }
 
     #[test]
