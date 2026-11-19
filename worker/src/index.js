@@ -985,7 +985,9 @@ async function mcpTool(env, code, g, name, a) {
     if (!f) throw new Error("no such people");
     // The whole faction ran to 58k for the Pact (Nov 15: intel 31k, drawn and ledger goods repeating the
     // stockpile), past what agents' clients take in, so they read "response oversized" and went without.
-    const { drawn, intel, ledger, ...rest } = f;
+    // Since building paths (Nov 16) the realm panels rode along too, build_view alone 61k, and the Pact
+    // read ran to 85k (Nov 19, "the live Pact read was oversized"): they are the realm tool's.
+    const { drawn, intel, ledger, build_view, work_view, trade_view, ...rest } = f;
     return { id: a.id, ...rest, ledger: ledger && { ...ledger, goods: undefined }, intel: (intel || []).slice(-8), intel_held: (intel || []).length, members: Object.values(s.characters).filter((c) => c.alive && c.faction === a.id).map(brief), history: ((await lives())?.peoples?.[a.id] || []).slice(-15).map(logLine) };
   }
   if (name === "place") {
@@ -1110,7 +1112,10 @@ async function mcpTool(env, code, g, name, a) {
       const key = (o) => (me < o ? `${me}|${o}` : `${o}|${me}`);
       const top = (bag, n) => Object.fromEntries(Object.entries(bag || {}).sort((x, y) => y[1] - x[1]).slice(0, n));
       return {
-        people: me, treasury: f.treasury, war_plan: f.war_plan || "off", day_book: pick(f.ledger || {}, ["day", "today"]), produce: f.produce || {}, trade: f.trade || {}, workers: f.work_view || {}, buildings: f.build_view || {},
+        people: me, treasury: f.treasury, war_plan: f.war_plan || "off", day_book: pick(f.ledger || {}, ["day", "today"]), produce: f.produce || {}, trade: f.trade || {}, workers: f.work_view || {},
+        // Each kind's note is lookup's, and one it cannot raise now says only what, its cost and why: the Pact's
+        // 98 kinds, 95 of them barred, ran to 57k, past what agents' clients take in (Nov 19).
+        buildings: { ...f.build_view, kinds: (f.build_view?.kinds || []).map(({ note, ...k }) => (k.why ? { kind: k.kind, path: k.path, cost: k.cost, why: String(k.why).slice(0, 160) } : k)) },
         wagons: (f.wagons || []).map((w) => ({ id: w.id, at: w.heading ? `on the road to ${w.heading}` : w.place, route: w.route, cargo: w.cargo, to_sell: w.wares, purse: w.purse, capacity: w.capacity, speed: w.speed, guards: w.guards })),
         markets: Object.entries(s.markets || {}).map(([place, m]) => ({ place, of: Object.keys(s.factions).find((o) => s.factions[o].home === place), purse: m.purse, wares: top(m.stock, 25) })),
         stands_with: Object.fromEntries(others.filter((o) => s.relations?.[key(o)] !== undefined).map((o) => [o, s.relations[key(o)]])),
