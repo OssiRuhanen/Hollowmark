@@ -16726,7 +16726,11 @@ mod tests {
 
     fn world() -> (World, Content) {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
+        let mut content = Content::load(&dir).unwrap();
+        // The caravan's rules are tested on its old round, though the regions world sends it no more.
+        if content.caravan.route.is_empty() {
+            content.caravan.route = ["ashford", "crossroads", "necropolis", "smugglers", "the_obsidian_athenaeum", "bloodbriar"].map(String::from).to_vec();
+        }
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
     }
@@ -16961,6 +16965,18 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("file_loaf".to_string(), 1)]) }, "", &mut log).unwrap();
         file_out(&mut w, &c, "brann", &mut log);
         assert_eq!(w.characters["brann"].gaoled, 0);
+    }
+
+    // Rule: the caravan visits its route's places in turn.
+    #[test]
+    fn the_caravan_takes_turns_along_its_route() {
+        let (_, c) = world();
+        let d = &c.caravan;
+        let first = 24 * (d.day - 1) + d.arrive_hour;
+        let at: Vec<&str> = (0..d.route.len() as u64 + 1).map(|v| d.place_at(first + v * 24 * d.every_days + 1)).collect();
+        assert_eq!(at[0], d.route[0]);
+        assert_eq!(at[1], d.route[1 % d.route.len()]);
+        assert_eq!(at[d.route.len()], d.route[0]);
     }
 
     // Rule: one fights with the near and far weapon of the skills one knows best, not the strongest
@@ -18422,6 +18438,29 @@ mod tests {
         let before = all(&w);
         begin(&mut w, &c, "edda", Action::Dice { stake: 50 }, "", &mut log).unwrap();
         assert_eq!(all(&w), before);
+    }
+
+    // Rule: a bone shrine makes the dead's land only while its people's minions hold the place.
+    #[test]
+    fn dead_land_needs_shrine_and_holders() {
+        let (mut w, c) = world();
+        let id = w.new_id();
+        w.places.get_mut("quarry").unwrap().buildings.push(Building { id, kind: "bone_shrine".into(), faction: Some("vel".into()), ..Default::default() });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = "quarry".into();
+        assert_eq!(land_mult(&w, &c, &w.characters["edda"]), 1.0);
+        let m = w.creatures.iter_mut().find(|m| m.faction.as_deref() == Some("vel")).unwrap();
+        (m.place, m.order) = ("quarry".into(), Order::Hold { place: "quarry".into() });
+        assert_eq!(land_mult(&w, &c, &w.characters["edda"]), 0.6);
+    }
+
+    // Rule: the caravan never sells for less than it would pay (buy-and-resell would print coins).
+    #[test]
+    fn the_caravan_cannot_be_resold_to_for_profit() {
+        let (w, c) = world();
+        for k in c.items.keys() {
+            assert!(caravan_asks(&c, k) > caravan_pays(&w, &c, k), "{k}");
+        }
     }
 
     // Rule: an order's pay is held until delivery, and goods left for someone away wait
@@ -21720,6 +21759,71 @@ mod tests {
         assert!(lord(&w).is_empty());
     }
 
+    // Rule: relics stay in the valley; three left it in the caravan's wagons (the user, Oct 27 2026).
+    #[test]
+    fn the_caravan_buys_no_relic() {
+        let (mut w, c) = world();
+        let d = c.caravan.clone();
+        w.tick = d.next(w.tick);
+        let relic = c.explore.relics[0].item.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = d.place_at(w.tick).to_string();
+        edda.inventory.insert(relic.clone(), 1);
+        w.caravan = Caravan { arrived: w.tick, purse: 5000, stock: d.sells.clone(), ..Default::default() };
+        let e = begin(&mut w, &c, "edda", Action::Sell { items: [(relic.clone(), 1)].into() }, "", &mut Log::default()).unwrap_err();
+        assert!(e.contains("one of a kind") && w.characters["edda"].inventory[&relic] == 1, "{e}");
+    }
+
+    // Bug: Beard sold the greataxe the Pact's armoury lent him to the caravan (chat note 332.1).
+    #[test]
+    fn the_caravan_buys_nothing_the_armoury_lent() {
+        let (mut w, c) = world();
+        let d = c.caravan.clone();
+        w.tick = d.next(w.tick);
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = d.place_at(w.tick).to_string();
+        edda.inventory.insert("bread".into(), 3);
+        edda.lent.insert("bread".into(), 2);
+        w.caravan = Caravan { arrived: w.tick, purse: 5000, stock: d.sells.clone(), ..Default::default() };
+        let e = begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 2)].into() }, "", &mut Log::default()).unwrap_err();
+        assert!(e.contains("lent you") && w.characters["edda"].inventory["bread"] == 3, "{e}");
+        begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 1)].into() }, "", &mut Log::default()).unwrap();
+    }
+
+    // Rule: the caravan pays less for each one it buys, never beyond its
+    // purse, sells only what it brought, and only while it is here.
+    #[test]
+    fn caravan_prices_fall_and_purse_limits() {
+        let (mut w, c) = world();
+        for f in w.factions.values_mut() {
+            f.tax = 0;
+        }
+        let mut log = Log::default();
+        let d = c.caravan.clone();
+        w.tick = d.next(w.tick);
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = d.place_at(w.tick).to_string();
+        edda.inventory.insert("bread".into(), 500);
+        w.caravan = Caravan { arrived: w.tick, purse: 40, stock: d.sells.clone(), ..Default::default() };
+        let fresh = caravan_pays(&w, &c, "bread");
+        begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 500)].into() }, "", &mut log).unwrap();
+        assert!(w.caravan.bought["bread"] < 500 && w.caravan.purse < fresh && w.characters["edda"].coins + w.caravan.purse == 48);
+        assert!(caravan_pays(&w, &c, "bread") < fresh);
+        // What it buys it carries on to sell (the user, Oct 29 2026).
+        assert_eq!(w.caravan.stock["bread"], w.caravan.bought["bread"]);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        // The unsold bread would leave no room in her pack to buy.
+        w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 1);
+        assert!(begin(&mut w, &c, "edda", Action::Buy { items: [("iron_ingot".to_string(), 99)].into(), from: String::new() }, "", &mut log).is_err());
+        // Ten asked the caravan for goods it does not sell in session 600: it says where else they are.
+        let e = begin(&mut w, &c, "edda", Action::Buy { items: [("flour".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap_err();
+        assert!(e.contains("; flour: "), "{e}");
+        begin(&mut w, &c, "edda", Action::Buy { items: [("iron_ingot".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap();
+        w.tick += d.stays_hours;
+        w.characters.get_mut("edda").unwrap().activity = None;
+        assert!(begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 1)].into() }, "", &mut log).is_err());
+    }
+
     // Rule: the black market at the port deals any hour, caravan or not, up to `most` a ware
     // (the Brotherhood's proposal, session 631); a "buy" there must not fall to the caravan's arm.
     #[test]
@@ -21773,6 +21877,25 @@ mod tests {
         assert_eq!(w.characters["edda"].coins + w.caravan.ashore, 10);
         w.caravan.ashore = 0;
         assert_eq!(sailors(&w, &c, &d.port), 0);
+    }
+
+    // Rule, session 1416 (the Marevanti League's seaport): the boats put in at a harbour and buy
+    // there, though they buy nothing at the thieves' landing until a harbour stands there too
+    // (chat note 214.1, session 1421).
+    #[test]
+    fn boats_put_in_and_buy_at_a_harbour() {
+        let (mut w, c) = world();
+        while c.caravan.stay(w.tick).is_none() {
+            w.tick += 1;
+        }
+        let here = w.places.keys().find(|p| **p != c.caravan.port && *p != c.caravan.place_at(w.tick)).unwrap().clone();
+        assert!(!boats_at(&w, &c, &here));
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 9, kind: "harbour".into(), ..Default::default() });
+        assert!(boats_at(&w, &c, &here) && caravan_here(&w, &c, &here) && caravan_buys_at(&w, &c, &here));
+        let port = c.caravan.port.clone();
+        assert!(!caravan_buys_at(&w, &c, &port) || c.caravan.port_buys);
+        w.places.get_mut(&port).unwrap().buildings.push(Building { id: 10, kind: "harbour".into(), ..Default::default() });
+        assert!(caravan_buys_at(&w, &c, &port));
     }
 
     // Bug, session 948: 96 ballads of "the sailors" or a people ("the_crimson_pact") failed as

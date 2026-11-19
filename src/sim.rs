@@ -3889,11 +3889,40 @@ mod tests {
         assert!(matches!(&sim.world.characters["edda"].steady.as_ref().unwrap().action, Action::Gather { item, .. } if *item != open[0]));
     }
 
+    // Rule: the caravan keeps its purse and what it bought from stop to stop, its own wares
+    // topped up; it no longer comes with a fresh purse each visit (the user, Oct 29 2026).
+    #[test]
+    fn the_caravan_carries_its_purse_and_goods_on() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let d = content.caravan.clone();
+        world.tick = d.next(0);
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.caravan();
+        let c = &mut sim.world.caravan;
+        assert_eq!(c.purse, d.purse);
+        let (iron, n) = d.sells.iter().next().unwrap();
+        c.purse = 123;
+        c.stock.insert(iron.clone(), 0);
+        c.stock.insert("bread".into(), 7);
+        sim.world.tick = d.next(sim.world.tick);
+        sim.caravan();
+        let c = &sim.world.caravan;
+        assert_eq!(c.purse, 123);
+        // With no route only the boats come, and what they bought sailed overseas (session 1535).
+        assert_eq!((c.stock[iron], c.stock.get("bread").copied()), (*n, Some(7).filter(|_| !d.route.is_empty())));
+    }
+
     // Bug: Enna fled an orc in her sleep and slept on with nothing to wake her (lab). Rule: one
     // reflects on lying down to sleep, but not again at a nap within half a day.
     #[test]
     fn a_broken_sleep_wakes_and_a_nap_brings_no_night() {
-        let (mut world, content) = world();
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
         world.tick = 30;
         let c = world.characters.get_mut("edda").unwrap();
         (c.tired, c.activity) = (20.0, None);
