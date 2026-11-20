@@ -756,6 +756,7 @@
     "id": "no_war_rules",
     "night": true,
     "born": 1712,
+    "ended": "won: deeds 47.2% vs plain 44.8% (+2.4), failed 8.5% vs 8.5%, idle 12.0% vs 13.2%, with others 28.7% vs 29.7% (within 2), 2% shorter (66,879 vs 68,302), 612 nights, 5,873 decisions (session 1731); the next fix wake writes it into the night prompt (the land and treaty rules kept for peoples at war or treating)",
     "note": "A cut (session 1712, night median some 66,500 chars): the diplomacy line runs some 2,600 chars in Jack's night, two parts of it rules that decide nothing tonight for peoples at war with nobody: how land is held and occupied (some 600 chars) and what a treaty's clauses may hold (some 800). no_building_roll (a cut of a roll) and no_roll_call ended even, no_old_findings won 4% shorter. Does the night plan as well without them?",
     "replace": [
       [" (a place becomes a people's when it holds 2 of their buildings and more than any other's; then only a treaty changes it. At war you occupy an enemy's land, not a home while one of them lives, by holding it 10 days with none of theirs or their allies there: your folk, minions or a standing watch post of yours hold it, and one of theirs coming starts it over, so burn their watch posts there. You rule what you occupy till peace, which gives it back unless the treaty asks it of them; taking the home of a people none of whose folk lives ends them, and its stores and treasury are yours)", ""],
@@ -767,7 +768,22 @@
     "night": true,
     "born": 1712,
     "show": ["site_goods_lie"],
+    "ended": "even: deeds 46.4% vs plain 44.8% (+1.6), failed 8.4% vs 8.5%, idle 13.4% vs 13.2%, with others 28.3% vs 29.7% (all within 2), +1% longer, 621 nights, 5,689 decisions (session 1731); stone still short everywhere, so where it lies was not what held the works; its code taken out",
     "note": "A show (session 1712): the night names what one's people's works under construction want ('black_pyramid ... wants 554 stone; well ... wants 65 stone') and never where it lies: the Pact held 74 stone while 271 lay at the Ember Caldera and 114 at the Ashen Ruins, its builders' unfinished work wanted 1,398 stone, and ten of its folk walked circuits round Bloodbriar. One line under the works: for each good they want, the three places holding the most of it to gather now (20 or more), with how far. Do more fetch what their works want, and do works rise sooner?"
+  },
+  {
+    "id": "no_other_councils",
+    "night": true,
+    "born": 1731,
+    "note": "A cut (session 1731, night median some 68,300 chars): 'Before other councils' runs some 3,600 chars in Corvin Thorne's night, every motion before every other people's council with its proposer and ballots, the night's longest line after the deeds; one only watches them and plans by one's own council. no_war_rules (the diplomacy rules) won 2% shorter with deeds +2.4, no_roll_call ended even. Does the night plan as well without other peoples' ballots?",
+    "cut": ["Before other councils"]
+  },
+  {
+    "id": "friends_at_altar",
+    "night": true,
+    "born": 1731,
+    "show": ["friends_at_altar"],
+    "note": "A show (session 1731): Raivo and Aki of Ashford fell on Day 6798 with none of their people left alive and 1,025 coins in its treasury, 2,500 each to rise; only their own people's nights say a spirit waits at the Hollow Altar, while some 20 folk of other peoples trust one of them 4-5, and pray was chosen 0 times in 20 sessions. One line, for those who trust a waiting spirit of another people 4 or more: who waits, how much is given, that anyone there may lay coins. Do friends go to the altar, and do favours and debts across peoples follow?"
   },
   {
     "id": "bare_errands",

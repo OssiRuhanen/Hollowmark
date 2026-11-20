@@ -2929,21 +2929,15 @@ pub fn trying(world: &World, content: &Content, c: &Character, night: bool, feat
     variant(world, content, &c.id, night).is_some_and(|v| v.show.iter().any(|s| s == feature))
 }
 
-/// Night show on trial: where most of each good one's people's works lack lies to gather now. The
-/// Pact's black pyramid wanted 554 stone and its well 65 with 74 in store, while 271 lay at the
-/// Ember Caldera and 114 at the Ashen Ruins (session 1712); the night names the wants, not where.
-fn site_goods_lie(world: &World, c: &Character, sites: &[&crate::state::Site]) -> String {
-    let wants: std::collections::BTreeSet<&String> = sites.iter().flat_map(|x| x.needed.keys()).collect();
-    let hours = world.distances(&c.place, &c.id);
-    let lines: Vec<String> = wants.into_iter().filter_map(|k| {
-        let mut at: Vec<(u32, &str, u64)> = world.places.iter().filter(|(_, p)| !p.hidden)
-            .filter_map(|(pid, p)| Some((p.resources.iter().filter(|r| &r.def.item == k && r.building.is_none()).map(|r| r.def.stock as u32).sum::<u32>(), p.name.as_str(), *hours.get(pid)?)))
-            .filter(|(n, _, _)| *n >= 20).collect();
-        at.sort_by(|a, b| b.0.cmp(&a.0));
-        (!at.is_empty()).then(|| format!("{k}: {}", at.iter().take(3).map(|(n, p, h)| format!("{n} at {p} ({h}h)")).collect::<Vec<_>>().join(", ")))
-    }).collect();
-    if lines.is_empty() { return String::new() }
-    format!("Where the most of what your works want lies to gather now: {}.\n", lines.join("; "))
+/// Night show on trial: a spirit of another people one trusts, waiting at the altar. Raivo and Aki
+/// of Ashford fell on Day 6798 with none of theirs alive and 1,025 coins in its treasury, 2,500 each
+/// to rise; only their own people's nights told of it, and pray was chosen 0 times in 20 sessions.
+fn friends_at_altar(world: &World, c: &Character) -> String {
+    let them: Vec<String> = world.characters.values().filter(|d| d.faction != c.faction && world.at_altar(d))
+        .filter_map(|d| Some((d, c.mind.relations.get(&d.id)?.trust))).filter(|(_, t)| *t >= 4)
+        .map(|(d, t)| format!("{} (your trust {t}; {} of {} given)", d.name, d.offered, world.altar_price())).collect();
+    if them.is_empty() { return String::new() }
+    format!("Spirits of other peoples you hold dear wait at {}: {}. Anyone there may lay coins toward one; they rise once the price lies there.\n", world.place_name(&world.altar), them.join(", "))
 }
 
 /// The system text and prompt as a variant has them.
@@ -3668,6 +3662,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         s.push_str(&store_line(world, content, c, &c.faction));
     }
     s.push_str(&herd_line(world, content, c));
+    if trying(world, content, c, true, "friends_at_altar") {
+        s.push_str(&friends_at_altar(world, c));
+    }
     // The night kept "last reported needs" of a storehouse as knowledge, stale by morning (session 471).
     let sites: Vec<String> = world.places.iter().flat_map(|(pid, p)| p.sites.iter().map(move |x| (pid, x)))
         .filter(|(_, x)| x.faction.as_deref() == Some(&c.faction) || x.started_by == c.id)
@@ -3675,10 +3672,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         .collect();
     if !sites.is_empty() {
         let _ = writeln!(s, "Your people's works under construction: {}.", sites.join("; "));
-        if trying(world, content, c, true, "site_goods_lie") {
-            let mine: Vec<&crate::state::Site> = world.places.values().flat_map(|p| &p.sites).filter(|x| x.faction.as_deref() == Some(&c.faction) || x.started_by == c.id).collect();
-            s.push_str(&site_goods_lie(world, c, &mine));
-        }
         // The Crimson Pact's forge waited all session on 4 iron ore and 33 stone, each member
         // asking another to fetch them unpaid, while 19,756 coins sat in their treasury and its
         // purse held none (session 576; the Pact asked to work more together toward common goals).

@@ -15876,7 +15876,9 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 let does = match stock(t) {
                     Some(i) if i.herd.is_some() => format!("a {} you lead home to your people's pens", i.name),
                     Some(i) => format!("a {} in your pack{}", i.name, ride_text(i)),
-                    None => world.creature_kinds.get(&t.into).map_or(String::new(), |k| format!("it fights, guards and holds for you{}, carries nothing, and eats {} a dawn", k.gathers.as_ref().filter(|g| !g.is_empty()).map_or(String::new(), |g| format!(" and gathers by {}", g.join(", "))), content.bag_text(&k.upkeep))),
+                    // "carries nothing" stood on every beast, and a boar worth only its keep went untamed
+                    // 15 times at 80% beside Garrick (session 1731); a boar now roots for its people.
+                    None => world.creature_kinds.get(&t.into).map_or(String::new(), |k| format!("it fights, guards and holds for you{}, carries {}, and eats {}{} a dawn", k.gathers.as_ref().filter(|g| !g.is_empty() && k.gather_rate > 0.0).map_or(String::new(), |g| format!(", and works your people's land by {} like a hand", g.join(", "))), if k.carry == 0 { "nothing".to_string() } else { k.carry.to_string() }, content.bag_text(&k.upkeep), k.upkeep_or.first().map_or(String::new(), |o| format!(" or {}", content.bag_text(o))))),
                 };
                 out.push(Choice {
                     label: format!("tame the {} #{} with {} as bait (2h; your husbandry {}: about {:.0}%; failing, it mauls you; tamed, {does})", d.name, m.id, content.bag_text(bait_of(c, t).unwrap()), skill_level(c, "husbandry"), 100.0 * tame_odds(c, content, t.skill)),
