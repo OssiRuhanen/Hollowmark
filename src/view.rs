@@ -3077,7 +3077,12 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut beyond: Vec<String> = vec![];
     let mut by_name: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (rid, r) in content.recipes.iter().filter(|(_, r)| ours(&r.factions)) {
-        if !best.contains(&&r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) && !r.outputs.keys().any(|k| wanted.contains(&k)) {
+        let opened = r.path_rank > 0 && content.path_of(&r.skill).is_some_and(|p| world.path_rank(content, &c.faction, p) >= r.path_rank);
+        // An opening within one's hand stands in full though its skill is not among one's best: at
+        // the Brotherhood's war 15 only Corvin was shown the lance-sergeant, while Rufus (blades 72),
+        // Alban, Adanneon and Seraphine (51-55) never were; none sworn in 63 sessions (uptake wake 1727).
+        let in_hand = opened && r.min_skill <= crate::actions::skill_level(c, &r.skill);
+        if !in_hand && !best.contains(&&r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) && !r.outputs.keys().any(|k| wanted.contains(&k)) {
             other.entry(r.skill.as_str()).or_default().push(rid);
             continue;
         }
@@ -3098,7 +3103,6 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         // 15% less night, Nov 2 2026).
         // A path opening one's people has reached stands in full: by name only, the war lance (wanting
         // steel the valley hardly held) went unshod 54 sessions at the Brotherhood's war 16 (craft wake 1696).
-        let opened = r.path_rank > 0 && content.path_of(&r.skill).is_some_and(|p| world.path_rank(content, &c.faction, p) >= r.path_rank);
         let full = opened || targets.iter().any(|t| t.craft.as_deref() == Some(rid)) || r.outputs.keys().any(|k| wanted.contains(&k)) || r.skill == c.mind.study;
         if !full {
             by_name.entry(r.skill.as_str()).or_default().push(rid);

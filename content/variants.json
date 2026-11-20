@@ -772,6 +772,7 @@
   {
     "id": "bare_errands",
     "born": 1714,
+    "ended": "even: failed 9.3% vs plain 8.8%, idle 12.6% vs 12.5%, deeds 44.1% vs 44.8%, with others 28.8% vs 30.0% (all within 2), +1% length (not 5% shorter: the glosses stand in few days), 3,063 decisions (session 1727); the fifth gloss cut to end even",
     "note": "A cut (session 1714, day median 12,211 chars, WHAT YOU CAN DO NOW 6,896): glosses on errands that decide nothing once chosen, never cut before: the pigeon's 'only they read it, and an offer to one away goes sealed by it', the cried prices' 'they stand; unsold means too dear', a building for sale's 'yours to use, keep and charge for', a called-off order's 'its pay comes back', and the night clock's 'it hides thieves, and most people sleep'. bare_upkeep (a cut of the YOU rules) ended even, 2% shorter; the minion glosses ended even three times. Does the day play as well with these said by the failure message and the night alone?",
     "replace": [
       ["; only they read it, and an offer to one away goes sealed by it", ""],
@@ -792,5 +793,11 @@
     "born": 1726,
     "note": "Free (session 1726): 22 offers were made and 16 declined, while 102 buys went to a home market at its fixed price and only 26 to others' stalls and packs; with others is the plain prompt's weakest number (29.7%). fair_offer (offer what they would take) ended even, with others +2.8; deed_moves_goods (talk moves nothing) ended even. This tries the bolder way: a price between folk is not fixed, so ask, counter and bargain with those here rather than pay a market's price. Do more goods pass between folk, and do fewer offers die at the first no?",
     "add": "A price between folk is not the market's: ask someone here what they would take or give, and bargain."
+  },
+  {
+    "id": "no_goals_head",
+    "born": 1727,
+    "note": "A cut (session 1727, day median 12,416 chars; YOUR GOALS 593 a prompt): the night's goals stand at the head of every day prompt, though the night has already turned them into today's plan (NOW) and 'What your goals still need' names each one's next recipe, maker and lack. Five gloss cuts ended even (bare_errands the last); no section the day carries every hour has been dropped since DEALS AND YOUR PEOPLE won at 1443. Does the day act on the plan as well without the goals' own words?",
+    "drop": ["YOUR GOALS"]
   }
 ]
