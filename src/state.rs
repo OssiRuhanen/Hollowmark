@@ -1714,6 +1714,10 @@ pub fn pact_key(a: &str, b: &str) -> String {
 pub struct Sighting {
     pub tick: u64,
     pub place: String,
+    /// The coins they carried, seen up close (beside one): what a thief knows of a purse is
+    /// what one of theirs saw (the user, Nov 20 2026: told of purses never seen was teleported).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub purse: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -3381,7 +3385,7 @@ impl World {
             match c.trail.last_mut() {
                 Some(s) if s.place == c.place => s.tick = tick,
                 _ => {
-                    c.trail.push(Sighting { tick, place: c.place.clone() });
+                    c.trail.push(Sighting { tick, place: c.place.clone(), purse: 0 });
                     if c.trail.len() > TRAIL {
                         c.trail.remove(0);
                     }

@@ -1027,13 +1027,16 @@ impl<'a> Sim<'a> {
     /// Who saw whom this hour: the awake, of those beside them, by the id they go by.
     fn sightings(&mut self) {
         let w = &self.world;
-        let seen: Vec<(String, String, String)> = w.characters.values().filter(|c| c.alive && !c.asleep && !actions::travelling(c))
-            .flat_map(|c| actions::present(w, &c.id).into_iter().map(move |o| (c.id.clone(), w.guise(o).map_or(o.id.clone(), |g| g.alias.clone()), c.place.clone())))
-            .chain(w.characters.values().filter(|c| c.alive && !c.asleep).flat_map(|c| actions::in_sight(w, &self.content, c).into_iter().map(move |(o, _)| (c.id.clone(), w.guise(o).map_or(o.id.clone(), |g| g.alias.clone()), o.place.clone()))))
+        let seen: Vec<(String, String, String, u32)> = w.characters.values().filter(|c| c.alive && !c.asleep && !actions::travelling(c))
+            .flat_map(|c| actions::present(w, &c.id).into_iter().map(move |o| (c.id.clone(), w.guise(o).map_or(o.id.clone(), |g| g.alias.clone()), c.place.clone(), o.coins)))
+            .chain(w.characters.values().filter(|c| c.alive && !c.asleep).flat_map(|c| actions::in_sight(w, &self.content, c).into_iter().map(move |(o, _)| (c.id.clone(), w.guise(o).map_or(o.id.clone(), |g| g.alias.clone()), o.place.clone(), 0))))
             .collect();
         let tick = w.tick;
-        for (by, of, place) in seen {
-            self.world.characters.get_mut(&by).unwrap().sighted.insert(of, Sighting { tick, place });
+        for (by, of, place, purse) in seen {
+            let sighted = &mut self.world.characters.get_mut(&by).unwrap().sighted;
+            // Seen up close and from afar in one hour: the purse seen up close stands.
+            let purse = sighted.get(&of).filter(|s| s.tick == tick).map_or(purse, |s| s.purse.max(purse));
+            sighted.insert(of, Sighting { tick, place, purse });
         }
         // The Pact held every raid for "a fresh firsthand report" and walked scouting outings to the
         // Brotherhood's borders that brought none home (w1, session 1244): one at war who stands awake

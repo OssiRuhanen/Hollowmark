@@ -450,7 +450,7 @@ function knownOf(c) {
   }).filter(({ r, s, said }) => r || s || said.length);
   rows.sort((a, b) => Math.abs(b.r?.trust || 0) - Math.abs(a.r?.trust || 0) || (b.s?.tick || 0) - (a.s?.tick || 0));
   return rows.map(({ o, r, s, said }) => `<li${o.alive ? "" : ' class="muted"'}><b>${sig(o.faction)}${pref(o.id)}</b>${o.alive ? "" : " ☠️"}${r ? ` — ${esc(r.feeling)} (trust ${r.trust})${r.note ? ` <span class="muted">${esc(r.note)}</span>` : ""}` : ""}
-    ${s ? `<div class="muted">saw them last at ${esc(state.places[s.place]?.name || s.place)}, ${clock(s.tick)}</div>` : ""}
+    ${s ? `<div class="muted">saw them last at ${esc(state.places[s.place]?.name || s.place)}, ${clock(s.tick)}${s.purse ? `, carrying ${num(s.purse)} coins` : ""}</div>` : ""}
     ${said.map((t) => `<div class="muted">“${esc(t)}”</div>`).join("")}</li>`).join("");
 }
 const knownBlock = (c, title) => { const k = knownOf(c); return `<h3>${title}</h3>${k ? `<ul class="plain">${k}</ul>` : "<div class='muted'>No one has a word of them yet.</div>"}`; };

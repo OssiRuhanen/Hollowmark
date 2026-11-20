@@ -22462,7 +22462,7 @@ mod tests {
         let al = w.characters.get_mut("aldric").unwrap();
         al.place = z.clone();
         al.skills.remove("stealth");
-        al.trail = vec![Sighting { tick: 95, place: a.clone() }, Sighting { tick: 98, place: b.clone() }, Sighting { tick: 100, place: z.clone() }];
+        al.trail = vec![Sighting { tick: 95, place: a.clone(), purse: 0 }, Sighting { tick: 98, place: b.clone(), purse: 0 }, Sighting { tick: 100, place: z.clone(), purse: 0 }];
         for _ in 0..12 {
             track(&mut w, &c, "edda", "aldric", &mut log).unwrap();
         }
@@ -22491,7 +22491,7 @@ mod tests {
         let al = w.characters.get_mut("aldric").unwrap();
         (al.place, al.faction) = (z.clone(), other);
         al.skills.remove("stealth");
-        al.trail = vec![Sighting { tick: 96, place: a.clone() }, Sighting { tick: 98, place: b.clone() }, Sighting { tick: 100, place: z.clone() }];
+        al.trail = vec![Sighting { tick: 96, place: a.clone(), purse: 0 }, Sighting { tick: 98, place: b.clone(), purse: 0 }, Sighting { tick: 100, place: z.clone(), purse: 0 }];
         w.clues.push(Clue { tick: 96, place: a.clone(), thief: "aldric".into(), victim: "the Folk stockpile".into(), items: Bag::from([(COINS.to_string(), 50)]), people: fid.clone(), ..Default::default() });
         // Bug seen in session 1712: a later petty theft (Bennet's 3 fish) hid the raid an hour
         // before (Mara Quill's 480 coins) and the tracks named Bennet. Each theft keeps its own
@@ -22500,7 +22500,7 @@ mod tests {
         let theirs = w.characters["aldric"].faction.clone();
         let br = w.characters.get_mut(&bran).unwrap();
         (br.place, br.faction, br.alive) = (a.clone(), theirs, true);
-        br.trail = vec![Sighting { tick: 99, place: a.clone() }];
+        br.trail = vec![Sighting { tick: 99, place: a.clone(), purse: 0 }];
         w.clues.push(Clue { tick: 99, place: a.clone(), thief: bran.clone(), victim: "the Folk stockpile".into(), items: Bag::from([(COINS.to_string(), 3)]), people: fid, ..Default::default() });
         assert_eq!(theft_trails(&w, &c, &w.characters["edda"]), vec![0, 1]);
         for _ in 0..20 {

@@ -1040,6 +1040,8 @@ async function mcpTool(env, code, g, name, a) {
       thoughts: (c.thoughts || []).slice(-5).map((t) => ({ tick: t.tick, action: t.action, why: t.why })),
       life: (({ title, deeds, marks }) => ({ title, deeds, marks: (marks || []).slice(-12).map(logLine) }))((await lives())?.people?.[c.id] || {}),
       yours: ids.includes(c.id),
+      // Where your peoples' folk last saw them, and the coins they carried when seen up close (as the site's card).
+      seen_by_yours: Object.values(s.characters).filter((o) => o.id !== c.id && o.sighted?.[c.id]).map((o) => ({ by: o.id, ...o.sighted[c.id] })),
     };
   }
   if (name === "people") {

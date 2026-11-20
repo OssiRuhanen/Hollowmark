@@ -1385,25 +1385,43 @@ fn rumours(world: &World, c: &Character) -> String {
     heard
 }
 
+/// Whose purse one's people saw up close in the last ten days: (them, coins then, the newest sighting).
+pub fn purses_seen<'a>(world: &'a World, c: &Character) -> Vec<(&'a Character, &'a crate::state::Sighting)> {
+    let mut seen: BTreeMap<&str, &crate::state::Sighting> = BTreeMap::new();
+    for m in world.characters.values().filter(|m| m.id == c.id || (m.alive && m.faction == c.faction)) {
+        for (of, s) in m.sighted.iter().filter(|(_, s)| s.purse >= 300 && s.tick + 240 > world.tick) {
+            if seen.get(of.as_str()).is_none_or(|x| x.tick < s.tick) {
+                seen.insert(of, s);
+            }
+        }
+    }
+    let mut v: Vec<_> = seen.into_iter().filter_map(|(of, s)| Some((world.characters.get(of).filter(|o| o.alive && o.id != c.id && o.faction != c.faction)?, s))).collect();
+    v.sort_by_key(|(_, s)| std::cmp::Reverse(s.purse));
+    v
+}
+
 /// The valley's talk, for the night: who carries a heavy purse (to takers), who has a good or
 /// bad name. Thieves asked each other for "a rich outsider" for days and nobody knew one.
 /// Only purses one may take: Corvin heard of his own brothers' (Adanneon, Alban, Velora), whom
 /// the creed forbids, and of no outsider's (Garrick 1140, Archeon 1099), and in 20 w1 sessions
-/// the Brotherhood never backstabbed or poisoned (Oct 30, 2026).
+/// the Brotherhood never backstabbed or poisoned (Oct 30, 2026). Only purses one's people saw:
+/// Rufus was told of every rich purse in the valley as it stood that hour (the user, Nov 20 2026).
 fn talk(world: &World, content: &Content, c: &Character) -> String {
     let others: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id).collect();
-    let mut rich: Vec<&&Character> = others.iter().filter(|o| o.coins >= 300 && !actions::sworn(content, c, &o.faction)).collect();
-    rich.sort_by_key(|o| std::cmp::Reverse(o.coins));
-    let mut talk: Vec<String> = rich.iter().take(if taker(c) { 3 } else { 0 }).map(|o| {
-        let cut = actions::purse_cut(c, content, o.coins);
-        let purse = if cut > actions::haul(c, content, 1).1 { format!("a heavy purse (your hands lift up to {cut} of it a theft, if no coffer locks it)") } else if o.coins >= 1000 { "a heavy purse".into() } else { "a fat purse".into() };
-        format!("{} [{}] carries {purse}, lately at {}", o.name, o.id, world.place_name(&o.place))
+    let rich: Vec<_> = if taker(c) { purses_seen(world, c).into_iter().filter(|(o, _)| !actions::sworn(content, c, &o.faction)).take(3).collect() } else { Vec::new() };
+    let mut talk: Vec<String> = rich.iter().map(|(o, s)| {
+        let cut = actions::purse_cut(c, content, s.purse);
+        let purse = if cut > actions::haul(c, content, 1).1 { format!("a heavy purse (your hands would lift up to {cut} of it a theft, if no coffer locks it)") } else if s.purse >= 1000 { "a heavy purse".into() } else { "a fat purse".into() };
+        let by = if c.sighted.get(&o.id).is_some_and(|x| x.tick == s.tick) { "you" } else { "your people" };
+        format!("{} [{}] carried {purse} when {by} saw them at {} on Day {}", o.name, o.id, world.place_name(&s.place), crate::state::day_of(s.tick))
     }).collect();
     // The richest hoards kept at home, behind a lock: Roadman George's house at Bloodbriar held
     // 140,782 coins while thieves heard only of purses in packs (session 1286).
     let mut hoards: Vec<(u32, String)> = world.places.iter().flat_map(|(pid, p)| p.buildings.iter().map(move |b| (pid, b)))
         .filter_map(|(pid, b)| Some((b.stash.get(COINS).copied().filter(|n| *n >= 5000)?, pid, b, world.characters.get(b.owner.as_deref()?)?)))
         .filter(|(_, pid, _, o)| o.id != c.id && !actions::sworn(content, c, &o.faction) && !world.hideout(&o.faction, pid))
+        // A hoard is talked of where one's people have been, not across the whole valley.
+        .filter(|(_, pid, _, _)| world.characters.values().any(|m| (m.id == c.id || m.faction == c.faction) && m.seen.contains_key(*pid)))
         .map(|(n, pid, b, o)| (n, format!("{} keeps about {} coins in their {} #{} at {} (locked: with lockpicks your hands lift up to {} of it a break-in)", o.name, (n + 500) / 1000 * 1000, content.building_name(&b.kind), b.id, world.place_name(pid), actions::purse_cut(c, content, n))))
         .collect();
     hoards.sort_by_key(|h| std::cmp::Reverse(h.0));
@@ -3843,8 +3861,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     };
     // The player hears back: their word on the whisper is shown beside it.
     let whisper = match &c.whisper {
-        Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: how one like you takes the whisper (your nature, trade, flaw and secret shape how you do it: a loner for their own gain, a thief may steal what it bids you help with) and what you did or will do; if you will not do all it asks, what you will do instead\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\"",
-        Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to; if you will not do all it asks, what you will do instead (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
+        Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: how one like you takes the whisper (your nature, trade, flaw and secret shape how you do it: a loner for their own gain, a thief may steal what it bids you help with) and what you did or will do; if you will not do all it asks, what you will do instead; if it waits on what you cannot see (a purse, a moment, a target), what the voice must tell you (who, where, when)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\"",
+        Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to; if you will not do all it asks, what you will do instead; if it waits on what you cannot see (a purse, a moment, a target), what the voice must tell you (who, where, when) (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
         None => "",
     };
     let path = if c.path.is_none() { "" } else {
@@ -4430,6 +4448,25 @@ pub fn clip(text: &str, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Rule (the user, Nov 20 2026: no teleported knowledge): a thief hears of a purse only one of
+    // their people saw up close; Rufus was told of every rich purse in the valley as it stood.
+    #[test]
+    fn a_thief_hears_only_of_purses_his_people_saw() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let thief = w.characters.keys().next().cloned().unwrap();
+        let mark = w.characters.keys().find(|k| w.characters[*k].faction != w.characters[&thief].faction).cloned().unwrap();
+        w.characters.get_mut(&thief).unwrap().skills.insert("stealing".into(), 1_000_000.0);
+        w.characters.get_mut(&mark).unwrap().coins = 5000;
+        let hears = |w: &World| talk(w, &content, &w.characters[&thief]).contains(&format!("[{mark}]"));
+        assert!(!hears(&w), "an unseen purse is not talked of");
+        let tick = w.tick;
+        let place = w.characters[&mark].place.clone();
+        w.characters.get_mut(&thief).unwrap().sighted.insert(mark.clone(), crate::state::Sighting { tick, place, purse: 5000 });
+        assert!(hears(&w), "a purse seen up close is");
+    }
 
     // Rule: a prompt variant (written by Logos) drops what it names but never the options.
     #[test]
