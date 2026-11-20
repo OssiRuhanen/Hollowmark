@@ -58,7 +58,8 @@ const SEASIDE = new Set(["coast", "strand", "reef", "wreck", "port", "isle"]);
 
 // The cheapest way from cell a to cell b, water cheap and land dear: a sea lane keeps to the sea
 // and cuts a strait only where none goes round (a player, Nov 15 2026: ships sailed over the land).
-function seaway(water, W, H, a, b) {
+// Land dearer and cheaper by noise, so a strait winds as a river does (on an even price it ran ruler-straight).
+function seaway(water, W, H, a, b, dear) {
   const cost = new Float64Array(W * H).fill(1e9), from = new Int32Array(W * H).fill(-1), heap = [[0, a]];
   cost[a] = 0;
   const push = (e) => { heap.push(e); let i = heap.length - 1; while (i) { const j = (i - 1) >> 1; if (heap[j][0] <= heap[i][0]) break; [heap[i], heap[j]] = [heap[j], heap[i]]; i = j; } };
@@ -73,13 +74,29 @@ function seaway(water, W, H, a, b) {
       if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       // Off the map's frame too, so a lane does not run along its edge.
       const rim = Math.max(0, 24 - Math.min(nx, ny, W - 1 - nx, H - 1 - ny)) / 8;
-      const j = ny * W + nx, nc = c + (dx && dy ? 1.41 : 1) * ((water[j] ? 1 : 9) + rim);
+      const j = ny * W + nx, nc = c + (dx && dy ? 1.41 : 1) * ((water[j] ? 1 : dear[j]) + rim);
       if (nc < cost[j]) { cost[j] = nc; from[j] = i; push([nc, j]); }
     }
   }
   const path = [];
   for (let i = b; i >= 0; i = from[i]) { path.push(i); if (i === a) break; }
   return path.reverse();
+}
+
+// A way winds: each point pushed aside by noise along it (not at its ends), then read back as cells.
+function meander(way, W, fbm) {
+  const pts = way.map((i) => [i % W, (i / W) | 0]), last = pts.length - 1, out = [];
+  pts.forEach(([x, y], k) => {
+    const [ax, ay] = pts[Math.max(0, k - 5)], [bx, by] = pts[Math.min(last, k + 5)], len = Math.hypot(bx - ax, by - ay) || 1;
+    const push = (fbm(k / 18 + way[0] % 97, 3.5) - 0.5) * 22 * Math.min(1, k / 12, (last - k) / 12);
+    out.push([x - ((by - ay) / len) * push, y + ((bx - ax) / len) * push]);
+  });
+  const cells = [];
+  out.forEach(([x, y], k) => {
+    const [px, py] = out[k - 1] || [x, y], n = Math.ceil(Math.hypot(x - px, y - py) * 2) || 1;
+    for (let t = 1; t <= n; t++) { const c = Math.round(py + ((y - py) * t) / n) * W + Math.round(px + ((x - px) * t) / n); if (c !== cells[cells.length - 1]) cells.push(c); }
+  });
+  return cells;
 }
 
 // Land lies about the places and along the roads between them; past it is the sea (one sea past all
@@ -139,12 +156,14 @@ function mapSea(places, roads, seedText, lanes = []) {
   }
   // Each sea lane keeps to the water, a strait cut where it must cross land (a place itself stays dry).
   const cell = (p) => Math.min(H - 1, Math.max(0, Math.round(p.y / C))) * W + Math.min(W - 1, Math.max(0, Math.round(p.x / C)));
-  const ways = lanes.map(([a, b]) => seaway(water, W, H, cell(places[a]), cell(places[b])));
+  const dear = new Float32Array(W * H).map((_, i) => 2 + 30 * fbm((i % W) / 40 + 50, ((i / W) | 0) / 40) ** 3);
+  const ways = lanes.map(([a, b]) => meander(seaway(water, W, H, cell(places[a]), cell(places[b]), dear), W, fbm));
+  // Its banks narrow and widen along it.
   for (const way of ways) for (const i of way) {
-    const x = i % W, y = (i / W) | 0;
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    const x = i % W, y = (i / W) | 0, r = 1.6 + 3 * fbm(x / 9 + 80, y / 9);
+    for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
       const nx = x + dx, ny = y + dy, j = ny * W + nx;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H || dx * dx + dy * dy > 9) continue;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H || dx * dx + dy * dy > r * r) continue;
       if (!places.some((p) => Math.hypot(nx * C - p.x, ny * C - p.y) < 9)) water[j] = sea[j] = 1;
     }
   }
