@@ -748,6 +748,7 @@
   {
     "id": "deed_moves_goods",
     "born": 1712,
+    "ended": "even: deeds 46.5% vs plain 45.4%, failed 9.7% vs 8.7%, idle 12.6% vs 12.5%, with others 28.2% vs 29.7% (all within 2), +1% length, 3,211 decisions (session 1726)",
     "note": "Free (session 1712): the lessons the living hold are 45% about deals (promise, pay, deliver), 5 debts broke, 'no items named' failed twice, and talk was 110 of 1,322 choices while 12 offers were taken; the Pact's ten folk ended the session on goals of 'one agreed voluntary circuit' talked over day after day. One line above the options says what moves a deal: goods pass only by a give, offer, deliver or buy chosen after the talk. Do more deals pass from hand to hand, and fewer break?",
     "add": "Words agreed in talk move nothing: goods and coins pass only when you choose give, offer, deliver or buy."
   },
@@ -785,5 +786,11 @@
     "born": 1715,
     "show": ["price_past_purse"],
     "note": "A show (session 1715): 15 of 63 failures were buys at a market with too few coins ('you have 133 coins, and the market at Bloodbriar sells one damask steel for 270'): Will tried it four times with 133-227, Jack a cut garnet at 90 with 20 and 65, Handyman Pete a codex at 68 with 11 and 18. A way to a lacked good names the market's price, never that one's purse falls short of it. Only where a market's price passes one's coins: 'you have N coins, M short'. owed_in_hand (debts against what one carries) ended even. Do fewer buys fail, and do the short earn, sell or order instead?"
+  },
+  {
+    "id": "haggle",
+    "born": 1726,
+    "note": "Free (session 1726): 22 offers were made and 16 declined, while 102 buys went to a home market at its fixed price and only 26 to others' stalls and packs; with others is the plain prompt's weakest number (29.7%). fair_offer (offer what they would take) ended even, with others +2.8; deed_moves_goods (talk moves nothing) ended even. This tries the bolder way: a price between folk is not fixed, so ask, counter and bargain with those here rather than pay a market's price. Do more goods pass between folk, and do fewer offers die at the first no?",
+    "add": "A price between folk is not the market's: ask someone here what they would take or give, and bargain."
   }
 ]
