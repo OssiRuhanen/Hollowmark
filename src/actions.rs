@@ -4840,7 +4840,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         });
     }
     // Spells at someone anywhere, shown only to those who can cast one now.
-    let spells: Vec<String> = content.spells.iter().filter(|(_, d)| !d.in_fight() && can_cast(content, c, d).is_ok())
+    let have = usable_bag(world, c);
+    let spells: Vec<String> = content.spells.iter().filter(|(_, d)| !d.in_fight() && can_cast(content, c, d, &have).is_ok())
         .map(|(id, d)| format!("{id} ({}{}: {})", content.bag_text(&d.reagents), match d.effect.as_str() { "plant" => "; text", "forget" => "; about", _ => "" }, d.note)).collect();
     if !spells.is_empty() {
         out.push(Choice {
@@ -4958,14 +4959,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     out
 }
 
-/// Whether one can cast a spell now: the skill for it, and its reagents in the pack.
-pub fn can_cast(content: &Content, c: &Character, d: &crate::content::SpellDef) -> Result<(), String> {
+/// Whether one can cast a spell now: the skill for it, and its reagents in `have` (the pack in a
+/// fight; at home also one's home and people's store, as a craft draws on them).
+pub fn can_cast(content: &Content, c: &Character, d: &crate::content::SpellDef, have: &Bag) -> Result<(), String> {
     let lvl = skill_level(c, &d.skill);
     if lvl < d.min_skill {
         return Err(format!("{} wants {} {} (yours {lvl})", d.name, d.skill, d.min_skill));
     }
-    if !bag_has(&c.inventory, &d.reagents) {
-        return Err(format!("{} burns {} from your pack", d.name, content.bag_text(&d.reagents)));
+    if !bag_has(have, &d.reagents) {
+        return Err(format!("{} burns {} from your pack, or at home from your people's store", d.name, content.bag_text(&d.reagents)));
     }
     Ok(())
 }
@@ -4994,7 +4996,7 @@ fn cast(world: &mut World, content: &Content, cid: &str, spell: &str, target: &s
         return Err(format!("{} is cast in a fight: name it as you attack (spell) or when one asks you to join", d.name));
     }
     let c = world.characters[cid].clone();
-    can_cast(content, &c, d)?;
+    can_cast(content, &c, d, &usable_bag(world, &c))?;
     let Some(t) = world.characters.get(target).filter(|t| t.alive && t.id != cid).cloned() else {
         return Err(format!("no one living called '{target}' to cast at"));
     };
@@ -5005,9 +5007,7 @@ fn cast(world: &mut World, content: &Content, cid: &str, spell: &str, target: &s
     if d.effect == "forget" && !world.characters.contains_key(about) {
         return Err("name whom they are to forget (about)".into());
     }
-    for (k, v) in &d.reagents {
-        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, k, *v);
-    }
+    consume(world, cid, &d.reagents);
     practice(tick, world.characters.get_mut(cid).unwrap(), &d.skill, 1.0);
     let at = format!("{:02}:00", hour_of(tick));
     if resists(content, &c, &t, d) {
@@ -10971,7 +10971,7 @@ pub const FOE_SPELL_ARGS: &str = "target, stance (bold|steady|careful), mercy (s
 
 /// The spells one can open a fight with now, said with what they burn and do.
 pub fn fight_spells(content: &Content, c: &Character) -> Vec<String> {
-    content.spells.iter().filter(|(_, d)| d.in_fight() && can_cast(content, c, d).is_ok()).map(|(id, d)| format!("{id} ({}: {})", content.bag_text(&d.reagents), d.note)).collect()
+    content.spells.iter().filter(|(_, d)| d.in_fight() && can_cast(content, c, d, &c.inventory).is_ok()).map(|(id, d)| format!("{id} ({}: {})", content.bag_text(&d.reagents), d.note)).collect()
 }
 
 pub fn strength(c: &Character, content: &Content) -> i32 {

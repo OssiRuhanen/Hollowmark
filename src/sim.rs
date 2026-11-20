@@ -3170,7 +3170,7 @@ fn cast_in_fight(world: &mut World, content: &Content, fight: &mut combat::Fight
     let tick = world.tick;
     for (cid, spell, at) in casts {
         let Some(d) = content.spells.get(spell).filter(|d| d.in_fight()) else { continue };
-        let Some(c) = world.characters.get(cid).cloned().filter(|c| actions::can_cast(content, c, d).is_ok()) else { continue };
+        let Some(c) = world.characters.get(cid).cloned().filter(|c| actions::can_cast(content, c, d, &c.inventory).is_ok()) else { continue };
         let Some(i) = fight.fighters.iter().position(|f| &f.id == cid && f.out == combat::Out::Standing) else { continue };
         let side = fight.fighters[i].side;
         // Terror is for minds: a person flees, the mindless dead and beasts do not.

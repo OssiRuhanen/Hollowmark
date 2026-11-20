@@ -3059,9 +3059,18 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "- {bid}: {} ; {}h{req}{note}", content.bag_text(&b.cost), b.work);
     }
     // Spells, for those with the skill for one: the night must say what a new verb does.
-    let spells: Vec<String> = content.spells.iter().filter(|(_, d)| actions::skill_level(c, &d.skill) >= d.min_skill).map(|(id, d)| format!("{id} ({}; burns {}): {}", if d.in_fight() { "in a fight" } else { "at anyone, anywhere" }, content.bag_text(&d.reagents), d.note)).collect();
+    // How many casts lie to hand: Ilyra stood at necromancy 30 with 69 bones and 21 grave gold in
+    // the Library's store and an empty pack, and cast 0 times in 20 sessions (1715-1735).
+    let mut hand = c.inventory.clone();
+    for (k, v) in world.factions.get(&c.faction).map(|f| &f.stockpile).into_iter().flatten() {
+        bag_add(&mut hand, k, *v);
+    }
+    let spells: Vec<String> = content.spells.iter().filter(|(_, d)| actions::skill_level(c, &d.skill) >= d.min_skill).map(|(id, d)| {
+        let n = d.reagents.iter().map(|(k, v)| hand.get(k).copied().unwrap_or(0) / (*v).max(1)).min().unwrap_or(0);
+        format!("{id} ({}; burns {}; {}): {}", if d.in_fight() { "in a fight" } else { "at anyone, anywhere" }, content.bag_text(&d.reagents), if n > 0 { format!("{n} to hand in pack and store") } else { "none to hand".into() }, d.note)
+    }).collect();
     if !spells.is_empty() {
-        let _ = writeln!(s, "Spells you know: {}. Cast one at anyone in the valley by day (1h, unseen by them), or name a fight spell as you attack or join a fight. A hallowed thing carried, or devotion against your skill, may turn it.", spells.join("; "));
+        let _ = writeln!(s, "Spells you know: {}. Cast one at anyone in the valley by day (1h, unseen by them; at home it burns from your people's store too), or name a fight spell as you attack or join a fight (it burns from your pack). A hallowed thing carried, or devotion against your skill, may turn it.", spells.join("; "));
     }
     let _ = writeln!(s, "Recipes (inputs -> outputs; station) for your goals and study; your best skills: {}:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
     let mut other: BTreeMap<&str, Vec<&str>> = BTreeMap::new();

@@ -1427,7 +1427,7 @@ pub struct VariantDef {
 }
 
 /// A spell: cast at someone anywhere in the valley (read, plant, forget), or in a fight (terror,
-/// drain), by one with the skill, burning its reagents from the pack.
+/// drain), by one with the skill, burning its reagents from the pack (at home also the store).
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SpellDef {
     pub name: String,
