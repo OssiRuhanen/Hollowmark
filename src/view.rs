@@ -727,9 +727,13 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         let _ = writeln!(out, "  - (your people already have {} {}: {})", built.len(), def.name, built.join(", "));
     }
     let mut home = fhome;
+    // Rufus planned his nightshade bed four nights, told "only a builder may build ... or pay Velora"
+    // (who declined), while his options offered "build your own nightshade bed here" and his people's
+    // store held its 30 plank and 2 iron tools (session 1728): what one may raise as one's own is open.
+    let blocker = |p: &str| actions::build_blocker(world, content, c, p, b).filter(|_| def.common() || actions::build_blocker_for(world, content, c, p, b, Some(&c.id)).is_some());
     // A second ditch or tower is wanted beside the first, not at home (session 93).
     let again_here = !def.stacks() && world.places[&c.place].buildings.iter().any(|x| &x.kind == b)
-        && actions::build_blocker(world, content, c, &c.place, b).is_none();
+        && blocker(&c.place).is_none();
     if again_here {
         home = c.place.clone();
     }
@@ -739,16 +743,17 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     // Nella stood on the open East Road Verge four nights, her cart shed
     // told only "no free plot at The Crossroads", never that she lacked
     // 9 plank (session 66): a full home plans at the nearest open ground.
-    if !again_here && (def.needs_land.is_some() || actions::build_blocker(world, content, c, &home, b).is_some()) {
+    if !again_here && (def.needs_land.is_some() || blocker(&home).is_some()) {
         if let Some((_, p)) = world.places.keys()
-            .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
+            .filter(|p| blocker(p).is_none())
             .filter_map(|p| hours.get(p).map(|&h| (h, p.clone())))
             .min() { home = p; }
     }
-    if let Some(why) = actions::build_blocker(world, content, c, &home, b) {
+    if let Some(why) = blocker(&home) {
         let _ = writeln!(out, "  - {}: not yet - {why}.", def.name);
         return true;
     }
+    let mine = if actions::build_blocker(world, content, c, &home, b).is_some() { " as your own" } else { "" };
     let cost = def.cost.clone();
     // Building elsewhere takes only what is carried there, not the stockpile here.
     let missing = bag_missing(if c.place == home { usable } else { &c.inventory }, &cost);
@@ -756,19 +761,19 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     // only "build a house (costs ...)" of a site planned elsewhere (session 72).
     let h = hours.get(&home).copied().unwrap_or(0);
     // Jaquki at Bloodbriar read "a wheat farm at Ashford ...; not here: needs a well at Bloodbriar" (session 580).
-    let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; it cannot go up here at {} yet: {w}", world.place_name(&c.place)));
+    let not_here = blocker(&c.place).map_or(String::new(), |w| format!("; it cannot go up here at {} yet: {w}", world.place_name(&c.place)));
     if missing.is_empty() {
         if c.place == home {
-            let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed{}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
+            let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW{mine}, no more gathering needed{}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
         } else {
-            let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there{not_here}.", def.name, content.bag_text(&cost), world.place_name(&home));
+            let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there{mine}{not_here}.", def.name, content.bag_text(&cost), world.place_name(&home));
         }
     } else {
         let at = if c.place == home { String::new() } else { format!(" at {} ({h}h away)", world.place_name(&home)) };
         // Rufus planned the Stair storehouse two nights, gathering for it, and never
         // laid the foundations that cost nothing (session 432).
         let lay = if c.place == home && !world.places[&home].sites.iter().any(|s| ours(&s)) && actions::own_waiting_site(world, c, &home).is_none() { "; lay its foundations here now, free, and work the materials in as they come" } else { "" };
-        let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}{lay}){}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
+        let _ = writeln!(out, "  - build a {}{mine}{at} (costs {}{not_here}{lay}){}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
     }
     false
 }
