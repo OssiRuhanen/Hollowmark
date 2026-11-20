@@ -11931,6 +11931,14 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
     log.push_data(tick, "raid", Some(&here), &[cid], format!("{name}{with} slips into {fname}'s store at {at} by dark, unseen, and carries off {took}!"), json!({"success": true, "quiet": true}));
     log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}."), json!({"news_for": fid}));
+    // Arson was chosen 0 times in 20 sessions (to 1747): offered only to one already masked at a
+    // foe's home with a fire-pot, while the masked come by the steal-in, which strikes at once. Who
+    // creeps in unseen with a fire-pot now sets it to the roofs going out.
+    if let Some(pot) = firepot(&world.characters[cid], content).filter(|_| !world.fires.iter().any(|b| b.place == here)) {
+        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &pot, 1);
+        log.push(tick, "arson", Some(&here), &[cid], format!("{name} slips a lit {} into {fname}'s roofs at {at} going out, and is gone before the flames rise.", content.item_name(&pot)));
+        crate::sim::kindle(world, &fid, &here, log);
+    }
     // Unseen is not untraceable here either: masked companies emptied Ashford's store 46 times
     // (sessions 1600-1643, 7,462 coins in 1643 alone) and its folk had nothing to investigate.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
@@ -16237,7 +16245,9 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "",
         });
     }
-    let kit: Vec<String> = store_siege_kit(world, content, c).iter().map(|k| content.item_name(k)).collect();
+    let kit_ids = store_siege_kit(world, content, c);
+    let pot = firepot(c, content).or_else(|| kit_ids.iter().find(|k| content.items[*k].burns).cloned()).map_or(String::new(), |k| format!("; unseen, your {} goes to their roofs as you creep out", content.item_name(&k)));
+    let kit: Vec<String> = kit_ids.iter().map(|k| content.item_name(k)).collect();
     let kit = if kit.is_empty() { String::new() } else { format!(", your store's {} over its walls", kit.join(" and ")) };
     for (home, road) in steal_in_targets(world, content, c) {
         let Some((fid, atk, asleep, def)) = raid_by_dark(world, content, c, &home) else { continue };
@@ -16252,7 +16262,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         out.push(Choice {
-            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home): you creep in unseen {slip} times in 100 if its folk sleep, and with no blow struck {}; seen, {seen}", if war { "" } else { "masked " }, world.factions[&fid].name, raid_prize(world, content, &fid)),
+            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home): you creep in unseen {slip} times in 100 if its folk sleep, and with no blow struck {}{pot}; seen, {seen}", if war { "" } else { "masked " }, world.factions[&fid].name, raid_prize(world, content, &fid)),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
