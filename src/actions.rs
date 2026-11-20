@@ -8515,9 +8515,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let k = world.clues[i].clone();
             let thief = world.characters[&k.thief].clone();
             // A tool for investigation (a dark lantern) multiplies the odds and may burn out.
-            // A guard's glimpse of the way they went narrows it to one people.
-            let glimpse = if k.seen.is_empty() { 0.0 } else { GLIMPSE };
-            let odds = ((0.35 + glimpse + 0.06 * skill_level(&c, "investigation") as f64 - 0.04 * skill_level(&thief, "stealth") as f64) * tool_mult(&c, content, "investigation") as f64).clamp(0.1, 0.9);
+            let odds = ((0.35 + 0.06 * skill_level(&c, "investigation") as f64 - 0.04 * skill_level(&thief, "stealth") as f64) * tool_mult(&c, content, "investigation") as f64).clamp(0.1, 0.9);
             practice(tick, world.characters.get_mut(cid).unwrap(), "investigation", 2.0);
             wear(world, content, cid, Some("investigation"), log);
             let what = if k.poison {
@@ -11913,20 +11911,15 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     }
     let took = if all.is_empty() { "nothing of value".to_string() } else { bag_text_coins(content, &all) };
     let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
-    // A guard on watch who missed them still saw a shape go: which way, not who (the sellsword
-    // Ashford hired stood by while Mara Quill stole in six times, leaving nothing to go on).
-    let guard = world.creatures.iter().find(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == here && m.busy_until <= tick && m.order == Order::Guard).map(|m| m.kind.replace('_', " "));
-    let seen = guard.map_or(String::new(), |g| format!("the guarding {g} saw a shape slip off toward {}", world.factions.get(&me.faction).map_or("the wilds".to_string(), |f| world.place_name(&f.home))));
-    let saw = if seen.is_empty() { String::new() } else { format!("; {seen}") };
-    log.push_data(tick, "raid", Some(&here), &[cid], format!("{name}{with} slips into {fname}'s store at {at} by dark, unseen, and carries off {took}{saw}!"), json!({"success": true, "quiet": true, "glimpsed": !seen.is_empty()}));
-    log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}{saw}."), json!({"news_for": fid}));
+    log.push_data(tick, "raid", Some(&here), &[cid], format!("{name}{with} slips into {fname}'s store at {at} by dark, unseen, and carries off {took}!"), json!({"success": true, "quiet": true}));
+    log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}."), json!({"news_for": fid}));
     // Unseen is not untraceable here either: masked companies emptied Ashford's store 46 times
     // (sessions 1600-1643, 7,462 coins in 1643 alone) and its folk had nothing to investigate.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless && !all.is_empty() {
         let the = if fname.starts_with("The ") { "" } else { "the " };
         let hot = stolen_back(world, Some(&fid), "", &all);
-        let k = Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![], people: fid.clone(), hot, seen, ..Default::default() };
+        let k = Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![], people: fid.clone(), hot, ..Default::default() };
         if let Some(r) = raiders.iter().find(|r| world.bought(r, &fid).is_some()).cloned() {
             inside_clue(world, content, &r, &fid, &k, log);
         }
@@ -12703,11 +12696,7 @@ fn shows(world: &World, content: &Content, cid: &str) -> usize {
 /// Stealth, learnt by stealing and slipping doses, divides the chance of
 /// being caught: 1.5-fold at level 5, 2-fold at 10 (a players' proposal, session 171).
 pub fn sly(c: &Character) -> f64 {
-    sly_at(skill_level(c, "stealth"))
-}
-
-fn sly_at(stealth: u32) -> f64 {
-    1.0 + 0.1 * stealth as f64
+    1.0 + 0.1 * skill_level(c, "stealth") as f64
 }
 
 /// How much a cloak and one's stealth divide the chance of being caught; the
@@ -12752,7 +12741,7 @@ pub fn slip_chance(world: &World, content: &Content, company: &[&Character], fid
     let quiet = company.iter().map(|c| quiet(c, content)).fold(f64::MAX, f64::min);
     let pot = smoke_pot(company, content).map_or(1.0, |(_, _, s)| 1.0 + 2.0 * s as f64);
     let smoke = pot * if world.fires.iter().any(|b| b.place == home) { 2.0 } else { 1.0 };
-    let one = seen_odds(eye, quiet * smoke);
+    let one = 0.1 * eye as f64 / (0.1 * eye as f64 + quiet * 1.5 * smoke);
     let risk = (one * (1.0 + 0.25 * (company.len() as f64 - 1.0))).clamp(0.02, 0.95);
     let p = ((1.0 - risk) * 100.0).round() as u32;
     // One of theirs in the company's pay is the night's watch that looks away (bribe, Nov 18 2026:
@@ -12762,9 +12751,6 @@ pub fn slip_chance(world: &World, content: &Content, company: &[&Character], fid
 
 /// How much an inside hand adds to a thief's unseen chance (in 100) at their people's store.
 pub const INSIDE: u32 = 30;
-/// How much likelier a steal-in a guard glimpsed is worked out: against Mara Quill's stealth ~63
-/// any investigator stood at the floor of 1 in 10.
-const GLIMPSE: f64 = 0.3;
 
 /// A theft from people `fid`'s store by `thief` with one of them in `thief`'s pay: a second trail
 /// leads to the inside hand, for their own people to work out and seize, and the archive hears it.
@@ -12780,13 +12766,6 @@ fn inside_clue(world: &mut World, content: &Content, thief: &str, fid: &str, k: 
 /// each other watcher adds 5. All 34 steal-ins went unseen from tick 150674 to 152782, Ashford Folk
 /// robbed 17 times past its watch post (counted nowhere) and folk at home (counted as nobody's eyes).
 fn home_watch(world: &World, content: &Content, fid: &str, home: &str, awake: &[String]) -> (u32, String) {
-    let eyes = watch_eyes(world, content, fid, home, awake);
-    let more = 5 * eyes.len().saturating_sub(1) as u32;
-    eyes.into_iter().next().map_or((0, String::new()), |(e, who)| (e + more, who))
-}
-
-/// Every eye over `fid`'s home by dark and whose it is, the best first (`home_watch`).
-fn watch_eyes(world: &World, content: &Content, fid: &str, home: &str, awake: &[String]) -> Vec<(u32, String)> {
     let mut eyes: Vec<(u32, String)> = awake.iter().map(|a| (10 + skill_level(&world.characters[a], "investigation"), world.char_name(a))).collect();
     let guard = |m: &&crate::state::Creature| m.faction.as_deref() == Some(fid) && m.place == home && m.busy_until <= world.tick && m.order == crate::state::Order::Guard;
     eyes.extend(world.creatures.iter().filter(guard).map(|m| (world.creature_kinds.get(&m.kind).map_or(25, |d| d.eye()), format!("a guarding {}", m.kind.replace('_', " ")))));
@@ -12800,43 +12779,8 @@ fn watch_eyes(world: &World, content: &Content, fid: &str, home: &str, awake: &[
         eyes.push(((50.0 * a) as u32, format!("the {}", content.item_name(&k))));
     }
     eyes.sort_by_key(|e| std::cmp::Reverse(e.0));
-    eyes
-}
-
-/// How likely a watch of `eye` sees one thief this quiet by dark.
-fn seen_odds(eye: u32, quiet: f64) -> f64 {
-    0.1 * eye as f64 / (0.1 * eye as f64 + quiet * 1.5)
-}
-
-/// The stealth of the lone thief a robbed people's watch is measured against.
-pub const MARK_STEALTH: u32 = 60;
-
-/// `fid`'s watch over its store by dark, what slips past it and which eyes would watch better, for
-/// the robbed: Ashford hired a sellsword after it caught Archeon, and Mara Quill (stealth ~63) stole
-/// in on it six times more unseen past the guard and the watch post (a watch of 35), while no one
-/// there kept a boarhound or rang the dusk bell (w1, sessions 1698-1717).
-pub fn watch_line(world: &World, content: &Content, fid: &str) -> String {
-    let home = &world.factions[fid].home;
-    let eyes = watch_eyes(world, content, fid, home, &[]);
-    let (best, n) = (eyes.first().map_or(0, |e| e.0), eyes.len() as u32);
-    let slips = |eye: u32| (100.0 * (1.0 - seen_odds(eye, sly_at(MARK_STEALTH)).clamp(0.02, 0.95))).round() as u32;
-    let now = best + 5 * n.saturating_sub(1);
-    let kept = match eyes.first() {
-        None => "no one".to_string(),
-        Some((e, w)) if n == 1 => format!("{w} {e}"),
-        Some((e, w)) => format!("{w} {e} and {} other eye{}", n - 1, if n > 2 { "s" } else { "" }),
-    };
-    // Eyes stronger than the best now; a weaker one adds only 5.
-    let mut better: Vec<(u32, String)> = content.items.values().filter(|d| d.alarm > 0.0).map(|d| ((50.0 * d.alarm) as u32, format!("a {} kept in the store", d.name))).collect();
-    if let Some((kind, _)) = guard_hire(content) {
-        better.push((world.creature_kinds.get(kind).map_or(25, |d| d.eye()), format!("a {} on guard", kind.replace('_', " "))));
-    }
-    better.push(((100.0 * crate::content::VIGIL) as u32, "a dusk bell's vigil rung at home".into()));
-    better.retain(|b| b.0 > best);
-    better.sort_by_key(|b| std::cmp::Reverse(b.0));
-    let better: Vec<String> = better.into_iter().take(3).map(|(e, w)| { let e = e + 5 * n; format!("{w} {e} ({} in 100)", slips(e)) }).collect();
-    let next = if better.is_empty() { "each more eye adds 5".to_string() } else { format!("would make it: {}", better.join(", ")) };
-    format!("Your store's watch at {} by dark: {kept}, {now} (the best eye, +5 for each other); a lone thief of stealth {MARK_STEALTH} slips past {} in 100; {next}.\n", world.place_name(home), slips(now))
+    let more = 5 * eyes.len().saturating_sub(1) as u32;
+    eyes.into_iter().next().map_or((0, String::new()), |(e, who)| (e + more, who))
 }
 
 /// The thickest smoke a company carries (who, item, smoke): broken as it creeps in, it hides the
@@ -16585,7 +16529,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         let named: Vec<String> = world.clues.iter().rev().filter(|k| traceable(world, case, far, c, k)).take(2)
             .map(|k| {
                 let whom = if k.victim == c.name { "you".to_string() } else { k.victim.clone() };
-                if k.poison { format!("slipped {} into {whom}'s food", bag_text_coins(content, &k.items)) } else if !k.seen.is_empty() { format!("took {} from {whom} ({})", bag_text_coins(content, &k.items), k.seen) } else { format!("took {} from {whom}", bag_text_coins(content, &k.items)) }
+                if k.poison { format!("slipped {} into {whom}'s food", bag_text_coins(content, &k.items)) } else { format!("took {} from {whom}", bag_text_coins(content, &k.items)) }
             }).collect();
         out.push(Choice {
             label: format!("investigate who {}{}{} this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep{unread})", named.join("; "), if open > 2 { format!(" and {} more", open - 2) } else { String::new() }, if far { "" } else { " here" }, skill_level(c, "investigation"),
