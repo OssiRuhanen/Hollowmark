@@ -1698,6 +1698,10 @@ pub struct Guard {
     /// Of `defense`, what its folk at home stood, awake or asleep: who sleeps does not stand.
     #[serde(default)]
     pub folk: i32,
+    /// Its treasury as the counting guessed it, by the coin seen going in and out: what a thief
+    /// knows of an enemy hoard (the user, Nov 20 2026: not the treasury as it stands tonight).
+    #[serde(default)]
+    pub treasury: u32,
 }
 
 /// A secret marriage, as intel names it.

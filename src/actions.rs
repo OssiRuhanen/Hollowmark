@@ -11791,6 +11791,7 @@ pub fn guard_of(world: &World, content: &Content, fid: &str) -> crate::state::Gu
         walls: world.defense_at(home, content),
         defense: settlement_defense(world, content, fid, home),
         folk: home_folk(world, content, fid, home),
+        treasury: world.factions[fid].treasury,
     }
 }
 
@@ -20132,7 +20133,7 @@ mod tests {
         // The bird carries a fresh count of an enemy home one made oneself; an old one stays behind.
         let foe = w.factions.keys().find(|k| *k != "ashford").unwrap().clone();
         w.factions.get_mut("ashford").unwrap().hostile.push(foe.clone());
-        let guard = Some(crate::state::Guard { minions: 2, walls: 10, defense: 300, folk: 0 });
+        let guard = Some(crate::state::Guard { minions: 2, walls: 10, defense: 300, folk: 0, treasury: 0 });
         let edda = w.characters.get_mut("edda").unwrap();
         edda.activity = None;
         edda.intel.push(Intel { tick: w.tick, about: foe.clone(), text: "their store would stand 300".into(), pacts: vec![], from: None, guard });

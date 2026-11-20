@@ -1447,14 +1447,18 @@ fn rich_purse(world: &World, content: &Content, c: &Character) -> String {
     let hours = world.distances(&c.place, &c.id);
     // The Brotherhood bled the Wardens down to 196 coins on 30,708 of its own, and no Warden ever
     // saw that hoard: an enemy store is named only for an item one needs (session 437).
-    let purse = world.factions.iter().filter(|(fid, o)| o.treasury >= 1000 && world.is_hostile(fid, &c.faction) && world.knows_way(&c.id, &o.home))
+    // Only what one's people counted by scouting it: the treasury as it stood tonight was told to
+    // every taker who knew the way (the user, Nov 20 2026: teleported).
+    let counted = |fid: &str| world.characters.values().filter(|m| m.id == c.id || (m.alive && m.faction == c.faction))
+        .flat_map(|m| m.intel.iter()).filter(|i| i.about == fid).filter_map(|i| Some((i.tick, i.guard.as_ref()?))).max_by_key(|(t, _)| *t);
+    let purse = world.factions.iter().filter(|(fid, o)| world.is_hostile(fid, &c.faction) && world.knows_way(&c.id, &o.home))
         .filter(|(fid, o)| actions::raid_sides(world, content, c, &o.home).is_some_and(|x| &x.0 == *fid))
-        .max_by_key(|(_, o)| o.treasury);
+        .filter_map(|(fid, o)| Some((o, counted(fid).filter(|(_, g)| g.treasury >= 1000)?))).max_by_key(|(_, (_, g))| g.treasury);
     // Only a raid in person takes coins; minions carry off goods.
-    if let Some((_, o)) = purse.filter(|_| taker(c) && !actions::holds_back(world, c)) {
-        let (_, atk, def, _, _) = actions::raid_sides(world, content, c, &o.home).unwrap();
+    if let Some((o, (tick, g))) = purse.filter(|_| taker(c) && !actions::holds_back(world, c)) {
+        let (_, atk, _, _, _) = actions::raid_sides(world, content, c, &o.home).unwrap();
         let at = hours.get(&o.home).map_or(String::new(), |h| format!(" ({h}h away)"));
-        return format!("Richest enemy purse: {} keeps {} coins at {}{at} [{}]; a won raid there in person takes a tenth of it, shared among the raiders (you {atk}, all your people as one heist {}, vs their defense {def}).", o.name, o.treasury, world.place_name(&o.home), o.home, atk + heist_help(world, content, c, &o.home)) + "\n";
+        return format!("Richest enemy purse your people counted: {} kept about {} coins at {}{at} [{}] when scouted on Day {}; a won raid there in person takes a tenth of it, shared among the raiders (you {atk}, all your people as one heist {}, vs their defense then {}).", o.name, (g.treasury + 500) / 1000 * 1000, world.place_name(&o.home), o.home, crate::state::day_of(tick), atk + heist_help(world, content, c, &o.home), g.defense) + "\n";
     }
     String::new()
 }
