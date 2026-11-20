@@ -700,5 +700,9 @@
   "raise_ward_circle": "kindle_witchlight",
   "bind_mending_glamour": "kindle_witchlight",
   "etch_rune_pick": "set_star_pick",
-  "rune_pick": "star_pick"
+  "rune_pick": "star_pick",
+  "consecrated_earth": "grave_ash",
+  "rebury_the_dead": "bless_grave_ash",
+  "sanctus_bell": "knell_bell",
+  "ring_sanctus_bell": "cast_knell_bell"
 }
