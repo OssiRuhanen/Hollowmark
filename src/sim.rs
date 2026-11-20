@@ -3790,6 +3790,26 @@ mod tests {
         assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"ask_voice\""));
     }
 
+    // Bug (Nov 2026): Beard the Blacksmith, his smithing marked ▼ by his player, begged in 31 night
+    // asides, which no player reads, to have it lifted; a trade skill marked ▼ is asked of at once,
+    // and then every other question.
+    #[test]
+    fn a_trade_skill_marked_down_is_asked_of_the_voice() {
+        let (mut world, content) = world();
+        world.tick = 20 * 24 + 10;
+        let c = world.characters.get_mut("edda").unwrap();
+        c.player = true;
+        let skill = "smithing".to_string();
+        c.profession_skills = vec![skill.clone()];
+        c.marks.insert(skill.clone(), "down".into());
+        assert_eq!(c.may_ask(world.tick, "night").map(|(k, _)| k), Some("mark"));
+        assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains(&format!("about your trade's {skill}")));
+        let (mut log, at) = (Log::default(), world.tick);
+        ask_voice(&mut world, &mut log, "edda", "Let me learn it.", "night", at);
+        world.tick += crate::state::ASK_EVERY * 24;
+        assert_ne!(world.characters["edda"].may_ask(world.tick, "night").map(|(k, _)| k), Some("mark"), "not every time");
+    }
+
     // Rule: whispers wait in line behind the one carried, the day sees only that one, and setting it
     // down takes up the next, heard from then; a full line gives up its last place, never the one carried.
     #[test]

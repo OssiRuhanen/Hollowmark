@@ -1898,7 +1898,7 @@ pub struct Whisper {
 pub struct Asked {
     pub tick: u64,
     pub text: String,
-    /// What it asks of (ASK_KINDS), and who wrote it: the night or the day.
+    /// What it asks of (ASK_KINDS, or "mark": a skill of their trade marked ▼), and who wrote it: the night or the day.
     pub kind: String,
     pub from: String,
     /// When the voice answered (0: open).
@@ -1935,22 +1935,31 @@ impl Whisper {
 impl Character {
     /// The kind of question this one may put to the voice now, by night or by day ("night", "day"):
     /// only a player's own, as often as the player set (`asking`).
-    pub fn may_ask(&self, tick: u64, by: &str) -> Option<(&'static str, &'static str)> {
+    pub fn may_ask(&self, tick: u64, by: &str) -> Option<(&'static str, String)> {
         let (from, days) = match self.asking.as_str() {
             "" => ("night", ASK_EVERY),
             "off" => return None,
             a => a.split_once(':').and_then(|(f, d)| Some((f, d.parse::<u64>().ok()?.max(1))))?,
         };
         let n = tick / 24 + self.id.bytes().map(u64::from).sum::<u64>();
+        // A skill of their own trade their player marked ▼ is asked of first, then every other
+        // question: Beard the Blacksmith, smithing 0 under his player's ▼ and whispered to forge a
+        // greataxe, begged 31 times in night asides (which no player reads) to have it lifted (Nov 2026).
+        let faded: Vec<&str> = self.profession_skills.iter().filter(|k| self.marks.get(*k).is_some_and(|m| m == "down")).map(String::as_str).collect();
+        let mark = !faded.is_empty() && self.asked.as_ref().is_none_or(|q| q.kind != "mark");
         // The first questions are spread over the days between, not all asked the first night.
         let due = match &self.asked {
             Some(q) => tick >= q.tick + days * 24,
-            None => n % days == 0,
+            None => mark || n % days == 0,
         };
         if !self.player || !self.alive || (from != by && from != "both") || !due {
             return None;
         }
-        Some(ASK_KINDS[(n % ASK_KINDS.len() as u64) as usize])
+        if mark {
+            return Some(("mark", format!("about your trade's {}, which it lets fade (▼) so no work or lesson teaches it: if you want it to grow, ask it to lift the mark and say why; if you are content to let it fade, ask what you most need of it instead", faded.join(" and "))));
+        }
+        let (kind, what) = ASK_KINDS[(n % ASK_KINDS.len() as u64) as usize];
+        Some((kind, what.to_string()))
     }
 
     /// Set the carried whisper down as `how`, and take up the next one waiting, heard from now.
