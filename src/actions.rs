@@ -3467,7 +3467,19 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
             .map(|(_, d)| {
                 let what = d.note.split_once(": ").map_or("", |(_, w)| w).split("; it rises without end").next().unwrap_or("");
                 let opens = opens.iter().find(|(r, _)| *r > rank && *r <= rank + d.ranks).map_or(String::new(), |(r, n)| format!(", opening {n} ({r})"));
-                format!("{} is open to your people and laid nowhere ({}; {}h, laid by a builder of {}, then all may help; laid free, its goods go in as they come): {what}; its first level counts {} ranks ({} {}{opens}) and {} renown", d.name, content.bag_text(&d.cost), d.work, d.min_skill, d.ranks, p.name, rank + d.ranks, d.renown)
+                // Its rare goods were never said to come from anywhere: the League's lighthouse wanted 4
+                // sturgeon isinglass, turned up only by fishers at 50 (theirs stood at 30-41), while the
+                // Brotherhood's sold each one to the Spice Isle market, 3 lying there (uptake wake 1723).
+                let rare: Vec<String> = d.cost.iter().filter(|(k, n)| f.stockpile.get(*k).copied().unwrap_or(0) < **n).filter_map(|(k, _)| {
+                    let fd = content.items.get(k)?.found.as_ref()?;
+                    let sk = if fd.skill.is_empty() { world.places.values().flat_map(|p| &p.resources).find(|r| fd.with.contains(&r.def.item)).map_or("skill", |r| r.def.skill.as_str()) } else { fd.skill.as_str() };
+                    let sold: Vec<String> = world.markets.iter().filter(|(_, m)| m.stock.get(k).copied().unwrap_or(0) > 0).map(|(pid, m)| format!("{} at {}", m.stock[k], world.places.get(pid).map_or(pid.as_str(), |x| x.name.as_str()))).collect();
+                    let sold = if sold.is_empty() { String::new() } else { format!(", markets sell {}", sold.join(", ")) };
+                    Some(format!("{} turns up gathering {} at {sk} {}{sold}", content.item_name(k), fd.with.iter().map(|w| content.item_name(w)).collect::<Vec<_>>().join(" or "), fd.min_skill))
+                }).collect();
+                let rare = if rare.is_empty() { String::new() } else { format!("; {}", rare.join("; ")) };
+                let short = builders.first().filter(|b| skill_level(b, "building") < d.min_skill).map_or(String::new(), |b| format!(" (none of yours yet: best {} {})", b.name, skill_level(b, "building")));
+                format!("{} is open to your people and laid nowhere ({}; {}h, laid by a builder of {}{short}, then all may help; laid free, its goods go in as they come{rare}): {what}; its first level counts {} ranks ({} {}{opens}) and {} renown", d.name, content.bag_text(&d.cost), d.work, d.min_skill, d.ranks, p.name, rank + d.ranks, d.renown)
             });
         let r = rank as f32;
         json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost),
