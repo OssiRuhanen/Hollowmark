@@ -152,7 +152,14 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     // A piece better than what one fights with is named first and said so (actions::betters).
     let ups = actions::upgrades(c, content, sells.iter().map(|(_, _, k)| k));
     sells.sort_by_key(|(other, n, k)| (!ups.contains(k), *other, std::cmp::Reverse(*n)));
-    let sells_t: Vec<String> = sells.iter().take(8).map(|(_, n, k)| format!("{} {}c ({n})", actions::ware_name(content, &ups, k), asks(world, content, &c.place, k))).collect();
+    // Named apart as at stalls and the caravan: with 33 coins Father Cain asked Bloodbriar's market
+    // for its 270c damask steel and 105c hive-varnish, and 163 market buys failed on the purse in
+    // sessions 1713-1732, most at Bloodbriar, whose list led with a 1169c sword "better than yours".
+    let (can, dear): (Vec<_>, Vec<_>) = sells.iter().take(8).map(|(_, n, k)| (*n, k, asks(world, content, &c.place, k))).partition(|(_, _, p)| *p <= c.coins);
+    let mut sells_t: Vec<String> = can.iter().map(|(n, k, p)| format!("{} {p}c ({n})", actions::ware_name(content, &ups, k))).collect();
+    if !dear.is_empty() {
+        sells_t.push(format!("beyond your {} coins: {}", c.coins, dear.iter().map(|(_, k, p)| format!("{} {p}c", actions::ware_name(content, &ups, k))).collect::<Vec<_>>().join(", ")));
+    }
     // With nothing it would pay for, selling is not offered: 66 of 131 failed sales came under
     // "its purse 0c; pays for yours: nothing you have", and 22 named what the market itself sold.
     // "when no one here will deal" names the market as the fallback, not the first resort: folk_first
