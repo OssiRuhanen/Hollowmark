@@ -815,6 +815,7 @@
   {
     "id": "no_goals_head",
     "born": 1727,
+    "ended": "won: deeds 51.5% vs plain 45.0% (+6.5), failed 6.5% vs 8.0%, idle 11.2% vs 12.1%, but with others 27.8% vs 30.9% (-3.1), 7% shorter, 3,110 decisions (session 1741); the next fix wake writes it into plain, keeping the secret's line (it sits under YOUR GOALS and the drop hid it too) and watching with-others",
     "note": "A cut (session 1727, day median 12,416 chars; YOUR GOALS 593 a prompt): the night's goals stand at the head of every day prompt, though the night has already turned them into today's plan (NOW) and 'What your goals still need' names each one's next recipe, maker and lack. Five gloss cuts ended even (bare_errands the last); no section the day carries every hour has been dropped since DEALS AND YOUR PEOPLE won at 1443. Does the day act on the plan as well without the goals' own words?",
     "drop": ["YOUR GOALS"]
   },
@@ -829,5 +830,11 @@
     "born": 1740,
     "note": "Free (session 1740, chat note 501.1): some 20 of 25 Brotherhood thefts Days 6759-6819 reached for coins, 6-77 a lift, while the 3 reaches for goods took masterworks, as a thief whose named goods are not there grabs the dearest in the pack; the steal option says only 'up to N items or M coins'. haggle (a trade-talk line) ended even. Does a thief told that goods pay more steal more, and do victims chase it after?",
     "replace": [[" [args: from (character or faction id, or a home's #id)", "; reach for goods and you take the dearest there [args: from (character or faction id, or a home's #id)"]]
+  },
+  {
+    "id": "bare_drill",
+    "born": 1741,
+    "note": "A cut (session 1741, day median 12,461 chars): 'drill, 2h each' is the sixth longest option (164 chars a prompt), shown to nearly every fighter, and opens 'drill, 2h each, nothing made but practice:' before the drills; no_goals_head (the goals section dropped) won. Does the drill said barer ('drill 2h, practice only:') play as well?",
+    "replace": [["drill, 2h each, nothing made but practice: ", "drill 2h, practice only: "]]
   }
 ]

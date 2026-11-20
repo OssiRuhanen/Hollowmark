@@ -696,5 +696,9 @@
   "horn_bow": "longbow",
   "glue_horn_bow": "carve_longbow",
   "tanbark": "wood",
-  "strip_tanbark": "bark_tan_hides"
+  "strip_tanbark": "bark_tan_hides",
+  "raise_ward_circle": "kindle_witchlight",
+  "bind_mending_glamour": "kindle_witchlight",
+  "etch_rune_pick": "set_star_pick",
+  "rune_pick": "star_pick"
 }
