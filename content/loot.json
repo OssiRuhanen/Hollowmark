@@ -61,6 +61,10 @@
     { "id": "plague_galleys", "chance": 0.06, "stays_days": 3, "name": "physicians' galleys",
       "wants": ["belladonna", "mirewort", "herbs", "salve", "smudge", "theriac", "elixir", "troll_draught", "mandrake", "hartshorn", "holy_water", "royal_jelly"],
       "pick": 3, "most": [10, 40], "times": [2, 5], "crew": [10, 20], "shore_pay": 4, "guard": 1, "hold": {"coins": [150, 350], "spice": [3, 8]},
-      "news": "Galleys under a yellow flag are sighted, out of a port over the sea where a plague walks the streets, putting in at {place} on {comes} and lying until {until}; their physicians buy whatever eases fever, pain and the dying, belladonna and bitter worts among it: {wants}. They buy from the pack of whoever stands there with it, so the nightshade and mirewort heaped idle in a store, or a herbalist's salves, are coin at the quay, if they get down the road to it unrobbed." }
+      "news": "Galleys under a yellow flag are sighted, out of a port over the sea where a plague walks the streets, putting in at {place} on {comes} and lying until {until}; their physicians buy whatever eases fever, pain and the dying, belladonna and bitter worts among it: {wants}. They buy from the pack of whoever stands there with it, so the nightshade and mirewort heaped idle in a store, or a herbalist's salves, are coin at the quay, if they get down the road to it unrobbed." },
+    { "id": "pilgrim_ships", "chance": 0.06, "stays_days": 3, "name": "pilgrim ships",
+      "wants": ["chrism", "paschal_candle", "reliquary", "rood", "altarpiece", "old_relic", "theriac", "confessors_tincture", "valley_reliquary", "heartwood_psaltery"],
+      "pick": 3, "most": [2, 6], "times": [3, 5], "crew": [40, 80], "shore_pay": 2, "guard": 1, "hold": {"coins": [200, 450], "old_relic": [0, 1], "candle": [20, 40]},
+      "news": "White sails with a red cross are sighted: pilgrim ships out of a holy see over the sea, bound for the valley's shrines, putting in at {place} on {comes} and lying until {until}; their abbots pay a pilgrim's ransom for holy things to carry home: {wants}. They buy from the pack of whoever stands there with it, so a priest's chrism, a candle-maker's paschal light or a carver's rood made far inland is coin at the quay, if it gets down the road to it unrobbed; and a pilgrim hold carries a saint's bone or two, guarded by little but prayer." }
   ]
 }
