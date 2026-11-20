@@ -210,14 +210,21 @@ fn left_text(world: &World, n: u32, t: u64) -> String {
     if t == world.tick { format!("about {n} by now") } else { format!("{n} left on Day {}", day_of(t)) }
 }
 
-/// What one took from the store in the last hours and still carries (code variant taken_still_carried,
-/// session 1729): 6 of 74 failures were a withdraw of what was taken hours before and carried still
-/// (Garrick 10 wood twice, Ilyra 10 wood, Vittoria 3 stone); the pack named the goods, never whence or when.
-fn taken_still_carried(s: &mut String, world: &World, content: &Content, c: &Character) {
-    let took: Vec<String> = c.mind.stocked.iter()
-        .filter(|(k, m)| !m.1 && world.tick < m.0 + 6 && m.2 > 0 && c.inventory.get(*k).copied().unwrap_or(0) >= m.2)
-        .map(|(k, m)| format!("{} {} at {}:00", m.2, content.item_name(k), hour_of(m.0))).collect();
-    if !took.is_empty() { let _ = writeln!(s, "Taken from your people's store and in your pack now: {}.", took.join(", ")); }
+/// Who here would tip a show (code variant who_tips, session 1743): Velora performed seven times at
+/// Spice Isle to 1-5 brothers who "enjoy it and tip 0 coins", as one's own people and the hungry never
+/// tip, until sailors ashore at the Stair tipped 60; the perform option never said who pays.
+fn who_tips(s: &mut String, world: &World, content: &Content, c: &Character) {
+    if actions::skill_level(c, "performing") < 30 {
+        return;
+    }
+    let awake: Vec<&Character> = actions::present(world, &c.id).into_iter().filter(|o| !o.asleep).collect();
+    let sailors = actions::sailors(world, content, &c.place);
+    if awake.is_empty() && sailors == 0 {
+        return;
+    }
+    let payers = awake.iter().filter(|o| o.faction != c.faction && o.hunger < 50.0).count();
+    let tars = if sailors > 0 { format!(", and {sailors} sailors ashore tip from their shore pay") } else { String::new() };
+    let _ = writeln!(s, "A show here: {payers} of the {} awake may tip (one's own people and the hungry never do){tars}.", awake.len());
 }
 
 /// Where can an item be obtained? Used for "missing X" hints.
@@ -1102,7 +1109,6 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // worth less than the blade I need" (session 1582); his pack said only "1 riding horse".
     let road = actions::boots(c, content).filter(|(_, w)| *w > 1.0).map_or(String::new(), |(k, w)| format!(" Roads go {w}x as fast with your {}.", content.item_name(k)));
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}{road}{lent}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
-    if trying(world, content, c, false, "taken_still_carried") { taken_still_carried(&mut s, world, content, c); }
     // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
     // Sessions 1221-1230: Mikey, Jaquki, Jack and Pete, shown their one sword and harp here, cried them
     // at 0 sixteen times and wrote "keep my working sword out of trade" into goals: one worn or working piece is not stock.
@@ -1654,6 +1660,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if others.is_empty() {
         let _ = writeln!(s, "Nobody else is here.");
     }
+    if trying(world, content, c, false, "who_tips") { who_tips(&mut s, world, content, c); }
     // The night's word on someone came by day only as a number (trust -5), so the day traded with,
     // trusted or robbed them without the why; the why is named for those the plan names.
     let plan = c.mind.plan.to_lowercase();
@@ -2447,7 +2454,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
         let stock = if stay.is_some() { &world.caravan.port_stock } else { &d.port_sells };
         // Their sailors pay for shows and dice: told to performers and dice-throwers.
         let pay = if stay.is_some() { world.caravan.ashore } else { d.crew * d.shore_pay };
-        let tars = if pay > 0 && (actions::skill_level(c, "performing") >= 10 || actions::dice(c, content).is_some()) { format!(", and {} sailors come ashore with {pay} coins to spend on shows and dice", d.crew) } else { String::new() };
+        let tars = if pay > 0 && (actions::skill_level(c, "performing") >= 10 || actions::dice(world, c, content).is_some()) { format!(", and {} sailors come ashore with {pay} coins to spend on shows and dice", d.crew) } else { String::new() };
         let wares = actions::caravan_wares(content, stock);
         if boats_only { tars.strip_prefix(", and").map_or(String::new(), |t| format!(" Its{t}.")) } else { format!(" Its boats at {} meanwhile sell {wares}{tars}.", world.place_name(&d.port)) }
     };

@@ -4846,7 +4846,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "",
         });
     }
-    if let Some((k, p)) = dice(c, content).filter(|_| done_today(world, c, "throw dice") < 2 && c.coins > 0 && (ashore > 0 || others.iter().any(|o| !o.asleep))) {
+    if let Some((k, p)) = dice(world, c, content).filter(|_| done_today(world, c, "throw dice") < 2 && c.coins > 0 && (ashore > 0 || others.iter().any(|o| !o.asleep))) {
         let loaded = if p > 0.5 { "; loaded, so each player may spot it (their investigation against your stealth): spotted, you pay every stake, lose the dice and are known as a cheat for a week" } else { "" };
         out.push(Choice {
             label: format!("throw dice with those here{tars} (1h): each awake one not hungry stakes up to `stake` coins (at most a tenth of their purse) against yours, one throw each; your {} win {:.0}% of throws{loaded}; twice a day", content.item_name(k), p * 100.0),
@@ -8710,7 +8710,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             start(world, cid, Action::Perform { act, of, mock }, "performing".into(), 2, why, Bag::new());
         }
         Action::Dice { stake } => {
-            let Some((k, p)) = dice(&c, content) else { return Err("you carry no dice: carve_wood_dice makes boxwood dice of a wood".into()) };
+            let Some((k, p)) = dice(world, &c, content) else { return Err("you carry no dice: carve_wood_dice makes boxwood dice of a wood".into()) };
             let k = k.to_string();
             let stake = stake.clamp(1, 100);
             // Like a show's tips: the hungry do not play, and no one stakes more than a tenth of their purse.
@@ -8719,6 +8719,13 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let fleet = fleet_ashore(world, &here);
             if players.is_empty() && sailors == 0 {
                 return Err("nobody here awake and fed has coins to stake".into());
+            }
+            // Dice from the store at home go into the pack, to be worn, lost or taken there.
+            if !c.inventory.contains_key(&k) {
+                if draw_stored(world, cid, &k, 1) > 0 {
+                    bag_take(&mut world.factions.get_mut(&c.faction).unwrap().stockpile, &k, 1);
+                }
+                bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
             }
             let mut rng = rand::thread_rng();
             let (mut won, mut lines, mut spotted, mut lost) = (0i64, vec![], None, vec![]);
@@ -12702,9 +12709,11 @@ fn cheer_hours(c: &Character) -> u32 {
 }
 
 
-/// The dice carried that win most often, and how often.
-pub fn dice<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
-    c.inventory.keys().filter_map(|k| content.items.get_key_value(k)).filter(|(_, d)| d.dice > 0.0).map(|(k, d)| (k.as_str(), d.dice)).max_by(|a, b| a.1.total_cmp(&b.1))
+/// The dice at hand that win most often, and how often: carried, or at home in one's own or the
+/// people's store, as a craft draws on them. Thrown 0 times in 20 sessions to 1743 while no pack in
+/// the valley held dice and the League's two lay in its store.
+pub fn dice<'a>(world: &World, c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+    usable_bag(world, c).into_keys().filter_map(|k| content.items.get_key_value(&k)).filter(|(_, d)| d.dice > 0.0).map(|(k, d)| (k.as_str(), d.dice)).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 /// How many here are playing to a crowd: eyes on a show are off the purses. A dancer in a
