@@ -2105,13 +2105,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             };
             let at = if o.place == c.place { " (here)".to_string() } else { world.distances(&c.place, &c.id).get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)")) };
             let runner = world.factions.get(&o.maker).filter(|f| f.home != o.place).map_or(String::new(), |f| format!(", or from {} by runner", world.place_name(&f.home)));
-            // Alban made 18 sturgeon glue and sold them at the market for ~50c each while Will's orders
-            // for him stood at 1177c and 1456c, unseen beside it (sessions 1698-1717).
-            let market = match crate::economy::pays(world, content, &c.place, &o.item) {
-                0 => format!("its going price {}c", actions::going_price(world, content, &o.item)),
-                p => format!("the market here {p}c"),
-            };
-            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it ({market} each); {how}; deliver it at {}{at}{runner} or to them in person, in parts if you like.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
+            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; {how}; deliver it at {}{at}{runner} or to them in person, in parts if you like.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
         }
     }
     // Corvin's board order for 46 plank at 414 coins stood at Smugglers' Stair, seen only there,
