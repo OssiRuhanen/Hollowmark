@@ -7542,13 +7542,21 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             // Session 960: Garrick, pack full at 30 of Ted's 50 stone, walked 14h each way and never delivered; in person a part may go, paid its share.
             let have = c.inventory.get(&o.item).copied().unwrap_or(0);
-            let part = if by_hand { have.min(o.count) } else { o.count };
+            let store = people_order_store(world, &c, &o);
+            let part = if by_hand { (have + store).min(o.count) } else { o.count };
             let goods = Bag::from([(o.item.clone(), part)]);
-            if part == 0 || !char_take(world.characters.get_mut(cid).unwrap(), &goods) {
+            let stored = part.saturating_sub(have);
+            if part == 0 || have + store < part || !char_take(world.characters.get_mut(cid).unwrap(), &Bag::from([(o.item.clone(), part - stored)])) {
                 return Err(format!("order #{order} wants {}; you carry {have}{}", content.bag_text(&goods), if by_hand { "" } else { " (a part goes only to them in person)" }));
             }
+            // What the store gives, its pay goes to the treasury; what one carried, to one's purse.
             let pay = o.pay * part / o.count;
-            world.characters.get_mut(cid).unwrap().coins += pay;
+            let ours = o.pay * stored / o.count;
+            if let Some(f) = world.factions.get_mut(&c.faction).filter(|_| stored > 0) {
+                bag_take(&mut f.stockpile, &o.item, stored);
+                f.treasury += ours;
+            }
+            world.characters.get_mut(cid).unwrap().coins += pay - ours;
             let what = content.bag_text(&goods);
             if part < o.count {
                 char_give(world.characters.get_mut(&o.by).unwrap(), &goods);
@@ -16925,12 +16933,16 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     for o in world.orders.iter().filter(|o| !o.ready && o.by != c.id && (o.maker.is_empty() || o.maker == c.id || o.maker == c.faction)) {
         let Some(b) = world.characters.get(&o.by).filter(|b| b.alive) else { continue };
         let by_hand = b.place == c.place && !travelling(b);
-        let have = c.inventory.get(&o.item).copied().unwrap_or(0);
+        // Mara ordered 6-8 scraped parchment of the League 8 times in sessions 1733-1736 while its store at
+        // Isola held 65, and Vittoria and Stellari planned to fill it: the option asked them to carry it.
+        let carried = c.inventory.get(&o.item).copied().unwrap_or(0);
+        let have = carried + people_order_store(world, c, o);
         let sent = !by_hand && o.place != c.place && o.maker == c.faction && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
         if (by_hand || o.place == c.place || sent) && have >= o.count {
             let runner = if sent { format!(" (a runner takes it to {})", world.place_name(&o.place)) } else { String::new() };
+            let (from, take) = if carried >= o.count { ("", "take the") } else { (" from your people's store", "your treasury takes its share of the") };
             out.push(Choice {
-                label: format!("deliver order #{}: {} {} to {}{runner}, and take the {} coins held for it", o.id, o.count, content.item_name(&o.item), b.name, o.pay),
+                label: format!("deliver order #{}: {} {}{from} to {}{runner}, and {take} {} coins held for it", o.id, o.count, content.item_name(&o.item), b.name, o.pay),
                 template: json!({"verb":"deliver","order":o.id}),
                 args: "",
             });
@@ -16952,6 +16964,14 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "order (#id)",
         });
     }
+}
+
+/// What one's people's store at home holds toward an order made of that people: it is filled from there too.
+fn people_order_store(world: &World, c: &Character, o: &WorkOrder) -> u32 {
+    if o.maker != c.faction {
+        return 0;
+    }
+    world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| f.stockpile.get(&o.item)).copied().unwrap_or(0)
 }
 
 /// Goods left for someone wait where they ordered them; an order nobody fills in a week is
