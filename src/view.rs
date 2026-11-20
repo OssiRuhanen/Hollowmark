@@ -1744,8 +1744,20 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
     if world.minion_room(fid, content) == 0 {
         return format!("Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; no more can be hired: {}.\n", thefts.len(), world.place_name(&f.home), actions::why_no_room(world, content, fid, None));
     }
+    // Sharper eyes one's own folk may swear: the Brotherhood's store lost 952 coins and eight relics
+    // under three sellswords (eye 25) on Day 6829, its folk at blades 50+ and war 15, and this line
+    // named only hiring; no lamellar guard was sworn in 5,500h, no lance-sergeant ever (uptake wake 1739).
+    let eye = world.creature_kinds.get(kind).map_or(25, |d| d.eye());
+    let mut sworn: Vec<(u32, String)> = content.recipes.iter().filter_map(|(rid, r)| {
+        let d = world.creature_kinds.get(r.creature.as_deref()?)?;
+        let open = content.path_of(&r.skill).is_none_or(|p| world.path_rank(content, fid, p) >= r.path_rank);
+        let hand = world.characters.values().any(|o| o.alive && o.faction == fid && actions::skill_level(o, &r.skill) >= r.min_skill);
+        (d.eye() > eye && open && hand && !r.inputs.contains_key(COINS)).then(|| (d.eye(), format!("{} (eye {}; {rid}: {}{})", d.name, d.eye(), content.bag_text(&r.inputs), r.station.as_ref().map_or(String::new(), |s| format!(" at a {}", content.building_name(s))))))
+    }).collect();
+    sworn.sort_by_key(|x| std::cmp::Reverse(x.0));
+    let sworn = if sworn.is_empty() { String::new() } else { format!(" Your own may swear sharper eyes on the store than a {kind}'s {eye}: {}.", sworn.into_iter().take(2).map(|x| x.1).collect::<Vec<_>>().join("; ")) };
     format!(
-        "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.\n",
+        "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.{sworn}\n",
         thefts.len(), world.place_name(&f.home), f.treasury, actions::bag_text_coins(content, &r.inputs),
     )
 }
