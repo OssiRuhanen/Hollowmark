@@ -3492,6 +3492,50 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
 /// Ends the night's head: what all of one people see alike, sent with the system prompt (see `rules`).
 pub const HEAD_END: &str = "\n== YOUR NIGHT ==\n";
 
+/// Named works another people's folk sell that would beat one's own piece, as one knows them (a stall
+/// seen, wares cried beside one), the two best: 124 named works were made in w1 sessions 1719-1727
+/// and none passed to another people; buyers never heard of them (trial, Nov 20 2026).
+fn named_for_sale(world: &World, content: &Content, c: &Character) -> String {
+    let theirs = |o: &str| world.characters.get(o).filter(|x| x.faction != c.faction);
+    let mut offers: Vec<(&str, &str, &str, u32, u64)> = vec![];
+    for (pid, seen) in &c.seen {
+        for (o, st) in &seen.stalls {
+            if theirs(o).is_some() {
+                offers.extend(st.goods.iter().filter(|(k, n)| **n > 0 && k.contains('@')).map(|(k, _)| (o.as_str(), k.as_str(), pid.as_str(), st.prices.get(k).copied().unwrap_or(0), seen.tick)));
+            }
+        }
+    }
+    for x in world.characters.values().filter(|x| x.place == c.place && x.id != c.id && theirs(&x.id).is_some()) {
+        offers.extend(x.wares.iter().filter(|(k, _)| k.contains('@') && x.inventory.get(*k).is_some_and(|n| *n > 0)).map(|(k, p)| (x.id.as_str(), k.as_str(), c.place.as_str(), *p, world.tick)));
+    }
+    let mut lines: Vec<(f32, String)> = offers.into_iter().filter_map(|(o, k, pid, price, tick)| {
+        let d = content.items.get(k)?;
+        let (gain, what) = if actions::betters(c, content, k) {
+            let mut t = c.clone();
+            bag_add(&mut t.inventory, k, 1);
+            let then = actions::gear(&t, content);
+            let old = actions::gear(c, content).into_iter().find(|g| !then.contains(g)).map_or(0, |g| g.1);
+            (d.power as f32 / old.max(1) as f32, format!("strength {}, yours {old}", d.power))
+        } else {
+            let s = d.skills.iter().filter(|s| c.profession_skills.contains(*s) && actions::skill_level(c, s) >= d.handles).max_by(|a, b| actions::tool_mult(c, content, a).total_cmp(&actions::tool_mult(c, content, b)))?;
+            let now = actions::tool_mult(c, content, s);
+            (d.work / now, format!("{s} x{:.1}, yours x{now:.1}", d.work))
+        };
+        let o = &world.characters[o];
+        let people = world.factions.get(&o.faction).map_or(String::new(), |f| format!(" ({})", f.name));
+        let ago = world.tick.saturating_sub(tick) / 24;
+        let ago = if ago > 0 { format!(", seen {ago}d ago") } else { String::new() };
+        let name = d.name.strip_prefix(&format!("{}'s ", o.name)).map_or(d.name.clone(), |n| format!("their {n}"));
+        Some((gain, format!("{}{people} sells {name} [{k}] ({what}) at {} for {price}c{ago}", o.name, world.place_name(pid))))
+    }).filter(|x| x.0 > 1.0).collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+    lines.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let lines: Vec<String> = lines.into_iter().take(2).map(|x| x.1).collect();
+    format!("A master's hand beats yours: {}.\n", lines.join("; "))
+}
+
 pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bool) -> String {
     if crate::wyrm::is(c) {
         return crate::wyrm::night_prompt(world, content, c);
@@ -3520,6 +3564,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if !best.is_empty() {
         let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it; from {} some of their gear and tools bear their name, a third better, worth thrice): {}.", actions::NAMED_FROM, best.join(", "));
     }
+    s.push_str(&named_for_sale(world, content, c));
     s.push_str(&work_offers(world, content, c));
     s.push_str(&chain_lines(world, content, c));
     s.push_str(&secret_line(c));

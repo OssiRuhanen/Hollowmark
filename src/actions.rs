@@ -13403,11 +13403,12 @@ pub fn named_in_100(level: u32) -> u32 {
     if level < NAMED_FROM { 0 } else { ((level - NAMED_FROM) * 100 / (GRANDMASTER - NAMED_FROM)).min(100) }
 }
 
-/// Gear, weapons, tools and treasures: what can bear a maker's name (not what is eaten or spent).
-/// Ammo is spent: Nick's wax_edges at blades 60+ made 26 edge_wax@N, each its own good, and his
-/// drill told him he lacked edge wax while he carried 25 (the bug hunt, Nov 20 2026).
+/// What is worn, wielded or kept can bear a maker's name: treasures, and pieces that last (wear under
+/// 0.3 a use), not what is eaten or spent. Ammo is spent: Nick's wax_edges at blades 60+ made 26
+/// edge_wax@N (the bug hunt, Nov 20 2026); and of 124 named works in w1 sessions 1719-1727 some 40%
+/// were rope, holy water, calling birds, ballad sheets and firepots, used up and sold for 14c.
 pub fn durable(d: &crate::content::ItemDef) -> bool {
-    (d.gear || d.treasure || d.power > 0) && d.kind != "ammo" && d.hunger == 0 && d.thirst == 0 && d.heal == 0
+    (d.treasure || (d.wear > 0.0 && d.wear < 0.3)) && d.kind != "ammo" && d.hunger == 0 && d.thirst == 0 && d.heal == 0
 }
 
 /// Whether a skill's recipes make anything that can bear its maker's name.
@@ -24297,6 +24298,11 @@ mod tests {
         let ammo = c.items.iter().find(|(_, d)| d.kind == "ammo").unwrap().0.clone();
         let (rid, _) = c.recipes.iter().find(|(_, r)| r.outputs.contains_key(&ammo)).unwrap();
         assert_eq!(masterworks(&mut w, &c, "edda", rid, Bag::from([(ammo.clone(), 5)]), &mut log), Bag::from([(ammo, 5)]));
+        // Rule: what is used up stays plain: some 40% of named works in w1 sessions 1719-1727 were rope,
+        // holy water and firepots, sold for 14c (trial, Nov 20 2026).
+        for k in ["rope", "holy_water", "firepot", "ballad_sheet"] {
+            assert!(c.items.get(k).is_none_or(|d| !durable(d)), "{k} is spent, not a master's piece");
+        }
     }
 
     // Rule: work posted to anyone is taken up by whoever starts it (the user, Nov 15 2026: work that
