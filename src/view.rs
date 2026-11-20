@@ -210,11 +210,14 @@ fn left_text(world: &World, n: u32, t: u64) -> String {
     if t == world.tick { format!("about {n} by now") } else { format!("{n} left on Day {}", day_of(t)) }
 }
 
-/// A market's price past one's purse (code variant price_past_purse, session 1715): 15 of 63
-/// failures were buys at a market with too few coins, Will trying damask steel at 270 four times
-/// with 133-227, and Jack a cut garnet at 90 with 20 and 65; the way named the price, never the purse.
-fn price_past_purse(c: &Character, ask: u32) -> String {
-    format!(": you have {} coins, {} short", c.coins, ask - c.coins)
+/// What one took from the store in the last hours and still carries (code variant taken_still_carried,
+/// session 1729): 6 of 74 failures were a withdraw of what was taken hours before and carried still
+/// (Garrick 10 wood twice, Ilyra 10 wood, Vittoria 3 stone); the pack named the goods, never whence or when.
+fn taken_still_carried(s: &mut String, world: &World, content: &Content, c: &Character) {
+    let took: Vec<String> = c.mind.stocked.iter()
+        .filter(|(k, m)| !m.1 && world.tick < m.0 + 6 && m.2 > 0 && c.inventory.get(*k).copied().unwrap_or(0) >= m.2)
+        .map(|(k, m)| format!("{} {} at {}:00", m.2, content.item_name(k), hour_of(m.0))).collect();
+    if !took.is_empty() { let _ = writeln!(s, "Taken from your people's store and in your pack now: {}.", took.join(", ")); }
 }
 
 /// Where can an item be obtained? Used for "missing X" hints.
@@ -318,8 +321,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         if let (Some(n), Some(&h), true) = (m.stock.get(item).filter(|n| **n > 0), hours.get(pid), !c.lich && crate::economy::open_to(world, &c.faction, pid)) {
             let at = if h == 0 { "here".to_string() } else { format!("{h}h away") };
             let ask = crate::economy::asks(world, content, pid, item);
-            let short = if ask > c.coins && trying(world, content, c, false, "price_past_purse") { price_past_purse(c, ask) } else { String::new() };
-            out.push(format!("buy at the market at {} ({at}; {n} at {ask}c{short})", world.place_name(pid)));
+            out.push(format!("buy at the market at {} ({at}; {n} at {ask}c)", world.place_name(pid)));
         }
     }
     // A craft with an input none can reach goes last: Father Cain, short of beeswax for candles, was told
@@ -1098,6 +1100,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // worth less than the blade I need" (session 1582); his pack said only "1 riding horse".
     let road = actions::boots(c, content).filter(|(_, w)| *w > 1.0).map_or(String::new(), |(k, w)| format!(" Roads go {w}x as fast with your {}.", content.item_name(k)));
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}{road}{lent}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    if trying(world, content, c, false, "taken_still_carried") { taken_still_carried(&mut s, world, content, c); }
     // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
     // Sessions 1221-1230: Mikey, Jaquki, Jack and Pete, shown their one sword and harp here, cried them
     // at 0 sixteen times and wrote "keep my working sword out of trade" into goals: one worn or working piece is not stock.

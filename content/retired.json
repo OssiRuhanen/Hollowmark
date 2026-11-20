@@ -1,4 +1,9 @@
 {
+  "deepsilver_blade": "damask_blade",
+  "forge_deepsilver_blade": "forge_damask_blade",
+  "deepsilver": "star_iron",
+  "filigree_setting": "gold_ring",
+  "set_gold_filigree": "twist_gold_ring",
   "arming_sword": "sword",
   "backsword": "sword",
   "falchion": "sword",
