@@ -14822,7 +14822,11 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     let scarce = |k: &str| lacks.contains_key(k) || site_wants(k) || home.is_some_and(|f| f.stockpile.get(k).copied().unwrap_or(0) < 5);
     let mut leads = 0;
     for (rid, r) in &content.recipes {
-        if marked_down(c, &r.skill) || craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
+        let meets_need = r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
+        // As with gathering, what feeds one stays offered under a mark down: Velora and Alban, fishing
+        // marked ▼, were told by their hunger "craft hang_stockfish (all at hand here)" with 7 fish
+        // in the pack and no such option, and gave the fish to themselves 3 times (session 1744).
+        if (marked_down(c, &r.skill) && !meets_need) || craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
             continue;
         }
         let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(5);
@@ -14866,7 +14870,6 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             }
             continue;
         }
-        let meets_need =r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
         // Carrying the inputs no longer earns a line: nine full crafts a prompt (session 466)
         // drew people off their trades; the rest are counted below and made by id.
         let first_work = r.min_skill == 0 && !top.contains(&&r.skill) && trade.contains(&r.skill) && r.outputs.keys().any(|k| scarce(k));
