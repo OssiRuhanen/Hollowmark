@@ -1003,6 +1003,7 @@ fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
 /// `all_skills`: the night sees every skill; the day and talk only one's trades and best few.
 pub fn status_block(world: &World, content: &Content, c: &Character, all_skills: bool) -> String {
     let mut s = flaw_lines(world, content, c);
+    s.push_str(&crate::mood::line(world, content, c));
     if let Some(w) = world.characters.get(&c.spouse) {
         let fate = if !w.alive && w.faction != c.faction { " (fallen; while none of their people lives you speak for it)" } else if !w.alive { " (fallen)" } else if w.faction != c.faction { " (if your people dies out, theirs inherits all it held, and yours theirs; while none of yours lives they speak for it)" } else { "" };
         let _ = writeln!(s, "You are wed to {}{}{fate}.", w.name, if c.wed_secret { " in secret" } else { "" });
@@ -1025,7 +1026,8 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         // The Crimson Pact spent about a hundred decisions in session 798 taking, storing and giving one
         // "carried meal" at Bloodbriar, not knowing the store at home feeds them by itself.
         let home = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
-        let auto = if home { " At home you eat and drink from your home, chest and people's stockpile by yourself: carry food only for the road." } else { "" };
+        // Said only once hunger or thirst calls, to make room for the mood line (Nov 20 2026).
+        let auto = if home && (c.hunger >= 50.0 || c.thirst >= 50.0) { " At home you eat and drink from your home, chest and people's stockpile by yourself: carry food only for the road." } else { "" };
         let _ = writeln!(s, "Hunger {:.0}/100 ({}), thirst {:.0}/100 ({}), health {:.0}/100.{auto}", c.hunger, need_word(c.hunger), c.thirst, need_word(c.thirst), c.health);
         if !c.boons.is_empty() {
             let _ = writeln!(s, "Well fed: {}.", crate::content::boons_text(&c.boons));
@@ -3571,6 +3573,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&whisper_line(world, content, c, false));
     s.push_str(&patrol_line(world, content, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
+    s.push_str(&crate::mood::kin_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, false));
     // Gear that does more than speed a trade, said once at night: an eel trap, lure and spyglass
     // handed out in a lab went unused for three days, carried bare in the pack list.
@@ -3873,7 +3876,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     } else { "" };
     // The voice is near: one of its own may ask it something, as often as their player would be asked.
     let voice = c.may_ask(world.tick, "night").map_or(String::new(), |(_, what)| format!(",\n  \"ask_voice\": \"the voice that guides your fate is near tonight, and may answer: ask it one thing, {what}, in your own voice and manner, from what you have lived with it, under 300 characters\""));
-    let extra = [secret, whisper, path, &votes, stances, vow, &nature, &patrol, &share, ask, &voice].concat();
+    let mood = crate::mood::night_field(content);
+    let extra = [secret, whisper, path, &votes, stances, vow, &nature, &patrol, &share, ask, &voice, &mood].concat();
     let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,

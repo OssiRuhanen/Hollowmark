@@ -574,6 +574,15 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     }
     let _ = writeln!(s, "\n## What happened\n");
     let _ = writeln!(s, "- Events: {}", by_kind.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "));
+    // Moods risen this session by kind, and the strongest held now: read their stories, not only the counts.
+    let mut risen: BTreeMap<&str, u32> = BTreeMap::new();
+    for e in events.iter().filter(|e| e.kind == "mood") {
+        *risen.entry(e.data["kind"].as_str().unwrap_or("?")).or_default() += 1;
+    }
+    let mut held: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.mood.as_ref().is_some_and(|m| m.strength >= crate::mood::FELT)).collect();
+    held.sort_by(|a, b| b.mood.as_ref().unwrap().strength.total_cmp(&a.mood.as_ref().unwrap().strength));
+    let _ = writeln!(s, "- Moods risen: {}; strongest now: {}", risen.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "),
+        held.iter().take(5).map(|c| { let m = c.mood.as_ref().unwrap(); format!("{} {} {:.0}{} ({})", c.id, m.kind, m.strength, if m.target.is_empty() { String::new() } else { format!(" at {}", m.target) }, m.cause) }).collect::<Vec<_>>().join("; "));
     let _ = writeln!(s, "\n### Buildings by day\n");
     let mut by_day: BTreeMap<u64, BTreeMap<String, Vec<String>>> = BTreeMap::new();
     for e in events.iter().filter(|e| e.kind == "built" || e.kind == "demolished") {

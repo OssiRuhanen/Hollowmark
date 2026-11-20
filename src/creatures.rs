@@ -449,6 +449,7 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
     let mut fighters: Vec<combat::Fighter> = ids.iter().map(|b| combat::person(&world.characters[b], content, 0, "steady", "rob")).collect();
     fighters.push(combat::creature(world, content, &m, 1));
     combat::hold_seats(world, &mut fighters);
+    crate::mood::steel(world, content, &mut fighters);
     let mut fight = combat::Fight::new(fighters);
     fight.run(&mut rand::thread_rng());
     let (me, name, here) = (world.char_name(cid), fight.fighters.last().unwrap().name.clone(), world.place_name(&m.place));

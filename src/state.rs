@@ -1221,6 +1221,21 @@ pub struct Memory {
     pub text: String,
 }
 
+/// The one feeling that rules a character now (mood.rs): raised by what befalls them, fading by itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Mood {
+    /// By id in `moods.json`.
+    pub kind: String,
+    /// 0-100, halving every two days.
+    pub strength: f32,
+    /// What brought it on, in a few words.
+    pub cause: String,
+    /// At whom: a character or a people (empty: no one).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub target: String,
+    pub tick: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Coat {
     pub item: String,
@@ -1465,6 +1480,9 @@ pub struct Character {
     /// or chest, "people" one's people's store, "half" half of each. The night's choice, or a player's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub share: String,
+    /// The feeling that rules them now, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mood: Option<Mood>,
     /// A weakness by id in `flaws.json`, held to by the engine.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub flaw: String,
@@ -1789,6 +1807,7 @@ impl Character {
             patrol: false,
             hold: false,
             share: String::new(),
+            mood: None,
             flaw: String::new(),
             craving: 0,
             drunk: 0,

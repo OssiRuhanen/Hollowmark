@@ -590,6 +590,7 @@ impl<'a> Sim<'a> {
                 }
             }
             actions::indulge(&mut self.world, self.content, &id, &mut self.log);
+            crate::mood::hour(&mut self.world, self.content, &id, &mut self.log);
             // A sleep broken off (a fight, a flight) leaves one awake: Enna fled an orc in her sleep
             // and slept on with nothing to wake her (lab).
             let c = self.world.characters.get_mut(&id).unwrap();
@@ -1169,6 +1170,8 @@ impl<'a> Sim<'a> {
                 self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &k.owed), clock(k.due + LATE_HOURS)
             );
             self.log.push(tick, "debt_broken", None, &[&k.debtor, &k.creditor], text);
+            let why = format!("{} broke their word to pay {}", self.world.char_name(&k.debtor), actions::bag_text_coins(self.content, &k.owed));
+            crate::mood::feel(&mut self.world, self.content, &k.creditor, "anger", 55.0, &k.debtor, why, &mut self.log);
             actions::betray(&mut self.world, self.content, &k.debtor, "break_word", &mut self.log);
         }
     }
@@ -1869,6 +1872,8 @@ impl<'a> Sim<'a> {
                 if let Some((k, _)) = scent(&self.world.characters[a], self.content).filter(|(k, _)| rand::random::<f32>() < self.content.items[*k].wear) {
                     bag_take(&mut self.world.characters.get_mut(a).unwrap().inventory, k, 1);
                 }
+                crate::mood::spread(&mut self.world, self.content, a, b, &mut self.log);
+                crate::mood::spread(&mut self.world, self.content, b, a, &mut self.log);
             }
             // A secret blurted is out; the next drink loosens the tongue again.
             for (who, _, l, ..) in &lines {
@@ -1956,6 +1961,7 @@ impl<'a> Sim<'a> {
         }
         let mut rng = rand::thread_rng();
         combat::hold_seats(&self.world, &mut fighters);
+        crate::mood::steel(&self.world, content, &mut fighters);
         let mut fight = combat::Fight::new(fighters);
         cast_in_fight(&mut self.world, content, &mut fight, &casts, &a.place, &mut self.log);
         // Struck from hiding, the one attacked takes a blow before they can fight, run or yield.
@@ -2586,7 +2592,9 @@ fn persuade(world: &World, content: &Content, a: &str, b: &str) -> (bool, [Strin
     // A people famed for its treasures is heard: renown lends its folk's words weight.
     let fame = (world.renown(&c.faction, content) / crate::state::RENOWN_CHARM).min(crate::state::RENOWN_CHARM_MAX) as i32;
     let worn = scent.map_or(String::new(), |(k, n)| format!(", {} +{n}", content.item_name(k))) + &if fame > 0 { format!(", your people's renown +{fame}") } else { String::new() };
-    let (charm, wits) = ((actions::skill_level(c, "performing") as i32 + flaw + fame + scent.map_or(0, |s| s.1)).max(0) as f64, actions::skill_level(o, "investigation") as f64);
+    let mood = crate::mood::charm(content, c);
+    let worn = worn + &if mood != 0 { format!(", your mood {mood:+}") } else { String::new() };
+    let (charm, wits) = ((actions::skill_level(c, "performing") as i32 + flaw + fame + mood + scent.map_or(0, |s| s.1)).max(0) as f64, actions::skill_level(o, "investigation") as f64);
     let trust = o.mind.relations.get(a).map_or(0, |r| r.trust) as f64;
     let loose = if o.loose_until > world.tick || o.drunk > 0 { 0.25 } else { 0.0 };
     let odds = (0.4 + 0.02 * (charm - wits) + 0.05 * trust + loose).clamp(0.1, 0.9);
@@ -2744,6 +2752,9 @@ fn strike(world: &mut World, content: &Content, log: &mut Log, by: &str, to: &st
                 let place = world.characters[by].place.clone();
                 log.push(tick, "wed", Some(&place), &[to, by], format!("{names} are wed at {}.", world.place_name(&place)));
                 world.news.push(News { tick, place: Some(place), text: format!("{names} are wed.") });
+            }
+            for (a, b) in [(by, to), (to, by)] {
+                crate::mood::feel(world, content, a, "joy", 80.0, b, format!("wed to {}", world.char_name(b)), log);
             }
         }
         Vow::Join(id) if world.oaths.iter().any(|p| p.id == *id) => {
@@ -3384,6 +3395,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
         }
     }
     world.oaths.retain(|p| p.members.len() >= 2);
+    crate::mood::night(world, content, id, v);
     let c = world.characters.get_mut(id).unwrap();
     if let Some(mems) = str_list(v, "memories", 4) {
         for m in mems {

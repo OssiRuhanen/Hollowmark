@@ -1375,6 +1375,40 @@ pub struct Content {
     /// recipes of a path open at a rank, and work at its skills goes faster at home as it rises.
     #[serde(default)]
     pub paths: BTreeMap<String, PathDef>,
+    /// What one may feel, raised by what befalls one (mood.rs): each kind's words and fixed effects.
+    #[serde(default)]
+    pub moods: BTreeMap<String, MoodDef>,
+}
+
+/// A feeling one may be ruled by. Effects bound to a target (might, raid) hold against it, its
+/// people or its folk; with no target, against all.
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub struct MoodDef {
+    /// Said before the target: "furious with".
+    pub felt: String,
+    /// Said with no target: "furious".
+    pub alone: String,
+    /// What it does to one, told with it.
+    #[serde(default)]
+    pub effect: String,
+    /// Added to hit and harm in a fight.
+    #[serde(default)]
+    pub might: i32,
+    /// Added to one's strength when raiding.
+    #[serde(default)]
+    pub raid: i32,
+    /// Added to one's chance of getting away when running from a fight.
+    #[serde(default)]
+    pub flee: f64,
+    /// Work pace times this (0: unchanged).
+    #[serde(default)]
+    pub work: f32,
+    /// Added to one's charisma when persuading.
+    #[serde(default)]
+    pub charm: i32,
+    /// Passed in talk to one who trusts the speaker, weaker.
+    #[serde(default)]
+    pub spreads: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -2136,6 +2170,7 @@ impl Content {
             retired: read(&dir.join("retired.json"))?,
             variants: if dir.join("variants.json").exists() { read(&dir.join("variants.json"))? } else { vec![] },
             paths: if dir.join("paths.json").exists() { read(&dir.join("paths.json"))? } else { BTreeMap::new() },
+            moods: if dir.join("moods.json").exists() { read(&dir.join("moods.json"))? } else { BTreeMap::new() },
         };
         // Gear: any field set beyond what plain goods have.
         let plain = ["name", "kind", "value", "weight", "treasure", "spoils", "found", "renown", "stands_for", "teaches", "skills", "note", "drawn"];

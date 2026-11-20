@@ -1,0 +1,57 @@
+{
+  "anger": {
+    "felt": "furious with",
+    "alone": "furious",
+    "effect": "you strike them harder (+2 hit and harm) and raid their people harder (+8)",
+    "might": 2,
+    "raid": 8,
+    "spreads": true
+  },
+  "fear": {
+    "felt": "afraid of",
+    "alone": "afraid",
+    "effect": "you run from fights more easily, but strike them worse (-2) and raid their people worse (-8)",
+    "might": -2,
+    "raid": -8,
+    "flee": 0.2,
+    "spreads": true
+  },
+  "grief": {
+    "felt": "grieving, blaming",
+    "alone": "grieving",
+    "effect": "you work at 85% pace",
+    "work": 0.85,
+    "spreads": true
+  },
+  "despair": {
+    "felt": "in despair over",
+    "alone": "in despair",
+    "effect": "you work at 85% pace and your words persuade less (-6)",
+    "work": 0.85,
+    "charm": -6
+  },
+  "shame": {
+    "felt": "ashamed before",
+    "alone": "ashamed",
+    "effect": "your words persuade less (-8)",
+    "charm": -8
+  },
+  "pride": {
+    "felt": "proud before",
+    "alone": "proud",
+    "effect": "your words persuade more (+8)",
+    "charm": 8
+  },
+  "joy": {
+    "felt": "glad of",
+    "alone": "glad",
+    "effect": "your words persuade more (+8)",
+    "charm": 8,
+    "spreads": true
+  },
+  "longing": {
+    "felt": "longing for",
+    "alone": "longing",
+    "effect": ""
+  }
+}

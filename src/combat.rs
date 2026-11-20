@@ -744,7 +744,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 let avenged = actions::owes_blood(world, k, &f.id).map(|g| world.char_name(&g.victim));
                 actions::claim_bounty(world, &f.id, k, log);
                 actions::hurt(world, content, &f.id, 1000.0, &killer.name, log);
-                actions::blood(world, &f.id, k, false, log);
+                actions::blood(world, content, &f.id, k, false, log);
                 // Killing an enemy is war; killing anyone else makes a murderer in every witness's eyes.
                 if let Some(v) = avenged {
                     fates.push(format!("{} kills {}, avenging {v}", killer.name, victim.name));
@@ -805,6 +805,14 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         // Some beaten senseless keep the fear of it (its chance in content/flaws.json).
         if f.out == Out::Down && lost {
             actions::afflict(world, content, &f.id, "beaten", log);
+        }
+        // Beaten by someone, one is furious with them; by beasts, afraid.
+        if lost {
+            let how = if f.out == Out::Down { "beaten senseless" } else { "made to yield" };
+            match &taker {
+                Some((k, _)) => crate::mood::feel(world, content, &f.id, "anger", 60.0, k, format!("{how} by {} at {}", world.char_name(k), world.place_name(place)), log),
+                None => crate::mood::feel(world, content, &f.id, "fear", 50.0, "", format!("{how} by beasts at {}", world.place_name(place)), log),
+            };
         }
         if f.out == Out::Down {
             let c = world.characters.get_mut(&f.id).unwrap();

@@ -4,6 +4,7 @@
 
 use crate::content::{Bag, Content, RecipeDef};
 use crate::events::Log;
+use crate::mood::feel;
 use crate::state::*;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
@@ -1810,6 +1811,11 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     world.warm(&mine, &theirs);
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
+    // A gift worth having from another people gladdens.
+    let worth: u32 = items.iter().map(|(k, n)| if k == COINS { *n } else { going_price(world, content, k) * n }).sum();
+    if !fellow && worth >= 50 {
+        feel(world, content, to, "joy", (30 + worth / 20).min(70) as f32, from, format!("a gift of {} from {}", bag_text_coins(content, &items), world.char_name(from)), log);
+    }
     // Rufus and Corvin spent ten ideas in session 700 on a casket whose lid poisons whoever opens
     // it, not a thief who reaches in: a gift springs on the one handed it. Rufus wanted a catch
     // so a casket could pass between brothers unsprung (four ideas, session 745): the giver warns their own.
@@ -2419,7 +2425,7 @@ pub const COLLAPSE: f32 = 72.0;
 /// How tiredness slows work and fighting: a night without sleep costs a quarter, two cost half.
 pub fn vigour(content: &Content, c: &Character) -> f32 {
     let shaky = if c.craving < crave_after(c) { 1.0 } else { shaking(content, c) };
-    shaky * if c.tired >= SPENT { 0.5 } else if c.tired >= TIRED { 0.75 } else { 1.0 }
+    shaky * crate::mood::work(content, c) * if c.tired >= SPENT { 0.5 } else if c.tired >= TIRED { 0.75 } else { 1.0 }
 }
 
 /// How hard one works and fights while one's hands shake: a weakened flaw shakes them half as much.
@@ -2562,6 +2568,15 @@ pub fn afflict(world: &mut World, content: &Content, cid: &str, how: &str, log: 
     c.flaw = id.clone();
     (c.eased, c.vowed, c.kept, c.craving, c.tipple, c.purse) = (false, false, 0, 0, 0, c.coins);
     log.push(tick, "flaw", Some(&place), &[cid], format!("{name} {}", f.onset));
+}
+
+/// A path's hall or great work risen makes its hands proud (a great work more so); a plain building does not.
+fn raised_with_pride(world: &mut World, content: &Content, def: &crate::content::BuildingDef, hands: &[&str], what: &str, log: &mut Log) {
+    if def.path.is_some() {
+        for h in hands {
+            feel(world, content, h, "pride", if def.ranks > 1 { 70.0 } else { 45.0 }, "", what.to_string(), log);
+        }
+    }
 }
 
 /// Debts repaid and orders delivered in a row, no debt broken, that make a good word.
@@ -11332,7 +11347,7 @@ pub fn owes_blood<'a>(world: &'a World, holder: &str, by: &str) -> Option<&'a cr
 /// with them in an oath hold it against its doer (not trust: 383 of 778 relations in w1 stood at 5). A death touched no one who was not there: Corvin trusted
 /// Rufus 5 after Rufus slew him, and nobody of his avenged him (w1, Nov 2 2026). A poisoner unseen
 /// is unknown to them until worked out.
-pub fn blood(world: &mut World, victim: &str, by: &str, unknown: bool, log: &mut Log) {
+pub fn blood(world: &mut World, content: &Content, victim: &str, by: &str, unknown: bool, log: &mut Log) {
     let (tick, Some(v)) = (world.tick, world.characters.get(victim).cloned()) else { return };
     if by == victim || !world.characters.contains_key(by) {
         return;
@@ -11347,6 +11362,11 @@ pub fn blood(world: &mut World, victim: &str, by: &str, unknown: bool, log: &mut
         if !unknown {
             sour(o, by);
         }
+    }
+    let at = if unknown { "" } else { by };
+    for h in holders.iter().filter(|h| **h != victim) {
+        let (kind, strength) = if *h == v.spouse { ("grief", 90.0) } else if unknown { ("grief", 55.0) } else { ("anger", 70.0) };
+        crate::mood::feel(world, content, h, kind, strength, at, format!("{} slain", v.name), log);
     }
     let mut names: Vec<String> = holders.iter().filter(|h| *h != victim).take(4).map(|h| world.char_name(h)).collect();
     if holders.len() > 5 {
@@ -11722,7 +11742,7 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
     // Masked, at peace, one's minions stay home: they would give the raiders away.
     let mine = if world.is_hostile(&fid, &me.faction) { at_hand(world, &me.faction, here) } else { vec![] };
     // The Brotherhood asked to plan a heist (session 279): no thief alone could ever beat a store's defense.
-    let atk = strength(me, content) + crate::creatures::band_strength(world, content, &raid_crew(world, content, me, here, &fid)) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
+    let atk = strength(me, content) + crate::mood::raid(content, world, me, &fid) + crate::creatures::band_strength(world, content, &raid_crew(world, content, me, here, &fid)) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
     // A masked raider's own people do not stand against their unseen kin at an ally's home.
     // Nor does one in the raider's pay: the inside hand looks away.
     let inside = world.bought(&me.id, &fid).map(|o| o.id.clone());
@@ -12184,6 +12204,13 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
             format!("{}{with} raids {} and carries off {}{each}!", me.name, fname, if all.is_empty() { "nothing of value".into() } else { bag_text_coins(content, &all) }),
             json!({"success": true, "attack": atk, "defense": def}),
         );
+        // Those at home are afraid of whom they blame; those away, furious.
+        let by = blamed.clone().unwrap_or_default();
+        let folk: Vec<(String, bool)> = world.characters.values().filter(|o| o.alive && o.faction == fid).map(|o| (o.id.clone(), o.place == here)).collect();
+        for (id, home) in folk {
+            let (kind, strength) = if home { ("fear", 55.0) } else { ("anger", 55.0) };
+            feel(world, content, &id, kind, strength, &by, format!("{fname} raided by {}", if by.is_empty() { "unknown hands".to_string() } else { world.people_name(&by) }), log);
+        }
         // The Brotherhood asked to plunder the dead for their secrets (session 423):
         // a won raid turns up one raided person's secret aim, told only to the raiders.
         use rand::seq::SliceRandom;
@@ -12194,6 +12221,9 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         }
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to raid {} but is driven off.", me.name, fname), json!({"success": false, "attack": atk, "defense": def}));
+        for d in &defenders {
+            feel(world, content, d, "pride", 50.0, "", format!("drove off {}'s raid on {fname}", me.name), log);
+        }
         let toll = raid_toll(atk, def, world.defense_at(&here, content), raiders.len(), false);
         for r in &raiders {
             hurt(world, content, r, toll as f32, &format!("the defenders of {fname}"), log);
@@ -13081,6 +13111,13 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
             }
         }
+        // The thief is shamed before those they reached for; the robbed who are here are furious with them.
+        let before = victim_faction.clone().unwrap_or_else(|| from.to_string());
+        crate::mood::feel(world, content, cid, "shame", 60.0, &before, format!("caught stealing from {victim_name}"), log);
+        let near: Vec<&String> = wronged.iter().filter(|id| world.characters.get(*id).is_some_and(|o| o.place == here || **id == from)).collect();
+        for id in near {
+            crate::mood::feel(world, content, id, "anger", 55.0, cid, format!("{me} caught stealing from {victim_name}"), log);
+        }
         return Ok(());
     }
     if lair.as_deref().is_some_and(|w| crate::wyrm::stirs(world, content, cid, w, sly, log)) {
@@ -13152,6 +13189,8 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             if coins >= ROBBED {
                 afflict(world, content, from, "robbed", log);
             }
+            let marked = if token.is_none() && card.is_some() { world.characters[cid].faction.clone() } else { String::new() };
+            crate::mood::feel(world, content, from, "anger", 50.0, &marked, format!("robbed of {} from their pack", bag_text_coins(content, items)), log);
         }
     }
     if let Some(p) = card {
@@ -13455,6 +13494,7 @@ fn masterworks(world: &mut World, content: &Content, cid: &str, recipe: &str, ma
                 _ => "",
             };
             log.push(world.tick, "masterwork", Some(&place), &[cid], format!("{maker} makes {}{what}.", content.item_name(&id)));
+            crate::mood::feel(world, content, cid, "pride", 40.0 + 15.0 * tier as f32, "", format!("made {}", content.item_name(&id)), log);
         }
     }
     out
@@ -13712,6 +13752,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     if items.get(COINS).is_some_and(|n| *n >= ROBBED) {
         afflict(world, content, &owner, "robbed", log);
     }
+    crate::mood::feel(world, content, &owner, "anger", 50.0, "", format!("their home robbed of {}", bag_text_coins(content, &items)), log);
     log.push(tick, "steal", None, &[cid], format!("{} quietly takes {} from {victim}{disarmed}, unseen.", c.name, bag_text_coins(content, &items)));
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless {
@@ -14212,7 +14253,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen."));
     hurt(world, content, target, harm as f32, "poison", log);
     if !world.characters[target].alive {
-        blood(world, target, cid, true, log);
+        blood(world, content, target, cid, true, log);
     }
     Ok(())
 }
@@ -14486,6 +14527,10 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     }
                     let ids: Vec<&str> = std::iter::once(cid).chain(guests.iter().map(|g| g.as_str())).collect();
                     log.push(tick, "feast", Some(&here), &ids, format!("{name} lays a feast at {}: {who}.", world.place_name(&here)));
+                    for g in &guests {
+                        crate::mood::feel(world, content, g, "joy", 50.0, cid, format!("feasted by {name} at {}", world.place_name(&here)), log);
+                    }
+                    crate::mood::feel(world, content, cid, "pride", 45.0, "", format!("laid a feast at {}", world.place_name(&here)), log);
                 }
             } else if done > 0 {
                 let mut made = Bag::new();
@@ -14602,6 +14647,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                             r.def.regen_per_day *= scale;
                         }
                         log.push_data(tick, "built", Some(&here), &hands, format!("The {} #{bid} at {} is upgraded to level {lvl}: construction #{} is done, it wants nothing more. ({name} completed the work.)", def.name, world.place_name(&here), s.id), json!({"building": s.kind}));
+                        raised_with_pride(world, content, def, &hands, &format!("raised the {} at {} to level {lvl}", def.name, world.place_name(&here)), log);
                         return;
                     }
                     // It replaces one's own people's old one, not a neighbour's palisade.
@@ -14622,6 +14668,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         place.resources.push(Resource { def: r, building: Some(s.id), found: false, used: 0, sown: 0 });
                     }
                     log.push_data(tick, "built", Some(&here), &hands, format!("The {} #{} at {} is finished! ({name} completed the work.)", def.name, s.id, world.place_name(&here)), json!({"building": s.kind}));
+                    raised_with_pride(world, content, def, &hands, &format!("finished the {} at {}", def.name, world.place_name(&here)), log);
                     // Ships sail from a new harbour to the port and every other harbour.
                     if def.harbour {
                         let roads = world.roads_from(&here);
@@ -21288,15 +21335,17 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         hurt(&mut w, &c, "edda", 1000.0, "Mordekai", &mut log);
-        blood(&mut w, "edda", "mordekai", false, &mut log);
+        blood(&mut w, &c, "edda", "mordekai", false, &mut log);
         assert!(owes_blood(&w, "brann", "mordekai").is_some() && owes_blood(&w, "ysolde", "mordekai").is_none());
+        // And a feeling toward the slayer (moods, Nov 20 2026): the engine raises it where the death is.
+        assert!(w.characters["brann"].mood.as_ref().is_some_and(|m| m.target == "mordekai" && m.strength >= crate::mood::FELT));
         crate::sim::apply_reflection(&mut w, &c, "brann", &json!({"relations": {"mordekai": {"trust": 5}}}));
         assert_eq!(w.characters["brann"].mind.relations["mordekai"].trust, BLOOD_TRUST);
         w.characters.get_mut("mordekai").unwrap().coins = BLOOD_PRICE;
         w.characters.get_mut("mordekai").unwrap().place = w.characters["brann"].place.clone();
         hand_over(&mut w, &c, "mordekai", "brann", &Bag::from([(COINS.to_string(), BLOOD_PRICE)]), &mut log).unwrap();
         assert!(w.characters.values().all(|o| o.grudges.is_empty()));
-        blood(&mut w, "aldric", "mordekai", false, &mut log);
+        blood(&mut w, &c, "aldric", "mordekai", false, &mut log);
         hurt(&mut w, &c, "mordekai", 1000.0, "Wren", &mut log);
         assert!(w.characters.values().all(|o| o.grudges.is_empty()));
     }

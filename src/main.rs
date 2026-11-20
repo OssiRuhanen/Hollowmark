@@ -13,6 +13,7 @@ mod health;
 mod lives;
 mod loot;
 mod lore;
+mod mood;
 mod server;
 mod sim;
 mod site;
