@@ -6592,10 +6592,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Corvin Shadeblade paid Vex for investigation lessons his player had marked down, and they
             // taught him nothing, unsaid (the user, Nov 17 2026); a mark is the player's, so it is told, not lifted.
             if marked_down(&c, &skill) && mine < theirs {
-                return Err(format!("your voice lets {skill} fade: a lesson in it would teach you nothing"));
+                return Err(format!("the voice that guides your fate lets {skill} fade, and only that voice can lift the mark, not you: a lesson in it would teach you nothing; ask that voice when it is near, and learn another skill meanwhile"));
             }
             if marked_down(o, &skill) && mine > theirs {
-                return Err(format!("{}'s voice lets {skill} fade: a lesson in it would teach them nothing", o.name));
+                return Err(format!("the voice that guides {}'s fate lets {skill} fade: a lesson in it would teach them nothing", o.name));
             }
             // Asked of one who knows it better, the lesson goes the other way if they trust the
             // asker: Seraphine Vex, 70, "taught" Aki, 85, performing five times to take the lessons

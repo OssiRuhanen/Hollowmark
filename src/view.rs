@@ -1231,7 +1231,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         }
         // A mark is the player's word: the night plans around a skill let go, and one held stays.
         match c.marks.get(k.as_str()).map(String::as_str) {
-            Some("down") => notes.push("your voice lets it fade: using it teaches you nothing".into()),
+            Some("down") => notes.push("▼".into()),
             Some("lock") => notes.push("held where it is".into()),
             _ => {}
         }
@@ -1241,11 +1241,16 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     let lesser = if lesser > 0 { format!(", and {lesser} lesser") } else { String::new() };
     let half = if actions::starving(c) && world.has_needs(c) { " (STARVING: each counts at half now)" } else { "" };
     let _ = writeln!(s, "Skills: {}{lesser}{half}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
+    // Beard read "your voice lets it fade" as his own choice and spent session 1740 "choosing" to
+    // stop it, paying for lessons; one line, not a gloss on each (Adanneon has 26 marked).
+    if skills.iter().any(|k| k.contains('▼')) {
+        let _ = writeln!(s, "▼: the voice that guides your fate lets it fade, and only that voice can lift the mark, not you: using it or a lesson teaches you nothing.");
+    }
     let total = actions::skill_total(c);
     // Only the night plans what fades (variant evens_together won by day, session 1446).
     if all_skills && total + 50 > actions::SKILL_CAP {
         let fading = actions::fading_skill(c).unwrap_or_default();
-        let why = if actions::marked_down(c, &fading) { "the one your voice lets fade" } else { "the one you have used least lately" };
+        let why = if actions::marked_down(c, &fading) { "marked ▼" } else { "the one you have used least lately" };
         let _ = writeln!(s, "Your skills total {total} levels of the {} a mind can hold; past it, {fading}, {why}, fades as you learn.", actions::SKILL_CAP);
     }
     // The reputation number is the night's: the day played better without it (variant evens_again).
@@ -3130,7 +3135,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }
     if !by_name.is_empty() {
-        let _ = writeln!(s, "Your trades' work (the day shows each one's inputs where you can make it): {}.", by_name.iter().map(|(k, v)| format!("{k}: {}", v.join(", "))).collect::<Vec<_>>().join("; "));
+        let _ = writeln!(s, "Your trades' work (the day shows each one's inputs where you can make it): {}.", by_name.iter().map(|(k, v)| format!("{k}{}: {}", if crate::actions::marked_down(c, k) { " ▼" } else { "" }, v.join(", "))).collect::<Vec<_>>().join("; "));
     }
     if !beyond.is_empty() {
         let _ = writeln!(s, "Master work beyond your hand yet: {}.", beyond.join(", "));
@@ -3149,7 +3154,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     // Every other skill's recipe names ran to 5.9k characters a night (session 471). One needs
     // only to know the work is there and how to take it up.
     let other: Vec<String> = other.iter().map(|(k, v)| format!("{k} {} ({}{})", v.len(), crate::actions::skill_level(c, k), if crate::actions::marked_down(c, k) { " ▼" } else { "" })).collect();
-    let fade = if other.iter().any(|o| o.ends_with("▼)")) { "; ▼ your voice lets it fade: no work or lesson teaches it, so do not study it" } else { "" };
+    let fade = if other.iter().any(|o| o.ends_with("▼)")) || s.contains(" ▼:") { "; ▼ the voice that guides your fate lets it fade: no work or lesson teaches it, and you cannot lift the mark, so do not study it; ask that voice if you want it" } else { "" };
     let _ = writeln!(s, "Other lines of work (recipes; your level{fade}): {}. To learn one, name its skill in \"study\" and its recipes stand here in full from tomorrow night; to make it your trade, change your trades.", other.join(", "));
     s
 }

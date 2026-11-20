@@ -808,6 +808,7 @@
   {
     "id": "haggle",
     "born": 1726,
+    "ended": "even: failed 7.8% vs plain 8.1%, idle 12.4% vs 11.9%, deeds 44.6% vs 45.3%, with others 30.6% vs 30.6% (all within 2), 2% longer, 3,191 decisions (session 1740); the third trade-talk free arm to end even (fair_offer, deed_moves_goods before it)",
     "note": "Free (session 1726): 22 offers were made and 16 declined, while 102 buys went to a home market at its fixed price and only 26 to others' stalls and packs; with others is the plain prompt's weakest number (29.7%). fair_offer (offer what they would take) ended even, with others +2.8; deed_moves_goods (talk moves nothing) ended even. This tries the bolder way: a price between folk is not fixed, so ask, counter and bargain with those here rather than pay a market's price. Do more goods pass between folk, and do fewer offers die at the first no?",
     "add": "A price between folk is not the market's: ask someone here what they would take or give, and bargain."
   },
@@ -822,5 +823,11 @@
     "born": 1729,
     "show": ["taken_still_carried"],
     "note": "A show (session 1729): 6 of 74 failures were a withdraw of goods taken from the store hours before and carried still ('you took 10 wood from the stockpile at 11:00 already'): Garrick 10 wood twice, Ilyra 10 wood, Vittoria 3 stone, Stellari 1 sea salt, Velora 1 hide. The pack names the goods, never that they came from the store this morning. One line under the pack, only while it holds: 'Taken from your people's store and in your pack now: 10 wood at 11:00'. price_past_purse (a price past one's purse) ended even. Do fewer withdraws fail, and does the next deed use what was taken?"
+  },
+  {
+    "id": "dearest_goods",
+    "born": 1740,
+    "note": "Free (session 1740, chat note 501.1): some 20 of 25 Brotherhood thefts Days 6759-6819 reached for coins, 6-77 a lift, while the 3 reaches for goods took masterworks, as a thief whose named goods are not there grabs the dearest in the pack; the steal option says only 'up to N items or M coins'. haggle (a trade-talk line) ended even. Does a thief told that goods pay more steal more, and do victims chase it after?",
+    "replace": [[" [args: from (character or faction id, or a home's #id)", "; reach for goods and you take the dearest there [args: from (character or faction id, or a home's #id)"]]
   }
 ]
