@@ -6,7 +6,8 @@
     { "item": "star_iron", "stock": 25, "hours_per_unit": 2, "skill": "mining", "source": "a fallen star's shard sunk in the earth, found by exploring; it does not grow back", "kinds": ["crater", "ruin", "mine", "wilds"], "min_skill": 8 },
     { "item": "grave_gold", "stock": 20, "hours_per_unit": 2, "skill": "digging", "source": "a forgotten grave's gold, found by exploring; it does not grow back", "kinds": ["barrow", "ruin", "necropolis", "abbey", "lowwater"], "min_skill": 6 },
     { "item": "iron_ore", "stock": 50, "hours_per_unit": 1.5, "skill": "mining", "source": "a fresh iron seam, found by exploring; it does not grow back", "kinds": ["mine", "quarry", "wilds", "coast", "crag"] },
-    { "item": "mirewort", "stock": 30, "hours_per_unit": 1, "skill": "herbalism", "source": "a hidden mirewort bed, found by exploring; it does not grow back", "kinds": ["lake", "wilds", "deepwood", "forest", "coast"] }
+    { "item": "mirewort", "stock": 30, "hours_per_unit": 1, "skill": "herbalism", "source": "a hidden mirewort bed, found by exploring; it does not grow back", "kinds": ["lake", "wilds", "deepwood", "forest", "coast"] },
+    { "item": "stone", "stock": 150, "hours_per_unit": 0.4, "skill": "mining", "source": "the dressed stone of a forgotten hall's fallen walls under the turf, found by exploring; it does not grow back", "kinds": ["ruin", "ruins", "abbey", "warcamp", "strongroom", "crossroads", "crag", "barrow", "fields"] }
   ],
   "sea": {
     "finds": 6,

@@ -16350,13 +16350,19 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     } else if supplied && (finds_left(world, content, &c.place) > 0 || untold_relic(world, content, &c.place).is_some()) {
         out.push(Choice {
             label: format!(
-                "explore the country around {} (4h; takes {cost}; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring {} with your kit finds rarer things the higher it is; a wayfinder's kit, chart or lodestone needle adds to it{})",
+                "explore the country around {} (4h; takes {cost}; {} finds still hidden here: {}a shorter road, a vein{} or a lost cache; your exploring {} with your kit finds rarer things the higher it is; a wayfinder's kit, chart or lodestone needle adds to it{})",
                 place.name,
                 finds_left(world, content, &c.place),
                 untold_relic(world, content, &c.place).map_or(String::new(), |r| {
                     let skill = if r.min_skill > explore_level(c, content, &place.kind) { format!(", found only by an explorer of level {}", r.min_skill) } else { String::new() };
                     format!("tales say {}{}{skill}; ", r.tale, content.item_use(&r.item))
                 }),
+                // What a vein here may be: the works stood waiting on some 2,600 stone while builders
+                // never explored, not told fallen walls lie under the turf (w1, session 1730).
+                {
+                    let v: Vec<String> = content.explore.veins.iter().filter(|v| v.kinds.contains(&place.kind)).map(|v| content.item_name(&v.item)).collect();
+                    if v.is_empty() { String::new() } else { format!(" ({})", v.join(", ")) }
+                },
                 explore_level(c, content, &place.kind),
                 if RUIN_KINDS.contains(&place.kind.as_str()) { ", and here a copying cradle or surveyor's lamp" } else { "" }
             ),
