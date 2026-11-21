@@ -11566,8 +11566,8 @@ pub fn lay_wergilds(world: &mut World, log: &mut Log) {
         let coins = BLOOD_PRICE;
         world.factions.get_mut(&b).unwrap().proposals.push(Proposal { id, by: holder.clone(), motion: Motion::Wergild { from: a.clone(), killer: by.clone(), victim: victim.clone(), coins }, why, tick, ballots: BTreeMap::new() });
         let (us, them, v, k) = (people_name(world, &a).to_string(), people_name(world, &b).to_string(), world.char_name(&victim), world.char_name(&by));
-        log.push_data(tick, "wergild", None, &[&by], format!("{us} ask the wergild of {them} for {v}, whom {k} slew: {coins} coins from their treasury (motion #{id} before {}), or their kin may take it from their store by raid.", council_of(&them)), json!({"news_for": b, "wergild": "asked"}));
-        log.push_data(tick, "wergild", None, &[&holder], format!("Your people ask {them} the wergild for {v}: {coins} coins from their treasury; until it is paid, you may raid their store for it (a feud, no war needed)."), json!({"news_for": a}));
+        log.push_data(tick, "claim", None, &[&by], format!("{us} ask the wergild of {them} for {v}, whom {k} slew: {coins} coins from their treasury (motion #{id} before {}), or their kin may take it from their store by raid.", council_of(&them)), json!({"news_for": b, "wergild": "asked"}));
+        log.push_data(tick, "claim", None, &[&holder], format!("Your people ask {them} the wergild for {v}: {coins} coins from their treasury; until it is paid, you may raid their store for it (a feud, no war needed)."), json!({"news_for": a}));
     }
 }
 
