@@ -2033,7 +2033,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     heads.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
     if !heads.is_empty() {
         let list: Vec<String> = heads.iter().take(5).map(|(n, o)| if o.id == c.id { format!("{n} coins on YOUR head") } else { format!("{n} coins on {} [{}]", o.name, o.id) }).collect();
-        let _ = writeln!(s, "Bounties (whoever kills them in a fight takes it): {}.", list.join("; "));
+        let _ = writeln!(s, "Bounties (whoever kills them in a fight takes it; at {} on one head a bounty hunter rides in after them): {}.", crate::creatures::HUNTED, list.join("; "));
     }
     // A builder will not come where they would be robbed (the user and a friend, Nov 15 2026): a pass binds both sides.
     let work = |p: &crate::state::Pass| -> String {

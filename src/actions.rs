@@ -4721,10 +4721,18 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     // A price on a foe's head: shown to one with the coins and someone they deeply distrust.
     // Named with ids, as `target` takes one: Rufus is [rufus_], not to be guessed (session 1041).
-    let foes: Vec<String> = c.mind.relations.iter().filter(|(_, r)| r.trust <= -3).filter_map(|(id, _)| world.characters.get(id)).filter(|o| o.alive && o.id != c.id).map(|o| format!("{} [{}]", o.name, o.id)).take(3).collect();
+    // Offered some 500 times in sessions 1744-1751 and set 0: it named the first three foes by id,
+    // own folk among them (refused), never the price on a head nor that HUNTED brings a hunter.
+    let mut foes: Vec<(i32, &Character)> = c.mind.relations.iter().filter(|(_, r)| r.trust <= -3).filter_map(|(id, r)| world.characters.get(id).map(|o| (r.trust, o))).filter(|(_, o)| o.alive && o.id != c.id && o.faction != c.faction).collect();
+    foes.sort_by_key(|(t, o)| (*t, std::cmp::Reverse(bounty_on(world, &o.id))));
+    let foes: Vec<String> = foes.iter().take(3).map(|(_, o)| match bounty_on(world, &o.id) {
+        0 => format!("{} [{}]", o.name, o.id),
+        n if n < crate::creatures::HUNTED => format!("{} [{}], {n} on them, {} more brings a hunter", o.name, o.id, crate::creatures::HUNTED - n),
+        n => format!("{} [{}], {n} on them", o.name, o.id),
+    }).collect();
     if c.coins >= BOUNTY_MIN && !foes.is_empty() {
         out.push(Choice {
-            label: format!("set a bounty on a foe's head ({}): coins from your purse for whoever kills them in a fight", foes.join(", ")),
+            label: format!("set a bounty on a foe's head ({}): coins from your purse for whoever kills them in a fight; at {} on one head a bounty hunter rides in after them", foes.join("; "), crate::creatures::HUNTED),
             template: json!({"verb":"bounty","target":"","coins":BOUNTY_MIN}),
             args: "target, coins",
         });
