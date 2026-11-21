@@ -5587,6 +5587,15 @@ pub fn find_item(content: &Content, s: &str) -> String {
     if let Some(k) = crate::content::work_ids().into_iter().find(|k| content.items.get(k).is_some_and(|d| clean(&d.name) == n)) {
         return k;
     }
+    // A work named short is its good, which own_works reads as the piece one holds: "masterwork_brigandine",
+    // "2nd_hand_mikeys_masterwork_iron_bossed_shield" and "masterwork_garnet_hilted_masters_sword" failed as
+    // unknown 5 times in sessions 1766-1776, the good after the tier's word known each time.
+    if let Some(good) = crate::content::TIERS[1..].iter().find_map(|t| n.rsplit_once(&format!("{t}_")).map(|(_, g)| g)).filter(|g| !g.is_empty()) {
+        let k = find_item(content, good);
+        if content.items.contains_key(&k) {
+            return k;
+        }
+    }
     let forms = [n.clone(), n.strip_suffix('s').unwrap_or(&n).to_string(), format!("{n}s")];
     // The name as written wins over it without its "s": "star-iron picks" meant the star-iron
     // pick (a weapon), and Corvin's 4 sales of his picks failed so (session 1177).
@@ -24834,6 +24843,9 @@ mod tests {
         // in his pack, failed 8 times: a plain good's id means one's works of it too.
         let Action::Sell { items } = own_works(&w, &c, "edda", normalize(&w, &c, Action::Sell { items: Bag::from([(weapon.clone(), 1)]) })) else { panic!() };
         assert!(items.len() == 1 && items.keys().all(|k| k.starts_with(&format!("{weapon}@"))), "{items:?}");
+        // Bug (sessions 1766-1776): "masterwork_brigandine" and "2nd_hand_mikeys_masterwork_iron_bossed_shield"
+        // failed as unknown 5 times: a work named short, maker or not, is its good.
+        assert_eq!(find_item(&c, &format!("2nd hand Mikey's masterwork {}", c.items[&weapon].name)), weapon);
         // Bug (session 1724): Pete's take of his shield off his own stall failed 8 times, read as the first twin.
         let place = w.characters["edda"].place.clone();
         w.stalls.insert("edda".into(), crate::state::Stall { place, name: String::new(), goods: Bag::from([(twins[2].clone(), 1)]), prices: Bag::new(), till: 0 });
