@@ -12596,6 +12596,24 @@ pub fn haul(c: &Character, content: &Content, n: u32) -> (u32, u32) {
     ((PILFER_ITEMS + PILFER_ITEMS * lvl / 10) * n, (PILFER_COINS + PILFER_COINS * lvl / 10) * n)
 }
 
+/// What of `reach` one theft carries off: coins up to `purse`, goods up to `most`, the dearest first.
+/// Over-reach failed the theft whole: Velora reached for 3,734 coins, Father Cain 1,068, Garrick 20
+/// goods for 9, and 50 thefts came to nothing so in sessions 1595-1748.
+fn within_haul(content: &Content, reach: &Bag, most: u32, purse: u32) -> Bag {
+    let mut out = Bag::new();
+    let mut goods: Vec<(&String, &u32)> = reach.iter().filter(|(k, _)| *k != COINS).collect();
+    goods.sort_by_key(|(k, _)| std::cmp::Reverse(content.items.get(*k).map_or(0, |d| d.value)));
+    let mut room = most;
+    for (k, n) in goods {
+        let n = (*n).min(room);
+        room -= n;
+        out.insert(k.clone(), n);
+    }
+    out.insert(COINS.into(), reach.get(COINS).copied().unwrap_or(0).min(purse));
+    out.retain(|_, v| *v > 0);
+    out
+}
+
 /// From a heavy purse a deft hand lifts a share: a 3000th of it for each level of stealing.
 /// Roadman George walked the valley with 140,715 coins in his pack while the Brotherhood's
 /// thieves (stealing 52-59), told at night he carried a heavy purse, lifted 27 of it at a time (session 1286).
@@ -12953,9 +12971,12 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         Some(v) => purse.max(purse_cut(&world.characters[cid], content, v.coins)),
         None => purse,
     };
-    if count + coins == 0 || count > most || coins > purse {
+    if count + coins == 0 {
         return Err(format!("you can slip away with up to {most} items or {purse} coins"));
     }
+    let items = &within_haul(content, items, most, purse);
+    let coins = items.get(COINS).copied().unwrap_or(0);
+    let goods: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
     let (victim_name, victim_awake) = match &victim_faction {
         Some(fid) => {
             let f = &world.factions[fid];
@@ -13695,9 +13716,11 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     let (most, purse) = haul(&c, content, n);
     // Roadman George kept 140,782 coins in his house at Bloodbriar (session 1286): a hoard, not a purse.
     let purse = purse.max(purse_cut(&c, content, open.get(COINS).copied().unwrap_or(0)));
-    if count > most || coins > purse {
+    if count + coins == 0 {
         return Err(format!("you can slip away with up to {most} items or {purse} coins"));
     }
+    let items = within_haul(content, &items, most, purse);
+    let coins = items.get(COINS).copied().unwrap_or(0);
     practice(tick, world.characters.get_mut(cid).unwrap(), "stealing", 2.0);
     world.characters.get_mut(cid).unwrap().stole = tick;
     // Its door's lock, and a padlock inside if one is kept there.
