@@ -4477,9 +4477,21 @@ fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> 
     // Adanneon sent hands after stone 13 times in sessions 1690-1695, the option saying "your stores
     // lack stone" while the Brotherhood's voice wanted less of it and the order was refused each time:
     // name only what the voice lets them gather (its less and its hold met stop them within the hour).
-    let wanted = |f: &crate::state::Faction, item: &str| {
+    // Aurelia and Vittoria were told "your stores lack stone" and refused 4 times in session 1772 as
+    // half the people's hands already gathered it: nor what the half-of-hands rule in command refuses.
+    let hand = |m: &Creature| world.creature_kinds.get(&m.kind).is_some_and(|k| k.gathers.is_some() && k.gather_rate > 0.0);
+    let crowded = |f: &crate::state::Faction, item: &str| {
+        let free = |m: &&&Creature| !matches!(&m.order, Order::Gather { item: i, mend: false, .. } if i == item);
+        if f.produce.get(item).is_some_and(|w| *w > 0) || !mine.iter().filter(free).all(|m| hand(m)) {
+            return false;
+        }
+        let hands = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str()) && hand(m));
+        let (n, on) = hands.fold((0usize, 0usize), |(a, o), m| (a + 1, o + matches!(&m.order, Order::Gather { item: i, .. } if i == item) as usize));
+        on >= n.div_ceil(2)
+    };
+    let wanted =|f: &crate::state::Faction, item: &str| {
         let held = f.stockpile.get(item).copied().unwrap_or(0);
-        held < crate::creatures::STOCK_ENOUGH && !f.produce.get(item).is_some_and(|w| *w < 0) && !f.hold.get(item).is_some_and(|n| held >= *n)
+        held < crate::creatures::STOCK_ENOUGH && !f.produce.get(item).is_some_and(|w| *w < 0) && !f.hold.get(item).is_some_and(|n| held >= *n) && !crowded(f, item)
     };
     for (pid, p) in &world.places {
         let Some(h) = hours.get(pid).copied().or((*pid == c.place).then_some(0)) else { continue };
@@ -18532,7 +18544,13 @@ mod tests {
         // Bug (sessions 1690-1695): the command option told Adanneon "your stores lack stone" while
         // the voice wanted less of it, and he sent hands after it 13 times, refused each time.
         let edda = w.characters["edda"].clone();
+        w.creatures.iter_mut().for_each(|m| m.order = Order::Idle);
         assert!(minion_wants(&w, &c, &edda, "").iter().any(|s| s.starts_with("bones ")), "bones are named as lacking");
+        // Bug (session 1772): Aurelia was told "your stores lack stone" while half the hands gathered it.
+        let i = w.creatures.iter().position(|m| m.id == 9101).unwrap();
+        w.creatures[i].order = Order::Gather { place: "quarry".into(), item: "bones".into(), mend: false };
+        assert!(!minion_wants(&w, &c, &edda, "").iter().any(|s| s.starts_with("bones ")), "what half the hands gather is not named");
+        w.creatures[i].order = Order::Idle;
         w.factions.get_mut(&f).unwrap().produce.insert("bones".into(), -1);
         assert!(!minion_wants(&w, &c, &edda, "").iter().any(|s| s.starts_with("bones ")), "what the voice wants less of is not named as lacking");
     }
