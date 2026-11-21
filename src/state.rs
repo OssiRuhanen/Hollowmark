@@ -2272,6 +2272,10 @@ pub struct WorkOrder {
     /// Sent by a people's runner from their home: it reaches the order's place at this tick.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub due: u64,
+    /// Ordered for this people's store at home, paid from its treasury: delivered goods go into the
+    /// stockpile, and pay called off or lapsed goes back to the treasury.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub store: String,
 }
 
 pub fn hour_of(tick: u64) -> u64 {

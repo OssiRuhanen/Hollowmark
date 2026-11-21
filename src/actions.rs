@@ -87,7 +87,8 @@ pub enum Action {
     /// Fly a message by pigeon to someone anywhere in the valley.
     Send { to: String, text: String, #[serde(default, rename = "as")] under: String },
     /// Order goods for pay held now: from a maker by id, or on the board here for anyone.
-    Order { item: String, #[serde(default = "one")] count: u32, pay: u32, #[serde(default)] maker: String },
+    /// With store, for one's people's store at its home, paid from its treasury.
+    Order { item: String, #[serde(default = "one")] count: u32, pay: u32, #[serde(default)] maker: String, #[serde(default)] store: bool },
     /// Hand over the goods of an order and take its pay.
     Deliver { order: u64 },
     /// Call off one's own order; its pay comes back.
@@ -5846,14 +5847,14 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Track { whom } if whom == THIEVES => Action::Track { whom },
         Action::Track { whom } => Action::Track { whom: find_char(world, &whom) },
         Action::Tend { who, wake } => Action::Tend { who: find_char(world, &who), wake },
-        Action::Order { item, count, pay, maker } => {
+        Action::Order { item, count, pay, maker, store } => {
             // A recipe's name means what it makes: Severine ordered "lace_lamellar" (session 176).
             let id = find_item(content, &item);
             let id = if content.items.contains_key(&id) { id } else { content.recipes.get(&norm(&item)).and_then(|r| r.outputs.keys().next().cloned()).unwrap_or(id) };
             Action::Order { item: id, count, pay, maker: if maker.trim().is_empty() { String::new() } else {
                 let f = find_faction(world, &maker);
                 if world.factions.contains_key(&f) && !world.characters.contains_key(&norm(&maker)) { f } else { find_char(world, &maker) }
-            } }
+            }, store }
         }
         Action::Recall { who } => Action::Recall { who: find_spirit(world, &who) },
         Action::Pray { who, coins } => Action::Pray { who: find_spirit(world, &who), coins },
@@ -7471,7 +7472,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             withdraw(world, content, cid, items, log)?;
             start(world, cid, action, "taking goods".into(), 1, why, Bag::new());
         }
-        Action::Order { item, count, pay, maker } => {
+        Action::Order { item, count, pay, maker, store } => {
             if !content.items.contains_key(&item) {
                 return Err(unknown_item(content, &item));
             }
@@ -7487,10 +7488,13 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let pay = if going { (going_price(world, content, &item) * count).max(count) } else { pay };
             // Corvin and Velora named "none" and themselves as maker (sessions 1530-1536): that is the board.
             let maker = if maker == cid || matches!(maker.as_str(), "none" | "any" | "anyone" | "board" | "nobody") { String::new() } else { maker };
+            if store {
+                return store_order(world, content, cid, action, why, item, count, pay, going, maker, log);
+            }
             // Aki posted three orders for the same 3 planks within two hours, then called them off one by one (lab).
             // A new order for an item already on order replaces it: Ansel asked Enna for the 6 iron ingots
             // he had ordered from Tobias, and 14 such re-orders failed in session 240.
-            let old = world.orders.iter().find(|o| o.by == cid && o.item == item).cloned();
+            let old = world.orders.iter().find(|o| o.by == cid && o.item == item && o.store.is_empty()).cloned();
             if let Some(o) = &old {
                 if o.ready {
                     return Err(format!("your {} {} wait for you at {}; collect them first", o.count, content.item_name(&item), world.place_name(&o.place)));
@@ -7573,12 +7577,12 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 world.orders.retain(|x| x.id != o.id);
                 world.characters.get_mut(cid).unwrap().coins += o.pay;
                 log.push(tick, "order", Some(&here), &[cid], format!("{me} calls off order #{} for {} {}; the {} coins come back.", o.id, o.count, content.item_name(&o.item), o.pay));
-            } else if world.orders.iter().filter(|o| o.by == cid).count() >= 3 {
+            } else if world.orders.iter().filter(|o| o.by == cid && o.store.is_empty()).count() >= 3 {
                 return Err("you have three orders open already; call one off or wait for it".into());
             }
             let id = world.new_id();
             world.characters.get_mut(cid).unwrap().coins -= pay;
-            world.orders.push(WorkOrder { id, by: cid.into(), maker: maker.clone(), place: here.clone(), item: item.clone(), count, pay, tick, ready: false, due: 0 });
+            world.orders.push(WorkOrder { id, by: cid.into(), maker: maker.clone(), place: here.clone(), item: item.clone(), count, pay, tick, ready: false, due: 0, store: String::new() });
             let what = format!("{count} {}", content.item_name(&item));
             let text = if maker.is_empty() {
                 format!("{me} posts order #{id} on the board at {}: {what} wanted, {pay} coins held for whoever brings them.", world.place_name(&here))
@@ -7594,12 +7598,21 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if o.by == cid || (!o.maker.is_empty() && o.maker != cid && o.maker != c.faction) {
                 return Err(format!("order #{order} is not yours to fill"));
             }
-            let orderer = world.characters.get(&o.by).filter(|b| b.alive).cloned().ok_or("the one who ordered it is gone")?;
+            // A store order is the people's: it is filled into their stockpile at home by strangers, whoever
+            // ordered it (their own folk deposit instead, or the treasury would pay its own).
+            if o.store == c.faction {
+                return Err(format!("order #{order} is for your own people's store: deposit what you carry into it instead"));
+            }
+            let orderer = match world.characters.get(&o.by).filter(|b| b.alive || !o.store.is_empty()) {
+                Some(b) if !o.store.is_empty() => Character { name: format!("the store of {}", people_name(world, &o.store)), place: o.place.clone(), activity: None, ..b.clone() },
+                Some(b) => b.clone(),
+                None => return Err("the one who ordered it is gone".into()),
+            };
             let by_hand = orderer.place == here && !travelling(&orderer);
             // Vaelith ordered 2 plank of the Pact from the Athenaeum, 14h off; Bob and Jaquki tried 4 times
             // to hand them to her absent self at Bloodbriar, and Pete posted them "ready for local
             // collection" (session 1125): an order of a people is sent from its home by runner.
-            let sent = !by_hand && o.place != here && o.maker == c.faction && world.factions.get(&c.faction).is_some_and(|f| f.home == here);
+            let sent = !by_hand && o.place != here && (o.maker == c.faction || home_fill(world, &c, &o)) && world.factions.get(&c.faction).is_some_and(|f| f.home == here);
             if !by_hand && o.place != here && !sent {
                 return Err(format!("deliver it at {}, where it was ordered, or to {} in person", world.place_name(&o.place), orderer.name));
             }
@@ -7612,33 +7625,43 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if part == 0 || have + store < part || !char_take(world.characters.get_mut(cid).unwrap(), &Bag::from([(o.item.clone(), part - stored)])) {
                 return Err(format!("order #{order} wants {}; you carry {have}{}", content.bag_text(&goods), if by_hand { "" } else { " (a part goes only to them in person)" }));
             }
-            // What the store gives, its pay goes to the treasury; what one carried, to one's purse.
+            // What the store gives, its pay goes to the treasury but a quarter, the filler's cut; what one
+            // carried, to one's purse. Trial 1121-0702: the folk who could fill orders wanted coin of their own.
             let pay = o.pay * part / o.count;
             let ours = o.pay * stored / o.count;
+            let cut = ours / 4;
             if let Some(f) = world.factions.get_mut(&c.faction).filter(|_| stored > 0) {
                 bag_take(&mut f.stockpile, &o.item, stored);
-                f.treasury += ours;
+                f.treasury += ours - cut;
             }
-            world.characters.get_mut(cid).unwrap().coins += pay - ours;
+            world.characters.get_mut(cid).unwrap().coins += pay - ours + cut;
             let what = content.bag_text(&goods);
+            let me = if ours > 0 { format!("{me} of {}", people_name(world, &c.faction)) } else { me };
+            let split = if ours > 0 { format!(" ({} to their purse, {} to the treasury of {})", pay - ours + cut, ours - cut, people_name(world, &c.faction)) } else { String::new() };
+            // A store order's goods go into the people's stockpile, its deliveries their own kind for the count.
+            let (kind, data) = if o.store.is_empty() { ("deliver", serde_json::Value::Null) } else { ("store_deliver", serde_json::json!({"news_for": o.store, "store": o.store, "from": c.faction, "coins": pay, "purse": pay - ours + cut, "treasury": ours - cut})) };
+            let give = |world: &mut World, goods: &Bag| match world.factions.get_mut(&o.store) {
+                Some(f) => goods.iter().for_each(|(k, n)| bag_add(&mut f.stockpile, k, *n)),
+                None => char_give(world.characters.get_mut(&o.by).unwrap(), goods),
+            };
             if part < o.count {
-                char_give(world.characters.get_mut(&o.by).unwrap(), &goods);
+                give(world, &goods);
                 let x = world.orders.iter_mut().find(|x| x.id == order).unwrap();
                 x.count -= part;
                 x.pay -= pay;
-                log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} delivers {what} to {} for order #{order} and is paid {pay} coins; {} more are still wanted.", orderer.name, o.count - part));
+                log.push_data(tick, kind, Some(&here), &[cid, &o.by], format!("{me} delivers {what} to {} for order #{order} and is paid {pay} coins{split}; {} more are still wanted.", orderer.name, o.count - part), data);
             } else if by_hand {
-                char_give(world.characters.get_mut(&o.by).unwrap(), &goods);
+                give(world, &goods);
                 world.orders.retain(|x| x.id != order);
-                log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} delivers {what} to {} for order #{order} and is paid {} coins.", orderer.name, o.pay));
+                log.push_data(tick, kind, Some(&here), &[cid, &o.by], format!("{me} delivers {what} to {} for order #{order} and is paid {} coins{split}.", orderer.name, o.pay), data);
             } else if sent {
                 let due = tick + world.route(&here, &o.place, cid).map_or(24, |r| r.0);
                 let x = world.orders.iter_mut().find(|x| x.id == order).unwrap();
                 (x.ready, x.due) = (true, due);
-                log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} sends {what} by runner from {} to {} for {} (order #{order}), there by {}, and is paid {} coins.", world.place_name(&here), world.place_name(&o.place), orderer.name, clock(due), o.pay));
+                log.push_data(tick, kind, Some(&here), &[cid, &o.by], format!("{me} sends {what} by runner from {} to {} for {} (order #{order}), there by {}, and is paid {} coins{split}.", world.place_name(&here), world.place_name(&o.place), orderer.name, clock(due), o.pay), data);
             } else {
                 world.orders.iter_mut().find(|x| x.id == order).unwrap().ready = true;
-                log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} leaves {what} at {} for {} (order #{order}) and is paid {} coins.", world.place_name(&here), orderer.name, o.pay));
+                log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} leaves {what} at {} for {} (order #{order}) and is paid {} coins{split}.", world.place_name(&here), orderer.name, o.pay));
             }
             // Debts are rare (3 repaid in 120 days of w1) and orders are filled every session.
             live(world, content, cid, "keep_word", log);
@@ -7646,9 +7669,21 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
         }
         Action::Unorder { order } => {
             let o = world.orders.iter().find(|o| o.id == order && o.by == cid && !o.ready).cloned().ok_or(format!("you have no open order #{order}"))?;
+            // Trial 1121-0702: Fuocanti called off and re-posted the same 21 stone for Isola twice in a day.
+            if !o.store.is_empty() && tick < o.tick + 24 {
+                return Err(format!("store order #{order} stands till {}: other peoples fill it from their homes, and a runner takes road hours; do other work", clock(o.tick + 24)));
+            }
             world.orders.retain(|x| x.id != order);
-            world.characters.get_mut(cid).unwrap().coins += o.pay;
-            log.push(tick, "order", Some(&here), &[cid], format!("{me} calls off order #{order} for {} {}; the {} coins come back.", o.count, content.item_name(&o.item), o.pay));
+            match world.factions.get_mut(&o.store) {
+                Some(f) => {
+                    f.treasury += o.pay;
+                    log.push_data(tick, "store_order", Some(&here), &[cid], format!("{me} calls off store order #{order} for {} {}; the {} coins go back to the treasury.", o.count, content.item_name(&o.item), o.pay), serde_json::json!({"news_for": o.store, "back": o.pay}));
+                }
+                None => {
+                    world.characters.get_mut(cid).unwrap().coins += o.pay;
+                    log.push(tick, "order", Some(&here), &[cid], format!("{me} calls off order #{order} for {} {}; the {} coins come back.", o.count, content.item_name(&o.item), o.pay));
+                }
+            }
         }
         Action::Band { target, join, rally, leave } => {
             let mine = world.band_of(cid).map(|b| b.id);
@@ -17184,7 +17219,7 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // Session 1539: told "ordering again replaces it", folk re-posted board orders at new prices 9 times
     // and were refused, as a board order stands its day (chat note 309.1): the label names until when.
     let mut held = false;
-    let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id).map(|o| {
+    let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.store.is_empty()).map(|o| {
         let name = content.item_name(&o.item);
         if !o.ready && world.tick < o.tick + 24 {
             held = true;
@@ -17203,8 +17238,36 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "item, count, pay, maker (optional)",
         });
     }
-    for o in world.orders.iter().filter(|o| !o.ready && o.by != c.id && (o.maker.is_empty() || o.maker == c.id || o.maker == c.faction)) {
-        let Some(b) = world.characters.get(&o.by).filter(|b| b.alive) else { continue };
+    // Session 1754: the League (10,515) and the Brotherhood (8,785) sat on coin while their folk, purses
+    // empty, aimed at "regular paid deliveries" of stone they could not pay for; the Pact and the
+    // Library counted upkeep. At home, one may spend a share of the treasury on what the store lacks.
+    let cap = store_cap(world, &c.faction);
+    let theirs = world.orders.iter().filter(|o| o.store == c.faction).count();
+    if cap > 0 && theirs < STORE_ORDERS && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) && !world.orders.iter().any(|o| o.by == c.id && !o.store.is_empty() && world.tick < o.tick + 24) {
+        let f = &world.factions[&c.faction];
+        let mut lack: Vec<(u32, String)> = crate::economy::wants(world, &c.faction).into_iter().filter_map(|(k, n)| Some((n.checked_sub(f.stockpile.get(&k).copied().unwrap_or(0)).filter(|n| *n > 0)?, k))).collect();
+        lack.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+        let lack = if lack.is_empty() { String::new() } else { format!("; it lacks {}", lack.iter().take(3).map(|(n, k)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", ")) };
+        out.push(Choice {
+            label: format!("order goods for your people's store from its treasury (pay up to {cap}; board here, or a maker or people of another; one open each){lack}"),
+            template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":"","store":true}),
+            args: "item, count, pay, maker (optional)",
+        });
+    }
+    // Another people's store orders, filled from one's own store at home by runner, the best-paying two.
+    let mut fills: Vec<&WorkOrder> = world.orders.iter().filter(|o| home_fill(world, c, o) && people_order_store(world, c, o) >= o.count).collect();
+    fills.sort_by_key(|o| std::cmp::Reverse(o.pay));
+    for o in fills.into_iter().take(2) {
+        let hours = world.route(&c.place, &o.place, &c.id).map_or(24, |r| r.0);
+        out.push(Choice {
+            label: format!("fill order #{}: {} wants {} {} for {} coins (send from your store; a runner, {hours}h; a quarter of the pay to your purse, the rest to your treasury)", o.id, people_name(world, &o.store), o.count, content.item_name(&o.item), o.pay),
+            template: json!({"verb":"deliver","order":o.id}),
+            args: "",
+        });
+    }
+    for o in world.orders.iter().filter(|o| !o.ready && o.by != c.id && o.store != c.faction && (o.maker.is_empty() || o.maker == c.id || o.maker == c.faction) && !home_fill(world, c, o)) {
+        let Some(b) = world.characters.get(&o.by).filter(|b| b.alive || !o.store.is_empty()) else { continue };
+        let b = &if o.store.is_empty() { b.clone() } else { Character { name: format!("the store of {}", people_name(world, &o.store)), place: o.place.clone(), activity: None, ..b.clone() } };
         let by_hand = b.place == c.place && !travelling(b);
         // Mara ordered 6-8 scraped parchment of the League 8 times in sessions 1733-1736 while its store at
         // Isola held 65, and Vittoria and Stellari planned to fill it: the option asked them to carry it.
@@ -17213,7 +17276,7 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let sent = !by_hand && o.place != c.place && o.maker == c.faction && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
         if (by_hand || o.place == c.place || sent) && have >= o.count {
             let runner = if sent { format!(" (a runner takes it to {})", world.place_name(&o.place)) } else { String::new() };
-            let (from, take) = if carried >= o.count { ("", "take the") } else { (" from your people's store", "your treasury takes its share of the") };
+            let (from, take) = if carried >= o.count { ("", "take the") } else { (" from your people's store", "you a quarter and your treasury the rest of the") };
             out.push(Choice {
                 label: format!("deliver order #{}: {} {}{from} to {}{runner}, and {take} {} coins held for it", o.id, o.count, content.item_name(&o.item), b.name, o.pay),
                 template: json!({"verb":"deliver","order":o.id}),
@@ -17227,7 +17290,7 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             });
         }
     }
-    let open: Vec<u64> = world.orders.iter().filter(|o| o.by == c.id && !o.ready).map(|o| o.id).collect();
+    let open: Vec<u64> = world.orders.iter().filter(|o| o.by == c.id && !o.ready && (o.store.is_empty() || world.tick >= o.tick + 24)).map(|o| o.id).collect();
     if !open.is_empty() {
         // A lone order is the option's own: Bennet and Adanneon sent {} for "#86513" and were told of "order #0" (session 1644).
         let one = if open.len() == 1 { open[0] } else { 0 };
@@ -17239,12 +17302,82 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
 }
 
-/// What one's people's store at home holds toward an order made of that people: it is filled from there too.
+/// Store orders a people may hold open at once.
+const STORE_ORDERS: usize = 5;
+
+/// The most one store order may take from a people's treasury: a fiftieth of it, from 500 coins up.
+pub fn store_cap(world: &World, fid: &str) -> u32 {
+    world.factions.get(fid).map_or(0, |f| if f.treasury >= 500 { f.treasury / 50 } else { 0 })
+}
+
+/// An order for one's people's store at home, paid from its treasury: posted on the board there or of a
+/// maker or people of another, its goods go into the stockpile and its pay back to the treasury if unfilled.
+#[allow(clippy::too_many_arguments)]
+fn store_order(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, item: String, count: u32, pay: u32, going: bool, maker: String, log: &mut Log) -> Result<(), String> {
+    let c = world.characters[cid].clone();
+    let (tick, here, fid) = (world.tick, c.place.clone(), c.faction.clone());
+    let Some(f) = world.factions.get(&fid).filter(|f| f.home == here) else {
+        return Err("an order for your people's store is placed at its home".into());
+    };
+    let cap = store_cap(world, &fid);
+    if cap == 0 {
+        return Err(format!("your people's treasury holds {}; it pays for store orders from 500 coins: order from your own purse instead", f.treasury));
+    }
+    if maker == fid || world.characters.get(&maker).is_some_and(|m| m.faction == fid) {
+        return Err("your own people fill the store by depositing: order of a maker or people of another, or on the board".into());
+    }
+    if !maker.is_empty() && !world.factions.contains_key(&maker) && !world.characters.get(&maker).is_some_and(|m| m.alive) {
+        return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
+    }
+    let open: Vec<&WorkOrder> = world.orders.iter().filter(|o| o.store == fid).collect();
+    if let Some(o) = open.iter().find(|o| o.by == cid && tick < o.tick + 24) {
+        return Err(format!("your store order #{} for {} {} stands till {}: one each, and an order takes a day to find its maker; do other work", o.id, o.count, content.item_name(&o.item), clock(o.tick + 24)));
+    }
+    let old = open.iter().find(|o| o.by == cid && !o.ready).map(|o| (*o).clone());
+    if let Some(o) = old.as_ref().filter(|o| o.item == item && pay <= o.pay) {
+        return Err(format!("your store order #{} for {} {} at {} coins stands; raise its pay or order something else", o.id, o.count, content.item_name(&o.item), o.pay));
+    }
+    if old.is_none() && open.len() >= STORE_ORDERS {
+        return Err(format!("your people have {STORE_ORDERS} store orders open ({}); wait for one to be filled", open.iter().map(|o| format!("#{} {} {}", o.id, o.count, content.item_name(&o.item))).collect::<Vec<_>>().join(", ")));
+    }
+    // A pay left at 0 is the going price, for as many as the cap buys; a pay named past the cap is the cap.
+    let unit = (pay / count).max(1);
+    let (count, pay) = if going { let n = count.min(cap / unit).max(1); (n, (unit * n).min(cap)) } else { (count, pay.min(cap)) };
+    let me = c.name.clone();
+    if let Some(o) = old {
+        world.orders.retain(|x| x.id != o.id);
+        world.factions.get_mut(&fid).unwrap().treasury += o.pay;
+        log.push_data(tick, "store_order", Some(&here), &[cid], format!("{me} calls off store order #{} for {} {}; the {} coins go back to the treasury.", o.id, o.count, content.item_name(&o.item), o.pay), json!({"news_for": fid, "back": o.pay}));
+    }
+    world.factions.get_mut(&fid).unwrap().treasury -= pay;
+    let id = world.new_id();
+    world.orders.push(WorkOrder { id, by: cid.into(), maker: maker.clone(), place: here.clone(), item: item.clone(), count, pay, tick, ready: false, due: 0, store: fid.clone() });
+    let what = format!("{count} {}", content.item_name(&item));
+    let whose = people_name(world, &fid).to_string();
+    let from = if maker.is_empty() { format!("on the board at {}", world.place_name(&here)) } else { format!("of {}", world.characters.get(&maker).map_or_else(|| people_name(world, &maker).to_string(), |m| m.name.clone())) };
+    let actors: &[&str] = if world.characters.contains_key(&maker) { &[cid, &maker] } else { &[cid] };
+    log.push_data(tick, "store_order", Some(&here), actors, format!("{me} orders {what} for the store of {whose} {from} (#{id}), {pay} coins from the treasury held for whoever brings them."), json!({"news_for": fid, "coins": pay}));
+    start(world, cid, action, "placing an order".into(), 1, why, Bag::new());
+    Ok(())
+}
+
+/// What one's people's store at home holds toward an order made of that people, or toward another
+/// people's store order: it is filled from there too.
 fn people_order_store(world: &World, c: &Character, o: &WorkOrder) -> u32 {
-    if o.maker != c.faction {
+    if o.maker != c.faction && !home_fill(world, c, o) {
         return 0;
     }
     world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| f.stockpile.get(&o.item)).copied().unwrap_or(0)
+}
+
+/// A store order of a people at peace with one's own, which one may fill from one's people's store at
+/// home by runner: in trial 1121-0702 the League's stone orders stood on Isola's board unfilled for three
+/// sessions while the Brotherhood kept 184 stone at home, as only a carrier at Isola could fill them.
+pub fn home_fill(world: &World, c: &Character, o: &WorkOrder) -> bool {
+    !o.store.is_empty() && o.store != c.faction && !o.ready && o.place != c.place
+        && (o.maker.is_empty() || o.maker == c.id || o.maker == c.faction)
+        && !world.is_hostile(&o.store, &c.faction)
+        && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place)
 }
 
 /// Goods left for someone wait where they ordered them; an order nobody fills in a week is
@@ -17252,7 +17385,24 @@ fn people_order_store(world: &World, c: &Character, o: &WorkOrder) -> u32 {
 pub fn settle_orders(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     let mut done = vec![];
-    for o in &world.orders {
+    // A store order is its people's, whoever posted it: sent goods reach the stockpile, a week unfilled its pay the treasury.
+    let mut stored = vec![];
+    for o in world.orders.iter().filter(|o| !o.store.is_empty() && (o.ready && tick >= o.due || !o.ready && tick >= o.tick + 7 * 24)) {
+        stored.push(o.clone());
+    }
+    for o in stored {
+        world.orders.retain(|x| x.id != o.id);
+        let what = format!("{} {}", o.count, content.item_name(&o.item));
+        let Some(f) = world.factions.get_mut(&o.store) else { continue };
+        if o.ready {
+            bag_add(&mut f.stockpile, &o.item, o.count);
+            log.push_data(tick, "store_deliver", Some(&o.place), &[&o.by], format!("The runner brings {what} into the store of {} (order #{}).", f.name, o.id), json!({"news_for": o.store}));
+        } else {
+            f.treasury += o.pay;
+            log.push_data(tick, "store_order", Some(&o.place), &[&o.by], format!("Nobody filled store order #{} for {what} in a week; the {} coins go back to the treasury of {}.", o.id, o.pay, f.name), json!({"news_for": o.store, "back": o.pay}));
+        }
+    }
+    for o in world.orders.iter().filter(|o| o.store.is_empty()) {
         let Some(b) = world.characters.get(&o.by).filter(|b| b.alive) else {
             done.push((o.id, None));
             continue;
@@ -19071,7 +19221,7 @@ mod tests {
         let home = w.characters["edda"].place.clone();
         let away = w.places.keys().find(|p| **p != home).unwrap().clone();
         w.characters.get_mut("edda").unwrap().coins = 50;
-        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into(), store: false }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].coins, 10);
         let id = w.orders[0].id;
         let brann = w.characters.get_mut("brann").unwrap();
@@ -19096,7 +19246,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.characters.get_mut("edda").unwrap().coins = 500;
-        begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 10, pay: 0, maker: String::new() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 10, pay: 0, maker: String::new(), store: false }, "", &mut log).unwrap();
         let want = (going_price(&w, &c, "stone") * 10).max(10);
         assert_eq!((w.orders[0].pay, w.characters["edda"].coins), (want, 500 - want));
     }
@@ -19108,7 +19258,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.characters.get_mut("edda").unwrap().coins = 50;
-        begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 10, pay: 50, maker: "brann".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 10, pay: 50, maker: "brann".into(), store: false }, "", &mut log).unwrap();
         let id = w.orders[0].id;
         let brann = w.characters.get_mut("brann").unwrap();
         (brann.place, brann.activity, brann.coins) = (w.orders[0].place.clone(), None, 0);
@@ -19118,6 +19268,57 @@ mod tests {
         assert_eq!((w.orders[0].count, w.orders[0].pay), (6, 30));
     }
 
+    // Rule (trial, Nov 21 2026): a store order is paid from the treasury, capped at a fiftieth, filled
+    // only by another people into the stockpile, and lapsed its pay goes back to the treasury, not a purse.
+    #[test]
+    fn a_store_order_pays_from_the_treasury_into_the_stockpile() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.characters["edda"].faction.clone();
+        let other = w.factions.keys().find(|f| **f != fid).unwrap().clone();
+        let home = w.factions[&fid].home.clone();
+        w.factions.get_mut(&fid).unwrap().treasury = 5000;
+        w.factions.get_mut(&fid).unwrap().stockpile.remove("stone");
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.coins) = (home.clone(), 0);
+        begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 10, pay: 500, maker: String::new(), store: true }, "", &mut log).unwrap();
+        assert_eq!((w.orders[0].pay, w.factions[&fid].treasury), (100, 4900));
+        let id = w.orders[0].id;
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.coins, brann.faction) = (home.clone(), None, 0, fid.clone());
+        brann.inventory.insert("stone".into(), 10);
+        assert!(begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).is_err());
+        w.characters.get_mut("brann").unwrap().faction = other;
+        begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).unwrap();
+        assert_eq!((w.characters["brann"].coins, w.factions[&fid].stockpile["stone"]), (100, 10));
+        assert!(w.orders.is_empty() && !w.characters["edda"].inventory.contains_key("stone"));
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Order { item: "wood".into(), count: 5, pay: 50, maker: String::new(), store: true }, "", &mut log).unwrap();
+        w.tick += 7 * 24;
+        settle_orders(&mut w, &c, &mut log);
+        assert_eq!((w.orders.len(), w.factions[&fid].treasury, w.characters["edda"].coins), (0, 4900, 0));
+        // Trial 1121-0702 retried: 0 deliveries in 3 shadows, as only a carrier at the board could fill one.
+        // One of another people fills it from their own store at home by runner, keeping a quarter of the pay.
+        let other = w.characters["brann"].faction.clone();
+        let theirs = w.factions[&other].home.clone();
+        assert_ne!(theirs, home);
+        w.factions.get_mut(&other).unwrap().stockpile.insert("stone".into(), 20);
+        let t0 = w.factions[&other].treasury;
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 10, pay: 80, maker: String::new(), store: true }, "", &mut log).unwrap();
+        let id = w.orders[0].id;
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.coins) = (theirs, None, 0);
+        brann.inventory.remove("stone");
+        let mut out = Vec::new();
+        order_choices(&w, &c, &w.characters["brann"], &mut out);
+        assert!(out.iter().any(|x| x.label.starts_with(&format!("fill order #{id}:"))), "{:?}", out.iter().map(|x| &x.label).collect::<Vec<_>>());
+        begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).unwrap();        assert_eq!((w.characters["brann"].coins, w.factions[&other].treasury - t0, w.factions[&other].stockpile["stone"]), (20, 60, 10));
+        w.tick += 7 * 24;
+        settle_orders(&mut w, &c, &mut log);
+        assert_eq!((w.orders.len(), w.factions[&fid].stockpile["stone"]), (0, 20));
+    }
+
     // Rule: ordering an item again replaces the standing order and its held pay comes back
     // (14 re-orders to change maker or pay failed in session 240; easy to break: pay twice).
     #[test]
@@ -19125,9 +19326,9 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.characters.get_mut("edda").unwrap().coins = 50;
-        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into(), store: false }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
-        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 45, maker: String::new() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 45, maker: String::new(), store: false }, "", &mut log).unwrap();
         assert_eq!((w.orders.len(), w.orders[0].pay, w.characters["edda"].coins), (1, 45, 5));
     }
 
@@ -19139,23 +19340,23 @@ mod tests {
         let mut log = Log::default();
         w.characters.get_mut("edda").unwrap().coins = 100;
         w.characters.get_mut("brann").unwrap().skills.insert("smithing".into(), 10000.0);
-        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "none".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "none".into(), store: false }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
-        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 30, maker: String::new() }, "", &mut log).unwrap_err();
+        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 30, maker: String::new(), store: false }, "", &mut log).unwrap_err();
         assert!(e.contains("has stood on the board"), "{e}");
         // Session 1545: Seraphine's dearer bids for honey (40, 50, 100) were refused as churn; a raise stands in place.
-        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new(), store: false }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
         assert_eq!((w.orders.len(), w.orders[0].pay, w.characters["edda"].coins), (1, 60, 40));
         // Session 1539: the option still said "ordering again replaces it", and 9 re-posts failed.
         let mut out = Vec::new();
         order_choices(&w, &c, &w.characters["edda"], &mut out);
         assert!(out[0].label.contains("on the board till") && !out[0].label.contains("ordering again replaces it"), "{}", out[0].label);
-        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: "brann".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: "brann".into(), store: false }, "", &mut log).unwrap();
         assert_eq!((w.orders.len(), w.orders[0].maker.as_str(), w.characters["edda"].coins), (1, "brann", 40));
         // Session 1635: Fuocanti swung his steel between Raivo and the board 8 times in 30 hours; a maker's order stands its day too.
         w.characters.get_mut("edda").unwrap().activity = None;
-        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap_err();
+        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new(), store: false }, "", &mut log).unwrap_err();
         assert!(e.contains("has stood with"), "{e}");
         // Session 1692: Beard raised Will's plough order to 2,000 coins, told only to order it of Will; the
         // refusal names the recipe the maker lacks parts for, not the maker it already stands with.
@@ -19164,7 +19365,7 @@ mod tests {
         // Session 1683: Vittoria re-posted her biscuits ~20 times from one board to the next; it stands from elsewhere too.
         let far = w.places.keys().find(|p| **p != w.characters["edda"].place).unwrap().clone();
         w.characters.get_mut("edda").unwrap().place = far;
-        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new() }, "", &mut log).unwrap_err();
+        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: String::new(), store: false }, "", &mut log).unwrap_err();
         assert!(e.contains("has stood with") && w.orders.len() == 1, "{e}");
     }
 
@@ -19177,7 +19378,7 @@ mod tests {
         let other = w.factions.keys().find(|f| **f != w.characters["edda"].faction).unwrap().clone();
         w.characters.get_mut("brann").unwrap().faction = other.clone();
         w.characters.get_mut("edda").unwrap().coins = 50;
-        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: other.clone() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: other.clone(), store: false }, "", &mut log).unwrap();
         assert_eq!(w.orders[0].maker, other);
         let brann = w.characters.get_mut("brann").unwrap();
         (brann.place, brann.activity) = (w.orders[0].place.clone(), None);
@@ -19197,7 +19398,7 @@ mod tests {
         let home = w.factions[&other].home.clone();
         w.characters.get_mut("brann").unwrap().faction = other.clone();
         w.characters.get_mut("edda").unwrap().coins = 50;
-        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: other }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: other, store: false }, "", &mut log).unwrap();
         assert_ne!(w.orders[0].place, home);
         let brann = w.characters.get_mut("brann").unwrap();
         (brann.place, brann.activity) = (home, None);
@@ -21977,7 +22178,7 @@ mod tests {
         brann.inventory.insert("wood".into(), 5);
         brann.wares = Bag::from([("wood".into(), 2)]);
         let (place, faction) = (brann.place.clone(), brann.faction.clone());
-        w.orders.push(WorkOrder { id: 1, by: "someone".into(), maker: faction, place, item: "wood".into(), count: 3, pay: 30, tick: 0, ready: false, due: 0 });
+        w.orders.push(WorkOrder { id: 1, by: "someone".into(), maker: faction, place, item: "wood".into(), count: 3, pay: 30, tick: 0, ready: false, due: 0, store: String::new() });
         assert_eq!(tray(&w, &w.characters["brann"]).goods, Bag::from([("wood".into(), 2)]));
     }
 

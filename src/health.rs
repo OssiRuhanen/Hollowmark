@@ -537,6 +537,11 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = writeln!(s, "- Market: {} buys from others' stalls and packs ({across} across peoples{}), {caravan} with the caravan, {home} at a home market; {} offers made, {} declined; {} wagon deliveries of wanted goods to other peoples ({} coins, {} the last a site lacked).", buys.len(), if coins > 0 { format!(", {coins} coins") } else { String::new() }, done("offer"), done("decline"), done("delivery") / 2, events.iter().filter(|e| e.kind == "delivery").filter_map(|e| e.data["coins"].as_u64()).sum::<u64>() / 2, events.iter().filter(|e| e.kind == "delivery" && e.data["finished"] == true).count() / 2);
     let hauled: u64 = events.iter().filter(|e| e.kind == "supply" && e.data["haul"].is_u64()).filter_map(|e| e.data["pieces"].as_u64()).sum();
     let _ = writeln!(s, "- Hauls: {} wagon runs from a people's store to its own far sites, {hauled} pieces put in.", events.iter().filter(|e| e.kind == "wagon" && e.data["haul"].is_u64()).count());
+    // Store orders (trial, Nov 21 2026): treasury coin spent on goods for a people's store, and how much reached other peoples.
+    let posted: Vec<&Event> = events.iter().filter(|e| e.kind == "store_order" && e.data["coins"].is_u64()).collect();
+    let filled: Vec<&Event> = events.iter().filter(|e| e.kind == "store_deliver" && e.data["coins"].is_u64()).collect();
+    let across: u64 = filled.iter().filter(|e| e.data["from"] != e.data["store"]).filter_map(|e| e.data["coins"].as_u64()).sum();
+    let _ = writeln!(s, "- Store orders: {} posted ({} treasury coins held), {} filled ({across} coins to other peoples), {} called off or lapsed.", posted.len(), posted.iter().filter_map(|e| e.data["coins"].as_u64()).sum::<u64>(), filled.len(), events.iter().filter(|e| e.kind == "store_order" && e.data["back"].is_u64()).count());
     let fleet: u64 = events.iter().filter(|e| e.kind == "fleet").filter_map(|e| e.data["coins"].as_u64()).sum();
     let _ = writeln!(s, "- Loot: {} treasure maps read, {} caches dug up, {} still guarded; {} sales to a merchant fleet ({fleet} coins).", done("treasure"), done("dug"), world.treasures.len(), done("fleet"));
     // A building planned night after night and never finished (crafts recur by nature).
