@@ -707,5 +707,9 @@
   "ring_sanctus_bell": "cast_knell_bell",
   "toadstone_ring": "hartshorn",
   "set_toadstone_ring": "distil_hartshorn",
-  "twist_silver_torc": "twist_gold_ring"
+  "twist_silver_torc": "twist_gold_ring",
+  "shuttle": "needles",
+  "cut_shuttle": "carve_needles",
+  "spider_cord": "fetters",
+  "spin_spider_cord": "forge_fetters"
 }
