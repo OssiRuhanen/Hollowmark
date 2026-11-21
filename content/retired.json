@@ -721,5 +721,7 @@
   "silk_coat": "wyrm_silk_hauberk",
   "quilt_silk_coat": "quilt_wyrm_hauberk",
   "cured_sinew": "silk_cord",
-  "cure_sinew": "braid_silk_cord"
+  "cure_sinew": "braid_silk_cord",
+  "amber_lute": "harp",
+  "varnish_amber_lute": "string_harp"
 }
