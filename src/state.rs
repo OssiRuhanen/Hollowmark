@@ -702,6 +702,9 @@ pub enum Motion {
     /// Another people's claim for a theft one of ours was proven to have done: pay them back from
     /// the treasury, or (`give_up`) hand the thief to their gaol.
     Redress { from: String, thief: String, coins: u32, #[serde(default, skip_serializing_if = "is_false")] give_up: bool },
+    /// Another people's blood for `victim`, slain by `killer` of ours: pay them `coins` from the
+    /// treasury and the blood ends; unpaid, it is a feud (actions::feud).
+    Wergild { from: String, killer: String, victim: String, coins: u32 },
     War { faction: String },
     /// Offer peace: passed, it goes to the other people to answer; `give` coins from the
     /// treasury to them, `ask` coins from theirs.
@@ -1666,6 +1669,12 @@ pub struct Grudge {
     /// A poisoning whose doer the holder has not worked out.
     #[serde(default, skip_serializing_if = "is_false")]
     pub unknown: bool,
+    /// Coins' worth the holder's people took from the doer's in feud raids for this death (actions::feud).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub taken: u32,
+    /// When the doer's people's council was last asked the wergild for it.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub asked: u64,
 }
 /// What one breaking a sealed treaty forfeits to its notary, in times the sealing fee.
 pub const NOTARY_FORFEIT: u32 = 10;

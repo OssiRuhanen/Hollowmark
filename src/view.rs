@@ -3515,8 +3515,11 @@ fn blood_lines(world: &World, c: &Character) -> String {
         // Shown as a fact, blood went unanswered: Ilyra, a day after Rufus slew Corvin of her people,
         // planned a ruin walk three nights of three (gpt-6-luna on w1, Nov 3 2026).
         let fresh = c.grudges.iter().any(|g| !g.unknown && world.tick < g.tick + 3 * 24);
-        let answer = if fresh { " Fresh blood wants an answer: make tomorrow's plan go after it (seek them out and strike, demand the price face to face, set a bounty, move your council to war) or forgive it tonight." } else { "" };
-        let _ = writeln!(s, "Blood you hold: {}. It ends when they die by any hand (taking it yourself is vengeance, not murder), pay you a blood price of {} coins, or you forgive them (add \"forgive\": [\"<id>\"] to your reply).{answer}", held.join("; "), crate::state::BLOOD_PRICE);
+        let answer = if fresh { " Fresh blood wants an answer: make tomorrow's plan go after it (strike them, demand the price face to face, raid their people's store in feud, set a bounty) or forgive it tonight." } else { "" };
+        // The Pact voted war down four times for Bob while Corvin sat at the Brotherhood's home (w1, session 1764).
+        let feuds: Vec<String> = world.factions.keys().filter_map(|f| actions::feud(world, c, f).map(|g| format!("{}'s store for {}{}", world.people_name(f), world.true_name(&g.victim), if g.taken > 0 { format!(" ({} of it taken)", g.taken) } else { String::new() }))).collect();
+        let feud = if feuds.is_empty() { String::new() } else { format!("; until their people pay the wergild ({} from its treasury), you may raid {} in feud, no war needed",crate::state::BLOOD_PRICE, feuds.join(", ")) };
+        let _ = writeln!(s, "Blood you hold: {}. It ends when they die by any hand (vengeance, not murder), pay you a blood price of {} coins, or you forgive them (add \"forgive\": [\"<id>\"] to your reply){feud}.{answer}", held.join("; "), crate::state::BLOOD_PRICE);
     }
     let mut owed: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for o in world.characters.values().filter(|o| o.alive) {
@@ -3527,6 +3530,13 @@ fn blood_lines(world: &World, c: &Character) -> String {
     if !owed.is_empty() {
         let list: Vec<String> = owed.iter().map(|(v, who)| format!("for {} to {}{}", world.true_name(v), who.iter().take(3).cloned().collect::<Vec<_>>().join(", "), if who.len() > 3 { format!(" and {} more", who.len() - 3) } else { String::new() })).collect();
         let _ = writeln!(s, "Blood you owe: {}. They may take it from you; {} coins given to any one of them settles a death.", list.join("; "), crate::state::BLOOD_PRICE);
+    }
+    // Blood another people holds against one of one's own, its wergild not before the council now.
+    let asked = |by: &str, v: &str| world.factions.get(&c.faction).is_some_and(|f| f.proposals.iter().any(|p| matches!(&p.motion, crate::state::Motion::Wergild { killer: b, victim, .. } if b == by && victim == v)));
+    let feuds: Vec<String> = world.factions.keys().filter(|a| **a != c.faction).flat_map(|a| actions::blood_between(world, a, &c.faction).into_iter().map(move |x| (a, x)))
+        .filter(|(_, (by, v))| *by != c.id && !asked(by, v)).take(2).map(|(a, (by, v))| format!("{} hold {} for {}", world.people_name(a), world.true_name(&by), world.true_name(&v))).collect();
+    if !feuds.is_empty() && !c.faction.is_empty() {
+        let _ = writeln!(s, "Blood on your people: {}; unless your council pays the wergild ({} coins), they may raid your store for it.", feuds.join("; "), crate::state::BLOOD_PRICE);
     }
     s
 }
