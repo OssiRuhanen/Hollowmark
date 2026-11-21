@@ -5669,9 +5669,13 @@ fn own_works(world: &World, content: &Content, cid: &str, a: Action) -> Action {
     for (k, v) in store.into_iter().chain(stall).flatten() {
         bag_add(&mut have, k, *v);
     }
+    // A work named by its plain good is a work of that good: Corvin held Will's masterwork plough
+    // (heartwood_plough@N) and his cries, offers and sales of "heartwood_plough" failed 8 times, and
+    // Beard's stall of his "masters_sword" twice (sessions 1745-1756).
     let twins = |k: &str, have: &Bag| -> Vec<(String, u32)> {
         let name = content.items.get(k).map(|d| d.name.as_str()).filter(|_| k.contains('@'));
-        have.iter().filter(|(w, _)| w.contains('@') && name.is_some() && content.items.get(*w).map(|d| d.name.as_str()) == name).map(|(w, m)| (w.clone(), *m)).collect()
+        let of = |w: &str| w.split_once('@').is_some_and(|(b, _)| if name.is_some() { content.items.get(w).map(|d| d.name.as_str()) == name } else { b == k });
+        have.iter().filter(|(w, _)| of(w)).map(|(w, m)| (w.clone(), *m)).collect()
     };
     let from = |b: Bag, have: &Bag| -> Bag {
         let mut out = Bag::new();
@@ -24423,6 +24427,10 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory = twins[1..].iter().map(|k| (k.clone(), 1)).collect();
         let Action::Sell { items } = own_works(&w, &c, "edda", normalize(&w, &c, Action::Sell { items: Bag::from([(name.clone(), 2)]) })) else { panic!() };
         assert_eq!(items, Bag::from([(twins[1].clone(), 1), (twins[2].clone(), 1)]));
+        // Bug (sessions 1745-1756): Corvin's cries and sales of "heartwood_plough", Will's masterwork plough
+        // in his pack, failed 8 times: a plain good's id means one's works of it too.
+        let Action::Sell { items } = own_works(&w, &c, "edda", normalize(&w, &c, Action::Sell { items: Bag::from([(weapon.clone(), 1)]) })) else { panic!() };
+        assert!(items.len() == 1 && items.keys().all(|k| k.starts_with(&format!("{weapon}@"))), "{items:?}");
         // Bug (session 1724): Pete's take of his shield off his own stall failed 8 times, read as the first twin.
         let place = w.characters["edda"].place.clone();
         w.stalls.insert("edda".into(), crate::state::Stall { place, name: String::new(), goods: Bag::from([(twins[2].clone(), 1)]), prices: Bag::new(), till: 0 });
