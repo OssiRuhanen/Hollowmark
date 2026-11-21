@@ -857,6 +857,7 @@
   {
     "id": "who_tips",
     "born": 1743,
+    "ended": "even (session 1758): deeds 45.8% vs plain 47.0%, with others 31.1% vs 30.1%, failed 7.0% vs 6.7%, idle 14.0% vs 13.8%, 1% longer, 3,204 decisions; its code taken out",
     "show": ["who_tips"],
     "note": "A show (session 1743): Velora performed seven times at Spice Isle to 1-5 listeners who 'enjoy it and tip 0 coins', brothers all, as one's own people and the hungry never tip, until 6 sailors ashore at Smugglers' Stair tipped 60; the perform option says 'for other peoples' tips' but never how many here are such. One line under HERE for performers of 30+: how many of those awake here may tip, and the sailors ashore. taken_still_carried (the store's goods in one's pack) ended even. Do performers play where strangers or sailors are, and do tips and cross-people trust rise?"
   },
@@ -865,5 +866,11 @@
     "born": 1755,
     "note": "Free (session 1755): every store in the valley held 0 honey and 0 beeswax while the Pact's wagons asked for 40 wax candles, the Library's for 5, its whispering gallery for 5 more, and Jaquki (beekeeping 96) chased codex-and-candle debts instead of the comb lying full at the Swarm-Elm 3h off; 147 crafts went mostly to goods already held. dearest_goods (a thief told goods pay more) ended even. Does a line saying what is wanted and held by nobody pays best turn makers and gatherers to the valley's lacks?",
     "add": "What your people's works, wagons and orders ask for and nobody holds pays best: make or fetch that before more of what is plenty."
+  },
+  {
+    "id": "glut_here",
+    "born": 1758,
+    "show": ["glut_here"],
+    "note": "A show (session 1758): the market option names only what the market pays for, so a glut is learned by failing: 'the market at The Obsidian Athenaeum holds 16 fish and pays nothing for more' was the session's top failure (3 of Vaelith's), and sales to glutted markets fail every session. One line under HERE, for one standing at a market: the goods they carry, or their people store there, that it is glutted with and will not buy. who_tips (who here would tip a show) ended even. Do sales fail less, and do goods go to folk, other markets or the fleets instead?"
   }
 ]

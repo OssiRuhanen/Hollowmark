@@ -1050,15 +1050,20 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, by_se
         let more: Vec<String> = pirates(world, fid, &here).into_iter().filter(|p| !folk.contains(p)).collect();
         folk.extend(more);
     }
-    if foes.is_empty() && folk.is_empty() {
+    // A company of the roads lying in wait for this people's wagons (loot.rs `roads`).
+    let wild: Vec<u64> = world.creatures.iter().filter(|m| m.place == here && m.busy_until <= world.tick && m.faction.is_none() && m.preys.as_deref() == Some(fid)).map(|m| m.id).collect();
+    if foes.is_empty() && folk.is_empty() && wild.is_empty() {
         return false;
     }
-    let attack: i32 = foes.iter().filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).map(|m| world.minion_strength(m)).sum::<i32>() + folk.iter().map(|id| actions::strength(&world.characters[id], content)).sum::<i32>();
+    let wild_strength: i32 = wild.iter().filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).filter_map(|m| content.wild.get(&m.kind)).map(|d| d.strength).sum();
+    let foes: Vec<u64> = foes.into_iter().chain(wild.iter().copied()).collect();
+    let attack: i32 = wild_strength + foes.iter().filter(|id| !wild.contains(id)).filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).map(|m| world.minion_strength(m)).sum::<i32>() + folk.iter().map(|id| actions::strength(&world.characters[id], content)).sum::<i32>();
     let defend = DRIVERS + GUARD * w.guards as i32;
     let roll: f32 = rand::random::<f32>() * 0.5 + 0.75;
     let (them, tick) = (world.factions[fid].name.clone(), world.tick);
     let who = foes.first().and_then(|id| world.creatures.iter().find(|m| m.id == *id)).and_then(|m| m.faction.clone()).or_else(|| folk.first().map(|c| world.characters[c].faction.clone())).unwrap_or_default();
-    let by = world.factions.get(&who).map_or("enemies".to_string(), |f| f.name.clone());
+    let company = wild.first().and_then(|id| world.creatures.iter().find(|m| m.id == *id)).and_then(|m| content.wild.get(&m.kind)).map(|d| crate::combat::many(&d.name));
+    let by = world.factions.get(&who).map(|f| f.name.clone()).or(company).unwrap_or_else(|| "enemies".to_string());
     if (attack as f32) * roll <= defend as f32 {
         log.push(tick, "wagon", Some(&here), &[], format!("{by} fall on {them}'s wagon {} at {} and are beaten off by its guards.", w.id, world.place_name(&here)));
         return false;

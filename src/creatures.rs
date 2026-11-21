@@ -1190,6 +1190,17 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             if let Some(def) = content.wild.get(&m.kind) {
                 let place = m.place.clone();
                 world.creatures[idx] = m;
+                // A company of the roads (loot.rs) makes for where its prey's fattest wagon calls next, off any
+                // home, and lies in wait there: economy::waylaid falls on the wagon as it comes in.
+                if let Some(prey) = world.creatures[idx].preys.clone() {
+                    let homes: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
+                    let stop = world.factions.get(&prey).and_then(|f| f.wagons.iter().filter(|w| w.heading.as_ref().is_some_and(|h| !homes.contains(&h))).max_by_key(|w| w.purse)).and_then(|w| w.heading.clone());
+                    let m = world.creatures[idx].clone();
+                    if !stop.is_some_and(|to| to != place && walk(world, &m, &to)) {
+                        world.creatures[idx].busy_until = tick + 1;
+                    }
+                    continue;
+                }
                 if hunt(world, content, id, &mut rng, log) {
                     continue;
                 }

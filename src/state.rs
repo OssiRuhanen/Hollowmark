@@ -2175,12 +2175,15 @@ pub struct Creature {
     /// Come from outside (a raid of loot.json): it goes back at this tick with what it carries.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub leaves: u64,
+    /// The people whose wagons a raid of the roads (loot.json `roads`) lies in wait for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preys: Option<String>,
 }
 
 impl Creature {
     /// A new one, idle and unhurt as creatures start.
     pub fn new(id: u64, kind: &str, faction: Option<&str>, place: &str) -> Creature {
-        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, burning: None, empower: 0, empowered_until: 0, sickened_until: 0, guards: 0, leaves: 0 }
+        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, burning: None, empower: 0, empowered_until: 0, sickened_until: 0, guards: 0, leaves: 0, preys: None }
     }
 }
 

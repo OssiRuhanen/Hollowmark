@@ -210,21 +210,17 @@ fn left_text(world: &World, n: u32, t: u64) -> String {
     if t == world.tick { format!("about {n} by now") } else { format!("{n} left on Day {}", day_of(t)) }
 }
 
-/// Who here would tip a show (code variant who_tips, session 1743): Velora performed seven times at
-/// Spice Isle to 1-5 brothers who "enjoy it and tip 0 coins", as one's own people and the hungry never
-/// tip, until sailors ashore at the Stair tipped 60; the perform option never said who pays.
-fn who_tips(s: &mut String, world: &World, content: &Content, c: &Character) {
-    if actions::skill_level(c, "performing") < 30 {
-        return;
+/// What the market here will not buy of what one carries or one's people store here (code variant
+/// glut_here, session 1758): the market option names only what it pays for, so Vaelith sold the
+/// Athenaeum's fish to its glutted market three times in a session, told each time it held 16.
+fn glut_here(s: &mut String, world: &World, content: &Content, c: &Character) {
+    let Some(m) = world.markets.get(&c.place) else { return };
+    let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| &f.stockpile);
+    let full: Vec<String> = c.inventory.iter().chain(store.into_iter().flatten()).filter(|(k, n)| **n > 0 && m.stock.get(*k).is_some_and(|h| *h > 0 && crate::economy::price_at(content, *h, k) == 0))
+        .map(|(k, _)| format!("{} (it holds {})", content.item_name(k), m.stock[k])).collect::<std::collections::BTreeSet<_>>().into_iter().take(6).collect();
+    if !full.is_empty() {
+        let _ = writeln!(s, "The market here is glutted and buys no more of: {}.", full.join(", "));
     }
-    let awake: Vec<&Character> = actions::present(world, &c.id).into_iter().filter(|o| !o.asleep).collect();
-    let sailors = actions::sailors(world, content, &c.place);
-    if awake.is_empty() && sailors == 0 {
-        return;
-    }
-    let payers = awake.iter().filter(|o| o.faction != c.faction && o.hunger < 50.0).count();
-    let tars = if sailors > 0 { format!(", and {sailors} sailors ashore tip from their shore pay") } else { String::new() };
-    let _ = writeln!(s, "A show here: {payers} of the {} awake may tip (one's own people and the hungry never do){tars}.", awake.len());
 }
 
 /// Where can an item be obtained? Used for "missing X" hints.
@@ -1660,7 +1656,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if others.is_empty() {
         let _ = writeln!(s, "Nobody else is here.");
     }
-    if trying(world, content, c, false, "who_tips") { who_tips(&mut s, world, content, c); }
+    if trying(world, content, c, false, "glut_here") { glut_here(&mut s, world, content, c); }
     // The night's word on someone came by day only as a number (trust -5), so the day traded with,
     // trusted or robbed them without the why; the why is named for those the plan names.
     let plan = c.mind.plan.to_lowercase();

@@ -195,9 +195,11 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         // the day's 00:00 (sim.rs daily), not at DAWN_HOUR: the Free Company fell on Spice Isle at
         // 14:00 "after dark" (session 1717).
         let dusk = 20;
+        // A company of the roads rides out from below the home to where its wagons call.
+        let (heading, preys) = if r.roads { (None, Some(fid.clone())) } else { (Some(home.clone()), None) };
         for _ in 0..n {
             let id = world.new_id();
-            world.creatures.push(Creature { busy_until: tick + dusk, heading: Some(home.clone()), leaves: tick + r.stays_days * 24, ..Creature::new(id, &r.kind, None, &home) });
+            world.creatures.push(Creature { busy_until: tick + if r.roads { 0 } else { dusk }, heading: heading.clone(), leaves: tick + r.stays_days * 24, preys: preys.clone(), ..Creature::new(id, &r.kind, None, &home) });
         }
         let text = r.news.replace("{n}", &n.to_string()).replace("{name}", &content.wild[&r.kind].name).replace("{home}", &world.place_name(&home)).replace("{days}", &r.stays_days.to_string());
         log.push_data(tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
@@ -888,6 +890,17 @@ mod tests {
         w.factions.get_mut(&rich).unwrap().treasury = 5000;
         dawn(&mut w, &content, &mut Log::default());
         let lances: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == "free_lance").collect();
-        assert!(lances.len() >= 5 && lances.iter().all(|m| m.place == home));
+        assert!(lances.len() >= 4 && lances.iter().all(|m| m.place == home && m.preys.as_deref() == Some(rich.as_str())));
+        // Rule: it rides to where the richest's wagon calls and robs it there, not the walls (session 1758).
+        let stop = w.neighbors(&home, "").into_iter().find(|p| !w.factions.values().any(|f| &f.home == p)).unwrap();
+        w.factions.get_mut(&rich).unwrap().wagons = vec![crate::state::Wagon { id: 1, place: home.clone(), heading: Some(stop.clone()), busy_until: w.tick + 200, purse: 300, ..Default::default() }];
+        for _ in 0..48 {
+            crate::creatures::step(&mut w, &content, &mut Log::default());
+            w.tick += 1;
+        }
+        w.factions.get_mut(&rich).unwrap().wagons[0].busy_until = w.tick;
+        crate::economy::step(&mut w, &content, &mut Log::default());
+        assert_eq!(w.factions[&rich].wagons[0].purse, 0);
+        assert!(w.creatures.iter().any(|m| m.carrying.get(COINS) == Some(&300)));
     }
 }

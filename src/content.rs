@@ -2025,6 +2025,10 @@ pub struct RaidDef {
     pub richest: bool,
     #[serde(default)]
     pub richest_floor: u32,
+    /// It lies in wait on the roads for that people's wagons where they call, never at a home's walls:
+    /// thirteen Free Companies in 20 sessions fell on Spice Isle and Isola and were slain at once (session 1758).
+    #[serde(default)]
+    pub roads: bool,
     /// Days before those left go back where they came from, with what they carry.
     pub stays_days: u64,
     /// Told to the valley at dawn: {n}, {name}, {home}, {days}.
