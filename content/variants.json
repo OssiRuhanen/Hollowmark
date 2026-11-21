@@ -837,6 +837,7 @@
   {
     "id": "dearest_goods",
     "born": 1740,
+    "ended": "even: failed 7.2% vs plain 6.4%, idle 14.8% vs 13.8%, deeds 47.1% vs 46.5%, with others 31.6% vs 30.0% (all within 2), 2% shorter, 3,155 decisions (session 1755); steal 6 a session, as before",
     "note": "Free (session 1740, chat note 501.1): some 20 of 25 Brotherhood thefts Days 6759-6819 reached for coins, 6-77 a lift, while the 3 reaches for goods took masterworks, as a thief whose named goods are not there grabs the dearest in the pack; the steal option says only 'up to N items or M coins'. haggle (a trade-talk line) ended even. Does a thief told that goods pay more steal more, and do victims chase it after?",
     "replace": [[" [args: from (character or faction id, or a home's #id)", "; reach for goods and you take the dearest there [args: from (character or faction id, or a home's #id)"]]
   },
@@ -851,5 +852,11 @@
     "born": 1743,
     "show": ["who_tips"],
     "note": "A show (session 1743): Velora performed seven times at Spice Isle to 1-5 listeners who 'enjoy it and tip 0 coins', brothers all, as one's own people and the hungry never tip, until 6 sailors ashore at Smugglers' Stair tipped 60; the perform option says 'for other peoples' tips' but never how many here are such. One line under HERE for performers of 30+: how many of those awake here may tip, and the sailors ashore. taken_still_carried (the store's goods in one's pack) ended even. Do performers play where strangers or sailors are, and do tips and cross-people trust rise?"
+  },
+  {
+    "id": "scarce_first",
+    "born": 1755,
+    "note": "Free (session 1755): every store in the valley held 0 honey and 0 beeswax while the Pact's wagons asked for 40 wax candles, the Library's for 5, its whispering gallery for 5 more, and Jaquki (beekeeping 96) chased codex-and-candle debts instead of the comb lying full at the Swarm-Elm 3h off; 147 crafts went mostly to goods already held. dearest_goods (a thief told goods pay more) ended even. Does a line saying what is wanted and held by nobody pays best turn makers and gatherers to the valley's lacks?",
+    "add": "What your people's works, wagons and orders ask for and nobody holds pays best: make or fetch that before more of what is plenty."
   }
 ]
