@@ -389,10 +389,16 @@ fn interest(dir: &Path, world: &World, session: u64, events: &[Event]) -> (Strin
     let v = json!({
         "betrayals": betrayals.len(), "schemes": schemes.len(), "deceit": count(DECEIT), "politics": count(POLITICS),
         "coop_across": coop_across, "new": new.len(), "signatures": now,
+        "recognised": count(&["recognise"]),
     });
     let mut s = String::new();
     let _ = writeln!(s, "- Betrayals of one's own {}, schemes (prepare, then strike within 2 days) {}, deceit {}, politics {}, deals and meetings across peoples {}, new between peoples (not in the {back} sessions before) {}.",
         betrayals.len(), schemes.len(), count(DECEIT), count(POLITICS), coop_across, new.len());
+    // Stolen named works and relics their owners knew on sight (actions::recognise).
+    let known = |key: &str| events.iter().filter(|e| e.kind == "recognise" && e.data[key] == true).count();
+    if count(&["recognise"]) > 0 {
+        let _ = writeln!(s, "- Loot recognised {} (on the thief {}, in their people's store {}, on another's back {}).", count(&["recognise"]), known("thief") - known("store"), known("store"), count(&["recognise"]) - known("thief"));
+    }
     for b in betrayals.iter().take(5) {
         let _ = writeln!(s, "- Betrayal: {b}");
     }

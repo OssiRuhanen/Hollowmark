@@ -1275,6 +1275,19 @@ pub struct Clue {
     /// took from Mara Quill what she had taken from Ashford, and the Library was paid for it).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub hot: Bag,
+    /// It took named works or relics, which their owners know on sight: it stands a month, not a week.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub marked: bool,
+    /// Of the robbed, those who saw its marked goods on another than the thief: they know where they are, not who took them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub eyed: Vec<String>,
+}
+
+impl Clue {
+    /// The tick its trail goes cold.
+    pub fn until(&self) -> u64 {
+        self.tick + if self.marked { 30 } else { crate::actions::CLUE_DAYS } * 24
+    }
 }
 
 /// A theft the robbed people (`from`) proved against one of another people's folk (`against`): a

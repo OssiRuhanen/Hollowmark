@@ -469,6 +469,7 @@ impl<'a> Sim<'a> {
         }
         self.contracts();
         actions::settle_orders(&mut self.world, self.content, &mut self.log);
+        actions::recognise(&mut self.world, self.content, &mut self.log);
         self.caravan();
         self.tills();
         self.springs();

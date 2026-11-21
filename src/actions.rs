@@ -12170,7 +12170,7 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     }
     // Unseen is not untraceable here either: masked companies emptied Ashford's store 46 times
     // (sessions 1600-1643, 7,462 coins in 1643 alone) and its folk had nothing to investigate.
-    world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
+    world.clues.retain(|k| tick < k.until());
     if !world.places[&here].lawless && !all.is_empty() {
         let the = if fname.starts_with("The ") { "" } else { "the " };
         let hot = stolen_back(world, Some(&fid), "", &all);
@@ -12745,7 +12745,7 @@ pub fn alarms<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<(&'
     }
     let near = world.neighbors(&c.place, &c.id);
     let mut out: Vec<(&Character, String, String)> = vec![];
-    for k in world.clues.iter().filter(|k| !k.poison && !k.items.is_empty() && k.people == c.faction && k.thief != c.id && world.tick < k.tick + CLUE_DAYS * 24 && !k.solved_by.contains(&c.id)) {
+    for k in world.clues.iter().filter(|k| !k.poison && !k.items.is_empty() && k.people == c.faction && k.thief != c.id && world.tick < k.until() && !k.solved_by.contains(&c.id)) {
         let Some(by) = k.solved_by.iter().filter(|s| !k.masked.contains(s)).filter_map(|s| world.characters.get(s)).find(|o| o.faction == c.faction) else { continue };
         let Some(t) = world.characters.get(&k.thief).filter(|t| t.alive && t.gaoled <= world.tick && !in_sanctuary(t) && (t.place == c.place || near.contains(&t.place))) else { continue };
         if !out.iter().any(|a| a.0.id == t.id) {
@@ -12767,7 +12767,100 @@ fn clue(world: &mut World, k: Clue) {
 
 /// Goods one took unseen this week (their clue stands) are hot.
 pub fn hot(world: &World, cid: &str, item: &str) -> u32 {
-    world.clues.iter().filter(|k| k.thief == cid && !k.poison && k.let_in.is_empty() && world.tick < k.tick + CLUE_DAYS * 24).map(|k| k.items.get(item).copied().unwrap_or(0)).sum()
+    world.clues.iter().filter(|k| k.thief == cid && !k.poison && k.let_in.is_empty() && world.tick < k.until()).map(|k| k.items.get(item).copied().unwrap_or(0)).sum()
+}
+
+/// Named works and relics: their owners know them on sight.
+pub fn marked(content: &Content, item: &str) -> bool {
+    item.contains('@') || content.items.get(item).is_some_and(|d| d.renown > 0)
+}
+
+/// Each hour, stolen named works and relics are known by their owners' eyes: the robbed (their
+/// people, or the one robbed) awake where the thief carries them, or at the thief's people's home
+/// where they lie in its store and the robbed stand in its inner circle, work out the theft. Seen
+/// on another's back, the robbed learn who carries them, not who stole them. Handyman Pete carried Second-hand Mikey's masterwork litter about Bloodbriar beside him and
+/// nothing came of it, and the Pact's relics went Pact-Library-Pact by three masked thefts, each
+/// unseen (session 1778).
+pub fn recognise(world: &mut World, content: &Content, log: &mut Log) {
+    let tick = world.tick;
+    for i in 0..world.clues.len() {
+        let k = &world.clues[i];
+        // A thief who walks off at once is away before anyone looks twice.
+        if k.poison || !k.let_in.is_empty() || tick >= k.until() || tick < k.tick + 2 {
+            continue;
+        }
+        let marks: Vec<String> = k.items.keys().filter(|m| marked(content, m) && !k.hot.contains_key(*m)).cloned().collect();
+        if marks.is_empty() {
+            continue;
+        }
+        world.clues[i].marked = true;
+        let k = &world.clues[i];
+        let (thief, victim, day) = (k.thief.clone(), k.victim.clone(), day_of(k.tick));
+        let owner = |o: &Character| o.id != thief && o.alive && !o.asleep && !travelling(o) && !k.solved_by.contains(&o.id) && (!k.people.is_empty() && o.faction == k.people || robbed(world, o, k));
+        let names = |held: &Bag| marks.iter().filter(|m| held.get(*m).is_some_and(|n| *n > 0)).map(|m| content.item_name(m)).collect::<Vec<_>>().join(", ");
+        // (who saw, who holds, the store they lie in or none for a back, what). Goods back with
+        // the one robbed, or a people's back among its folk, are no one's to find.
+        let mut found: Vec<(String, String, Option<String>, String)> = vec![];
+        for h in world.characters.values().filter(|h| h.alive && !travelling(h) && h.name != victim && !(victim.ends_with("stockpile") && h.faction == k.people)) {
+            let what = names(&h.inventory);
+            if !what.is_empty() {
+                // One who saw them on another than the thief sees them so once; past four who
+                // know, word goes by the alarm, not by more eyes.
+                let known = if h.id == thief { k.solved_by.len() } else { k.eyed.len() };
+                found.extend(present(world, &h.id).into_iter().filter(|o| known < 4 && owner(o) && (h.id == thief || !k.eyed.contains(&o.id))).map(|o| (o.id.clone(), h.id.clone(), None, what.clone())));
+            }
+        }
+        if let Some(f) = world.characters.get(&thief).filter(|t| t.alive && t.faction != k.people).and_then(|t| world.factions.get(&t.faction)) {
+            let kept = names(&f.stockpile);
+            if !kept.is_empty() {
+                for o in world.characters.values().filter(|o| o.place == f.home && owner(o) && world.trust(&o.id, &world.characters[&thief].faction) >= INNER) {
+                    if !found.iter().any(|x| x.0 == o.id) {
+                        found.push((o.id.clone(), thief.clone(), Some(f.name.clone()), kept.clone()));
+                    }
+                }
+            }
+        }
+        // Those who saw the same, alike (a mask or a face), are told as one.
+        let mut groups: Vec<(String, Option<String>, Option<String>, String, Vec<String>)> = vec![];
+        for (o, h, store, what) in found {
+            let mask = world.masked(&world.characters[&o], &world.characters[&h]).map(|g| g.name.clone());
+            match groups.iter_mut().find(|g| g.0 == h && g.1 == store && g.2 == mask) {
+                Some(g) => g.4.push(o),
+                None => groups.push((h, store, mask, what, vec![o])),
+            }
+        }
+        for (h, store, mask, what, seers) in groups {
+            let here = world.characters[&seers[0]].place.clone();
+            let hn = mask.clone().unwrap_or_else(|| world.true_name(&h));
+            let on = seers.iter().map(|o| world.true_name(o)).collect::<Vec<_>>().join(", ");
+            let know = if seers.len() == 1 { "knows" } else { "know" };
+            let seen = store.as_ref().map_or(format!("on {hn}'s back"), |s| format!("in {s}'s store"));
+            let k = &mut world.clues[i];
+            let caught = h == thief;
+            for o in &seers {
+                if caught {
+                    k.solved_by.push(o.clone());
+                    if mask.is_some() {
+                        k.masked.push(o.clone());
+                    }
+                } else {
+                    k.eyed.push(o.clone());
+                }
+            }
+            let (theirs, mine, text) = if caught {
+                let mine = store.as_ref().map_or("on my back".to_string(), |s| format!("in {s}'s store"));
+                (format!("{hn} stole {what} from {victim} on Day {day}: I saw it {seen}."), format!("{on} {know} {what}, which I took from {victim} on Day {day}: they saw it {mine}."), format!("{on} {know} {what} {seen}, stolen from {victim} on Day {day}: {hn} is the thief."))
+            } else {
+                (format!("{hn} carries {what}, stolen from {victim} on Day {day}; who stole it I do not know."), format!("{on} {know} {what} I carry: stolen from {victim} on Day {day}."), format!("{on} {know} {what} {seen}: stolen from {victim} on Day {day}."))
+            };
+            for o in &seers {
+                world.characters.get_mut(o).unwrap().mind.knowledge.push(theirs.clone());
+            }
+            world.characters.get_mut(&h).unwrap().mind.knowledge.push(mine);
+            let actors: Vec<&str> = seers.iter().map(String::as_str).chain([h.as_str()]).collect();
+            log.push_data(tick, "recognise", Some(&here), &actors, text, json!({"store": store.is_some(), "thief": caught}));
+        }
+    }
 }
 
 /// Of goods taken from `from`'s pack or a people's store, those its holders had themselves stolen
@@ -12803,7 +12896,7 @@ pub fn fence(world: &mut World, content: &Content, cid: &str, hot: &Bag, paid: u
     let seen: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
     let masks: Vec<String> = seen.iter().filter(|s| world.masked(&world.characters[*s], &world.characters[cid]).is_some()).cloned().collect();
     let mut victims: Vec<String> = Vec::new();
-    for k in world.clues.iter_mut().filter(|k| k.thief == cid && !k.poison && tick < k.tick + CLUE_DAYS * 24 && hot.keys().any(|i| k.items.contains_key(i))) {
+    for k in world.clues.iter_mut().filter(|k| k.thief == cid && !k.poison && tick < k.until() && hot.keys().any(|i| k.items.contains_key(i))) {
         if !victims.contains(&k.victim) {
             victims.push(k.victim.clone());
         }
@@ -13565,7 +13658,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         }
     }
     // Unseen is not untraceable: whoever investigates here within a week may work it out.
-    world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
+    world.clues.retain(|k| tick < k.until());
     if !world.places[&here].lawless {
         let people = victim_faction.clone().or_else(|| world.characters.get(from).map(|v| v.faction.clone())).unwrap_or_default();
         let hot = stolen_back(world, victim_faction.as_deref(), from, items);
@@ -14031,7 +14124,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     }
     crate::mood::feel(world, content, &owner, "anger", 50.0, "", format!("their home robbed of {}", bag_text_coins(content, &items)), log);
     log.push(tick, "steal", None, &[cid], format!("{} quietly takes {} from {victim}{disarmed}, unseen.", c.name, bag_text_coins(content, &items)));
-    world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
+    world.clues.retain(|k| tick < k.until());
     if !world.places[&here].lawless {
         let people = world.characters.get(&owner).map(|o| o.faction.clone()).unwrap_or_default();
         clue(world, Clue { tick, place: here, thief: cid.to_string(), victim, items, poison: false, solved_by: vec![], people, ..Default::default() });
@@ -14328,7 +14421,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     if rite.cry {
         let heard: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.faction == c.faction).map(|o| o.id.clone()).chain([cid.to_string()]).collect();
         let mut named = vec![];
-        for k in world.clues.iter_mut().filter(|k| !k.poison && k.place == c.place && tick < k.tick + CLUE_DAYS * 24) {
+        for k in world.clues.iter_mut().filter(|k| !k.poison && k.place == c.place && tick < k.until()) {
             let Some(t) = world.characters.get(&k.thief).filter(|t| t.faction != c.faction) else { continue };
             let found = format!("{} stole the {} taken from {} at {}", t.name, bag_text_coins(content, &k.items), k.victim, clock(k.tick));
             for g in &heard {
@@ -14469,7 +14562,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         return Ok(());
     }
     // Unseen, it leaves dregs in the food that a tracing glass can read within a week.
-    world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
+    world.clues.retain(|k| tick < k.until());
     if !world.places[&here].lawless {
         world.clues.push(Clue { tick, place: here.clone(), thief: cid.to_string(), victim: victim.clone(), items: Bag::from([(dose.clone(), 1)]), poison: true, solved_by: vec![], people: String::new(), ..Default::default() });
     }
@@ -17240,7 +17333,7 @@ fn robbed_here(world: &World, c: &Character) -> bool {
 }
 
 fn traceable(world: &World, case: bool, far: bool, c: &Character, k: &Clue) -> bool {
-    (case || !k.poison) && !k.items.is_empty() && (k.place == c.place || far && robbed(world, c, k)) && k.thief != c.id && world.characters.contains_key(&k.thief) && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24
+    (case || !k.poison) && !k.items.is_empty() && (k.place == c.place || far && robbed(world, c, k)) && k.thief != c.id && world.characters.contains_key(&k.thief) && !k.solved_by.contains(&c.id) && world.tick < k.until()
 }
 
 /// What a person may do about orders: order goods, fill one they carry the goods for, call one off.
