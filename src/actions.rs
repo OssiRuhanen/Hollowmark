@@ -4968,6 +4968,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "build" if ch.template["building"] == "" => means(&["build", "foundation"]),
         _ => true,
     });
+    crate::mood::first(world, content, c, &mut out);
     for ch in &mut out {
         ch.label = veil(world, c, &ch.label);
     }
@@ -17118,6 +17119,20 @@ mod tests {
         }
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Rule (trial, Nov 21 2026): the angry see first what they can do to the one they are angry with
+    // here; of 110 angers at someone in sessions 1740-1749 a handful came to a deed.
+    #[test]
+    fn anger_puts_its_target_first() {
+        let (mut w, c) = world();
+        let mut raivo = w.characters["edda"].clone();
+        (raivo.id, raivo.name) = ("raivo".into(), "Raivo Marko".into());
+        w.characters.insert("raivo".into(), raivo);
+        w.characters.get_mut("edda").unwrap().mood = Some(crate::state::Mood { kind: "anger".into(), strength: 60.0, cause: "robbed".into(), target: "raivo".into(), tick: w.tick });
+        let first = &choices(&w, &c, "edda")[0];
+        assert!(first.label.contains("raivo") || first.label.contains("Raivo"), "{}", first.label);
+        assert!(crate::view::day_prompt(&w, &c, &w.characters["edda"], &choices(&w, &c, "edda")).contains("Raivo Marko is here. While it lasts"));
     }
 
     // Bug (the bug hunt, Nov 20 2026): a buy "from" the market went to Raivo Marko, two letters off, and a

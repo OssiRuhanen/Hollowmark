@@ -1010,7 +1010,7 @@ fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
 /// `all_skills`: the night sees every skill; the day and talk only one's trades and best few.
 pub fn status_block(world: &World, content: &Content, c: &Character, all_skills: bool) -> String {
     let mut s = flaw_lines(world, content, c);
-    s.push_str(&crate::mood::line(world, content, c));
+    s.push_str(&crate::mood::line(world, content, c, &[]));
     if let Some(w) = world.characters.get(&c.spouse) {
         let fate = if !w.alive && w.faction != c.faction { " (fallen; while none of their people lives you speak for it)" } else if !w.alive { " (fallen)" } else if w.faction != c.faction { " (if your people dies out, theirs inherits all it held, and yours theirs; while none of yours lives they speak for it)" } else { "" };
         let _ = writeln!(s, "You are wed to {}{}{fate}.", w.name, if c.wed_secret { " in secret" } else { "" });
@@ -2897,6 +2897,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // The flaw and virtue are the night's and talk's; by day only how they hold one now (variant
     // no_flaw_text won, with others 26.6% vs 24.1%, failed 7.7% vs 8.7%, 5% shorter, session 1457).
     let you: String = status_block(world, content, c, false).lines().filter(|l| !l.starts_with("Your virtue (") && !l.starts_with("Your flaw: ")).map(|l| format!("{l}\n")).collect();
+    // By day the mood line points at the options that answer it.
+    let you = you.replacen(&crate::mood::line(world, content, c, &[]), &crate::mood::line(world, content, c, choices), 1);
     let _ = writeln!(s, "\n== YOU ==\n{you}");
     // What decides the next step sits right above the options: models weigh
     // the end of a prompt most.

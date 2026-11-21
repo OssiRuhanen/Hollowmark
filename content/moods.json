@@ -3,6 +3,7 @@
     "felt": "furious with",
     "alone": "furious",
     "effect": "you strike them harder (+2 hit and harm) and raid their people harder (+8)",
+    "effect_alone": "you strike harder in any fight (+2 hit and harm), but who wronged you is unknown to you",
     "might": 2,
     "raid": 8,
     "spreads": true
@@ -11,6 +12,7 @@
     "felt": "afraid of",
     "alone": "afraid",
     "effect": "you run from fights more easily, but strike them worse (-2) and raid their people worse (-8)",
+    "effect_alone": "you run from fights more easily, but strike worse in any (-2)",
     "might": -2,
     "raid": -8,
     "flee": 0.2,

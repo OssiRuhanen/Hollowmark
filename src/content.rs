@@ -1391,6 +1391,9 @@ pub struct MoodDef {
     /// What it does to one, told with it.
     #[serde(default)]
     pub effect: String,
+    /// What it does when it has no one to point at (an unseen thief), if not `effect`.
+    #[serde(default)]
+    pub effect_alone: String,
     /// Added to hit and harm in a fight.
     #[serde(default)]
     pub might: i32,

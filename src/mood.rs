@@ -5,7 +5,8 @@
 use crate::combat::Fighter;
 use crate::content::{Content, MoodDef};
 use crate::events::Log;
-use crate::state::{Character, Mood, World};
+use crate::actions::Choice;
+use crate::state::{Character, Deal, Mood, World};
 use std::fmt::Write;
 
 /// Strength at which a mood is felt in play (its effects hold).
@@ -73,13 +74,74 @@ fn words(world: &World, content: &Content, m: &Mood) -> String {
     format!("{} {who}", d.felt)
 }
 
-/// The one line one sees of one's mood (day, talk and night).
-pub fn line(world: &World, content: &Content, c: &Character) -> String {
+/// The one line one sees of one's mood (day, talk and night), with what one knows of its target now.
+/// By day (`choices` given) it points at the options that answer it. Of 110 angers at someone in
+/// sessions 1740-1749 a handful came to a deed: the line told neither where the target was nor what
+/// they still owed, and the robbed who knew no thief were told to "strike them" (Stellari, Day 6871).
+pub fn line(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
     let Some(m) = c.mood.as_ref().filter(|m| m.strength >= GONE) else { return String::new() };
     let Some(d) = content.moods.get(&m.kind) else { return String::new() };
     let how = if m.strength >= 70.0 { "deeply " } else if m.strength < FELT { "faintly " } else { "" };
-    let effect = if m.strength >= FELT && !d.effect.is_empty() { format!(" While it lasts {}.", d.effect) } else { String::new() };
-    format!("You are {how}{}: {}, Day {}.{effect}\n", words(world, content, m), m.cause, crate::state::day_of(m.tick))
+    let said = if m.target.is_empty() && !d.effect_alone.is_empty() { &d.effect_alone } else { &d.effect };
+    let effect = if m.strength >= FELT && !said.is_empty() { format!(" While it lasts {said}.") } else { String::new() };
+    let mut s = format!("You are {how}{}: {}, Day {}.{}{effect}", words(world, content, m), m.cause, crate::state::day_of(m.tick), known(world, content, c, m));
+    let first = choices.first().filter(|ch| hostile(content, c).is_some() && leads(world, c, m, ch));
+    if first.is_some() && m.target.is_empty() {
+        s.push_str(" Finding them out is listed first below.");
+    } else if first.is_some() {
+        s.push_str(" What you can do to them here is listed first below.");
+    }
+    s.push('\n');
+    s
+}
+
+/// Where its target is as far as one knows, and what they still owe one.
+fn known(world: &World, content: &Content, c: &Character, m: &Mood) -> String {
+    if let Some(f) = world.factions.get(&m.target).filter(|f| !f.home.is_empty()) {
+        return format!(" Their home is {}.", world.place_name(&f.home));
+    }
+    let Some(t) = world.characters.get(&m.target).filter(|t| t.alive) else { return String::new() };
+    let at = if t.place == c.place && world.masked(c, t).is_none() {
+        "is here".to_string()
+    } else if let Some(x) = c.sighted.get(&t.id) {
+        format!("was last seen at {} on Day {}", world.place_name(&x.place), crate::state::day_of(x.tick))
+    } else {
+        "is where you do not know".to_string()
+    };
+    let owed: Vec<String> = world.contracts.iter().filter(|k| k.debtor == t.id && k.creditor == c.id && matches!(k.status, Deal::Open | Deal::Broken))
+        .map(|k| crate::actions::bag_text_coins(content, &k.owed)).collect();
+    let owes = if owed.is_empty() { String::new() } else { format!(" and still owes you {}", owed.join(", ")) };
+    format!(" {} {at}{owes}.", t.name)
+}
+
+/// One's felt mood that turns one against its target (anger), if any.
+fn hostile<'a>(content: &'a Content, c: &'a Character) -> Option<&'a Mood> {
+    felt(content, c).filter(|(d, _)| d.might > 0).map(|(_, m)| m)
+}
+
+/// Does this option answer the mood: a demand, theft, blow, arrest or scheme naming its target or
+/// one of their people standing here, or, with no one to blame, finding a thief out.
+fn leads(world: &World, c: &Character, m: &Mood, ch: &Choice) -> bool {
+    let verb = ch.template["verb"].as_str().unwrap_or("");
+    if m.target.is_empty() {
+        return matches!(verb, "investigate" | "pry");
+    }
+    const ANSWERS: [&str; 18] = ["talk", "steal", "attack", "backstab", "poison", "fetter", "brand", "arrest", "alarm", "raid", "waylay", "raze", "arson", "spy", "pry", "rumor", "bounty", "band"];
+    if !ANSWERS.contains(&verb) {
+        return false;
+    }
+    let ids: Vec<&str> = world.characters.values().filter(|o| o.alive && o.place == c.place && (o.id == m.target || o.faction == m.target) && world.masked(c, o).is_none())
+        .map(|o| o.id.as_str()).chain(world.factions.get(&m.target).map(|_| m.target.as_str())).collect();
+    ch.label.split(|x: char| !(x.is_alphanumeric() || x == '_')).any(|w| ids.contains(&w))
+        || ch.template.as_object().is_some_and(|o| o.values().any(|v| v.as_str().is_some_and(|v| ids.contains(&v))))
+}
+
+/// The angry see first what answers their anger: the options naming its target here, or, with no
+/// one to blame, those that find a thief out. Nothing is added or taken away.
+pub fn first(world: &World, content: &Content, c: &Character, out: &mut [Choice]) {
+    if let Some(m) = hostile(content, c) {
+        out.sort_by_key(|ch| !leads(world, c, m, ch));
+    }
 }
 
 /// The night: the strong moods of one's own people standing here, that a people's anger may grow into a raid.
