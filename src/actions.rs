@@ -4738,7 +4738,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }).collect();
     if c.coins >= BOUNTY_MIN && !foes.is_empty() {
         out.push(Choice {
-            label: format!("set a bounty on a foe's head ({}): coins from your purse for whoever kills them in a fight; at {} on one head a bounty hunter rides in after them", foes.join("; "), crate::creatures::HUNTED),
+            label: format!("set a bounty on a foe's head ({}): {BOUNTY_MIN}-{} coins from your purse for whoever kills them in a fight; at {} on one head a bounty hunter rides in after them", foes.join("; "), c.coins, crate::creatures::HUNTED),
             template: json!({"verb":"bounty","target":"","coins":BOUNTY_MIN}),
             args: "target, coins",
         });
@@ -8273,7 +8273,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 start(world, cid, Action::Bounty { target, coins }, "crying a price".into(), 1, why, Bag::new());
                 return Ok(());
             }
-            if coins < BOUNTY_MIN || coins > c.coins {
+            // Beard (108 coins) set 1350 on Corvin and Mikey (373) set 1500, the price the label says
+            // brings a hunter, and were told "at least 100 (you have 108)" (session 1764, 3 of 5
+            // bounty failures): more than the purse puts up the whole purse.
+            let coins = coins.min(c.coins);
+            if coins < BOUNTY_MIN {
                 return Err(format!("a bounty takes at least {BOUNTY_MIN} coins from your purse (you have {})", c.coins));
             }
             world.characters.get_mut(cid).unwrap().coins -= coins;
@@ -10651,7 +10655,8 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 Some(t) if t.alive && t.faction != c.faction && !crate::wyrm::is(t) => {}
                 _ => return Err(format!("{}; a bounty is set on a living outsider (to: their id)", not_here(world, cid, &to))),
             }
-            if coins < BOUNTY_MIN || coins > f.treasury {
+            let coins = coins.min(f.treasury);
+            if coins < BOUNTY_MIN {
                 return Err(format!("a bounty takes {BOUNTY_MIN}-{} coins from the treasury (a price of {} draws a bounty hunter)", f.treasury, crate::creatures::HUNTED));
             }
             Motion::Bounty { target: to, coins }
