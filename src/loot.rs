@@ -696,6 +696,16 @@ fn fallen_lines(world: &World, content: &Content, c: &Character, night: bool) ->
         if f.left > 0 && (night || f.place == c.place) {
             let far = world.route(&c.place, &f.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
             let _ = writeln!(s, "{} of {} lie at {}{far} until {}, when they die: one standing there awake, of any people, lifts one onto each casualty litter they carry; {pays}.", f.left, d.called, world.place_name(&f.place), clock(f.until));
+        } else if f.left > 0 && !f.borne.contains_key(&c.id) {
+            // By day, to who has a litter in pack or home store and can still reach them: the night named
+            // them to all, and in 20 sessions only Iven Sable bore any; Aurelia, two litters in her pack
+            // at Isola, slept while the wrecked sailors died at the Saltglass Shallows (session 1774).
+            let stored = world.factions.get(&c.faction).is_some_and(|p| p.home == c.place && p.stockpile.get("litter").is_some_and(|n| *n > 0));
+            let reach = world.route(&c.place, &f.place, &c.id).filter(|(h, _)| world.tick + h < f.until);
+            if let Some((h, _)) = reach.filter(|_| stored || litters(c, content) > 0) {
+                let take = if litters(c, content) > 0 { "with the litter you carry" } else { "with a litter from your store" };
+                let _ = writeln!(s, "{} of {} lie at {} ({h}h from you) until {}, when they die: go there {take}; {pays}.", f.left, d.called, world.place_name(&f.place), clock(f.until));
+            }
         }
         if let Some(n) = f.borne.get(&c.id) {
             let _ = writeln!(s, "You bear {n} of {} on your litter: {pays}.", d.called);
