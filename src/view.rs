@@ -4088,7 +4088,15 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let v = actions::build_view(world, content, &c.faction);
         let made: Vec<String> = v["paths"].as_array().into_iter().flatten().filter(|p| p["suited"] == true).map(|p| {
             let next = p["next"].as_array().and_then(|n| n.first()).and_then(|n| n.as_str()).map_or(String::new(), |n| format!(", next opens {n}"));
-            format!("{} (rank {}{next}; its {} at level {})", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"])
+            // The hall's cost and how many of its levels reach the next opening: the League stood at sea
+            // 14, one admiralty short of the oared galley its explorer's path wanted, and no hall but the
+            // Pact's ever rose, the night naming neither (uptake wake 1763).
+            let gap = p["next_rank"].as_u64().zip(p["rank"].as_u64()).map_or(String::new(), |(n, r)| {
+                let gap = n - r;
+                let n = if gap == 1 { "its next level opens it".to_string() } else { format!("{gap} more levels open it") };
+                format!(": {n}, the next for {}", p["next_cost"].as_str().unwrap_or(""))
+            });
+            format!("{} (rank {}{next}; its {} at level {}{gap})", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"])
         }).collect();
         if !made.is_empty() {
             let _ = writeln!(s, "Your folk's trades are made for the paths of {}: each kind of a path's buildings adds its level to the rank, its hall rises without end, and work at its skills goes faster at home as it rises.", made.join(" and "));

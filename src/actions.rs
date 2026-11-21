@@ -3504,7 +3504,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
             });
         let r = rank as f32;
         json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost),
-            "open": open, "next": next, "great": great, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
+            "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
     }).collect();
     let mut rows: Vec<(i32, serde_json::Value)> = vec![];
     for (bid, d) in &content.buildings {
