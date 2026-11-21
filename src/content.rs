@@ -1967,7 +1967,11 @@ pub struct LootDef {
     pub fallen: Vec<FallenDef>,
 }
 
-/// The wounded of a far skirmish (loot.rs): left at a place for `days`, paid for at an infirmary.
+fn far_wounded() -> String {
+    "the far lord's wounded".into()
+}
+
+/// The wounded of a far skirmish or a wreck (loot.rs): left at a place for `days`, paid for at an infirmary.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct FallenDef {
     pub id: String,
@@ -1978,6 +1982,12 @@ pub struct FallenDef {
     pub pay: (u32, u32),
     pub gives: String,
     pub days: u64,
+    /// Who they are, in the lines and rescue news ("the far lord's wounded").
+    #[serde(default = "far_wounded")]
+    pub called: String,
+    /// Place kinds they may lie at (empty: any).
+    #[serde(default)]
+    pub kinds: Vec<String>,
     /// Told at dawn: {n}, {place}, {when}, {pay}, {gives}; when the last unborne die: {place}.
     pub news: String,
     pub gone: String,

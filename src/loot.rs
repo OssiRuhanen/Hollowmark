@@ -208,7 +208,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         if !world.tourneys.is_empty() || !rng.gen_bool(d.chance.clamp(0.0, 1.0)) {
             continue;
         }
-        let Some(place) = fair_place(world, &mut rng, 0, false) else { continue };
+        let Some(place) = fair_place(world, &mut rng, 0, false, &[]) else { continue };
         // Noon two days on (the day's 00:00 now): at 06:00 the lists stood among sleepers, two of three empty.
         let at = tick + SIGHTED + 12;
         let purse = between(&mut rng, d.purse);
@@ -221,7 +221,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         // Somewhere near fair to every home, wild things or not: the skirmish was not fought for the valley's sake.
-        let Some(place) = fair_place(world, &mut rng, 12, true) else { continue };
+        let Some(place) = fair_place(world, &mut rng, 12, true, &d.kinds) else { continue };
         let (n, pay, until) = (between(&mut rng, d.men), between(&mut rng, d.pay), tick + d.days * 24);
         let text = d.news.replace("{n}", &n.to_string()).replace("{place}", &world.place_name(&place)).replace("{when}", &clock(until)).replace("{pay}", &pay.to_string()).replace("{gives}", &content.item_name(&d.gives));
         log.push(tick, "world_event", Some(&place), &[], text);
@@ -277,10 +277,11 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
 
 /// A place where the farthest home is nearest, or within `slack` hours of it: at no home, no
 /// hidden place, and unless `wild`, none where a wild thing lurks (the tourney's lists).
-fn fair_place(world: &World, rng: &mut impl Rng, slack: u64, wild: bool) -> Option<String> {
+fn fair_place(world: &World, rng: &mut impl Rng, slack: u64, wild: bool, kinds: &[String]) -> Option<String> {
     let homes = peopled_homes(world);
     let ways: Vec<_> = homes.iter().map(|(f, h)| world.distances(h, f)).collect();
-    let free = |p: &String| !homes.iter().any(|(_, h)| h == p) && !world.places[p].hidden && (wild || !world.creatures.iter().any(|m| m.faction.is_none() && &m.place == p));
+    let free = |p: &String| !homes.iter().any(|(_, h)| h == p) && !world.places[p].hidden && (wild || !world.creatures.iter().any(|m| m.faction.is_none() && &m.place == p))
+        && (kinds.is_empty() || kinds.contains(&world.places[p].kind));
     let far = |p: &String| ways.iter().map(|w| w.get(p).copied().unwrap_or(u64::MAX)).max().unwrap_or(u64::MAX);
     let best = world.places.keys().filter(|p| free(p)).map(far).min().filter(|h| *h < u64::MAX)?;
     let fair: Vec<&String> = world.places.keys().filter(|p| free(p) && far(p) <= best + slack).collect();
@@ -578,7 +579,7 @@ fn rescue(world: &mut World, content: &Content, fi: usize, log: &mut Log) {
         f.left -= n;
         *f.borne.entry(cid.clone()).or_default() += n;
         let left = if f.left == 0 { "none is left lying there".to_string() } else { format!("{} still lie there", f.left) };
-        log.push(tick, "rescue", Some(&place), &[&cid], format!("{} lifts {n} of the far lord's wounded onto a litter at {}; {left}.", world.char_name(&cid), world.place_name(&place)));
+        log.push(tick, "rescue", Some(&place), &[&cid], format!("{} lifts {n} of {} onto a litter at {}; {left}.", world.char_name(&cid), d.called, world.place_name(&place)));
     }
     if world.fallen[fi].left > 0 && world.fallen[fi].until <= tick {
         world.fallen[fi].left = 0;
@@ -599,7 +600,7 @@ fn rescue(world: &mut World, content: &Content, fi: usize, log: &mut Log) {
         let c = world.characters.get_mut(&cid).unwrap();
         c.coins += pay;
         bag_add(&mut c.inventory, &d.gives, n);
-        let text = format!("{} bears {n} of the far lord's wounded into the infirmary at {at}; tended, they pay {pay} coins and give {n} {}.", c.name, content.item_name(&d.gives));
+        let text = format!("{} bears {n} of {} into the infirmary at {at}; tended, they pay {pay} coins and give {n} {}.", c.name, d.called, content.item_name(&d.gives));
         log.push_data(tick, "rescue", Some(&c.place.clone()), &[&cid], text, serde_json::json!({"coins": pay}));
     }
 }
@@ -690,10 +691,10 @@ fn fallen_lines(world: &World, content: &Content, c: &Character, night: bool) ->
         let pays = format!("at an infirmary ({}) each is tended and pays {} coins and {}", infirmary(world, content, c), f.pay, content.item_name(&d.gives));
         if f.left > 0 && (night || f.place == c.place) {
             let far = world.route(&c.place, &f.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
-            let _ = writeln!(s, "{} wounded men-at-arms of a far lord lie at {}{far} until {}, when they die: one standing there awake, of any people, lifts one onto each casualty litter they carry; {pays}.", f.left, world.place_name(&f.place), clock(f.until));
+            let _ = writeln!(s, "{} of {} lie at {}{far} until {}, when they die: one standing there awake, of any people, lifts one onto each casualty litter they carry; {pays}.", f.left, d.called, world.place_name(&f.place), clock(f.until));
         }
         if let Some(n) = f.borne.get(&c.id) {
-            let _ = writeln!(s, "You bear {n} of the far lord's wounded on your litter: {pays}.");
+            let _ = writeln!(s, "You bear {n} of {} on your litter: {pays}.", d.called);
         }
     }
     s

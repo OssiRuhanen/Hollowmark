@@ -31,7 +31,11 @@
   "fallen": [
     { "id": "march_wounded", "chance": 0.07, "men": [3, 8], "pay": [30, 80], "gives": "lance_bond", "days": 3,
       "news": "Crows circle {place} at dawn: a far lord's riders met reavers beyond the hills, fled through the valley, and left {n} of their wounded men-at-arms lying at {place}. They will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has from his lord {pay} coins for each and from the man himself {gives}: sworn at an inn, his sword serves the one who carried him.",
-      "gone": "The last of the far lord's wounded at {place} die where they lay, unborne, and the crows come down." }
+      "gone": "The last of the far lord's wounded at {place} die where they lay, unborne, and the crows come down." },
+    { "id": "wrecked_sailors", "chance": 0.05, "men": [2, 5], "pay": [20, 50], "gives": "sea_chart", "days": 2,
+      "called": "the wrecked sailors", "kinds": ["coast", "strand", "reef", "wreck"],
+      "news": "Gulls scream over {place} at dawn: a far merchant's carrack broke on the rocks in the night, and the sea has thrown {n} of her sailors up half-drowned and broken at {place}. They will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins from the sailor's sea-purse and {gives}: the charts of where corsairs sank their chests were the carrack's real cargo, and each saved man gives his.",
+      "gone": "The last of the wrecked sailors at {place} die on the shingle, unborne, and the tide takes them back." }
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,

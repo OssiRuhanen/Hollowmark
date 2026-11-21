@@ -864,6 +864,7 @@
   {
     "id": "scarce_first",
     "born": 1755,
+    "ended": "even: failed 6.5% vs plain 6.7%, idle 12.8% vs 13.4%, deeds 48.1% vs 48.3%, with others 30.9% vs 29.7% (all within 2), +1% longer, 3,148 decisions (session 1770)",
     "note": "Free (session 1755): every store in the valley held 0 honey and 0 beeswax while the Pact's wagons asked for 40 wax candles, the Library's for 5, its whispering gallery for 5 more, and Jaquki (beekeeping 96) chased codex-and-candle debts instead of the comb lying full at the Swarm-Elm 3h off; 147 crafts went mostly to goods already held. dearest_goods (a thief told goods pay more) ended even. Does a line saying what is wanted and held by nobody pays best turn makers and gatherers to the valley's lacks?",
     "add": "What your people's works, wagons and orders ask for and nobody holds pays best: make or fetch that before more of what is plenty."
   },
@@ -872,5 +873,11 @@
     "born": 1758,
     "show": ["glut_here"],
     "note": "A show (session 1758): the market option names only what the market pays for, so a glut is learned by failing: 'the market at The Obsidian Athenaeum holds 16 fish and pays nothing for more' was the session's top failure (3 of Vaelith's), and sales to glutted markets fail every session. One line under HERE, for one standing at a market: the goods they carry, or their people store there, that it is glutted with and will not buy. who_tips (who here would tip a show) ended even. Do sales fail less, and do goods go to folk, other markets or the fleets instead?"
+  },
+  {
+    "id": "circuit_moves_nothing",
+    "born": 1770,
+    "note": "Free (session 1770): 56 travel bounces (A->B->A), and eight Crimson Pact folk (Bob, Beard, Jack, Jaquki, Mikey, Nick, Pete, George) spent their goals on a 'stockpile-infirmary-stockpile recovery circuit' walked with willing companions and released within the hour, while 6 real wounded lay at The Ember Caldera and 4 died unborne; their course asks for casualty recovery. scarce_first (what nobody holds pays best) ended even. Does a line saying a walk that ends where it began changes nothing turn walkers to deeds where they arrive?",
+    "add": "A walk that ends where it began changes nothing: go only where you will do something, and do it there."
   }
 ]
