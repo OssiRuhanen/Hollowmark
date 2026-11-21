@@ -814,7 +814,7 @@ pub fn clauses_text(world: &World, content: &Content, c: &Clauses, them: &str, w
         parts.push(format!("{} coins a day asked of {them}", c.tribute));
     }
     if c.trade {
-        parts.push("no tax or toll on each other's people".to_string());
+        parts.push("no toll on each other's people".to_string());
     }
     if !c.cede.is_empty() {
         parts.push(format!("{we} give up {}", lands(&c.cede)));
@@ -1055,7 +1055,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Creed { text } => format!("make their creed: \"{text}\""),
         Motion::Aim { text, replaces: None } => format!("set the people an aim: \"{text}\""),
         Motion::Aim { text, replaces: Some(n) } => format!("rewrite aim {n} as: \"{text}\""),
-        Motion::Tax { rate } => format!("set the tax on every sale at home to {rate} coins in a hundred, for the treasury"),
+        Motion::Tax { rate } => format!("set the tax on every sale your folk make, anywhere, to {rate} coins in a hundred, for the treasury"),
         // Old motions of levies no longer kept (the tithe and the caravan duty, removed Nov 10 2026): a state may still hold one.
         Motion::Tithe { .. } | Motion::Duty { .. } => "set a levy no longer kept".to_string(),
         Motion::Lever { said, .. } => said.clone(),
@@ -7186,7 +7186,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let reckon = if c.haggled < day { (got * haggle(content, &c) / 100).min(world.caravan.purse) } else { 0 };
             world.caravan.purse -= reckon;
             got += reckon;
-            let tax = levy(world, &here, cid, got);
+            let tax = levy(world, cid, got);
             let seller = world.characters.get_mut(cid).unwrap();
             char_take(seller, &sold);
             seller.coins += got - tax.0;
@@ -7310,7 +7310,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let fake = false_coins(content, &c, cost);
             let name = st.name.clone();
             let faked = pass_false_coins(world, cid, Some(&from), &fake, log)?;
-            let mut tax = levy(world, &here, &from, cost - faked);
+            let mut tax = levy(world, &from, cost - faked);
             let rent = rent(world, content, &here, &from, cost - faked - tax.0);
             tax = (tax.0 + rent.0, tax.1 + &rent.1);
             if pack {
@@ -10277,28 +10277,20 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32, want
 }
 
 
-/// What a sale of `price` at `place` pays to the treasury of the people whose home it is, and
-/// how the sale's line says so: their council sets the share (Ashford's treasury filled only
-/// with coins its people stored and could not get back, Oct 25).
-/// The tax a sale at a people's home market brings its treasury.
-pub fn market_levy(world: &mut World, place: &str, seller: &str, price: u32) -> u32 {
-    levy(world, place, seller, price).0
-}
-
-fn levy(world: &mut World, place: &str, seller: &str, price: u32) -> (u32, String) {
-    let (mut taken, mut text) = (0, String::new());
+/// What a sale of `price` pays to the seller's own people's treasury, wherever it is made, and how
+/// the sale's line says so: their council sets the share. A people earned only from strangers at its
+/// market, so the Black Library, trading abroad, kept 0 coins at tax 10 while its folk held 23,300
+/// and gave 100-400 again and again to keep 95 buildings (session 1771).
+pub fn levy(world: &mut World, seller: &str, price: u32) -> (u32, String) {
     let fid = world.characters.get(seller).map(|c| c.faction.clone()).unwrap_or_default();
-    let free: Vec<String> = world.factions.keys().filter(|h| world.free_trade(&fid, h)).cloned().collect();
-    if let Some(f) = world.factions.iter_mut().find(|(h, f)| f.home == place && !free.contains(h)).map(|(_, f)| f) {
-        let rate = f.tax;
-        // Besieged, half the trade's share reaches the treasury.
-        taken = price * rate.min(100) / if f.besieged { 200 } else { 100 };
-        f.treasury += taken;
-        f.flow("tax", taken as i64);
-        if taken > 0 {
-            text = format!(", {taken} of them to the {} treasury", f.name);
-        }
-    }
+    let Some(f) = world.factions.get_mut(&fid) else {
+        return (0, String::new());
+    };
+    // Besieged, half the trade's share reaches the treasury.
+    let taken = price * f.tax.min(100) / if f.besieged { 200 } else { 100 };
+    f.treasury += taken;
+    f.flow("tax", taken as i64);
+    let text = if taken > 0 { format!(", {taken} of them to the {} treasury", f.name) } else { String::new() };
     (taken, text)
 }
 
@@ -15501,7 +15493,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && c.leader || world.rules(c)) {
         if f.governance == "despot" && f.home == c.place {
             out.push(Choice {
-                label: format!("declare war, offer peace, a treaty or an alliance, open or secret (their council answers), break an alliance or treaty, give or take back a pass (pass, to, or anyone for posted work; rule a building kind or a recipe and how many to commission), {}or set the tax on sales here (now {} in a hundred) or the toll each outsider pays on coming here or past your watch posts (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.toll, f.treasury),
+                label: format!("declare war, offer peace, a treaty or an alliance, open or secret (their council answers), break an alliance or treaty, give or take back a pass (pass, to, or anyone for posted work; rule a building kind or a recipe and how many to commission), {}or set the tax on your folk's sales anywhere (now {} in a hundred) or the toll each outsider pays on coming here or past your watch posts (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.toll, f.treasury),
                 template: json!({"verb":"propose","motion":"","faction":"","why":""}),
                 args: "motion (war|peace|ally|pact|treaty|break|guards|tax|toll), faction, why; peace, ally, pact (an alliance no other people hears of): coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); toll: coins (0-50)",
             });
@@ -23679,6 +23671,15 @@ mod tests {
         home_purse(&mut w, "edda", |w| begin(w, &c, "edda", buy, "", &mut log)).unwrap();
         assert_eq!((w.characters["edda"].coins, w.characters["edda"].chest[COINS]), (10, 30));
         assert_eq!((w.stalls["aldric"].till, w.factions["ashford"].treasury), (18, treasury + 2));
+        // Rule: the tax follows the seller's own people, not the market's (the Black Library kept 0
+        // coins at tax 10 trading abroad, session 1771): a stranger selling here pays their own.
+        let other = w.factions.keys().find(|k| *k != "ashford").unwrap().clone();
+        w.characters.get_mut("aldric").unwrap().faction = other.clone();
+        let theirs = w.factions[&other].treasury;
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let buy = Action::Buy { items: Bag::from([("bread".to_string(), 1)]), from: "aldric".into() };
+        home_purse(&mut w, "edda", |w| begin(w, &c, "edda", buy, "", &mut log)).unwrap();
+        assert_eq!((w.factions["ashford"].treasury, w.factions[&other].treasury), (treasury + 2, theirs + w.factions[&other].tax * 10 / 100));
     }
 
     // Bug: coins given to one's own people went into one's chest, so no member could fill the

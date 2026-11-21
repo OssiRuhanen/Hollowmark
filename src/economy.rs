@@ -279,7 +279,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     };
     // The levy on the sale is counted before buying with it: Jack, with no coin, sold for 24, bought
     // for 24 and paid 2 to the treasury, and his purse wrapped to 4294967294 (session 1392).
-    let tax = actions::market_levy(world, &here, cid, got);
+    let tax = actions::levy(world, cid, got).0;
     let (mut bought, mut paid) = (Bag::new(), 0u32);
     for (k, n) in buy {
         for _ in 0..*n {

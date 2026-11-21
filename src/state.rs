@@ -617,7 +617,7 @@ pub struct Faction {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub besieged: bool,
     pub treasury: u32,
-    /// The share in a hundred of every sale at their home that goes to the treasury; their council sets it.
+    /// The share in a hundred of every sale their folk make, anywhere, that goes to the treasury; their council sets it.
     #[serde(default = "default_tax")]
     pub tax: u32,
     /// Coins each outsider pays its treasury on coming into their home: the Brotherhood made it
@@ -730,7 +730,7 @@ pub enum Motion {
     Aim { text: String, #[serde(default)] replaces: Option<usize> },
     /// Write or rewrite their people's creed.
     Creed { text: String },
-    /// The share in a hundred of each sale at home that goes to the treasury.
+    /// The share in a hundred of each sale its folk make that goes to the treasury.
     Tax { rate: u32 },
     /// The share in a hundred of each sale its members make away from home.
     Tithe { rate: u32 },
@@ -4032,7 +4032,7 @@ impl World {
                     name: g.name.clone(),
                     home: g.home.clone(),
                     governance: g.governance.clone(),
-                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws, aims and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, the tax on sales at home, hiring guards, laws, aims, their creed, war and peace.".into() },
+                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws, aims and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, the tax on every sale its folk make, hiring guards, laws, aims, their creed, war and peace.".into() },
                     hostile: g.hostile.clone(),
                     allies: vec![],
                     kept: vec![],
