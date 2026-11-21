@@ -758,9 +758,15 @@ pub fn find_faction(world: &World, s: &str) -> String {
         return k.clone();
     }
     // Velora's peace motion "to": "Pact" failed twice as "not another faction" (session 1287):
-    // one word of a single people's name names it, unless it is someone's id.
+    // one word of a single people's name names it, unless it is someone's id. So do words around a
+    // stray letter: "c_crimson_pact", "c_t_crimson_pact", "c_pact" failed 24 gifts and thefts (ticks 150,000-165,000).
     let s = norm(s);
-    let word = |f: &crate::state::Faction| f.name.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).any(|w| w != "the" && w == s);
+    let want: Vec<&str> = s.split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() > 2 && !matches!(*w, "the" | "them")).collect();
+    let word = |f: &crate::state::Faction| {
+        let name = f.name.to_lowercase();
+        let words: Vec<&str> = name.split(|ch: char| !ch.is_alphanumeric()).collect();
+        !want.is_empty() && want.iter().all(|w| words.contains(w))
+    };
     let mut hits = world.factions.iter().filter(|(_, f)| word(f));
     match (hits.next(), hits.next()) {
         (Some((k, _)), None) if !world.characters.contains_key(&s) => k.clone(),
@@ -23924,6 +23930,16 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Steal { from: vid.clone(), items: Bag::from([("wheat".to_string(), 7)]) }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("wheat"), Some(&3));
         assert!(begin(&mut w, &c, "edda", Action::Steal { from: vid, items: Bag::from([("wheat".to_string(), 7)]) }, "", &mut log).is_err());
+    }
+
+    // Bug: "c_crimson_pact" and "c_pact" failed 24 gifts and thefts to the_crimson_pact (ticks 150,000-165,000).
+    #[test]
+    fn a_stray_letter_still_names_a_people() {
+        let (mut w, _) = world();
+        let fid = w.factions.keys().next().unwrap().clone();
+        w.factions.get_mut(&fid).unwrap().name = "The Crimson Pact".into();
+        assert_eq!(find_faction(&w, "c_t_crimson_pact"), fid);
+        assert_eq!(find_faction(&w, "c_pact"), fid);
     }
 
     // Rule: only a cloak hides a thief; iron tools do not.
