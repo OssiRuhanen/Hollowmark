@@ -3128,10 +3128,13 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     let spells: Vec<String> = content.spells.iter().filter(|(_, d)| actions::skill_level(c, &d.skill) >= d.min_skill).map(|(id, d)| {
         let n = d.reagents.iter().map(|(k, v)| hand.get(k).copied().unwrap_or(0) / (*v).max(1)).min().unwrap_or(0);
-        format!("{id} ({}; burns {}; {}): {}", if d.in_fight() { "in a fight" } else { "at anyone, anywhere" }, content.bag_text(&d.reagents), if n > 0 { format!("{n} to hand in pack and store") } else { "none to hand".into() }, d.note)
+        // Ilyra still cast 0 in 20 sessions (1747-1767): her people's 69 bones went to the dead's
+        // mouths and ossuaries, and "none to hand" never said what was short (uptake wake 1767).
+        let short: Vec<String> = d.reagents.iter().filter(|(k, v)| hand.get(*k).copied().unwrap_or(0) < **v).map(|(k, _)| content.item_name(k)).collect();
+        format!("{id} ({}; burns {}; {}): {}", if d.in_fight() { "in a fight" } else { "at anyone, anywhere" }, content.bag_text(&d.reagents), if n > 0 { format!("{n} to hand in pack and store") } else { format!("none to hand, short of {}", short.join(" and ")) }, d.note)
     }).collect();
     if !spells.is_empty() {
-        let _ = writeln!(s, "Spells you know: {}. Cast one at anyone in the valley by day (1h, unseen by them; at home it burns from your people's store too), or name a fight spell as you attack or join a fight (it burns from your pack). A hallowed thing carried, or devotion against your skill, may turn it.", spells.join("; "));
+        let _ = writeln!(s, "Spells you know: {}. Cast one at anyone in the valley by day (1h, unseen by them; at home it burns from your people's store too), or name a fight spell as you attack or join a fight (it burns from your pack). Grave-dust and grave gold fall from the slain dead (restless, risen, silted, unbound) and are bought from those who hold them. A hallowed thing carried, or devotion against your skill, may turn it.", spells.join("; "));
     }
     let _ = writeln!(s, "Recipes (inputs -> outputs; station) for your goals and study; your best skills: {}:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
     let mut other: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
