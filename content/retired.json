@@ -704,5 +704,8 @@
   "consecrated_earth": "grave_ash",
   "rebury_the_dead": "bless_grave_ash",
   "sanctus_bell": "knell_bell",
-  "ring_sanctus_bell": "cast_knell_bell"
+  "ring_sanctus_bell": "cast_knell_bell",
+  "toadstone_ring": "hartshorn",
+  "set_toadstone_ring": "distil_hartshorn",
+  "twist_silver_torc": "twist_gold_ring"
 }
