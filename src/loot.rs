@@ -246,6 +246,13 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         let best = if d.cove { 0 } else { best };
         let mut pool: Vec<&String> = d.wants.iter().filter(|k| content.items.contains_key(*k)).collect();
         pool.shuffle(&mut rng);
+        // One want at least is a good the valley holds (3 or more in packs and stores): the
+        // book-galley drew an astrolabe, codices and a black grimoire while the valley held 1, 1 and
+        // none, and its 30 cipher wheels inland, and bought nothing (session 1754).
+        let held = |k: &String| world.characters.values().filter_map(|c| c.inventory.get(k)).chain(world.factions.values().filter_map(|f| f.stockpile.get(k))).sum::<u32>() >= 3;
+        if let Some(i) = pool.iter().position(|k| held(k)) {
+            pool.swap(0, i);
+        }
         let (mut wants, mut prices) = (Bag::new(), Bag::new());
         for k in pool.into_iter().take(d.pick) {
             wants.insert(k.clone(), between(&mut rng, d.most));
