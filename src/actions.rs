@@ -7277,6 +7277,22 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // and a songbook cried from her pack, told 3 times her stall had no songbook (session 1062).
             // Each part is bought where it is.
             let has = |st: &Stall, k: &String| st.goods.contains_key(&stall_key(content, &st.goods, k));
+            // The menu names each good's seller, but Nick asked Mikey for his salve and Pete's water in
+            // one buy and Pete asked Mikey for Bob's cooked fish: told only what Mikey's shop held, 4 of
+            // session 1780's buys. A good the named seller lacks is bought where it is cried here, cheapest.
+            let elsewhere: Vec<(String, String)> = items.keys().filter(|k| !mine.iter().any(|(_, st, _)| has(st, k))).filter_map(|k| {
+                here_now.iter().filter(|(o, st, _)| *o != from && has(st, k))
+                    .min_by_key(|(_, st, _)| st.prices.get(&stall_key(content, &st.goods, k)).copied().unwrap_or(u32::MAX))
+                    .map(|(o, _, _)| (k.clone(), o.clone()))
+            }).collect();
+            if !elsewhere.is_empty() {
+                let mut rest = items.clone();
+                for (k, o) in elsewhere {
+                    let n = rest.remove(&k).unwrap_or(0);
+                    begin(world, content, cid, Action::Buy { items: Bag::from([(k, n)]), from: o }, why, log)?;
+                }
+                return if rest.is_empty() { Ok(()) } else { begin(world, content, cid, Action::Buy { items: rest, from }, why, log) };
+            }
             if !mine.iter().any(|(_, st, _)| items.keys().all(|k| has(st, k))) {
                 let (packed, rest): (Bag, Bag) = items.clone().into_iter().partition(|(k, _)| mine.iter().any(|(_, st, p)| *p && has(st, k)));
                 if !packed.is_empty() && !rest.is_empty() && mine.iter().any(|(_, st, p)| !*p && rest.keys().all(|k| has(st, k))) {
