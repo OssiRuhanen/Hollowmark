@@ -711,5 +711,9 @@
   "shuttle": "needles",
   "cut_shuttle": "carve_needles",
   "spider_cord": "fetters",
-  "spin_spider_cord": "forge_fetters"
+  "spin_spider_cord": "forge_fetters",
+  "troll_draught": "elixir",
+  "brew_troll_draught": "brew_elixir",
+  "smudge": "salve",
+  "bind_hedge_smudge": "brew_salve"
 }

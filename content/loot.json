@@ -35,7 +35,7 @@
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
-      "wants": ["mead", "ale", "wassail", "berserker_mead", "blackblood_ale", "troll_draught", "spider_silk", "fang_charm", "basilisk_tears", "drakefire_pot", "honeycomb", "cheese", "salt_fish", "candle", "salve", "grave_ash", "jerky"],
+      "wants": ["mead", "ale", "wassail", "berserker_mead", "blackblood_ale", "elixir", "spider_silk", "fang_charm", "basilisk_tears", "drakefire_pot", "honeycomb", "cheese", "salt_fish", "candle", "salve", "grave_ash", "jerky"],
       "pick": 3, "most": [8, 20], "times": [6, 14], "crew": [20, 40], "shore_pay": 8, "hold": {"coins": [200, 400], "spice": [6, 14], "silk": [3, 8]},
       "news": "Sails on the sea: a merchant fleet from far over the water is sighted, putting in at {place} on {comes} and lying until {until}, and its factors pay wild prices: {wants}. They buy from the pack of whoever stands there with it." },
     { "id": "famine_fleet", "chance": 0.08, "stays_days": 4,
@@ -59,7 +59,7 @@
       "pick": 3, "most": [10, 30], "times": [4, 8], "crew": [10, 20], "shore_pay": 6, "guard": 2, "hold": {"coins": [150, 300], "doctored_arrack": [4, 10], "spice": [4, 10]},
       "news": "A lugger with no flag at her mast is seen standing off {place}: free-traders out of the far ports, who run in by dark on {comes} and lie in the cove until {until}, paying hard silver and asking no questions for what no honest harbour lets aboard: {wants}. They buy from the pack of whoever stands there with it; a cove is no people's harbour, so no dues are taken, and whatever goes down the road to her goes past every thief in the valley." },
     { "id": "plague_galleys", "chance": 0.06, "stays_days": 3, "name": "physicians' galleys",
-      "wants": ["belladonna", "mirewort", "herbs", "salve", "smudge", "theriac", "elixir", "troll_draught", "mandrake", "hartshorn", "holy_water", "royal_jelly"],
+      "wants": ["belladonna", "mirewort", "herbs", "salve", "theriac", "elixir", "troll_blood", "mandrake", "hartshorn", "holy_water", "royal_jelly"],
       "pick": 3, "most": [10, 40], "times": [2, 5], "crew": [10, 20], "shore_pay": 4, "guard": 1, "hold": {"coins": [150, 350], "spice": [3, 8]},
       "news": "Galleys under a yellow flag are sighted, out of a port over the sea where a plague walks the streets, putting in at {place} on {comes} and lying until {until}; their physicians buy whatever eases fever, pain and the dying, belladonna and bitter worts among it: {wants}. They buy from the pack of whoever stands there with it, so the nightshade and mirewort heaped idle in a store, or a herbalist's salves, are coin at the quay, if they get down the road to it unrobbed." },
     { "id": "pilgrim_ships", "chance": 0.06, "stays_days": 3, "name": "pilgrim ships",
