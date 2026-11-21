@@ -227,10 +227,10 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         log.push(tick, "world_event", Some(&place), &[], text);
         world.fallen.push(Fallen { kind: d.id.clone(), place, left: n, until, pay, borne: Default::default() });
     }
-    let harbours: Vec<String> = peopled_homes(world).into_iter().map(|(_, h)| h).filter(|h| coast(world, h)).collect();
-    let gates: u32 = harbours.iter().map(|h| berths(world, content, h)).sum();
-    let best = harbours.iter().map(|h| berths(world, content, h)).max().unwrap_or(0);
-    let harbours: Vec<String> = harbours.into_iter().filter(|h| berths(world, content, h) == best).collect();
+    let ports: Vec<String> = peopled_homes(world).into_iter().map(|(_, h)| h).filter(|h| coast(world, h)).collect();
+    let gates: u32 = ports.iter().map(|h| berths(world, content, h)).sum();
+    let best = ports.iter().map(|h| berths(world, content, h)).max().unwrap_or(0);
+    let harbours: Vec<String> = ports.iter().filter(|h| berths(world, content, h) == best).cloned().collect();
     let homes: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
     let mut coves: Vec<String> = world.lanes.iter().flat_map(|(a, b)| [a, b]).filter(|p| !homes.contains(p) && world.places.get(*p).is_some_and(|x| !x.hidden)).cloned().collect();
     coves.sort();
@@ -244,8 +244,9 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         if !world.fleets.is_empty() || !rng.gen_bool((d.chance * (1 + gates) as f64).clamp(0.0, 1.0)) {
             continue;
         }
-        let Some(place) = (if d.cove { coves.choose(&mut rng) } else { harbours.choose(&mut rng) }).cloned() else { continue };
-        let best = if d.cove { 0 } else { best };
+        let sought: Vec<&String> = ports.iter().filter(|h| world.places[*h].buildings.iter().any(|b| b.level > 0 && d.seeks.contains(&b.kind))).collect();
+        let Some(place) = (if d.cove { coves.choose(&mut rng) } else if !sought.is_empty() { sought.choose(&mut rng).copied() } else { harbours.choose(&mut rng) }).cloned() else { continue };
+        let best = if d.cove { 0 } else { berths(world, content, &place) };
         let mut pool: Vec<&String> = d.wants.iter().filter(|k| content.items.contains_key(*k)).collect();
         pool.shuffle(&mut rng);
         // One want at least is a good the valley holds (3 or more in packs and stores): the

@@ -2063,6 +2063,10 @@ pub struct FleetDef {
     /// It runs in at a cove on the sea lanes, no people's home, so no harbour's dues.
     #[serde(default)]
     pub cove: bool,
+    /// Buildings it sails for: it puts in at a peopled shore home where one stands, whatever its
+    /// berths (every fleet put in at Isola, the most berths, while the Library's harbour lay idle).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seeks: Vec<String>,
     /// Told to the valley at dawn: {place}, {comes}, {until}, {wants}.
     pub news: String,
     /// What its hold gives a pirate who beats its crew, so many of each between the two, and how
