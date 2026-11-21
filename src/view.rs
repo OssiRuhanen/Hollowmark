@@ -210,19 +210,6 @@ fn left_text(world: &World, n: u32, t: u64) -> String {
     if t == world.tick { format!("about {n} by now") } else { format!("{n} left on Day {}", day_of(t)) }
 }
 
-/// What the market here will not buy of what one carries or one's people store here (code variant
-/// glut_here, session 1758): the market option names only what it pays for, so Vaelith sold the
-/// Athenaeum's fish to its glutted market three times in a session, told each time it held 16.
-fn glut_here(s: &mut String, world: &World, content: &Content, c: &Character) {
-    let Some(m) = world.markets.get(&c.place) else { return };
-    let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| &f.stockpile);
-    let full: Vec<String> = c.inventory.iter().chain(store.into_iter().flatten()).filter(|(k, n)| **n > 0 && m.stock.get(*k).is_some_and(|h| *h > 0 && crate::economy::price_at(content, *h, k) == 0))
-        .map(|(k, _)| format!("{} (it holds {})", content.item_name(k), m.stock[k])).collect::<std::collections::BTreeSet<_>>().into_iter().take(6).collect();
-    if !full.is_empty() {
-        let _ = writeln!(s, "The market here is glutted and buys no more of: {}.", full.join(", "));
-    }
-}
-
 /// Where can an item be obtained? Used for "missing X" hints.
 pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
     // Hester, 190 of 200 stone in her cart, was shown 9 quarries and 8 pit sites for
@@ -1656,7 +1643,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if others.is_empty() {
         let _ = writeln!(s, "Nobody else is here.");
     }
-    if trying(world, content, c, false, "glut_here") { glut_here(&mut s, world, content, c); }
     // The night's word on someone came by day only as a number (trust -5), so the day traded with,
     // trusted or robbed them without the why; the why is named for those the plan names.
     let plan = c.mind.plan.to_lowercase();
@@ -2947,6 +2933,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let _ = writeln!(s, "Your plan for today{woke}: {}{}", clip(&c.mind.plan, 400), plan_hour(world, &c.mind.plan));
     }
     s.push_str(&named_away(world, c));
+    if trying(world, content, c, false, "store_moves") { s.push_str(&store_moves(world, content, c)); }
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
     // What each fellow asks is the night's (variant no_asks won: with others 33.1% vs plain 30.9%,
@@ -3016,15 +3003,30 @@ pub fn trying(world: &World, content: &Content, c: &Character, night: bool, feat
     variant(world, content, &c.id, night).is_some_and(|v| v.show.iter().any(|s| s == feature))
 }
 
-/// Night show on trial: a spirit of another people one trusts, waiting at the altar. Raivo and Aki
-/// of Ashford fell on Day 6798 with none of theirs alive and 1,025 coins in its treasury, 2,500 each
-/// to rise; only their own people's nights told of it, and pray was chosen 0 times in 20 sessions.
-fn friends_at_altar(world: &World, c: &Character) -> String {
-    let them: Vec<String> = world.characters.values().filter(|d| d.faction != c.faction && world.at_altar(d))
-        .filter_map(|d| Some((d, c.mind.relations.get(&d.id)?.trust))).filter(|(_, t)| *t >= 4)
-        .map(|(d, t)| format!("{} (your trust {t}; {} of {} given)", d.name, d.offered, world.altar_price())).collect();
-    if them.is_empty() { return String::new() }
-    format!("Spirits of other peoples you hold dear wait at {}: {}. Anyone there may lay coins toward one; they rise once the price lies there.\n", world.place_name(&world.altar), them.join(", "))
+/// Day show on trial: what one moved between pack and one's people's store in the last 6 hours.
+/// 9 of 72 failures in session 1773 took, gave or stored again what was already moved that day
+/// ("you took 2 plank from the stockpile at 11:00 already and carry it still"), told only on failing.
+fn store_moves(world: &World, content: &Content, c: &Character) -> String {
+    let recent = |inn: bool| -> Vec<String> {
+        c.mind.stocked.iter().filter(|(_, m)| m.1 == inn && m.2 > 0 && world.tick < m.0 + 6)
+            .map(|(k, m)| format!("{} {} ({}:00)", m.2, content.item_name(k), hour_of(m.0))).collect()
+    };
+    let (took, put) = (recent(false), recent(true));
+    if took.is_empty() && put.is_empty() { return String::new() }
+    let mut parts = vec![];
+    if !took.is_empty() { parts.push(format!("took {} (in your pack now, if not used)", took.join(", "))); }
+    if !put.is_empty() { parts.push(format!("put in {} (a craft at home draws on it there)", put.join(", "))); }
+    format!("Your people's store, these last hours: you {}.\n", parts.join("; you "))
+}
+
+/// Night show on trial: what the rites among one's trades' work (named only) do. Rufus (poisoning
+/// 57) saw "lay_lords_bane" by name for 20 sessions while lords of the wild stood unhunted; every
+/// poisoning recipe went unmade 14 days (session 1773).
+fn own_rites(content: &Content, by_name: &BTreeMap<&str, Vec<&str>>) -> String {
+    let rites: Vec<String> = by_name.values().flatten().filter_map(|rid| Some(format!("{rid}: {}", content.recipes[*rid].rite.as_ref()?.text())))
+        .filter(|t| !t.ends_with(": ")).take(4).collect();
+    if rites.is_empty() { return String::new() }
+    format!("What your trades' rites do: {}.\n", rites.join("; "))
 }
 
 /// The system text and prompt as a variant has them.
@@ -3207,6 +3209,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     if !by_name.is_empty() {
         let _ = writeln!(s, "Your trades' work (the day shows each one's inputs where you can make it): {}.", by_name.iter().map(|(k, v)| format!("{k}{}: {}", if crate::actions::marked_down(c, k) { " ▼" } else { "" }, v.join(", "))).collect::<Vec<_>>().join("; "));
+        if trying(world, content, c, true, "own_rites") { s.push_str(&own_rites(content, &by_name)); }
     }
     if !beyond.is_empty() {
         let _ = writeln!(s, "Master work beyond your hand yet: {}.", beyond.join(", "));
@@ -3817,9 +3820,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         s.push_str(&store_line(world, content, c, &c.faction));
     }
     s.push_str(&herd_line(world, content, c));
-    if trying(world, content, c, true, "friends_at_altar") {
-        s.push_str(&friends_at_altar(world, c));
-    }
     // The night kept "last reported needs" of a storehouse as knowledge, stale by morning (session 471).
     let sites: Vec<String> = world.places.iter().flat_map(|(pid, p)| p.sites.iter().map(move |x| (pid, x)))
         .filter(|(_, x)| x.faction.as_deref() == Some(&c.faction) || x.started_by == c.id)

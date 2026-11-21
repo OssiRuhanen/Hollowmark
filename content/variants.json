@@ -784,14 +784,16 @@
     "night": true,
     "born": 1750,
     "note": "A cut (session 1750, night median some 70,800 chars): 'Earlier whispers' runs some 1,040 chars in Corvin Thorne's night, three whispers of Days 4228-4609 (now Day 6876), each already done or set down idle, with his own old answer to each; the voice's open whispers stay. no_other_councils ended even 1% shorter, no_old_findings (old findings cut) won. Does the night plan as well without whispers long settled?",
-    "cut": ["Earlier whispers"]
+    "cut": ["Earlier whispers"],
+    "ended": "even: failed 7.1% vs plain 6.8%, idle 13.8% vs 13.3%, deeds 47.6% vs 49.1%, with others 31.1% vs 32.4% (all within 2), 1% shorter (not 5%), 571 nights, 5,285 decisions (session 1773)"
   },
   {
     "id": "friends_at_altar",
     "night": true,
     "born": 1731,
     "show": ["friends_at_altar"],
-    "note": "A show (session 1731): Raivo and Aki of Ashford fell on Day 6798 with none of their people left alive and 1,025 coins in its treasury, 2,500 each to rise; only their own people's nights say a spirit waits at the Hollow Altar, while some 20 folk of other peoples trust one of them 4-5, and pray was chosen 0 times in 20 sessions. One line, for those who trust a waiting spirit of another people 4 or more: who waits, how much is given, that anyone there may lay coins. Do friends go to the altar, and do favours and debts across peoples follow?"
+    "note": "A show (session 1731): Raivo and Aki of Ashford fell on Day 6798 with none of their people left alive and 1,025 coins in its treasury, 2,500 each to rise; only their own people's nights say a spirit waits at the Hollow Altar, while some 20 folk of other peoples trust one of them 4-5, and pray was chosen 0 times in 20 sessions. One line, for those who trust a waiting spirit of another people 4 or more: who waits, how much is given, that anyone there may lay coins. Do friends go to the altar, and do favours and debts across peoples follow?",
+    "ended": "lost: with others 29.6% vs plain 32.4%, deeds 47.3% vs 49.1%, failed 7.4% vs 6.8%, 574 nights, 5,689 decisions; code taken out (session 1773)"
   },
   {
     "id": "bare_errands",
@@ -873,7 +875,8 @@
     "id": "glut_here",
     "born": 1758,
     "show": ["glut_here"],
-    "note": "A show (session 1758): the market option names only what the market pays for, so a glut is learned by failing: 'the market at The Obsidian Athenaeum holds 16 fish and pays nothing for more' was the session's top failure (3 of Vaelith's), and sales to glutted markets fail every session. One line under HERE, for one standing at a market: the goods they carry, or their people store there, that it is glutted with and will not buy. who_tips (who here would tip a show) ended even. Do sales fail less, and do goods go to folk, other markets or the fleets instead?"
+    "note": "A show (session 1758): the market option names only what the market pays for, so a glut is learned by failing: 'the market at The Obsidian Athenaeum holds 16 fish and pays nothing for more' was the session's top failure (3 of Vaelith's), and sales to glutted markets fail every session. One line under HERE, for one standing at a market: the goods they carry, or their people store there, that it is glutted with and will not buy. who_tips (who here would tip a show) ended even. Do sales fail less, and do goods go to folk, other markets or the fleets instead?",
+    "ended": "even: failed 7.7% vs plain 6.9%, idle 12.2% vs 13.0%, deeds 48.6% vs 48.4%, with others 30.8% vs 31.0% (all within 2), 1% longer, 3,127 decisions; code taken out (session 1773)"
   },
   {
     "id": "circuit_moves_nothing",
@@ -886,5 +889,25 @@
     "born": 1771,
     "note": "A cut (session 1771, day median 12,647 chars; HERE 1,489 a prompt, the largest section after YOU and the options): the options already name who stands here, the beasts to fight, the sites to work and the stores to take from, so HERE says most of it twice; six gloss cuts in a row ended even, so this one cuts a whole section. bare_lay (the foundations gloss) ended even. Do folk act as well, and talk and trade with those here as often, with the place told only through its options?",
     "drop": ["HERE"]
+  },
+  {
+    "id": "store_moves",
+    "born": 1773,
+    "show": ["store_moves"],
+    "note": "A show (session 1773): 9 of the session's 72 failures took, gave or stored again what was already moved that day ('you took 2 plank from the stockpile at 11:00 already and carry it still', 'you stored 2 wood within the last few hours'), told only on failing. One line under NOW, for one who moved goods between pack and their people's store in the last 6 hours: what went each way and when. glut_here (glutted markets) ended even. Do such repeats fail less, and the freed hours go to deeds?"
+  },
+  {
+    "id": "no_memories",
+    "night": true,
+    "born": 1773,
+    "note": "A cut (session 1773, night median some 71,300 chars): Jack's night holds 8 'Memory (Day ...)' lines of his own recent notes, each up to 140 chars and more, beside 'Your story so far', his lessons and his 'About' lines, which say the same of the same folk. no_earlier_whispers ended even 1% shorter, no_old_findings won. Does the night plan as well from the story, lessons and its view of each person, without the notes behind them?",
+    "cut": ["Memory ("]
+  },
+  {
+    "id": "own_rites",
+    "night": true,
+    "born": 1773,
+    "show": ["own_rites"],
+    "note": "A show (session 1773): the night names its trades' work only by recipe id, so a rite (no goods out, an effect) is a bare name: Rufus (poisoning 57) saw 'lay_lords_bane' 20 sessions while lords of the wild stood unhunted, and all 15 poisoning recipes went unmade 14 days; the bane, lure, blight and the priests' and singers' rites are the same. One line after the trades' work: what up to 4 of those rites do. friends_at_altar (spirits of other peoples at the altar) lost. Are rites worked more, and do bands and others follow where they are laid?"
   }
 ]
