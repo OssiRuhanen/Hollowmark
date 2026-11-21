@@ -393,7 +393,7 @@
   "chant_green_word": {"inputs": {"candle": 2, "herbs": 3}, "outputs": {}, "rite": {"quicken": 20}, "hours": 2, "skill": "magery", "min_skill": 5},
   "call_stone_seam": {"inputs": {"rough_garnet": 2, "salt": 2, "candle": 2}, "outputs": {}, "rite": {"seam": 80}, "hours": 4, "skill": "magery", "min_skill": 10},
   "carve_stormwood_bow": {"inputs": {"stormwood": 1, "isinglass": 2, "rope": 2, "plank": 20}, "outputs": {"stormwood_bow": 1}, "hours": 8, "skill": "carpentry", "min_skill": 80},
-  "sew_spider_gloves": {"inputs": {"spider_silk": 3, "leather": 1, "lampblack": 1}, "outputs": {"spider_gloves": 1}, "hours": 3, "skill": "stealing", "min_skill": 30},
+  "sew_spider_gloves": {"inputs": {"spider_silk": 3, "silk": 2, "soot_dust": 1}, "outputs": {"spider_gloves": 1}, "hours": 3, "skill": "stealing", "min_skill": 30},
   "draw_basilisk_tears": {"inputs": {"basilisk_eye": 1, "water": 1}, "outputs": {"basilisk_tears": 3}, "hours": 2, "skill": "poisoning", "min_skill": 25},
   "bless_grave_ash": {"inputs": {"grave_dust": 2, "candle": 1}, "outputs": {"grave_ash": 3}, "hours": 1, "skill": "devotion", "min_skill": 10},
   "seal_drakefire_pot": {"inputs": {"drake_gland": 1, "pitch": 1, "linen": 1}, "outputs": {"drakefire_pot": 2}, "hours": 2, "skill": "throwing", "min_skill": 25},

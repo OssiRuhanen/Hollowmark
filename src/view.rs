@@ -4308,6 +4308,21 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "Masked, you could steal in by dark on {}. No mask at hand: {get}.", jobs.join(", "));
         }
     }
+    // The valley's thieves (stealing 57-81) stole bare-handed while spider-silk gloves went unsewn
+    // 100 sessions: the night named them only by id (w1, session 1779). A gloveless taker hears what
+    // the deftest gloves within their hand add and what their store holds of them or their makings.
+    if taker(c) && actions::gloves(c, content).is_none() {
+        let lvl = actions::skill_level(c, "stealing");
+        let deft = |k: &String| content.items.get(k).map_or(0, |d| d.deft);
+        let best = content.recipes.iter().filter(|(_, r)| r.skill == "stealing" && r.min_skill <= lvl)
+            .filter_map(|(id, r)| r.outputs.keys().map(|k| (deft(k), k)).max().filter(|o| o.0 > 0).map(|(d, k)| (d, k, id, r))).max_by_key(|o| o.0);
+        let stored: Vec<String> = f.stockpile.iter().filter(|(k, n)| **n > 0 && deft(k) > 0).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect();
+        let stored = if stored.is_empty() { String::new() } else { format!(" Your store at home holds {}.", stored.join(", ")) };
+        if let Some((d, k, id, r)) = best {
+            let held: Vec<String> = r.inputs.keys().map(|i| format!("{} {}", f.stockpile.get(i).copied().unwrap_or(0), content.item_name(i))).collect();
+            let _ = writeln!(s, "No gloves on your hands: {id} ({}; your store: {}) makes {}, carried as +{d} stealing: more carried off, locks picked surer.{stored}", actions::bag_text_coins(content, &r.inputs), held.join(", "), content.item_name(k));
+        }
+    }
     // Trades no one of one's own keeps are what to buy, hire or win from others.
     let ours: BTreeSet<&String> = members.iter().flat_map(|o| &o.professions).collect();
     let mut theirs: BTreeMap<&String, BTreeSet<&str>> = BTreeMap::new();

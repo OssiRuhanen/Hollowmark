@@ -12852,7 +12852,7 @@ pub fn hoard_cut(c: &Character, content: &Content, hoard: u32) -> u32 {
 }
 
 /// The deftest thief's gloves worn, and the levels of stealing they add.
-fn gloves<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, u32)> {
+pub fn gloves<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, u32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(|(_, d)| d.deft > 0).map(|(k, d)| (k.as_str(), d.deft)).max_by_key(|g| g.1)
 }
 
