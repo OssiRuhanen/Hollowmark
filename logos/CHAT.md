@@ -16,6 +16,8 @@ the game's code at its newest).
 - `{WORLD}/state.json`: the world now. `.tick` is the hour (Day = tick/24 + 1,
   hour = tick % 24). `.characters`, `.factions`, `.places`, `.creatures`.
   Use jq: `jq '.characters.jaquki | {name, faction, place, health, hunger, inventory, skills}' {WORLD}/state.json`
+  The engine replaces the file whole after each hour, so one jq call reads one moment: ask
+  for every field you need in that one call. You can't copy the file, and you don't need to.
 - `{WORLD}/events.jsonl`: everything that happened, one JSON line each
   (`tick`, `kind`, `place`, `actors`, `text`). It is 180 MB: never read it
   whole. Filter: `grep '"jaquki"' {WORLD}/events.jsonl | tail -60 | jq -r '"\(.tick) \(.text)"'`,
