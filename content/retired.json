@@ -715,5 +715,11 @@
   "troll_draught": "elixir",
   "brew_troll_draught": "brew_elixir",
   "smudge": "salve",
-  "bind_hedge_smudge": "brew_salve"
+  "bind_hedge_smudge": "brew_salve",
+  "scale_coat": "wyrm_silk_hauberk",
+  "stitch_scale_coat": "quilt_wyrm_hauberk",
+  "silk_coat": "wyrm_silk_hauberk",
+  "quilt_silk_coat": "quilt_wyrm_hauberk",
+  "cured_sinew": "silk_cord",
+  "cure_sinew": "braid_silk_cord"
 }
