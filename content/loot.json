@@ -11,7 +11,11 @@
     "barrow_hoard": { "name": "a barrow-lord's grave hoard", "kinds": ["barrow", "queensbarrow", "grave", "battlefield", "ruin", "ruins", "necropolis", "abbey"],
                       "guards": ["wight", "risen", "unburied", "restless_dead"], "count": [2, 4], "coins": [100, 260],
                       "goods": { "grave_gold": [3, 8], "grave_dust": [2, 5] },
-                      "rolls": { "death_mask": 10, "grave_blade": 20, "riveted_coat": 15, "silver_torc": 15, "barrow_map": 12, "brigand_map": 5 } }
+                      "rolls": { "death_mask": 10, "grave_blade": 20, "riveted_coat": 15, "silver_torc": 15, "barrow_map": 12, "brigand_map": 5 } },
+    "war_chest": { "name": "a Free Company's buried pay-chest", "kinds": ["warcamp", "battlefield", "wilds", "crossroads", "ford", "crag", "burn", "fields"],
+                   "guards": ["free_lance", "free_lance", "reaver"], "count": [2, 3], "coins": [200, 400],
+                   "goods": { "steel": [2, 5], "linen": [3, 6] },
+                   "rolls": { "lance_bond": 40, "war_lance": 15, "brigandine": 15, "lamellar": 10, "muster_roll": 10, "brigand_map": 5 } }
   },
   "raids": [
     { "id": "sea_wolves", "kind": "sea_wolf", "count": [4, 6], "chance": 0.008, "coast": true, "stays_days": 3,
@@ -21,7 +25,7 @@
       "news": "The cottars and field-hands about {home} rise at dawn, {n} of them, sickles in hand, sick of hunger and their lords' dues; they mean to break into its stores after dark and take what feeds them, and in {days} days they scatter back to their fields.",
       "gone": "The rising of the cottars breaks up: the last rebel cottars melt back into the fields{took}." },
     { "id": "free_company", "kind": "free_lance", "count": [4, 6], "chance": 0.03, "richest": true, "richest_floor": 3000, "roads": true, "stays_days": 3,
-      "news": "Banners on the road at dawn: a Free Company out of the wars over the hills, {n} lances unpaid since their last lord fell, has heard whose treasury is the fattest in the valley. Too few to storm the walls of {home}, they ride its roads instead: they lie in wait wherever its wagons call next and fall on them for their purses and loads, which only wagon guards beat off, and in {days} days they ride on with what they took. Slain, a lance gives up what he carries, his sword and often his bond, and a bond sworn at an inn buys a lance of one's own.",
+      "news": "Banners on the road at dawn: a Free Company out of the wars over the hills, {n} lances unpaid since their last lord fell, has heard whose treasury is the fattest in the valley. Too few to storm the walls of {home}, they ride its roads instead: they lie in wait wherever its wagons call next and fall on them for their purses and loads, which only wagon guards beat off, and in {days} days they ride on with what they took. Slain, a lance gives up what he carries, his sword and often his bond, and a bond sworn at an inn buys a lance of one's own; and their muster roll, which one of them may carry, marks where the company buried its pay-chest, with steel and linen for the war, and the lances it left to guard it.",
       "gone": "The Free Company rides out of the valley under its tattered banners{took}." }
   ],
   "tourneys": [
