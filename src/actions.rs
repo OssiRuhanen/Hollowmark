@@ -10718,8 +10718,26 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         }
         // A lever of the realm, tried on a copy first: one that could not be carried out is not put to a vote.
         k if crate::economy::LEVERS.contains(&k) => {
+            // Session 1768: the Crimson Pact put a war aim against the Brotherhood to the council eight
+            // times to answer Bob's killing, at war with nobody, and were told only "write it as what=how"
+            // with "pact=land", their own name, as the example: a war aim follows a war declared.
+            let foes: Vec<String> = world.factions.keys().filter(|o| world.is_hostile(&c.faction, o)).map(|o| world.people_name(o)).collect();
+            if k == "war_aim" && foes.is_empty() {
+                return Err("your people are at war with no one, and a war aim is what a war is fought for: to make war, first propose motion war with faction (the people's id); once it is declared, set the aim. A bounty answers one killer without a war".into());
+            }
+            let eg = match k {
+                "produce" => "rule \"iron_ore=more\"".to_string(),
+                "trade" => "rule \"wood=sell 100\"".into(),
+                "route" => "rule \"1=mirelake,ashford\" (wagon number=places)".into(),
+                "wagon" => "rule \"1=speed\" (wagon number=capacity, speed or guards)".into(),
+                "spy" => "rule \"<people id>=on\"".into(),
+                "war_aim" => format!("rule \"<foe's people id>=land\" (land, tribute or any; at war with {})", foes.join(", ")),
+                "war_plan" => "rule \"war=defend\" (attack, defend or off)".into(),
+                "build" => "rule \"<building>=want\"".into(),
+                _ => "rule \"<place id>=on\"".into(),
+            };
             let text = if rule.is_empty() { law.clone() } else { rule.clone() };
-            let said = crate::economy::lever(&mut world.clone(), content, &c.faction, k, &text, &mut Log::default()).map_err(|e| format!("{e} (write it under rule as what=how: produce \"iron_ore=more\", trade \"wood=sell 100\", route \"1=mirelake,ashford\", wagon \"1=speed\", spy \"vel=on\", war_aim \"pact=land\", war_plan \"war=defend\")"))?;
+            let said = crate::economy::lever(&mut world.clone(), content, &c.faction, k, &text, &mut Log::default()).map_err(|e| format!("{e} (write it as {eg})"))?;
             Motion::Lever { kind: k.to_string(), text, said }
         }
         _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, pass, revoke, law, repeal, war, peace, ally, pact, treaty, break, produce, trade, route, wagon, spy, war_aim, war_plan or expand; building needs nobody's leave".into()),
@@ -23617,7 +23635,7 @@ mod tests {
         (edda.place, edda.faction) = (home, "ashford".into());
         let motion = |m: &str, rule: &str| Action::Propose { motion: m.into(), building: 0, to: String::new(), coins: 0, faction: String::new(), why: "x".into(), rule: rule.into(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         let e = begin(&mut w, &c, "edda", motion("produce", "moonbeams=more"), "", &mut log).unwrap_err();
-        assert!(e.contains("no good called") && e.contains("what=how"), "{e}");
+        assert!(e.contains("no good called") && e.contains("iron_ore=more"), "{e}");
         assert!(w.factions["ashford"].proposals.is_empty() && w.factions["ashford"].produce.is_empty(), "the trial on a copy sets nothing");
         begin(&mut w, &c, "edda", motion("produce", "wheat=more"), "", &mut log).unwrap();
         let id = w.factions["ashford"].proposals[0].id;
