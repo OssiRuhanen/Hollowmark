@@ -398,7 +398,7 @@
   "seal_drakefire_pot": {"inputs": {"drake_gland": 1, "pitch": 1, "linen": 1}, "outputs": {"drakefire_pot": 2}, "hours": 2, "skill": "throwing", "min_skill": 25},
   "string_fang_charm": {"inputs": {"wolf_fang": 3, "rope": 1}, "outputs": {"fang_charm": 1}, "hours": 1, "skill": "hunting", "min_skill": 10},
   "render_bear_fat": {"inputs": {"bear_fat": 1, "herbs": 1}, "outputs": {"salve": 3}, "hours": 1, "skill": "herbalism", "min_skill": 5},
-  "brew_blackblood_ale": {"inputs": {"orc_blood": 1, "ale": 2}, "outputs": {"blackblood_ale": 2}, "hours": 2, "skill": "brewing", "station": "inn", "min_skill": 15},
+  "brew_blackblood_ale": {"inputs": {"orc_blood": 1, "kilju": 3}, "outputs": {"blackblood_ale": 3}, "hours": 2, "skill": "brewing", "station": "inn", "min_skill": 15},
   "season_bog_oak": {"inputs": {"oak_bole": 1, "pitch": 3, "water": 3}, "outputs": {"bog_oak": 1}, "hours": 6, "skill": "woodcutting", "min_skill": 55},
   "pour_damask_steel": {"inputs": {"steel": 3, "charcoal": 6, "star_iron": 1}, "outputs": {"damask_steel": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 50, "path_rank": 10},
   "braid_silk_cord": {"inputs": {"silk": 3, "linen": 2}, "outputs": {"silk_cord": 2}, "hours": 5, "skill": "weaving", "station": "loom", "min_skill": 60},

@@ -851,6 +851,7 @@
   {
     "id": "bare_lay",
     "born": 1756,
+    "ended": "even: failed 7.7% vs plain 6.6%, idle 14.3% vs 13.6%, deeds 48.6% vs 48.3%, with others 32.1% vs 30.2% (all within 2), 1% shorter (not 5%), 3,015 decisions (session 1771); the foundations gloss neither helps nor hurts",
     "note": "A cut (session 1756, day median 13,159 chars, WHAT YOU CAN DO NOW 7,260): the foundations option tells every builder each day 'though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first', some 150 chars of how a site works that the night's rules and the build failures already say; 6 buildings were finished this session. Does the option said bare ('lay the foundations of a building here at X (free now)') build as much?",
     "replace": [[", though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first", " (free now"]]
   },
@@ -879,5 +880,11 @@
     "born": 1770,
     "note": "Free (session 1770): 56 travel bounces (A->B->A), and eight Crimson Pact folk (Bob, Beard, Jack, Jaquki, Mikey, Nick, Pete, George) spent their goals on a 'stockpile-infirmary-stockpile recovery circuit' walked with willing companions and released within the hour, while 6 real wounded lay at The Ember Caldera and 4 died unborne; their course asks for casualty recovery. scarce_first (what nobody holds pays best) ended even. Does a line saying a walk that ends where it began changes nothing turn walkers to deeds where they arrive?",
     "add": "A walk that ends where it began changes nothing: go only where you will do something, and do it there."
+  },
+  {
+    "id": "no_here",
+    "born": 1771,
+    "note": "A cut (session 1771, day median 12,647 chars; HERE 1,489 a prompt, the largest section after YOU and the options): the options already name who stands here, the beasts to fight, the sites to work and the stores to take from, so HERE says most of it twice; six gloss cuts in a row ended even, so this one cuts a whole section. bare_lay (the foundations gloss) ended even. Do folk act as well, and talk and trade with those here as often, with the place told only through its options?",
+    "drop": ["HERE"]
   }
 ]
