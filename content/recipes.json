@@ -400,7 +400,7 @@
   "render_bear_fat": {"inputs": {"bear_fat": 1, "herbs": 1}, "outputs": {"salve": 3}, "hours": 1, "skill": "herbalism", "min_skill": 5},
   "brew_blackblood_ale": {"inputs": {"orc_blood": 1, "ale": 2}, "outputs": {"blackblood_ale": 2}, "hours": 2, "skill": "brewing", "station": "inn", "min_skill": 15},
   "season_bog_oak": {"inputs": {"oak_bole": 1, "pitch": 3, "water": 3}, "outputs": {"bog_oak": 1}, "hours": 6, "skill": "woodcutting", "min_skill": 55},
-  "pour_damask_steel": {"inputs": {"steel": 3, "charcoal": 6, "star_iron": 1}, "outputs": {"damask_steel": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 60},
+  "pour_damask_steel": {"inputs": {"steel": 3, "charcoal": 6, "star_iron": 1}, "outputs": {"damask_steel": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 50, "path_rank": 10},
   "braid_silk_cord": {"inputs": {"silk": 3, "linen": 2}, "outputs": {"silk_cord": 2}, "hours": 5, "skill": "weaving", "station": "loom", "min_skill": 60},
   "boil_amber_varnish": {"inputs": {"beeswax": 4, "honey": 2, "royal_jelly": 1}, "outputs": {"amber_varnish": 2}, "hours": 4, "skill": "beekeeping", "min_skill": 55},
   "consecrate_chrism": {"inputs": {"holy_water": 2, "temple_incense": 2, "candle": 2}, "outputs": {"chrism": 1}, "hours": 4, "skill": "devotion", "min_skill": 60},
@@ -411,6 +411,6 @@
   "frame_wrights_saw": {"inputs": {"damask_steel": 2, "bog_oak": 2, "linseed_oil": 2, "sturgeon_glue": 1}, "outputs": {"wrights_saw": 1}, "hours": 10, "skill": "carpentry", "station": "sawpit", "min_skill": 85},
   "frame_heartwood_plough": {"inputs": {"damask_steel": 2, "bog_oak": 1, "deep_bloom": 1, "linseed_oil": 2, "sturgeon_glue": 1}, "outputs": {"heartwood_plough": 1}, "hours": 10, "skill": "farming", "min_skill": 90},
   "lace_silk_lamellar": {"inputs": {"damask_steel": 3, "silk_cord": 5, "linseed_oil": 2}, "outputs": {"silk_lamellar": 1}, "hours": 12, "skill": "weaving", "station": "loom", "min_skill": 85},
-  "forge_damask_blade": {"inputs": {"damask_steel": 3, "deep_bloom": 1, "bog_oak": 1, "leather": 2}, "outputs": {"damask_blade": 1}, "hours": 12, "skill": "smithing", "station": "forge", "min_skill": 70},
+  "forge_damask_blade": {"inputs": {"damask_steel": 3, "deep_bloom": 1, "bog_oak": 1, "leather": 2}, "outputs": {"damask_blade": 1}, "hours": 12, "skill": "smithing", "station": "forge", "min_skill": 60},
   "seal_valley_reliquary": {"inputs": {"chrism": 2, "deep_bloom": 1, "bog_oak": 1, "amber_varnish": 1, "silk_cord": 1}, "outputs": {"valley_reliquary": 1}, "hours": 10, "skill": "devotion", "station": "church", "min_skill": 90}
 }
