@@ -1856,6 +1856,21 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
     }
     // The roll of beasts to tame, the ground seen and the crews' rule left the night with the won
     // variant no_rare_rolls (613 nights, session 1483): the day offers taming where a beast stands.
+    // But nobody in the valley rode (session 1759) while 5 wild horses grazed: the one who met
+    // them stood at husbandry 3 (8%) and hunted three for meat, and the Library's herders (10-25,
+    // 90%) never heard of them, as a mount is no pen beast. Mounts, to those sure of one.
+    for (wk, w) in &content.wild {
+        let Some(t) = w.tame.as_ref().filter(|t| actions::tame_odds(c, content, t.skill) >= 0.5) else { continue };
+        let Some(i) = content.items.get(&t.into).filter(|i| !actions::ride_text(i).is_empty()) else { continue };
+        let mut at: Vec<String> = world.creatures.iter().filter(|m| m.faction.is_none() && &m.kind == wk).map(|m| world.place_name(&m.place)).collect();
+        at.sort();
+        at.dedup();
+        if at.is_empty() {
+            continue;
+        }
+        let riders = world.characters.values().filter(|o| o.alive && o.inventory.contains_key(&t.into)).count();
+        let _ = writeln!(s, "The {} at {} may be tamed with {} in your pack (you about {:.0}%), each into a {}{}; {riders} of the valley's folk ride one, and travellers of any people would buy or hire one.", w.name, at.join(", "), t.bait_text(content), 100.0 * actions::tame_odds(c, content, t.skill), i.name, actions::ride_text(i));
+    }
     s
 }
 
