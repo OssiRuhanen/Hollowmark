@@ -5369,6 +5369,12 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 obj.insert("join".into(), Value::from(n));
             }
         }
+        // The take-back option's goods named as "items": Will's stall stayed full, "say what to put out" (session 1760).
+        if obj["verb"] == "stall" && choice.template.get("take").is_some() && obj.get("take").and_then(Value::as_object).is_some_and(|b| b.is_empty()) {
+            if let Some(items) = obj.remove("items").filter(Value::is_object) {
+                obj.insert("take".into(), items);
+            }
+        }
         // A bare count, {"coins": 68} or {"n": 68}, goes the one way the coin option offers: some 25 "put coins
         // away" failed as "name the coins" in sessions 1490-1524, most with the chest empty (Mikey, Will).
         if obj["verb"] == "stash" && obj["put"].as_object().is_some_and(|b| b.is_empty()) && obj["take"].as_object().is_some_and(|b| b.is_empty()) {
@@ -6601,6 +6607,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 return Err(not_here(world, cid, &to));
             }
             let o = &world.characters[&to];
+            // Artefici taught {} and heard "your  is 0" (session 1760).
+            if skill.trim().is_empty() {
+                let best = c.skills.iter().max_by(|a, b| a.1.total_cmp(b.1)).map_or("building", |(k, _)| k.as_str());
+                return Err(format!("name the skill to teach {}: {{\"skill\": \"{best}\", \"to\": \"{to}\"}}", o.name));
+            }
             let (mine, theirs) = (skill_level(&c, &skill), skill_level(o, &skill));
             if o.asleep {
                 return Err(format!("{} is asleep", o.name));
@@ -12390,7 +12401,9 @@ fn caravan_open(world: &World, content: &Content, c: &Character, place: &str) ->
     if caravan_here(world, content, place) {
         Ok(())
     } else {
-        Err(format!("there is no caravan here; it comes to {} on {}", world.place_name(d.place_now(world.tick)), clock(d.next(world.tick))))
+        // No wagon route: only its boats come, to harbours ("it comes to  on Day 6917", Nick, session 1760).
+        let to = match d.place_now(world.tick) { "" => "its boats at a harbour".to_string(), p => world.place_name(p) };
+        Err(format!("there is no caravan here; it comes to {to} on {}", clock(d.next(world.tick))))
     }
 }
 
