@@ -2354,8 +2354,14 @@ fn storm(world: &mut World, content: &Content, log: &mut Log) {
     over.extend(world.roads_from(&eye));
     // Each people's battered buildings and those blown down.
     let mut hit: std::collections::BTreeMap<String, (u32, Vec<String>)> = Default::default();
+    let mut rung = vec![];
     for pid in &over {
         let Some(p) = world.places.get_mut(pid) else { continue };
+        let warded = p.buildings.iter().any(|b| b.condition > 50.0 && content.buildings.get(&b.kind).is_some_and(|d| d.storm_ward));
+        if warded {
+            rung.push(p.name.clone());
+        }
+        let ward = if warded { 0.5 } else { 1.0 };
         for r in p.resources.iter_mut().filter(|r| !r.found && w.flattens.contains(&r.def.skill)) {
             r.def.stock = (r.def.stock / 2.0).floor();
         }
@@ -2367,14 +2373,14 @@ fn storm(world: &mut World, content: &Content, log: &mut Log) {
             // A building kept above half takes a quarter: every one took the full 40, so a sound tide
             // register blew down 18 days after it was built (tick 144672) and 86 of 298 stood at 0.
             let sound = if b.condition > 50.0 { 0.25 } else { 1.0 };
-            b.condition = (b.condition - sound * if flimsy { w.harm } else { w.harm / 3.0 }).max(0.0);
+            b.condition = (b.condition - ward * sound * if flimsy { w.harm } else { w.harm / 3.0 }).max(0.0);
             let Some(f) = b.faction.clone() else { continue };
             hit.entry(f.clone()).or_default().0 += 1;
             // What holds minions, beasts, goods, captives or plots stands on, battered; so does a home
             // with goods in it: a cloudburst blew down a League house and its 673 coins went to the
             // first passer-by, its owner never told (chat note 309.2, tick 141504).
             let kept = d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.storage > 0 || !b.stash.is_empty();
-            if flimsy && b.condition <= 0.0 && d.work <= w.blows_down && !kept {
+            if flimsy && b.condition <= 0.0 && d.work <= w.blows_down && !kept && !warded {
                 down.push((b.id, f));
             }
         }
@@ -2389,7 +2395,8 @@ fn storm(world: &mut World, content: &Content, log: &mut Log) {
         let down = if down.is_empty() { String::new() } else { format!(" Blown down to rubble anyone may pick over: {}.", down.join(", ")) };
         let a = if s.name.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" };
         // Storms come with daily() at midnight, not dawn; and "A autumn gale" (the bug hunt, Nov 20 2026).
-        let text = format!("{a} {} sweeps over {} in the night: {n} of {}'s buildings there are battered, plank and wood worst, stone least; a builder mends them (repair), as the treasury's keep does not.{down} Fields, hives and herbs there lose half their standing crop.", s.name, places.join(", "), world.people_name(&fid));
+        let bell = if rung.is_empty() { String::new() } else { format!(" A surge bell rang in time at {}: half the harm there.", rung.join(", ")) };
+        let text = format!("{a} {} sweeps over {} in the night: {n} of {}'s buildings there are battered, plank and wood worst, stone least; a builder mends them (repair), as the treasury's keep does not.{down}{bell} Fields, hives and herbs there lose half their standing crop.", s.name, places.join(", "), world.people_name(&fid));
         log.push_data(world.tick, "world_event", Some(&eye), &[], text, json!({"news_for": fid}));
     }
 }

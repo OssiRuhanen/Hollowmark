@@ -920,6 +920,10 @@ pub struct BuildingDef {
     pub bail: u32,
     #[serde(default)]
     pub bail_per_coin: u32,
+    /// Standing at a place (above half), it rings a storm's surge in time: the buildings there
+    /// take half its harm and none blows down (Artefici's surge alarm, wake 1762).
+    #[serde(default)]
+    pub storm_ward: bool,
     /// One who attacks a non-enemy at its place and loses is held as for a theft of this worth;
     /// a fight's fallen taken captive here by its people, as for this.
     #[serde(default)]
