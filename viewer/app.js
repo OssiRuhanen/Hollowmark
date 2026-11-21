@@ -745,7 +745,7 @@ const MOTION_FIELDS = [
   ["daily", "Paid them a day", "treaty peace ally", "Tribute: coins your treasury pays theirs each dawn while it runs. Left unpaid, the treaty breaks.", "num", "terms"],
   ["tribute", "Asked of them a day", "treaty peace ally", "Tribute they pay your treasury each dawn while it runs. If they cannot pay, the treaty breaks.", "num", "terms"],
   ["days", "Days it runs", "treaty peace ally", "How long the terms hold, up to 360; 0 or empty holds until one breaks it.", "num", "terms"],
-  ["trade", "Free trade", "treaty peace ally", "Neither people's toll falls on the other's people.", "check", "terms"],
+  ["trade", "Free trade", "treaty peace ally", "Neither people's tax or toll falls on the other's people.", "check", "terms"],
   ["cede", "Places you give", "treaty peace ally", "Place ids you give up to them, with your common buildings there (never a home). Commas between.", "text", "terms"],
   ["claim", "Places you ask", "treaty peace ally", "Place ids you ask of them, with their common buildings there (never a home). Commas between.", "text", "terms"],
   ["goods", "Goods you give", "treaty peace ally", "Goods your people's store hands them at signing: item ids with counts, commas between (bread 40, coronet 1). A treasure carries its renown with it.", "text", "terms"],
@@ -813,7 +813,7 @@ function bindLevers(root) {
 // What each rate does, as the engine levies it (actions::levy and the toll on coming in).
 function rateCards(f) {
   const cards = [
-    ["🏛 Tax", `${f.tax ?? 0} in 100`, "Every sale your own folk make, anywhere (a market, a stall, a pack, the caravan, a fleet), gives this share to your treasury. Set 0-50.", "Higher keeps the town and fills the treasury but takes it from your own folk's purses."],
+    ["🏛 Tax", `${f.tax ?? 0} in 100`, "Every sale at your home, from a stall, a pack or to the caravan, gives this share to your treasury, whoever sells, your own people too. Set 0-50.", "Higher fills the treasury but sends sellers to other markets. A people you hold free trade with pays none."],
     ["🚪 Toll", `${f.toll ?? 0} coins`, "Each outsider coming into your home pays this to your treasury, from what they carry, as far as it goes. Set 0-50.", "A toll pays from every visitor but keeps traders, buyers and guests away. A people you hold free trade with pays none."],
   ];
   return cards.map(([name, now, what, weigh]) => `<details class="rate-card"><summary><b>${name}</b> <span class="muted">${now}</span></summary><p>${what}</p><p class="muted">${weigh}</p></details>`).join("");

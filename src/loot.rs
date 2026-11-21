@@ -513,10 +513,8 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
                 continue;
             }
             let due = match &gate { Some(g) if *g != c.faction => paid / 10, _ => 0 };
-            let (name, called) = (c.name.clone(), f.called().to_string());
-            let tax = actions::levy(world, &cid, paid - due);
-            world.characters.get_mut(&cid).unwrap().coins += paid - due - tax.0;
-            let mut text = format!("{name} sells the {called} at {} {} for {paid} coins{}.", world.places[&place].name, content.bag_text(&sold), tax.1);
+            c.coins += paid - due;
+            let mut text = format!("{} sells the {} at {} {} for {paid} coins.", c.name, f.called(), world.places[&place].name, content.bag_text(&sold));
             if let Some(g) = gate.as_ref().filter(|_| due > 0) {
                 world.factions.get_mut(g).unwrap().treasury += due;
                 text = format!("{text} {due} of it are the scour-gate's dues to {}.", world.factions[g].name);
@@ -545,10 +543,8 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
                 continue;
             }
             f.ashore -= paid;
-            let name = c.name.clone();
-            let tax = actions::levy(world, &cid, paid);
-            world.characters.get_mut(&cid).unwrap().coins += paid - tax.0;
-            let text = format!("{name} sells the fleet's sailors ashore at {} {} for {paid} coins{}.", world.places[&place].name, content.bag_text(&sold), tax.1);
+            c.coins += paid;
+            let text = format!("{} sells the fleet's sailors ashore at {} {} for {paid} coins.", c.name, world.places[&place].name, content.bag_text(&sold));
             log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": paid}));
         }
     }
@@ -825,9 +821,7 @@ mod tests {
         assert!(w.treasures.is_empty() && w.characters[&other].coins > ocoins, "anyone digs it");
         w.characters.get_mut(&cid).unwrap().place = t.place.clone();
         w.characters.get_mut(&other).unwrap().place = "nowhere".into();
-        // A fleet buys from the pack of one standing at its harbour, no more than it wants
-        // (untaxed here: their people's tax is 0, so the sums below are the fleet's alone).
-        w.factions.get_mut(&fid).unwrap().tax = 0;
+        // A fleet buys from the pack of one standing at its harbour, no more than it wants.
         let coins = w.characters[&cid].coins;
         bag_add(&mut w.characters.get_mut(&cid).unwrap().inventory, "mead", 30);
         // Rule: a fleet only sighted buys nothing until it puts in.
