@@ -776,7 +776,15 @@
     "night": true,
     "born": 1731,
     "note": "A cut (session 1731, night median some 68,300 chars): 'Before other councils' runs some 3,600 chars in Corvin Thorne's night, every motion before every other people's council with its proposer and ballots, the night's longest line after the deeds; one only watches them and plans by one's own council. no_war_rules (the diplomacy rules) won 2% shorter with deeds +2.4, no_roll_call ended even. Does the night plan as well without other peoples' ballots?",
-    "cut": ["Before other councils"]
+    "cut": ["Before other councils"],
+    "ended": "even: failed 7.3% vs plain 7.6%, idle 13.4% vs 12.6%, deeds 45.9% vs 46.3%, with others 31.6% vs 30.2% (all within 2), 1% shorter (not 5%), 606 nights, 5,889 decisions (session 1750)"
+  },
+  {
+    "id": "no_earlier_whispers",
+    "night": true,
+    "born": 1750,
+    "note": "A cut (session 1750, night median some 70,800 chars): 'Earlier whispers' runs some 1,040 chars in Corvin Thorne's night, three whispers of Days 4228-4609 (now Day 6876), each already done or set down idle, with his own old answer to each; the voice's open whispers stay. no_other_councils ended even 1% shorter, no_old_findings (old findings cut) won. Does the night plan as well without whispers long settled?",
+    "cut": ["Earlier whispers"]
   },
   {
     "id": "friends_at_altar",

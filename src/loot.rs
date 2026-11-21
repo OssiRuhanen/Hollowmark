@@ -233,7 +233,12 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     let mut coves: Vec<String> = world.lanes.iter().flat_map(|(a, b)| [a, b]).filter(|p| !homes.contains(p) && world.places.get(*p).is_some_and(|x| !x.hidden)).cloned().collect();
     coves.sort();
     coves.dedup();
-    for d in &content.loot.fleets {
+    // Rolled in a fresh order each dawn: in file order, with one fleet in the valley at a time and
+    // a scour-gate's berths raising every chance, the first kinds took every free dawn, and the
+    // physicians', pilgrims' and scholars' ships (the last three) never once came (sessions 1726-1750).
+    let mut kinds: Vec<_> = content.loot.fleets.iter().collect();
+    kinds.shuffle(&mut rng);
+    for d in kinds {
         if !world.fleets.is_empty() || !rng.gen_bool((d.chance * (1 + gates) as f64).clamp(0.0, 1.0)) {
             continue;
         }
