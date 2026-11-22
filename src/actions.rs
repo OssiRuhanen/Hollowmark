@@ -7665,7 +7665,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                         None if o.maker.is_empty() => format!("on the board at {}", world.place_name(&o.place)),
                         None => format!("with {}", world.factions.get(&o.maker).map_or(o.maker.clone(), |f| f.name.clone())),
                     };
-                    return Err(format!("your order #{} for {} {} has stood {with} since {} at {} coins, and an order takes a day to find its maker: leave it standing and do other work, raise its pay, or get it another way{ways}", o.id, o.count, content.item_name(&item), clock(o.tick), o.pay));
+                    return Err(format!("your order #{} for {} {} has stood {with} since {} at {} coins, and an order takes a day to find its maker: leave it standing and do other work, raise its pay (the whole pay, above {}), or get it another way{ways}", o.id, o.count, content.item_name(&item), clock(o.tick), o.pay, o.pay));
                 }
                 // A dearer bid is a market's signal, not churn: Seraphine raised 2 honey from 40 to 50 and 100,
                 // Rufus 2 glass bottles from 10 to 200, all refused (8 of 87 failures, session 1545).
@@ -17549,12 +17549,14 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if !o.ready && world.tick < o.tick + 24 {
             held = true;
             let with = if o.maker.is_empty() && o.place == c.place { "on the board".to_string() } else if o.maker.is_empty() { format!("on the board at {}", world.place_name(&o.place)) } else { format!("of {}", world.characters.get(&o.maker).map_or_else(|| world.factions.get(&o.maker).map_or(o.maker.clone(), |f| f.name.clone()), |m| m.name.clone())) };
-            format!("{name}, {with} till {}", clock(o.tick + 24))
+            // Sessions 1777-1796: 102 of 130 re-orders refused named the same count at a lower pay
+            // (Bennet 20 and 30 for parchment standing at 149), the label never saying what it stood at.
+            format!("{} {name} for {} coins in all, {with} till {}", o.count, o.pay, clock(o.tick + 24))
         } else { name }
     }).collect();
     if c.coins > 0 && mine.len() < 3 {
         // Session 228: Ansel picked this nine times "to wait for" his standing order of matched weights, and failed each time.
-        let again = if held { "it stands till then unless you raise its pay" } else { "ordering again replaces it" };
+        let again = if held { "it stands till then unless a new pay is more in all" } else { "ordering again replaces it" };
         let standing = if mine.is_empty() { String::new() } else { format!(" (on order: {}; {again})", mine.join(", ")) };
         // Session 366: Lyra, 3 coins in purse, ordered 4 bread for 8 five times; Severine offered 89 with 4-10 three times.
         out.push(Choice {
