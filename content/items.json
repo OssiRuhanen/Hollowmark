@@ -328,7 +328,6 @@
   "pigeon": {"name": "messenger pigeon", "kind": "material", "value": 6, "sends": true},
   "messenger_bat": {"name": "messenger bat", "kind": "material", "value": 6, "sends": true},
   "tallow_lamp": {"name": "tallow lamp", "kind": "material", "value": 8, "lamp": 0.85, "wear": 0.15},
-  "linseed_oil": {"name": "linseed oil", "kind": "material", "value": 4},
   "field_lamp_oil": {"name": "Adanneon's field-lamp oil", "kind": "material", "value": 30},
   "fire_baskets": {"weight": 3, "name": "star-iron fire-baskets", "kind": "material", "value": 45},
   "altarpiece": {"name": "painted altarpiece", "kind": "material", "value": 120},
