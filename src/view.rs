@@ -2690,7 +2690,11 @@ pub fn work_offers(world: &World, content: &Content, c: &Character) -> String {
 pub fn chain_lines(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let top = actions::top_skills(c);
-    let may = |o: &Character, r: &crate::content::RecipeDef| r.creature.is_none() && skill_level(o, &r.skill) >= r.min_skill && (r.species.is_empty() || r.species.contains(&o.species)) && (r.factions.is_empty() || r.factions.contains(&o.faction));
+    // A path's opening is made only where one's people stands at its rank: Raivo (smithing 64,
+    // Ashford forge 0) was told he made his own damask steel, so his damask blade, the valley's
+    // only one at its level, never named the Pact (forge 11) who pours it (session 1783).
+    let may = |o: &Character, r: &crate::content::RecipeDef| r.creature.is_none() && skill_level(o, &r.skill) >= r.min_skill && (r.species.is_empty() || r.species.contains(&o.species)) && (r.factions.is_empty() || r.factions.contains(&o.faction))
+        && actions::path_short(world, content, &o.faction, content.path_of(&r.skill), r.path_rank).is_none();
     let mine: Vec<&crate::content::RecipeDef> = content.recipes.values().filter(|r| top.contains(&&r.skill) && r.min_skill >= 10 && may(c, r)).collect();
     if mine.is_empty() {
         return s;
