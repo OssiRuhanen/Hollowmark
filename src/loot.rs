@@ -197,8 +197,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         // wagons go with 2 guards each, 7 times in 20 sessions, and was beaten off, while the Pact
         // (7,359 coins) and the Library sent theirs out bare (session 1782).
         if r.richest {
-            let all: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
-            let key = |f: &String| (world.factions[f].wagons.iter().any(|w| w.guards == 0 && w.heading.as_ref().is_some_and(|h| !all.contains(&h))), world.factions[f].treasury);
+            let key = |f: &String| (world.factions[f].wagons.iter().any(|w| w.guards == 0 && w.heading.as_ref().is_some_and(|h| *h != world.factions[f].home)), world.factions[f].treasury);
             homes.retain(|(f, _)| world.factions[f].treasury >= r.richest_floor);
             let top = homes.iter().map(|(f, _)| key(f)).max();
             homes.retain(|(f, _)| Some(key(f)) == top);
@@ -981,8 +980,9 @@ mod tests {
         dawn(&mut w, &content, &mut Log::default());
         let lances: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == "free_lance").collect();
         assert!(lances.len() >= 4 && lances.iter().all(|m| m.place == home && m.preys.as_deref() == Some(rich.as_str())));
-        // Rule: it rides to where the richest's wagon calls and robs it there, not the walls (session 1758).
-        let stop = w.neighbors(&home, "").into_iter().find(|p| !w.factions.values().any(|f| &f.home == p)).unwrap();
+        // Rule: it rides to where the richest's wagon calls and robs it there, not the walls (session 1758),
+        // even at another people's market: kept off every home, it never found a stop (session 1802).
+        let stop = homes[0].1.clone();
         w.factions.get_mut(&rich).unwrap().wagons = vec![crate::state::Wagon { id: 1, place: home.clone(), heading: Some(stop.clone()), busy_until: w.tick + 200, purse: 300, ..Default::default() }];
         for _ in 0..48 {
             crate::creatures::step(&mut w, &content, &mut Log::default());
@@ -998,7 +998,7 @@ mod tests {
         let bare = homes[0].0.clone();
         let f = w.factions.get_mut(&bare).unwrap();
         f.treasury = 4000;
-        f.wagons = vec![crate::state::Wagon { id: 2, place: homes[0].1.clone(), heading: Some(stop), purse: 300, ..Default::default() }];
+        f.wagons = vec![crate::state::Wagon { id: 2, place: homes[0].1.clone(), heading: Some(home), purse: 300, ..Default::default() }];
         dawn(&mut w, &content, &mut Log::default());
         let lances: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == "free_lance").collect();
         assert!(lances.len() >= 4 && lances.iter().all(|m| m.preys.as_deref() == Some(bare.as_str())));
