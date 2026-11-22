@@ -3065,14 +3065,19 @@ fn kin_makers(world: &World, content: &Content, c: &Character) -> String {
     format!("Your own folk make what your store lacks (they fill it by depositing; a treasury order is for other peoples' makers): {}.\n", lines.join("; "))
 }
 
-/// Night show on trial: what the rites among one's trades' work (named only) do. Rufus (poisoning
-/// 57) saw "lay_lords_bane" by name for 20 sessions while lords of the wild stood unhunted; every
-/// poisoning recipe went unmade 14 days (session 1773).
-fn own_rites(content: &Content, by_name: &BTreeMap<&str, Vec<&str>>) -> String {
-    let rites: Vec<String> = by_name.values().flatten().filter_map(|rid| Some(format!("{rid}: {}", content.recipes[*rid].rite.as_ref()?.text())))
-        .filter(|t| !t.ends_with(": ")).take(4).collect();
-    if rites.is_empty() { return String::new() }
-    format!("What your trades' rites do: {}.\n", rites.join("; "))
+/// Night show on trial: who beside one carries the goods one's goals want. Second-hand Mikey asked
+/// Beard 6 bread, Alban asked Bob a wood, Fuocanti Nick 2 wood, none of whom carried it: 6 of 58
+/// failures were offers for goods the other lacked (session 1808).
+fn packs_here(world: &World, content: &Content, c: &Character, wanted: &[&String]) -> String {
+    let mut wanted: Vec<&String> = wanted.to_vec();
+    wanted.sort();
+    wanted.dedup();
+    let lines: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.place == c.place).filter_map(|o| {
+        let has: Vec<String> = wanted.iter().filter_map(|k| o.inventory.get(*k).filter(|n| **n > 0).map(|n| format!("{n} {}", content.item_name(k)))).take(3).collect();
+        (!has.is_empty()).then(|| format!("{} [{}] {}", o.name, o.id, has.join(", ")))
+    }).take(5).collect();
+    if lines.is_empty() { return String::new() }
+    format!("Who beside you carries what your goals want (others here carry none of it): {}.\n", lines.join("; "))
 }
 
 /// The system text and prompt as a variant has them.
@@ -3255,11 +3260,11 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     if !by_name.is_empty() {
         let _ = writeln!(s, "Your trades' work (the day shows each one's inputs where you can make it): {}.", by_name.iter().map(|(k, v)| format!("{k}{}: {}", if crate::actions::marked_down(c, k) { " ▼" } else { "" }, v.join(", "))).collect::<Vec<_>>().join("; "));
-        if trying(world, content, c, true, "own_rites") { s.push_str(&own_rites(content, &by_name)); }
     }
     if !beyond.is_empty() {
         let _ = writeln!(s, "Master work beyond your hand yet: {}.", beyond.join(", "));
     }
+    if trying(world, content, c, true, "packs_here") { s.push_str(&packs_here(world, content, c, &wanted)); }
     // Rare finds a master of one's gathering turns up: nobody at woodcutting 68 was told the
     // amberheart and stormwood the great works ask for were in the trees (Nov 17 2026).
     let gathers: BTreeMap<&str, &str> = world.places.values().flat_map(|p| &p.resources).map(|r| (r.def.item.as_str(), r.def.skill.as_str())).collect();

@@ -946,6 +946,7 @@
     "night": true,
     "born": 1773,
     "show": ["own_rites"],
+    "ended": "even: failed 7.8% vs plain 9.4%, idle 12.5% vs 11.2%, deeds 45.3% vs 44.5%, with others 33.9% vs 32.9% (none 2 better), not shorter, 606 nights, 6,293 decisions; code taken out (session 1808)",
     "note": "A show (session 1773): the night names its trades' work only by recipe id, so a rite (no goods out, an effect) is a bare name: Rufus (poisoning 57) saw 'lay_lords_bane' 20 sessions while lords of the wild stood unhunted, and all 15 poisoning recipes went unmade 14 days; the bane, lure, blight and the priests' and singers' rites are the same. One line after the trades' work: what up to 4 of those rites do. friends_at_altar (spirits of other peoples at the altar) lost. Are rites worked more, and do bands and others follow where they are laid?"
   },
   {
@@ -963,5 +964,12 @@
     "born": 1801,
     "show": ["kin_makers"],
     "note": "A show (session 1801): the top failure (5) ordered from the treasury of one's own kin (Beard and Handyman Pete a healing salve of Second-hand Mikey, Rufus 13 candles of Alban, Fuocanti 20 of Aurelia), told only on failing that kin fill the store by depositing; the store-order option names what the store lacks but not who at home can make it. One line under NOW, at home: for the store's 3 greatest lacks, up to 3 of one's own folk whose skill makes it. order_parts (one's orders of makers) won and stands for all. Do folk turn to kin who can make the lack, and fail at kin orders less?"
+  },
+  {
+    "id": "packs_here",
+    "night": true,
+    "born": 1808,
+    "show": ["packs_here"],
+    "note": "A show (session 1808): nights plan trades with whoever they guess holds a good ('Beard can provide the bread', 'Bob has plenty of wood', 'Nick has the wood I need'), and 6 of 58 failures were offers for goods the other carried none of; the day's offer option names packs, the night never does. One line after the trades' work: up to 5 folk where one stands and what they carry of the goods one's goals want. own_rites (what one's rites do) ended even. Do nights plan trades the day can make, and do offers fail less?"
   }
 ]

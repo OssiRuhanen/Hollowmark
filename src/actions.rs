@@ -15881,7 +15881,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // ossuary was offered the House's 166 ashlar and nine works failed (session 246).
             let own = own_goods(world, c);
             let have = cover(content, if own_site(content, s) { &own } else { &usable }, &s.needed).0;
-            let stored = if own_site(content, s) && have.is_empty() { cover(content, &usable, &s.needed).0 } else { Bag::new() };
+            // Not to one shut out of the store: Velori and Artefici, barred for robbing each other,
+            // were offered the store's 3 stone for their reeve's office and failed 3 times (session 1808).
+            let stored = if own_site(content, s) && have.is_empty() && world.tick >= c.barred { cover(content, &usable, &s.needed).0 } else { Bag::new() };
             let capped = have.is_empty() && s.work_done + 0.01 >= s.work_allowed();
             if capped && stored.is_empty() {
                 continue;
