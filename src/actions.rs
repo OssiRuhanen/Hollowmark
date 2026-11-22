@@ -7612,6 +7612,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let pay = if going { (going_price(world, content, &item) * count).max(count) } else { pay };
             // Corvin and Velora named "none" and themselves as maker (sessions 1530-1536): that is the board.
             let maker = if maker == cid || matches!(maker.as_str(), "none" | "any" | "anyone" | "board" | "nobody") { String::new() } else { maker };
+            if let Some(why) = unmakeable(world, content, &item) {
+                return Err(why);
+            }
             if store {
                 return store_order(world, content, cid, action, why, item, count, pay, going, maker, log);
             }
@@ -17630,6 +17633,23 @@ const STORE_ORDERS: usize = 5;
 /// The most one store order may take from a people's treasury: a fiftieth of it, from 500 coins up.
 pub fn store_cap(world: &World, fid: &str) -> u32 {
     world.factions.get(fid).map_or(0, |f| if f.treasury >= 500 { f.treasury / 50 } else { 0 })
+}
+
+/// Why an item can be had by no order: only made by recipes past every people's path rank, and
+/// none held. Archeon ordered a night mantle 7 times (up to 500 coins, of the board, Beard and
+/// Cain) while no people stood past shadow rank 2 of its 15, three such orders left standing (session 1792).
+fn unmakeable(world: &World, content: &Content, item: &str) -> Option<String> {
+    let mut need = None;
+    for r in content.recipes.values().filter(|r| r.outputs.contains_key(item)) {
+        let path = content.path_of(&r.skill).filter(|_| r.path_rank > 0)?;
+        let top = world.factions.keys().map(|f| world.path_rank(content, f, path)).max().unwrap_or(0);
+        if top >= r.path_rank {
+            return None;
+        }
+        need = Some(format!("it opens at a people's {} path rank {} and the highest stands at {top}", content.paths[path].name, r.path_rank));
+    }
+    let held = world.characters.values().any(|o| o.alive && o.inventory.contains_key(item)) || world.factions.values().any(|f| f.stockpile.contains_key(item));
+    need.filter(|_| !held).map(|n| format!("nobody in the valley can make or sell {} yet ({n}): an order for it would only hold your coins; ask for something else", content.item_name(item)))
 }
 
 /// An order for one's people's store at home, paid from its treasury: posted on the board there or of a
