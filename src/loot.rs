@@ -184,10 +184,16 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         let mut homes: Vec<(String, String)> = peopled_homes(world).into_iter().filter(|(_, h)| !r.coast || coast(world, h)).collect();
-        // A free company smells gold: it rides on the people with the fattest treasury, never a poor one.
+        // A free company smells gold: it rides on a fat treasury, never a poor one, and first on one
+        // whose wagons go to far stops unguarded. It rode only on the richest, the Brotherhood, whose
+        // wagons go with 2 guards each, 7 times in 20 sessions, and was beaten off, while the Pact
+        // (7,359 coins) and the Library sent theirs out bare (session 1782).
         if r.richest {
-            let top = homes.iter().map(|(f, _)| world.factions[f].treasury).max().unwrap_or(0);
-            homes.retain(|(f, _)| world.factions[f].treasury == top && top >= r.richest_floor);
+            let all: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
+            let key = |f: &String| (world.factions[f].wagons.iter().any(|w| w.guards == 0 && w.heading.as_ref().is_some_and(|h| !all.contains(&h))), world.factions[f].treasury);
+            homes.retain(|(f, _)| world.factions[f].treasury >= r.richest_floor);
+            let top = homes.iter().map(|(f, _)| key(f)).max();
+            homes.retain(|(f, _)| Some(key(f)) == top);
         }
         let Some((fid, home)) = homes.choose(&mut rng).cloned() else { continue };
         let n = between(&mut rng, r.count);
@@ -896,7 +902,7 @@ mod tests {
         assert!(w.fallen[0].borne.is_empty());
     }
 
-    // Rule: a Free Company rides on the fattest treasury only, and on none below its floor.
+    // Rule: a Free Company rides on the fattest treasury whose wagons go bare, and on none below its floor.
     #[test]
     fn a_free_company_rides_on_the_richest() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
@@ -928,5 +934,15 @@ mod tests {
         crate::economy::step(&mut w, &content, &mut Log::default());
         assert_eq!(w.factions[&rich].wagons[0].purse, 0);
         assert!(w.creatures.iter().any(|m| m.carrying.get(COINS) == Some(&300)));
+        // Rule: a poorer fat people whose wagon goes bare draws it before the richest who guards hers (session 1782).
+        w.creatures.retain(|m| m.kind != "free_lance");
+        w.factions.get_mut(&rich).unwrap().wagons[0].guards = 2;
+        let bare = homes[0].0.clone();
+        let f = w.factions.get_mut(&bare).unwrap();
+        f.treasury = 4000;
+        f.wagons = vec![crate::state::Wagon { id: 2, place: homes[0].1.clone(), heading: Some(stop), purse: 300, ..Default::default() }];
+        dawn(&mut w, &content, &mut Log::default());
+        let lances: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == "free_lance").collect();
+        assert!(lances.len() >= 4 && lances.iter().all(|m| m.preys.as_deref() == Some(bare.as_str())));
     }
 }
