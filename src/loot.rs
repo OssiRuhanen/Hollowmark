@@ -103,6 +103,14 @@ pub struct Fallen {
     pub pay: u32,
     #[serde(default)]
     pub borne: std::collections::BTreeMap<String, u32>,
+    /// The foes holding the field guard this id (Creature.guards); 0: none.
+    #[serde(default)]
+    pub held: u64,
+}
+
+/// How many foes still hold the field over the wounded.
+fn holding(world: &World, f: &Fallen) -> usize {
+    if f.held == 0 { 0 } else { world.creatures.iter().filter(|m| m.guards == f.held).count() }
 }
 
 /// Litters one carries (each bears one of the wounded).
@@ -229,9 +237,19 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         // Somewhere near fair to every home, wild things or not: the skirmish was not fought for the valley's sake.
         let Some(place) = fair_place(world, &mut rng, 12, true, &d.kinds) else { continue };
         let (n, pay, until) = (between(&mut rng, d.men), between(&mut rng, d.pay), tick + d.days * 24);
-        let text = d.news.replace("{n}", &n.to_string()).replace("{place}", &world.place_name(&place)).replace("{when}", &clock(until)).replace("{pay}", &pay.to_string()).replace("{gives}", &content.item_name(&d.gives));
+        // The reavers who cut them down hold the field: the Pact drilled "combat and casualty recovery"
+        // with litters round its yard for 100 sessions while every real carry was a walk (session 1798).
+        let (mut held, mut foes) = (0, 0);
+        if let Some((kind, count)) = d.foes.as_ref().filter(|(k, _)| content.wild.contains_key(k)) {
+            (held, foes) = (world.new_id(), between(&mut rng, *count));
+            for _ in 0..foes {
+                let id = world.new_id();
+                world.creatures.push(Creature { guards: held, leaves: until, ..Creature::new(id, kind, None, &place) });
+            }
+        }
+        let text = d.news.replace("{n}", &n.to_string()).replace("{place}", &world.place_name(&place)).replace("{when}", &clock(until)).replace("{pay}", &pay.to_string()).replace("{gives}", &content.item_name(&d.gives)).replace("{foes}", &foes.to_string());
         log.push(tick, "world_event", Some(&place), &[], text);
-        world.fallen.push(Fallen { kind: d.id.clone(), place, left: n, until, pay, borne: Default::default() });
+        world.fallen.push(Fallen { kind: d.id.clone(), place, left: n, until, pay, borne: Default::default(), held });
     }
     let ports: Vec<String> = peopled_homes(world).into_iter().map(|(_, h)| h).filter(|h| coast(world, h)).collect();
     let gates: u32 = ports.iter().map(|h| berths(world, content, h)).sum();
@@ -576,6 +594,7 @@ fn rescue(world: &mut World, content: &Content, fi: usize, log: &mut Log) {
     let Some(d) = content.loot.fallen.iter().find(|d| d.id == world.fallen[fi].kind) else { return };
     let place = world.fallen[fi].place.clone();
     let here: Vec<String> = world.characters.values().filter(|c| awake_here(c, &place) && !crate::wyrm::is(c)).map(|c| c.id.clone()).collect();
+    let here = if holding(world, &world.fallen[fi]) > 0 { vec![] } else { here };
     for cid in here {
         let f = &mut world.fallen[fi];
         let n = litters(&world.characters[&cid], content).saturating_sub(f.borne.get(&cid).copied().unwrap_or(0)).min(f.left);
@@ -694,7 +713,9 @@ fn fallen_lines(world: &World, content: &Content, c: &Character, night: bool) ->
     let mut s = String::new();
     for f in &world.fallen {
         let Some(d) = content.loot.fallen.iter().find(|d| d.id == f.kind) else { continue };
-        let pays = format!("at an infirmary ({}) each is tended and pays {} coins and {}", infirmary(world, content, c), f.pay, content.item_name(&d.gives));
+        let foes = holding(world, f);
+        let foes = d.foes.as_ref().filter(|_| foes > 0).and_then(|(k, _)| content.wild.get(k)).map_or(String::new(), |w| format!("; {foes} {} hold the field over them: none is lifted while one stands, so slay them there first", crate::combat::many(&w.name)));
+        let pays = format!("at an infirmary ({}) each is tended and pays {} coins and {}{foes}", infirmary(world, content, c), f.pay, content.item_name(&d.gives));
         if f.left > 0 && (night || f.place == c.place) {
             let far = world.route(&c.place, &f.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
             let _ = writeln!(s, "{} of {} lie at {}{far} until {}, when they die: one standing there awake, of any people, lifts one onto each casualty litter they carry; {pays}.", f.left, d.called, world.place_name(&f.place), clock(f.until));
@@ -914,7 +935,8 @@ mod tests {
         let spot = w.places.keys().next().unwrap().clone();
         let ward = w.places.keys().nth(1).unwrap().clone();
         w.places.get_mut(&ward).unwrap().buildings.push(crate::state::Building { id: 995, kind: "infirmary".into(), level: 1, ..Default::default() });
-        w.fallen.push(Fallen { kind: "march_wounded".into(), place: spot.clone(), left: 3, until: w.tick + 72, pay: 40, borne: Default::default() });
+        w.fallen.push(Fallen { kind: "march_wounded".into(), place: spot.clone(), left: 3, until: w.tick + 72, pay: 40, borne: Default::default(), held: 7 });
+        w.creatures.push(Creature { guards: 7, ..Creature::new(9999, "reaver", None, &spot) });
         let folk: Vec<String> = w.characters.keys().take(2).cloned().collect();
         for (i, id) in folk.iter().enumerate() {
             let c = w.characters.get_mut(id).unwrap();
@@ -924,6 +946,10 @@ mod tests {
                 c.inventory.insert("litter".into(), 1);
             }
         }
+        // Rule: none is lifted while a reaver holding the field stands (world wake 1798).
+        hour(&mut w, &content, &mut Log::default());
+        assert_eq!(w.fallen[0].left, 3, "the field is held");
+        w.creatures.retain(|m| m.guards != 7);
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.fallen[0].left, 2, "one litter lifts one, and none lift the empty-handed");
         assert_eq!(w.fallen[0].borne.get(&folk[0]), Some(&1));

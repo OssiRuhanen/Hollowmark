@@ -908,6 +908,7 @@
   {
     "id": "short_market",
     "born": 1786,
+    "ended": "lost: deeds 41.3% vs plain 43.5%, failed 9.7% vs 9.5%, idle 11.1% vs 11.3%, with others 33.4% vs 33.9%, 0% shorter, 3,061 decisions (session 1798)",
     "note": "A cut (session 1786, day median 11,637 chars): the market option is the longest a prompt (374 chars mean), and a third of it is its gloss: 'trade at the market here, when no one here will deal (it pays you: ... each sold lowers its price; its purse ...; it sells you: ...'. no_here (a whole section) lost, so this cuts only the words around the lists, which stay whole. Do folk sell and buy at home markets as often with the bare lists?",
     "replace": [["trade at the market here, when no one here will deal (it pays you: ", "market here (pays: "], ["; each sold lowers its price; its purse ", "; purse "], ["; it sells you: ", "; sells: "]]
   },
@@ -945,5 +946,15 @@
     "born": 1773,
     "show": ["own_rites"],
     "note": "A show (session 1773): the night names its trades' work only by recipe id, so a rite (no goods out, an effect) is a bare name: Rufus (poisoning 57) saw 'lay_lords_bane' 20 sessions while lords of the wild stood unhunted, and all 15 poisoning recipes went unmade 14 days; the bane, lure, blight and the priests' and singers' rites are the same. One line after the trades' work: what up to 4 of those rites do. friends_at_altar (spirits of other peoples at the altar) lost. Are rites worked more, and do bands and others follow where they are laid?"
+  },
+  {
+    "id": "bare_oaths",
+    "born": 1798,
+    "note": "A cut (session 1798, day median 13,737 chars, WHAT YOU CAN DO NOW 7,904): every fighter of the Pact reads 2-3 swear_ options a day, each glossed 'you command it; it takes 2 bread ... each dawn and a fifth more for each other of its kind your people keep, or leaves; ordered to guard home, it fights beside your people there and watches your store' (some 150 chars of how keep and guarding work, which the night's rules and the YOU upkeep line tell). short_market (the market's gloss) lost on deeds, bare_upkeep (the YOU upkeep rule) ended even. Do folk swear and keep troops as often with what a troop is and eats, but not how?",
+    "replace": [
+      ["; you command it; it takes ", "; it takes "],
+      [" and a fifth more for each other of its kind your people keep, or leaves", ""],
+      ["; ordered to guard home, it fights beside your people there and watches your store", ""]
+    ]
   }
 ]

@@ -1988,7 +1988,10 @@ pub struct FallenDef {
     /// Place kinds they may lie at (empty: any).
     #[serde(default)]
     pub kinds: Vec<String>,
-    /// Told at dawn: {n}, {place}, {when}, {pay}, {gives}; when the last unborne die: {place}.
+    /// A wild kind and how many of it hold the field over them: none is lifted while one stands.
+    #[serde(default)]
+    pub foes: Option<(String, (u32, u32))>,
+    /// Told at dawn: {n}, {place}, {when}, {pay}, {gives}, {foes}; when the last unborne die: {place}.
     pub news: String,
     pub gone: String,
 }
