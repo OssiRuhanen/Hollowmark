@@ -22,7 +22,7 @@ reads it, and a review reads it again once the change has been live a while. End
 `Signs: <event kinds, space separated, that appear only when the change is used>` (empty if none)
 `Pace: quick` or `Pace: slow`: slow when its use needs more than one session to show (a long
 build, a goal that takes days, a chain that must fill first). A quick change whose signs do not
-appear once in the first shadow session is turned down without the other two.
+appear once in the first shadow session is turned down without the second.
 
 If the idea cannot be built well (it is unclear, already done, against AGENTS.md or VALUES.md, or needs what
 you may not touch), commit nothing and write {OUT}/declined.md: why, in 3 lines.
