@@ -39,7 +39,11 @@
     { "id": "wrecked_sailors", "chance": 0.05, "men": [2, 5], "pay": [20, 50], "gives": "sea_chart", "days": 2,
       "called": "the wrecked sailors", "kinds": ["coast", "strand", "reef", "wreck"],
       "news": "Gulls scream over {place} at dawn: a far merchant's carrack broke on the rocks in the night, and the sea has thrown {n} of her sailors up half-drowned and broken at {place}. They will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins from the sailor's sea-purse and {gives}: the charts of where corsairs sank their chests were the carrack's real cargo, and each saved man gives his.",
-      "gone": "The last of the wrecked sailors at {place} die on the shingle, unborne, and the tide takes them back." }
+      "gone": "The last of the wrecked sailors at {place} die on the shingle, unborne, and the tide takes them back." },
+    { "id": "waylaid_envoys", "chance": 0.05, "men": [2, 4], "pay": [30, 60], "gives": "embassy_patent", "days": 3,
+      "called": "the far king's envoys", "kinds": ["crossroads", "ford", "fields", "pasture", "forest", "wilds", "abbey", "village"],
+      "news": "Horns on the road at dawn: the embassy of a far king beyond the mountains, riding for the valley's courts with sealed letters, was waylaid by reavers in the night, and {n} of his envoys lie hurt at {place}. They will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the embassy's purse and {gives}: sealed in the far king's name, it opens a door into any other people's court, handed unmasked to one of them.",
+      "gone": "The last of the far king's envoys at {place} die where they fell, unborne, and their sealed letters rot in the rain." }
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
