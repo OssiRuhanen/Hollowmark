@@ -392,7 +392,7 @@
   "build_galley": {"inputs": {"plank": 50, "rope": 8, "pitch": 6, "linen": 6, "hoops": 8}, "outputs": {"galley": 1}, "hours": 14, "skill": "seafaring", "station": "shipyard", "min_skill": 15, "path_rank": 15},
   "kindle_witchlight": {"inputs": {"candle": 2, "salt": 1}, "outputs": {}, "rite": {"watch": 12}, "hours": 1, "skill": "magery"},
   "chant_green_word": {"inputs": {"candle": 2, "herbs": 3}, "outputs": {}, "rite": {"quicken": 20}, "hours": 2, "skill": "magery", "min_skill": 5},
-  "call_stone_seam": {"inputs": {"rough_garnet": 2, "salt": 2, "candle": 2}, "outputs": {}, "rite": {"seam": 80}, "hours": 4, "skill": "magery", "min_skill": 10},
+  "call_stone_seam": {"inputs": {"rough_garnet": 2, "salt": 2, "candle": 2}, "outputs": {}, "rite": {"seam": 120}, "hours": 4, "skill": "devotion", "min_skill": 30},
   "carve_stormwood_bow": {"inputs": {"stormwood": 1, "isinglass": 2, "rope": 2, "plank": 20}, "outputs": {"stormwood_bow": 1}, "hours": 8, "skill": "carpentry", "min_skill": 80},
   "sew_spider_gloves": {"inputs": {"spider_silk": 3, "silk": 2, "soot_dust": 1}, "outputs": {"spider_gloves": 1}, "hours": 3, "skill": "stealing", "min_skill": 30},
   "draw_basilisk_tears": {"inputs": {"basilisk_eye": 1, "water": 1}, "outputs": {"basilisk_tears": 3}, "hours": 2, "skill": "poisoning", "min_skill": 25},
