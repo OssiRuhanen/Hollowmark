@@ -17615,7 +17615,7 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         lack.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
         let lack = if lack.is_empty() { String::new() } else { format!("; it lacks {}", lack.iter().take(3).map(|(n, k)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", ")) };
         out.push(Choice {
-            label: format!("order goods for your people's store from its treasury (pay up to {cap}; board here, or a maker or people of another; one open each){lack}"),
+            label: format!("order goods for your people's store from its treasury (pay up to {cap}; board here, or a maker of another people; one open each){lack}"),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":"","store":true}),
             args: "item, count, pay, maker (optional)",
         });
@@ -17706,8 +17706,15 @@ fn store_order(world: &mut World, content: &Content, cid: &str, action: Action, 
     if cap == 0 {
         return Err(format!("your people's treasury holds {}; it pays for store orders from 500 coins: order from your own purse instead", f.treasury));
     }
-    if maker == fid || world.characters.get(&maker).is_some_and(|m| m.faction == fid) {
-        return Err("your own people fill the store by depositing: order of a maker or people of another, or on the board".into());
+    // Read "a maker or people of another" as any maker, Handyman Pete, Nick and Roadman ordered healing
+    // salve of their own Ted, Mikey and Beard; this was the top failure three sessions running (1801-1804).
+    if let Some(m) = world.characters.get(&maker).filter(|m| m.faction == fid) {
+        let sold = world.stalls.get(&maker).filter(|s| s.place == here && s.goods.get(&item).is_some_and(|n| *n > 0))
+            .map(|s| format!("; their stall here sells it at {}c: buy it", s.prices.get(&item).copied().unwrap_or(0))).unwrap_or_default();
+        return Err(format!("{} is of your own people, who fill the store by depositing, unpaid: ask them in talk{sold}; the treasury pays only a maker of another people, or the board", m.name));
+    }
+    if maker == fid {
+        return Err("your own people fill the store by depositing: order of a maker of another people, or on the board".into());
     }
     if !maker.is_empty() && !world.factions.contains_key(&maker) && !world.characters.get(&maker).is_some_and(|m| m.alive) {
         return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
