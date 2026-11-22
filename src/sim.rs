@@ -3390,9 +3390,10 @@ pub fn ask_voice(world: &mut World, log: &mut Log, id: &str, q: &str, by: &str, 
     let q: String = q.trim().chars().filter(|c| !c.is_control()).take(300).collect();
     let Some(c) = world.characters.get_mut(id) else { return };
     let Some((kind, _)) = c.may_ask(at, by).filter(|_| !q.is_empty()) else { return };
+    let called = std::mem::take(&mut c.called);
     c.asked = Some(crate::state::Asked { tick, text: q.clone(), kind: kind.into(), from: by.into(), answered: 0, rated: 0 });
     let (place, line) = (c.place.clone(), format!("{} asks the voice that guides them: \"{q}\"", c.name));
-    log.push_data(tick, "whisper", Some(&place), &[id], line, json!({"asked": kind, "from": by}));
+    log.push_data(tick, "whisper", Some(&place), &[id], line, json!({"asked": kind, "from": by, "called": called}));
 }
 
 pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Value) {
@@ -3807,6 +3808,29 @@ mod tests {
         assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains("answering what you asked it: \"What are you?\""));
         world.tick += 24;
         assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"ask_voice\""));
+    }
+
+    // Rule: a question left unanswered puts asking to sleep, and anything their people's player does on
+    // the site wakes it; a 🔔 asks at the next prompt, by day though set to night (three peoples'
+    // players never answered, their 13 questions 2-288 game days old, the user, Nov 22 2026).
+    #[test]
+    fn an_unanswered_question_sleeps_until_the_player_is_back() {
+        let (mut world, content) = world();
+        world.tick = 20 * 24;
+        let c = world.characters.get_mut("edda").unwrap();
+        (c.player, c.asking) = (true, "night:2".into());
+        let (mut log, at) = (Log::default(), world.tick);
+        world.characters.get_mut("edda").unwrap().called = true;
+        assert!(world.characters["edda"].may_ask(at, "day").is_some(), "a 🔔 asks by day too");
+        ask_voice(&mut world, &mut log, "edda", "What are you?", "day", at);
+        assert!(!world.characters["edda"].called);
+        world.tick += 10 * 24;
+        assert!(world.characters["edda"].may_ask(world.tick, "night").is_none(), "asleep while unanswered");
+        let kin = world.characters.values().find(|o| o.id != "edda" && o.faction == world.characters["edda"].faction).map(|o| o.id.clone());
+        let to = kin.clone().unwrap_or("edda".into());
+        world.characters.get_mut(&to).unwrap().player = true;
+        crate::site::apply_message(&mut world, &content, &mut log, "share", &to, "own".into(), "A player");
+        assert!(world.characters["edda"].may_ask(world.tick, "night").is_some(), "woken by their people's player");
     }
 
     // Bug (Nov 2026): Beard the Blacksmith, his smithing marked ▼ by his player, begged in 31 night

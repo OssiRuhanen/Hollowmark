@@ -296,11 +296,13 @@ const heedLine = (c) => `<div class="whisper-now">🤫 Trusts the voice <b>${c.h
 
 // A question one of one's own put to their voice and waits on (sim::ask_voice), and what it is about.
 const asking = (c) => c.alive && c.asked && !c.asked.answered;
-const ASK_KINDS = { voice: "about you, the voice", choice: "a choice before them", open: "what they want of you" };
+const ASK_KINDS = { voice: "about you, the voice", choice: "a crossroads before them", open: "what they want of you", mark: "a faded skill of their trade" };
+// How long ago in real time a question was asked: a game day is about 10 minutes.
+const askAge = (tick) => { const m = Math.round((state.tick - tick) / 24 * 10); return m < 90 ? `about ${Math.max(m, 1)} min ago` : m < 2880 ? `about ${Math.round(m / 60)} h ago` : `about ${Math.round(m / 1440)} days ago`; };
 // Who asks their player, and how often (Character::may_ask): by night, by day or both, every so many days.
 const ASKING = [["", "by night, every couple of days"], ["night:150", "by night, about once a day"], ["night:40", "by night, a few times a day"], ["night:6", "by night, about hourly"], ["day:40", "by day, a few times a day"], ["day:6", "by day, about hourly"], ["both:1", "night and day, as often as they will"], ["off", "never"]];
 const askingLine = (c) => !(BASE && c.alive && myIds.includes(c.id)) ? "" : `<div class="whisper-now">❓ <b>Asks you</b> <select onchange="sendMessage({ kind: 'asking', to: '${esc(c.id)}', text: this.value || 'night:300' }, '#card-asking-out')">${
-  ASKING.map(([k, t]) => `<option value="${k}" ${(c.asking || "") === k ? "selected" : ""}>${t}</option>`).join("")}</select> <span class="muted">the night asks from all they have lived; the day of what is before them now</span> <span id="card-asking-out" class="muted"></span></div>`;
+  ASKING.map(([k, t]) => `<option value="${k}" ${(c.asking || "") === k ? "selected" : ""}>${t}</option>`).join("")}</select> <button title="They ask you something at their next thought, by night or day, in place of any question left open" onclick="sendMessage({ kind: 'asking', to: '${esc(c.id)}', text: 'now' }, '#card-asking-out')">${c.called ? "🔔 asked for" : "🔔 Ask me"}</button> <span class="muted">the night asks from all they have lived; the day of what is before them now. One left unanswered lets asking sleep till you are back</span> <span id="card-asking-out" class="muted"></span></div>`;
 
 // A whisper stays with them until another comes.
 const hearing = (c) => c.alive && c.whisper;

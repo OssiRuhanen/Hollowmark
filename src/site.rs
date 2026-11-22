@@ -713,6 +713,12 @@ pub fn replay_mail(dir: &Path, world: &mut World, content: &crate::content::Cont
 /// play; `hollowmark mail` puts one into a world that is not published (a lab copy, regions, Nov 8 2026).
 pub fn apply_message(world: &mut World, content: &crate::content::Content, log: &mut Log, kind: &str, to: &str, text: String, group: &str) {
     let tick = world.tick;
+    // Their player is here: asking wakes in all of their people's own (Character::may_ask).
+    if let Some(f) = world.characters.get(to).map(|c| c.faction.clone()) {
+        for c in world.characters.values_mut().filter(|c| c.player && c.faction == f) {
+            c.voice_seen = tick;
+        }
+    }
     match Some(kind) {
         Some("whisper") => {
             if let Some(c) = world.characters.get_mut(to) {
@@ -744,6 +750,11 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
         Some("asking") => {
             if let Some(c) = world.characters.get_mut(to) {
                 let t = text.trim();
+                // 🔔: a question asked for, at their next prompt.
+                if t == "now" {
+                    c.called = true;
+                    return;
+                }
                 let ok = t == "off" || t.split_once(':').is_some_and(|(f, d)| ["night", "day", "both"].contains(&f) && d.parse::<u64>().is_ok_and(|d| (1..=999).contains(&d)));
                 c.asking = if ok && t != format!("night:{}", crate::state::ASK_EVERY) { t.into() } else { String::new() };
             }
@@ -776,9 +787,15 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
             let (skill, m) = (skill.trim().to_lowercase(), m.trim().to_lowercase());
             if let Some(c) = world.characters.get_mut(to).filter(|c| c.skills.contains_key(&skill)) {
                 match m.as_str() {
-                    "down" | "lock" => { c.marks.insert(skill, m); }
+                    "down" | "lock" => { c.marks.insert(skill, m.clone()); }
                     "up" => { c.marks.remove(&skill); }
                     _ => {}
+                }
+                // A question about a faded skill of their trade is answered by lifting its mark.
+                if m == "up" {
+                    if let Some(q) = c.asked.as_mut().filter(|q| q.kind == "mark" && q.answered == 0) {
+                        q.answered = tick;
+                    }
                 }
             }
         }

@@ -831,8 +831,10 @@ fn voice_questions(world: &World, events: &[Event]) -> String {
     // By kind: asked by night, by day, answered, 👍, 👎.
     let mut by: BTreeMap<String, [u32; 5]> = BTreeMap::new();
     let mut spoken: BTreeMap<&str, u32> = BTreeMap::new();
+    let mut called = 0;
     for e in events.iter().filter(|e| e.kind == "whisper") {
         let d = &e.data;
+        called += u32::from(d["called"] == true);
         if d["voice"] == true {
             *spoken.entry(e.actors.first().map_or("?", String::as_str)).or_default() += 1;
             continue;
@@ -848,12 +850,14 @@ fn voice_questions(world: &World, events: &[Event]) -> String {
     let session: Vec<String> = by.iter().map(|(k, [n, d, a, u, down])| format!("{k}: asked {n} by night, {d} by day, answered {a}, 👍 {u} 👎 {down}")).collect();
     let players: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.player).collect();
     let open = players.iter().filter(|c| c.asked.as_ref().is_some_and(|q| q.answered == 0)).count();
+    // Asleep: unanswered, and their player not back on the site since (Character::may_ask).
+    let asleep = players.iter().filter(|c| c.asked.as_ref().is_some_and(|q| q.answered == 0 && c.voice_seen <= q.tick)).count();
     let mut set: BTreeMap<&str, u32> = BTreeMap::new();
     for c in &players {
         *set.entry(if c.asking.is_empty() { "night (default)" } else { c.asking.as_str() }).or_default() += 1;
     }
     format!(
-        "- This session: {}\n- Spoken with (site speak, words answered): {}\n- Open now: {open} of {} players' characters\n- Asking set: {}",
+        "- This session: {} ({called} asked for with 🔔)\n- Spoken with (site speak, words answered): {}\n- Open now: {open} of {} players' characters, {asleep} of them asleep till their player is back\n- Asking set: {}",
         if session.is_empty() { "none".into() } else { session.join("; ") },
         if spoken.is_empty() { "none".into() } else { spoken.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ") },
         players.len(),

@@ -1459,6 +1459,14 @@ pub struct Character {
     /// often as "night:150", "day:6", "both:1" (game days between questions; ASK_EVERY).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub asking: String,
+    /// When their people's player last did anything on the site (whispered, answered, marked, set a
+    /// lever...): a question left unanswered puts asking to sleep until then (Character::may_ask).
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub voice_seen: u64,
+    /// Their player asked for a question (🔔 on the card, `asking` "now"): they ask at their next
+    /// prompt, by night or day, whatever `asking` says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub called: bool,
     /// The people whose players whisper them, once a player character has gone over to another
     /// (empty: their own). The new people's players see no whispers on their card; the old see them still.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1831,6 +1839,8 @@ impl Character {
             heed: Some(0),
             asked: None,
             asking: String::new(),
+            voice_seen: 0,
+            called: false,
             secret: String::new(),
             nature: String::new(),
             marks: BTreeMap::new(),
@@ -1944,7 +1954,7 @@ pub const ASK_EVERY: u64 = 300;
 /// Nov 19 2026: "I want to test all kinds of questions"): kind, and how the prompt asks for it.
 pub const ASK_KINDS: &[(&str, &str)] = &[
     ("voice", "about the voice itself: what it is, what it wants of you, why it chose you, or whether it can be trusted"),
-    ("choice", "a choice before you now: name the two or three ways you could go and ask which"),
+    ("choice", "a crossroads in your life or aim, not the day's next step (which is yours to take): name the two or three ways it could go and ask which"),
     ("open", "the thing you most want to know or need from it now"),
 ];
 
@@ -1958,10 +1968,15 @@ impl Character {
     /// The kind of question this one may put to the voice now, by night or by day ("night", "day"):
     /// only a player's own, as often as the player set (`asking`).
     pub fn may_ask(&self, tick: u64, by: &str) -> Option<(&'static str, String)> {
-        let (from, days) = match self.asking.as_str() {
-            "" => ("night", ASK_EVERY),
-            "off" => return None,
-            a => a.split_once(':').and_then(|(f, d)| Some((f, d.parse::<u64>().ok()?.max(1))))?,
+        let set = match self.asking.as_str() {
+            "" => Some(("night", ASK_EVERY)),
+            "off" => None,
+            a => a.split_once(':').and_then(|(f, d)| Some((f, d.parse::<u64>().ok()?.max(1)))),
+        };
+        let (from, days) = match set {
+            Some(s) => s,
+            None if self.called => ("both", ASK_EVERY),
+            None => return None,
         };
         let n = tick / 24 + self.id.bytes().map(u64::from).sum::<u64>();
         // A skill of their own trade their player marked ▼ is asked of first, then every other
@@ -1970,11 +1985,15 @@ impl Character {
         let faded: Vec<&str> = self.profession_skills.iter().filter(|k| self.marks.get(*k).is_some_and(|m| m == "down")).map(String::as_str).collect();
         let mark = !faded.is_empty() && self.asked.as_ref().is_none_or(|q| q.kind != "mark");
         // The first questions are spread over the days between, not all asked the first night.
-        let due = match &self.asked {
-            Some(q) => tick >= q.tick + days * 24,
-            None => mark || n % days == 0,
-        };
-        if !self.player || !self.alive || (from != by && from != "both") || !due {
+        // One left unanswered when the next falls due puts asking to sleep until their people's player
+        // is back on the site, and then the next is asked at once: three peoples' players never answered,
+        // and their 13 questions stood 2 to 288 game days old on their cards (the user, Nov 22 2026).
+        let due = self.called
+            || match &self.asked {
+                Some(q) => tick >= q.tick + days * 24 && (q.answered > 0 || self.voice_seen > q.tick),
+                None => mark || n % days == 0,
+            };
+        if !self.player || !self.alive || (!self.called && from != by && from != "both") || !due {
             return None;
         }
         if mark {
