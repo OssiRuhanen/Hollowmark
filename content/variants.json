@@ -896,7 +896,14 @@
     "id": "wanted_by_kin",
     "born": 1797,
     "note": "Free (session 1797): 52 of 59 offers were declined and 6 failures were 'a bare plea is almost always turned down', while the store orders that were filled (10) went to other peoples for coin; folk beg their own kin for goods instead of filling what their people's store has posted as wanted. one_site_first (carry to the site nearest done) ended even. Does a line turning folk from pleas to their people's posted wants raise trades and deeds with others?",
-    "add": "A plea for goods is seldom granted; a trade that gives first, or filling what your people's store asks for, is."
+    "add": "A plea for goods is seldom granted; a trade that gives first, or filling what your people's store asks for, is.",
+    "ended": "even: deeds 46.8% vs plain 44.4% (+2.4), failed 8.4% vs 8.3%, idle 12.2% vs 12.5%, with others 33.1% vs 34.9% (-1.8), +1% longer (would need 3 points), 3,094 decisions (session 1810); more deeds, a little less with others, against its aim"
+  },
+  {
+    "id": "sell_the_sword",
+    "born": 1810,
+    "note": "Free (session 1810): the far lord's tourneys drew 1-2 riders each in 20 sessions (Raivo alone took 421 coins at Ashford, Ted 376 against one), the Free Company's lances lay for bare wagons, no people is at war, and fighters spend days mending, gathering and baking. plunder (a store is a prize) lost and dark_and_day lost; this one names paid fights, not raids. Does a day told that arms earn coin without a war fight more, guard wagons and ride in the lists, and do more with others?",
+    "system": "Arms earn without a war: a fighter can ride in a lord's lists, guard a wagon, hunt a beast for its spoils or take a price set on a head."
   },
   {
     "id": "no_here",

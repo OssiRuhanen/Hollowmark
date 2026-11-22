@@ -89,6 +89,7 @@
   "ladle_fever_broth": {"inputs": {"bones": 8, "herbs": 4, "honey": 2, "water": 6}, "outputs": {}, "hours": 3, "skill": "cooking", "station": "hearth", "min_skill": 45, "feast": true, "boons": {"mend": 24, "sated": 12}, "rite": {"cleanse": 3}},
   "throw_carouse": {"inputs": {"ale": 10, "bread": 4}, "outputs": {}, "hours": 2, "skill": "cooking", "feast": true, "drunk": 4},
   "rear_hound": {"inputs": {"raw_meat": 4, "bones": 2}, "outputs": {}, "creature": "hound", "hours": 3, "skill": "husbandry", "station": "kennel", "min_skill": 1, "species": ["human"]},
+  "swear_oath_axe": {"inputs": {"hand_axe": 1, "steel": 2, "troll_blood": 1, "mead": 2}, "outputs": {"oath_axe": 1}, "hours": 5, "skill": "axes", "station": "shrine", "min_skill": 80},
   "swear_huscarl": {"inputs": {"hand_axe": 1, "shield": 1, "ale": 6}, "outputs": {}, "creature": "huscarl", "hours": 4, "skill": "axes", "station": "shrine", "min_skill": 50, "species": ["human"]},
   "swear_sword_brother": {"inputs": {"sword": 1, "shield": 1, "bread": 6}, "outputs": {}, "creature": "sword_brother", "hours": 4, "skill": "blades", "station": "training_yard", "min_skill": 45, "species": ["human"]},
   "swear_sword_captain": {"inputs": {"watered_blade": 1, "fine_mail": 1, "edge_wax": 4, "bread": 10}, "outputs": {}, "creature": "sword_captain", "hours": 6, "skill": "blades", "station": "training_yard", "min_skill": 80, "species": ["human"]},
