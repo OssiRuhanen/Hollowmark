@@ -985,6 +985,7 @@ function controls(canvas) {
     pinch = 0;
   };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointerleave", () => hover(-1e4, -1e4));
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012), (e.clientX - view.left), (e.clientY - view.top)); }, { passive: false });
 }
 

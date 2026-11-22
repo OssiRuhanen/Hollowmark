@@ -1747,6 +1747,12 @@ function leavePlace() {
     const t = stage.titleBox, onTitle = stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3];
     cv.style.cursor = stage.hover || stage.hoverPlace || stage.hoverMark || stage.hoverCaravan || signAt(x, y) || foldAt(x, y) || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
   });
+  // The pointer gone onto a panel over the map forgets what it was over (the user, Nov 22 2026: a place's
+  // name stayed over the side menu till the pointer came back to the map).
+  cv.addEventListener("pointerleave", () => {
+    stage.hover = stage.hoverPlace = stage.hoverMark = stage.hoverCaravan = null;
+    if (window.map3d?.on) map3d.hover(-1e4, -1e4);
+  });
   cv.addEventListener("pointerup", (e) => {
     touches.delete(e.pointerId);
     if (touches.size < 2) pinch = 0;
