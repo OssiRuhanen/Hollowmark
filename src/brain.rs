@@ -141,7 +141,7 @@ pub struct Llm {
     pub reasoning_day: String,
     pub reasoning_night: String,
     /// The day or night service went down this session (the OpenAI quota spent, the user, Oct 31
-    /// 2026): the B model takes every call of the session from then on, with no retries first.
+    /// 2026): the B model takes every day call of the session from then on, with no retries first.
     pub fallen: AtomicBool,
     /// The day model while the Codex week runs ahead of its pace or is spent (local and free), and
     /// whether it is out of reach this session.
@@ -252,8 +252,9 @@ impl Brain for Llm {
                 self.pace_down.store(true, Ordering::Relaxed);
             }
         }
-        if self.night_model != self.day_model && !self.fallen.load(Ordering::Relaxed) {
-            check(self.night(), &self.night_model, &self.reasoning_night)?;
+        // The B model never takes the nights, so a down night service waits for the next session.
+        if self.night_model != self.day_model {
+            ask(self.night(), &self.night_model, &self.reasoning_night)?;
         }
         Ok(())
     }
@@ -274,7 +275,9 @@ impl Brain for Llm {
                 r => return extract_json(&r?),
             }
         }
-        extract_json(&self.call(self.night(), &self.night_model, &self.reasoning_night, key, system, prompt)?)
+        // Never the B model: it is for days. One day call timed out in session 1783 and the local
+        // model took every night after it; all 42 failed (the user, Nov 22 2026).
+        extract_json(&self.night().call(&self.night_model, &self.reasoning_night, key, system, prompt)?)
     }
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
         extract_json(&self.day(c, false, system, prompt)?)
@@ -926,17 +929,21 @@ mod tests {
         assert!(service_down(&probe_brain("luna", "sol", Some(" \n")).0.check_ready().unwrap_err()));
     }
 
-    // Rule: when the OpenAI quota is spent, the B model plays the session instead of the loop stalling (Oct 31 2026).
+    // Rule: when the day service is down, the B model plays the session's days instead of the loop
+    // stalling (Oct 31 2026), but never its nights: the local model took all 42 nights of session
+    // 1783 after one day call timed out, and failed each (the user, Nov 22 2026).
     #[test]
-    fn a_down_service_hands_the_session_to_the_b_model() {
+    fn a_down_day_service_hands_the_days_to_the_b_model_not_the_nights() {
         let (mut brain, calls) = probe_brain("luna", "sol", None);
         brain.b = Some((Box::new(ProbeCall { calls: calls.clone(), transport: "b", reply: Some("{}") }), "haiku".into(), 0.0));
+        brain.transport = Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: None });
+        brain.night = Some(Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply: Some("{}") }));
         brain.check_ready().unwrap();
         let c = Character::new("a", "A", "", "human", "here", "", "");
-        brain.reflect(&c, "", "").unwrap();
+        brain.day(&c, false, "", "").unwrap();
         brain.reflect(&c, "", "").unwrap();
         let used: Vec<String> = calls.lock().unwrap().iter().map(|c| c.0.clone()).collect();
-        assert_eq!(used, ["day", "night", "b", "b", "b"]);
+        assert_eq!(used, ["day", "b", "night", "b", "night"]);
     }
 
     #[test]
