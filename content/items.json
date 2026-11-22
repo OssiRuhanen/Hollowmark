@@ -444,7 +444,7 @@
   "basilisk_tears": {"name": "basilisk tears", "kind": "poison", "sleep": 14, "value": 40},
   "grave_ash": {"name": "hallowed grave-ash", "kind": "material", "value": 12, "hallows": true},
   "drakefire_pot": {"arm": "throwing", "ranged": true, "name": "drakefire pot", "kind": "weapon", "value": 30, "power": 15, "wear": 1.0, "burns": true},
-  "fang_charm": {"name": "wolf-fang charm", "kind": "tool", "value": 30, "weight": 0, "charm": 6, "wear": 0.03},
+  "fang_charm": {"name": "wolf-fang charm", "kind": "tool", "value": 30, "weight": 0, "charm": 8, "wear": 0.03},
   "blackblood_ale": {"name": "blackblood ale", "kind": "drink", "thirst": 20, "value": 30, "spoils": 0.005, "boons": {"fight": 30, "vigour": 10}},
   "silver_torc": {"name": "twisted silver torc", "kind": "material", "value": 140, "weight": 0, "treasure": true},
   "champions_chaplet": {"name": "a tourney champion's gilt chaplet", "kind": "material", "value": 150, "weight": 0, "renown": 40},

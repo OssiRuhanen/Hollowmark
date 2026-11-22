@@ -2616,7 +2616,13 @@ fn persuade(world: &World, content: &Content, a: &str, b: &str) -> (bool, [Strin
         (true, [format!("{roll} your words win {bn} over; they lean toward what you ask, if you ask it now."),
             format!("{roll} {an}'s words win you over; lean toward granting what they ask, unless it would ruin you or your people.")])
     } else {
-        (false, [format!("{roll} your words fall flat; {bn} weighs what you ask coolly."),
+        // Charms carried add to the roll, and the valley never said so: no wolf-fang charm was ever
+        // strung in 150 sessions while 84 talks a session were rolled (uptake wake 1787).
+        let charms: Vec<String> = if scent.is_some() { vec![] } else {
+            content.recipes.iter().filter_map(|(r, d)| d.outputs.keys().find_map(|k| content.items.get(k).filter(|i| i.charm > 0).map(|i| format!("{} +{} ({r}, {} {})", i.name, i.charm, d.skill, d.min_skill)))).collect()
+        };
+        let charms = if charms.is_empty() { String::new() } else { format!(" A charm carried as you open adds to your charisma: {}.", charms.join(", ")) };
+        (false, [format!("{roll} your words fall flat; {bn} weighs what you ask coolly.{charms}"),
             format!("{roll} you see past {an}'s charm; weigh what they ask coolly.")])
     }
 }
