@@ -9108,9 +9108,11 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
         return Err(why);
     }
     if let Some(site) = world.places[&here].sites.iter().find(|s| s.upgrade == Some(building)).map(|s| s.id) {
-        let hours = (def.work as u64).min(4);
+        // Velori "joined" the saw pit's upgrade at Cinder Wood twice, 4h each, though it had all the
+        // work its 158 missing stone allowed and he brought none (w1, session 1784): joining is
+        // working, which brings what one carries and is refused on a site that waits on goods.
+        begin_here(world, content, cid, Action::Work { site, hours: (def.work as u32).min(4) }, why, log)?;
         log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on upgrading the {}.", def.name));
-        start(world, cid, Action::Work { site, hours: hours as u32 }, format!("upgrading the {}", def.name), hours, why, Bag::new());
         return Ok(());
     }
     if b.level >= def.top_level() {
@@ -22643,6 +22645,10 @@ mod tests {
         edda.inventory.clear();
         begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
         assert!(!w.places["ashford"].sites[0].needed.is_empty());
+        // Session 1784: joining an upgrade by upgrading again idled 4h on a site its goods held back.
+        w.characters.get_mut("brann").unwrap().inventory.clear();
+        let e = begin(&mut w, &c, "brann", Action::Upgrade { building: 998 }, "", &mut log).unwrap_err();
+        assert!(e.contains("all the work its materials allow"), "{e}");
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Build { building: "storehouse".into(), owner: String::new() }, "", &mut log).unwrap();
     }

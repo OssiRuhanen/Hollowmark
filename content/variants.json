@@ -882,7 +882,14 @@
     "id": "circuit_moves_nothing",
     "born": 1770,
     "note": "Free (session 1770): 56 travel bounces (A->B->A), and eight Crimson Pact folk (Bob, Beard, Jack, Jaquki, Mikey, Nick, Pete, George) spent their goals on a 'stockpile-infirmary-stockpile recovery circuit' walked with willing companions and released within the hour, while 6 real wounded lay at The Ember Caldera and 4 died unborne; their course asks for casualty recovery. scarce_first (what nobody holds pays best) ended even. Does a line saying a walk that ends where it began changes nothing turn walkers to deeds where they arrive?",
-    "add": "A walk that ends where it began changes nothing: go only where you will do something, and do it there."
+    "add": "A walk that ends where it began changes nothing: go only where you will do something, and do it there.",
+    "ended": "even: failed 6.7% vs plain 7.6%, idle 13.5% vs 13.3%, deeds 48.6% vs 49.2%, with others 30.9% vs 31.1% (all within 2), 1% longer, 3,033 decisions (session 1784); travel bounces stayed 56-66 a session"
+  },
+  {
+    "id": "one_site_first",
+    "born": 1784,
+    "note": "Free (session 1784): the Marevanti League had five sites waiting on stone at once (watchtower 144, saw pit upgrade 158, ossuary 131, training yard 35, Great Lighthouse 2,212) and an empty store; Stellari, Fuocanti, Velori and Vittoria fed a little to each, so none stood, and four of the session's never-finished plans were theirs. circuit_moves_nothing (a walk that changes nothing) ended even. Does a line saying goods spread over many sites finish none turn builders to the one nearest done?",
+    "add": "Goods spread over many sites finish none: carry what you bring to the one of your people's sites nearest done until it stands."
   },
   {
     "id": "no_here",
