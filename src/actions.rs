@@ -14816,7 +14816,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     let health = world.characters[target].health;
     let harm = if health > 50.0 { harm.min(health as i32 - 10) } else { harm };
     log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating: someone here slipped poison into it (-{harm} health), and more may follow while they stay: leave this place, or carry {} to turn the next dose.", wards.join(" or ")));
-    log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen."));
+    log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen: they fall to {} health, too weak to win a fight or to outlast a backstab till they heal.", (health as i32 - harm).max(0)));
     hurt(world, content, target, harm as f32, "poison", log);
     if !world.characters[target].alive {
         blood(world, content, target, cid, true, log);
@@ -16678,9 +16678,12 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let eaters = !marks.is_empty();
     let marks = marks.join(", ");
     // The template names the poison: without it the first dose in the pack was used, and a sleeping draught sorts before it.
+    // Told "they only fall sick", the valley's best poisoner passed it 5 times in session 1803 (none in
+    // 20 sessions) with nightshade in his pack, though one dose leaves the hale at 10 health and any fight lost.
     if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.harm > 0)).filter(|_| eaters) {
+        let harm = (content.items[k].harm as f64 * (1.0 + 0.05 * skill_level(c, "poisoning") as f64)).round();
         out.push(Choice {
-            label: format!("slip poison into the food of someone here ({marks}) (if unseen, they only fall sick; each onlooker awake may catch you)"),
+            label: format!("slip {} into the food of someone here ({marks}) (unseen: -{harm} health, down to 10 at worst from above half; so weak, they lose a fight or a backstab to you after; each onlooker awake may catch you)", content.item_name(k)),
             template: json!({"verb":"poison","target":"","item":k}),
             args: "target (character id), item",
         });
