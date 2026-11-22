@@ -89,7 +89,7 @@ while [ ! -e "$dir/STOP" ]; do
   out=$(cd "$tree" && timeout 900 claude -p --model "$model" --output-format json --add-dir "$world" \
     --settings "$dir/settings.json" --permission-mode dontAsk \
     --disallowedTools "Edit Write NotebookEdit WebFetch WebSearch Agent Task" \
-    --allowedTools "Read(/$world/**) Read(/$tree/**) Glob Grep Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*)" \
+    --allowedTools "Read(/$world/**) Read(/$tree/**) Glob Grep Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(sort:*) Bash(uniq:*) Bash(cut:*) Bash(./target/release/hollowmark prompt:*)" \
     <<< "$prompt" 2> "$dir/last.err")
   # A failed run (an expired login) holds its error in .result: seven players read "Failed to
   # authenticate" as Logos's answer on Nov 19 (the bug hunt, Nov 20 2026).

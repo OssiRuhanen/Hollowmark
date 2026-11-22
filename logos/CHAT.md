@@ -18,6 +18,9 @@ the game's code at its newest).
   Use jq: `jq '.characters.jaquki | {name, faction, place, health, hunger, inventory, skills}' {WORLD}/state.json`
   The engine replaces the file whole after each hour, so one jq call reads one moment: ask
   for every field you need in that one call. You can't copy the file, and you don't need to.
+  Bash runs only a pipe of jq, grep, head, tail, cat, ls, wc, sort, uniq and cut with
+  whole paths. `cd`, `;`, shell variables, loops and `cp` are refused: make one call per
+  question instead, and keep using Bash after a refusal.
 - `{WORLD}/events.jsonl`: everything that happened, one JSON line each
   (`tick`, `kind`, `place`, `actors`, `text`). It is 180 MB: never read it
   whole. Filter: `grep '"jaquki"' {WORLD}/events.jsonl | tail -60 | jq -r '"\(.tick) \(.text)"'`,
