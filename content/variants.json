@@ -922,7 +922,15 @@
     "night": true,
     "born": 1773,
     "note": "A cut (session 1773, night median some 71,300 chars): Jack's night holds 8 'Memory (Day ...)' lines of his own recent notes, each up to 140 chars and more, beside 'Your story so far', his lessons and his 'About' lines, which say the same of the same folk. no_earlier_whispers ended even 1% shorter, no_old_findings won. Does the night plan as well from the story, lessons and its view of each person, without the notes behind them?",
-    "cut": ["Memory ("]
+    "cut": ["Memory ("],
+    "ended": "even: failed 8.5% vs plain 8.5%, idle 12.3% vs 13.5%, deeds 45.0% vs 44.6%, with others 31.1% vs 32.2% (all within 2), 1% shorter (not 5%), 616 nights, 6,422 decisions (session 1793)"
+  },
+  {
+    "id": "no_far_sightings",
+    "night": true,
+    "born": 1793,
+    "note": "A cut (session 1793, night median some 71,250 chars): Bennet's night holds two rolls of what lies far from him, 'Your people's watch posts and troops see' (every folk and minion his people's posts see across the valley, some 1,000 chars) and 'Relics (each adds its renown...)' (who carries which relic, some 700), neither of which his plan or goals touched. no_roll_call (the people and hidden ways) ended even, no_renown_roll won. Does the night plan as well without the far sightings and the relic roll?",
+    "cut": ["Your people's watch posts and troops see", "Relics (each adds"]
   },
   {
     "id": "own_rites",
