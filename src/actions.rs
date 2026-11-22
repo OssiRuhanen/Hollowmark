@@ -25292,9 +25292,17 @@ mod tests {
                 (x.place, x.asleep, x.activity, x.health, x.coins, x.reputation) = (at.clone(), false, None, 100.0, 500, 0);
             }
             w.characters.get_mut("edda").unwrap().mood = Some(crate::state::Mood { kind: "anger".into(), strength: 60.0, cause: "a theft".into(), target: v.clone(), tick: w.tick });
-            assert!(choices(&w, &c, "edda").iter().any(|ch| ch.template["verb"] == "call_out"));
+            w.contracts.retain(|k| k.id != 99);
+            let due = w.tick + 100;
+            w.contracts.push(crate::state::Contract { id: 99, debtor: v.clone(), creditor: "edda".into(), owed: crate::content::Bag::from([(crate::state::COINS.to_string(), 10)]), due, status: Deal::Open });
+            assert!(choices(&w, &c, "edda").iter().any(|ch| ch.template["verb"] == "call_out" && ch.label.contains("lose: you pay nothing, the debt waits 2 days")));
             begin(&mut w, &c, "edda", Action::CallOut { target: v.clone() }, "", &mut log).unwrap();
             let (a, b) = (&w.characters["edda"], &w.characters[&v]);
+            // Bug (Nov 22 2026): a creditor who lost paid their own debtor a tenth of their purse.
+            if a.mood.as_ref().is_some_and(|m| m.kind == "shame") {
+                assert_eq!(a.coins, 500, "a creditor who loses pays their debtor nothing");
+                assert_eq!(w.contracts.iter().find(|k| k.id == 99).map(|k| k.due), Some(due + 48), "the debt waits 2 days");
+            }
             assert!(a.alive && b.alive && a.health >= 1.0 && b.health >= 1.0, "nobody dies");
             assert!(a.reputation >= 0 && b.reputation >= 0, "no name lost");
             assert!(a.mood.as_ref().is_none_or(|m| m.kind != "anger"), "the anger is spent");
