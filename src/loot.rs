@@ -755,7 +755,39 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "A far lord's tourney is at {} ({h}h from you) {}: be there awake with a weapon in hand to fight for {} coins and {}.", world.place_name(&t.place), lists_time(t.at), t.purse, content.item_name(&t.prize));
         }
     }
-    s + &fallen_lines(world, content, c, false)
+    s + &fallen_lines(world, content, c, false) + &hurt_lines(world, content, c)
+}
+
+/// To one with a litter, the two nearest truly hurt (or starving away from home) within 8h, of any
+/// people not at war with theirs, that they know of: their own, or one their people saw where they
+/// lie in the last day. The Pact carried whole comrades in circles while Garrick lay at 64 and
+/// Archeon thirsted on Pearl Atoll (session 1786).
+fn hurt_lines(world: &World, content: &Content, c: &Character) -> String {
+    if litters(c, content) == 0 {
+        return String::new();
+    }
+    let kin: Vec<&Character> = world.characters.values().filter(|k| k.alive && k.faction == c.faction).collect();
+    let known = |o: &Character| o.faction == c.faction || kin.iter().any(|k| k.sighted.get(&o.id).is_some_and(|s| s.place == o.place && s.tick + 24 >= world.tick));
+    let home = |o: &Character| world.factions.get(&o.faction).is_some_and(|f| f.home == o.place);
+    let mut near: Vec<(u64, &Character)> = world.characters.values()
+        .filter(|o| o.id != c.id && o.alive && !actions::travelling(o) && !crate::wyrm::is(o) && world.guise(o).is_none() && !world.is_hostile(&o.faction, &c.faction))
+        .filter(|o| o.health < crate::state::HURT || world.has_needs(o) && (o.hunger >= 80.0 || o.thirst >= 80.0) && !home(o))
+        .filter(|o| known(o))
+        .filter_map(|o| world.route(&c.place, &o.place, &c.id).filter(|(h, _)| *h <= 8).map(|(h, _)| (h, o)))
+        .collect();
+    near.sort_by_key(|(h, o)| (*h, o.id.clone()));
+    let mut s = String::new();
+    for (h, o) in near.into_iter().take(2) {
+        let who = if o.faction == c.faction { world.char_name(&o.id) } else { format!("{} ({})", world.char_name(&o.id), world.people_name(&o.faction)) };
+        let at = if h == 0 { "here".to_string() } else { format!("at {}, {h}h", world.place_name(&o.place)) };
+        let pay = if o.faction == c.faction { String::new() } else { format!("; their people pays you {}", actions::RESCUE_PAY) };
+        if o.health < crate::state::HURT {
+            let _ = writeln!(s, "{who} lies hurt {at} (health {:.0}): with them resting, set off for an infirmary ({}) and bear them along{pay}.", o.health, infirmary(world, content, o));
+        } else {
+            let _ = writeln!(s, "{who} is {} {at}: bring food or water.", if o.thirst >= 80.0 { "parched" } else { "starving" });
+        }
+    }
+    s
 }
 
 #[cfg(test)]

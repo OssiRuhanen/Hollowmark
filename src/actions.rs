@@ -239,6 +239,9 @@ pub fn able(world: &World, c: &Character) -> bool {
 /// Hours a stay in sanctuary lasts before one chooses again.
 const SANCTUARY_HOURS: u64 = 4;
 
+/// What a hurt one's people pays one of another people who bears them into an infirmary.
+pub const RESCUE_PAY: u32 = 30;
+
 /// Performing a ballad of someone wants.
 const BALLAD: u32 = 30;
 
@@ -4798,7 +4801,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // "Not sleep: 2h awake is too few" read as a wait to grow tired enough: Second-hand Mikey waited 17
     // times at 0-17h awake "before tired hands turn work dangerous", and 55 of 87 waits came before 14h (session 678).
     let awake = if sleepy { String::new() } else { format!("; at {:.0}h awake your hands are fresh: work slows only past {TIRED:.0}h, and you may not sleep yet", c.tired) };
-    let on = match litter(world, content, c).filter(|_| c.fever.is_none()) {
+    let on = match litter(world, content, c).filter(|_| c.fever.is_none() && c.health < crate::state::HURT) {
         Some((who, id, m)) => format!(" (+{m:.0} on {} {})", if who == c.id { "your".to_string() } else { format!("{}'s", world.char_name(&who)) }, content.item_name(id)),
         None => String::new(),
     };
@@ -6340,7 +6343,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Nick wanted a litter to bear a senseless fighter home with his gear (session 1162): one
             // who sets off carrying litters bears as many senseless friends lying here along.
             let litters: u32 = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.mends > 0.0)).map(|(_, n)| *n).sum();
-            let borne: Vec<String> = world.characters.values().filter(|o| o.id != cid && o.alive && o.place == here && senseless(o) && !world.is_hostile(&o.faction, &c.faction) && fettered_by(world, o).is_none() && o.gaoled <= tick).take(litters as usize).map(|o| o.id.clone()).collect();
+            // Bound for an infirmary, it bears the hurt lying here awake (resting or idle) too: the
+            // valley's real hurt went unborne while the Pact carried whole comrades (session 1786).
+            let ward = world.station_level(&to, "infirmary", content) > 0;
+            let lying = |o: &Character| senseless(o) || ward && o.health < crate::state::HURT && !o.asleep && !travelling(o) && o.activity.as_ref().is_none_or(|a| matches!(a.action, Action::Rest { .. }));
+            let borne: Vec<String> = world.characters.values().filter(|o| o.id != cid && o.alive && o.place == here && lying(o) && !crate::wyrm::is(o) && !world.is_hostile(&o.faction, &c.faction) && fettered_by(world, o).is_none() && o.gaoled <= tick).take(litters as usize).map(|o| o.id.clone()).collect();
             let bearing = if borne.is_empty() { String::new() } else { format!(", bearing {} on a litter", borne.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
             // Leaving home the engine packs: gear, food, coins, cried wares, what is ordered of one there
             // and what one names to carry go; the rest stays at home (or goes to the store, by one's share).
@@ -6375,6 +6382,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let packed = road_food(world, content, cid, hours);
             log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{bearing}{along}{packed}.", world.place_name(&to)));
             for o in &borne {
+                if !senseless(&world.characters[o]) {
+                    interrupt(world, content, o, log);
+                }
                 let label = format!("borne on {me}'s litter to {}", world.place_name(&to));
                 start(world, o, Action::Move { to: to.clone(), carry: Bag::new() }, label, hours, "", Bag::new());
             }
@@ -14743,7 +14753,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             let hours = act.ends.min(tick) - act.started;
             let c = &world.characters[cid];
             let walked = |o: &Character| o.id == cid || (o.alive && (o.place == *to && !travelling(o) || o.activity.as_ref().is_some_and(|a| a.ends == act.ends && matches!(&a.action, Action::Move { to: t, .. } if t == to))));
-            let borne = (c.health < 100.0 && c.fever.is_none() && hours > 0).then(|| {
+            let was = c.health;
+            let borne = (c.health < crate::state::HURT && c.fever.is_none() && hours > 0).then(|| {
                 std::iter::once(c).chain(world.characters.values().filter(|o| o.id != cid && walked(o)))
                     .flat_map(|o| o.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.bears > 0.0).map(|d| (o.id.clone(), k.clone(), d.bears))))
                     .max_by(|a, b| a.2.total_cmp(&b.2))
@@ -14754,10 +14765,31 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 c.health = (c.health + by * hours as f32).min(100.0);
                 format!(", borne on {}'s {} (health {:.0} to {:.0})", world.char_name(holder), content.item_name(item), before, world.characters[cid].health)
             });
-            if let Some((holder, item, _)) = borne {
-                wear(world, content, &holder, Some(&item), log);
+            if let Some((holder, item, _)) = &borne {
+                wear(world, content, holder, Some(item), log);
             }
             log.push(tick, "arrive", Some(to), &[cid], format!("{name} arrives at {}{toll}{mended}.", world.place_name(to)));
+            // One of the truly hurt borne by another into any people's infirmary is a rescue: their
+            // people's treasury pays a bearer of another people, and the two stand better for it.
+            if let Some((holder, ..)) = borne.filter(|(h, ..)| *h != cid && act.label.starts_with("borne on ") && world.station_level(to, "infirmary", content) > 0) {
+                let (theirs, mine) = (world.characters[cid].faction.clone(), world.characters[&holder].faction.clone());
+                let foreign = theirs != mine;
+                let coins = match world.factions.get_mut(&theirs).filter(|f| foreign && f.treasury >= RESCUE_PAY) {
+                    Some(f) => {
+                        f.treasury -= RESCUE_PAY;
+                        f.flow("rescue", -(RESCUE_PAY as i64));
+                        world.characters.get_mut(&holder).unwrap().coins += RESCUE_PAY;
+                        RESCUE_PAY
+                    }
+                    None => 0,
+                };
+                if foreign {
+                    world.befriend(&holder, cid, 2.0);
+                }
+                let paid = if coins > 0 { format!("; {} pay {coins} coins for it", world.people_name(&theirs)) } else { String::new() };
+                let text = format!("{} bears {name} (health {was:.0}) into the infirmary at {}{paid}.", world.char_name(&holder), world.place_name(to));
+                log.push_data(tick, "rescue", Some(to), &[&holder, cid], text, json!({"foreign": foreign, "coins": coins}));
+            }
             unpack(world, content, cid, &Bag::new(), log);
         }
         Action::Gather { item, at, .. } => {
@@ -15087,7 +15119,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
         Action::Rest { .. } => {
             let hours = act.ends.min(tick) - act.started;
             let c = &world.characters[cid];
-            let bore = litter(world, content, c).filter(|_| c.health < 100.0 && c.fever.is_none() && hours > 0);
+            let bore = litter(world, content, c).filter(|_| c.health < crate::state::HURT && c.fever.is_none() && hours > 0);
             let c = world.characters.get_mut(cid).unwrap();
             if c.fever.is_none() {
                 c.health = (c.health + (3.0 + bore.as_ref().map_or(0.0, |l| l.2)) * hours as f32).min(100.0);
@@ -24568,6 +24600,35 @@ mod tests {
         w.characters.get_mut(&v).unwrap().place = to.clone();
         begin(&mut w, &c, &v, Action::Move { to: back, carry: Bag::new() }, "", &mut log).unwrap();
         assert!(w.characters[&v].follows.is_empty());
+    }
+
+    // Rule: a litter bears only the truly hurt, and one borne by another people into an infirmary is a
+    // paid rescue (session 1786: the Pact carried whole comrades in circles as rescues).
+    #[test]
+    fn a_litter_bears_only_the_hurt_and_a_rescue_is_paid() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        let place = w.characters["edda"].place.clone();
+        let fid = w.characters["edda"].faction.clone();
+        let mut others = w.characters.keys().filter(|k| *k != "edda").cloned();
+        let (hurt, whole) = (others.next().unwrap(), others.next().unwrap());
+        let theirs = w.factions.keys().find(|f| **f != fid && !w.is_hostile(f, &fid)).unwrap().clone();
+        w.factions.get_mut(&theirs).unwrap().treasury = 100;
+        for (id, health, f) in [("edda", 100.0, fid.clone()), (hurt.as_str(), 40.0, theirs.clone()), (whole.as_str(), 90.0, fid.clone())] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity, x.fettered, x.health, x.faction, x.alive, x.coins) = (place.clone(), false, None, None, health, f, true, 0);
+        }
+        w.characters.get_mut("edda").unwrap().inventory.insert("litter".into(), 3);
+        let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
+        w.places.get_mut(&to).unwrap().buildings.push(Building { id: 995, kind: "infirmary".into(), level: 1, ..Default::default() });
+        begin(&mut w, &c, "edda", Action::Move { to: to.clone(), carry: Bag::new() }, "", &mut log).unwrap();
+        assert!(w.characters[&whole].activity.is_none(), "a whole comrade is not borne");
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        complete(&mut w, &c, &hurt, &mut log);
+        assert!(w.characters[&hurt].place == to && w.characters[&hurt].health > 40.0);
+        assert_eq!((w.characters["edda"].coins, w.factions[&theirs].treasury), (RESCUE_PAY, 100 - RESCUE_PAY));
     }
 
     // Bug: Brother Malachias set off 7 times for "Viihdyttäjä Aki" to escort him (session 510).

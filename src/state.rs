@@ -2325,6 +2325,10 @@ pub const INNER: f32 = 60.0;
 /// How long a bribe buys one's eyes among another people.
 pub const PAID_HOURS: u64 = 336;
 pub const COVER: f32 = 0.02;
+/// Below this health one is truly hurt: a litter bears and mends only them. The Pact carried whole
+/// comrades in circles as "rescues" ("Jaquki ... borne on Jack's casualty litter (health 98 to 100)",
+/// session 1786) while Garrick lay at 64 and Stellari at 68 unhelped.
+pub const HURT: f32 = 70.0;
 
 pub fn trust_name(t: f32) -> &'static str {
     if t >= INNER { "one of their inner circle" } else if t >= TRUSTED { "trusted" } else if t >= KNOWN { "known" } else { "a stranger" }
