@@ -1066,8 +1066,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // Others saw "(caught stealing)" beside a thief for a week, and the thief never knew it, nor why
     // the store's options were gone when their people barred them.
     if c.caught > 0 && world.tick < c.caught + actions::THIEF_WEEK {
-        let barred = if world.tick < c.barred { format!("; your people bar you from their store until {}", clock(c.barred)) } else { String::new() };
-        let _ = writeln!(s, "KNOWN AS A THIEF until {}: everyone who meets you sees you were caught stealing{barred}.", clock(c.caught + actions::THIEF_WEEK));
+        let _ = writeln!(s, "KNOWN AS A THIEF until {}: everyone who meets you sees you were caught stealing.", clock(c.caught + actions::THIEF_WEEK));
+    }
+    if world.tick < c.barred {
+        let _ = writeln!(s, "Your people's store is shut to you until {}: you robbed your own. You still eat at home.", clock(c.barred));
     }
     if let Some(t) = c.fever {
         let _ = writeln!(s, "FEVER until {}: -{} health an hour down to 10, rest does not heal; it passes to those beside you, save in an infirmary. Anyone with a healing item can tend it (more {} or a stronger remedy, as royal jelly or an elixir, is surer).", clock(t), content.fever.harm, content.fever.skill);

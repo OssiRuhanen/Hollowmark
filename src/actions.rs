@@ -421,8 +421,23 @@ fn pass_bars(world: &World, c: &Character, v: &serde_json::Value) -> Option<Stri
     Some(format!("a pass binds you and {barred} on this land: neither lays hands on the other, their store or home, until it lapses or you are off its land"))
 }
 
-/// A thief's name sticks for a week, and so does a bar from one's own store.
+/// A thief's name sticks for a week.
 pub const THIEF_WEEK: u64 = 7 * 24;
+/// Hours a people's store stays shut to one caught or traced robbing their own.
+pub const KIN_SHUT: u64 = 14 * 24;
+
+/// One caught or traced robbing their own people (a kinsman's pack or home, or its store) is shut
+/// out of its store: in session 1802 about 9 thefts were on kin, the bail stayed in the family and
+/// the goods went back, so robbing one's own cost nothing anyone felt. Eating at home goes on.
+fn shut_out(world: &mut World, cid: &str, fid: &str) -> bool {
+    let tick = world.tick;
+    let t = world.characters.get_mut(cid).unwrap();
+    let own = !fid.is_empty() && t.faction == fid;
+    if own {
+        t.barred = t.barred.max(tick + KIN_SHUT);
+    }
+    own
+}
 
 /// When `c` may next try stealing. To the Brotherhood it is a trade, done daily; anyone
 /// else needs a week's nerve: in w1 sessions 175-208, 24 of 26 people stole, Liora and Merrin
@@ -8788,7 +8803,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                         }
                     }
                 }
-                format!("{me} works it out: {found}.")
+                // Traced by their own: a kin-thief is shut out of the store as if caught.
+                let shut = if !k.poison && thief.faction == c.faction && shut_out(world, &thief.id, &k.people) { format!("; {} robbed their own, and {} shuts its store to them for 14 days", thief.name, world.people_name(&c.faction)) } else { String::new() };
+                format!("{me} works it out: {found}{shut}.")
             } else {
                 let people = world.factions.get(&thief.faction).map_or("strangers".to_string(), |f| f.name.clone());
                 let hint = match rng.gen_range(0..3) {
@@ -9432,7 +9449,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         return Err("the stockpile is at your home settlement".into());
     }
     if tick < c.barred {
-        return Err(format!("your people bar you from their store until {} for the theft they caught you at", clock(c.barred)));
+        return Err(format!("your people's store is shut to you until {}: you robbed your own; buy, order, or ask kin for what you need", clock(c.barred)));
     }
     let mut items = items;
     let mut coins = items.get(COINS).copied().unwrap_or(0);
@@ -13649,16 +13666,14 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         let pay = worth.min(t.coins);
         t.coins -= pay;
         t.caught = tick;
-        let own = victim_faction.as_deref() == Some(t.faction.as_str());
-        if own {
-            t.barred = tick + THIEF_WEEK;
-        }
+        let kin = victim_faction.clone().or_else(|| world.characters.get(from).map(|v| v.faction.clone())).unwrap_or_default();
+        let own = shut_out(world, cid, &kin);
         match &victim_faction {
             Some(fid) => world.factions.get_mut(fid).unwrap().treasury += pay,
             None => world.characters.get_mut(from).unwrap().coins += pay,
         }
         let pays = if pay > 0 { format!("; they pay {pay} coins for it") } else { String::new() };
-        let barred = if own { "; their own people bar them from the store for a week" } else { "" };
+        let barred = if own { "; they robbed their own, and their people shut the store to them for 14 days" } else { "" };
         let off = unmask(world, cid);
         let clanking = burden(&world.characters[cid], content).1.map_or(String::new(), |k| format!(" in clanking {}", content.item_name(k)));
         let held = held_or_slipped(world, content, cid, worth, log);
@@ -14297,8 +14312,9 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
         let (me, off) = (world.char_name(cid), unmask(world, cid));
         let f = world.characters[&owner].faction.clone();
         world.burn(cid, &f);
+        let barred = if shut_out(world, cid, &f) { "; they robbed their own, and their people shut the store to them for 14 days" } else { "" };
         let held = held_or_slipped(world, content, cid, worth, log);
-        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} breaking into {victim} for {}{off} and takes the {} off them; they pay {pay} coins for it, and all will know them as a thief for a week{held}!", world.char_name(&catcher), bag_text_coins(content, &items), content.item_name(&k)));
+        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} breaking into {victim} for {}{off} and takes the {} off them; they pay {pay} coins for it{barred}, and all will know them as a thief for a week{held}!", world.char_name(&catcher), bag_text_coins(content, &items), content.item_name(&k)));
         return Ok(());
     }
     let stash = &exposed(&world.places[&here].buildings.iter().find(|b| b.id == home).unwrap().stash, content);
@@ -16650,6 +16666,10 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }).map(|(_, f)| stockpile_of(&f.name)).collect();
         let picked = if watched.is_empty() { picked } else { format!("{picked}; {} is watched by guards or a tower, awake or not", watched.join(" and ")) };
         let picked = if padlocked.is_empty() { picked } else { format!("{picked}; padlocked, only lockpicks open them: {}", padlocked.join(", ")) };
+        // Robbing kin is the one theft whose cost one's own people make felt (session 1802).
+        let kin_home = |id: &u64| world.places[&c.place].buildings.iter().any(|b| b.id == *id && b.owner.as_ref().and_then(|o| world.characters.get(o)).is_some_and(|o| o.faction == c.faction));
+        let kin = others.iter().any(|o| o.faction == c.faction && !spared(world, content, c, o)) || stores.iter().any(|(fid, _)| **fid == c.faction) || homes.iter().any(|(id, _)| kin_home(id));
+        let picked = if kin { format!("{picked}; your own: caught or traced, your people's store shuts to you 14 days") } else { picked };
         let hoard = world.factions.iter().find(|(fid, f)| f.home == c.place && crate::wyrm::of_people(world, fid).is_some()).map(|(fid, f)| (fid, f.treasury));
         let (i, m) = haul(c, content, 1);
         let picked = if picked.is_empty() { String::new() } else { format!(" ({})", picked.trim_start_matches("; ")) };
@@ -20942,6 +20962,27 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).is_err());
         w.tick += 1;
         assert!(offered(&w));
+    }
+
+    // Rule (session 1802, ~9 thefts on kin): one caught robbing a kinsman's pack, not only the
+    // store, is shut out of their people's store for 14 days, and the steal option says so.
+    #[test]
+    fn a_kin_thief_caught_is_shut_out_of_the_store() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (place, fid) = (w.characters["edda"].place.clone(), w.characters["edda"].faction.clone());
+        let b = w.characters.get_mut("brann").unwrap();
+        (b.place, b.faction, b.asleep, b.coins) = (place, fid, false, 1000);
+        let steal = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "steal").unwrap();
+        assert!(steal.label.contains("your own: caught or traced"), "{}", steal.label);
+        for _ in 0..200 {
+            w.characters.get_mut("edda").unwrap().stole = 0;
+            begin(&mut w, &c, "edda", Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap();
+            if w.characters["edda"].caught > 0 {
+                break;
+            }
+        }
+        assert_eq!(w.characters["edda"].barred, w.tick + KIN_SHUT);
     }
 
     // Rule: a pigeon's message reaches its one reader wherever they are, and nobody standing by.
