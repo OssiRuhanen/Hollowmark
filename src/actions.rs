@@ -94,6 +94,8 @@ pub enum Action {
     /// Call off one's own order; its pay comes back.
     Unorder { order: u64 },
     Attack { target: String, #[serde(default)] stance: String, #[serde(default)] mercy: String, #[serde(default, skip_serializing_if = "String::is_empty")] spell: String },
+    /// Call out the one one is furious with to a fair fight before all here, to yield (mood::call_out).
+    CallOut { #[serde(default)] target: String },
     /// Strike at someone here from hiding: unseen, the first blow lands before they can act.
     Backstab { target: String, #[serde(default)] mercy: String },
     /// Smear a poison on one's weapon: the next blows that land carry it.
@@ -659,7 +661,7 @@ fn way_guides(world: &World, cid: &str, to: &str) -> String {
     format!("{} know it: talk with one and ask them to tell you the way", names.join(", "))
 }
 
-fn not_here(world: &World, cid: &str, id: &str) -> String {
+pub fn not_here(world: &World, cid: &str, id: &str) -> String {
     match world.characters.get(id) {
         // Rufus gave to "brotherhood" twice to pay his people their share (session 231).
         // An empty name matched the first people: Merrit, a Grey Warden, was told of Ashford Folk (session 597).
@@ -1734,7 +1736,7 @@ pub fn in_sight<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<(
         .collect()
 }
 
-fn is_present(world: &World, cid: &str, other: &str) -> bool {
+pub fn is_present(world: &World, cid: &str, other: &str) -> bool {
     beside(world, cid).iter().any(|c| c.id == other)
 }
 
@@ -5850,6 +5852,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Attack { target, stance, mercy, spell } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy), spell: norm(&spell) },
         Action::Cast { spell, target, text, about } => Action::Cast { spell: norm(&spell), target: find_char(world, &target), text, about: if about.is_empty() { about } else { find_char(world, &about) } },
         Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
+        Action::CallOut { target } => Action::CallOut { target: if target.is_empty() { target } else { find_char(world, &target) } },
         Action::Coat { item } => Action::Coat { item: find_item(content, &item) },
         Action::Raid { want, on } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect(), on: if on.is_empty() { on } else { find_place(world, &on) } },
         Action::Waylay { wagon } => Action::Waylay { wagon: find_faction(world, &wagon) },
@@ -8124,6 +8127,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 a.spell = spell.clone();
             }
             start(world, cid, action, "fighting".into(), 1, why, Bag::new());
+        }
+        Action::CallOut { target } => {
+            let label = crate::mood::call_out(world, content, cid, &target, log)?;
+            start(world, cid, action, label, 1, why, Bag::new());
         }
         Action::Backstab { target, mercy } => {
             if target.starts_with("creature:") || !is_present(world, cid, &target) {
@@ -16281,6 +16288,7 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "target, mercy (kill | capture; capture binds them and leads them with you to a gaol)",
         });
     }
+    out.extend(crate::mood::call_choice(world, content, c));
     // Blood owed by one not of an enemy people: an enemy is in the list above, marked in "here".
     for o in others.iter().filter(|o| world.masked(c, o).is_none() && !senseless(o) && !world.is_hostile(&o.faction, &c.faction) && !pass_binds(world, c, o)) {
         if let Some(g) = owes_blood(world, &c.id, &o.id) {
@@ -25004,5 +25012,30 @@ mod tests {
         complete(&mut w, &c, &g, &mut log);
         assert_eq!(w.factions[&hf].stockpile.get(&k).copied().unwrap_or(0), before + n, "made into the host's store");
         assert_eq!((w.characters[&g].coins, w.passes[0].done, w.passes[0].purse), (50, 1, 50), "paid for the piece");
+    }
+
+    // Rule: a grudge called out is no assault (no name lost, no blood, no fight left pending) and
+    // never kills; the loser pays the winner, and the challenger's anger is spent (trial, Nov 22 2026).
+    #[test]
+    fn called_out_grudge_never_kills_and_costs_no_name() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let ef = w.characters["edda"].faction.clone();
+        let v = w.characters.keys().find(|k| *k != "edda" && !w.is_hostile(&ef, &w.characters[*k].faction)).unwrap().clone();
+        let at = w.characters["edda"].place.clone();
+        for _ in 0..30 {
+            for id in ["edda", v.as_str()] {
+                let x = w.characters.get_mut(id).unwrap();
+                (x.place, x.asleep, x.activity, x.health, x.coins, x.reputation) = (at.clone(), false, None, 100.0, 500, 0);
+            }
+            w.characters.get_mut("edda").unwrap().mood = Some(crate::state::Mood { kind: "anger".into(), strength: 60.0, cause: "a theft".into(), target: v.clone(), tick: w.tick });
+            assert!(choices(&w, &c, "edda").iter().any(|ch| ch.template["verb"] == "call_out"));
+            begin(&mut w, &c, "edda", Action::CallOut { target: v.clone() }, "", &mut log).unwrap();
+            let (a, b) = (&w.characters["edda"], &w.characters[&v]);
+            assert!(a.alive && b.alive && a.health >= 1.0 && b.health >= 1.0, "nobody dies");
+            assert!(a.reputation >= 0 && b.reputation >= 0, "no name lost");
+            assert!(a.mood.as_ref().is_none_or(|m| m.kind != "anger"), "the anger is spent");
+            assert_eq!(a.coins + b.coins, 1000, "the stake moves, nothing more");
+            assert!(w.ambushes.is_empty(), "no fight left for others to join");        }
     }
 }

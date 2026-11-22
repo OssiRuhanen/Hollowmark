@@ -90,6 +90,8 @@ pub fn line(world: &World, content: &Content, c: &Character, choices: &[Choice])
         s.push_str(" Finding them out is listed first below.");
     } else if first.is_some() {
         s.push_str(" What you can do to them here is listed first below.");
+    } else if hostile(content, c).is_some() && world.characters.get(&m.target).is_some_and(|t| t.alive && !world.is_hostile(&c.faction, &t.faction)) {
+        s.push_str(" Where you meet them you may call them out: a fair fight to yield, no assault; the loser pays what they owe the winner, else a tenth of their purse.");
     }
     s.push('\n');
     s
@@ -126,7 +128,7 @@ fn leads(world: &World, c: &Character, m: &Mood, ch: &Choice) -> bool {
     if m.target.is_empty() {
         return matches!(verb, "investigate" | "pry");
     }
-    const ANSWERS: [&str; 18] = ["talk", "steal", "attack", "backstab", "poison", "fetter", "brand", "arrest", "alarm", "raid", "waylay", "raze", "arson", "spy", "pry", "rumor", "bounty", "band"];
+    const ANSWERS: [&str; 19] = ["call_out", "talk", "steal", "attack", "backstab", "poison", "fetter", "brand", "arrest", "alarm", "raid", "waylay", "raze", "arson", "spy", "pry", "rumor", "bounty", "band"];
     if !ANSWERS.contains(&verb) {
         return false;
     }
@@ -236,4 +238,129 @@ pub fn night_field(content: &Content) -> String {
         return String::new();
     }
     format!(",\n  \"mood\": {{\"kind\": \"optional, only if a feeling rules you now: {}\", \"at\": \"whom it is toward: a character or people id, or empty\", \"why\": \"its cause in a few words\"}}", content.moods.keys().cloned().collect::<Vec<_>>().join(", "))
+}
+
+/// Whom one may call out now: the one one is furious with, standing here and able to answer,
+/// not of a people at war with one's own (that is an attack). Else why not, for the failure.
+/// Of 31 angers at someone after moods went live, the 9 born of theft or assault came to nothing:
+/// the only answer was an attack, an assault in all eyes (judge's watch, Nov 21 2026).
+pub fn grudge<'a>(world: &'a World, content: &Content, c: &Character) -> Result<&'a Character, String> {
+    let Some(m) = hostile(content, c).filter(|m| world.characters.contains_key(&m.target)) else {
+        return Err("you call out only someone you are furious with (a broken word, a theft, a blow), standing here".into());
+    };
+    let t = &world.characters[&m.target];
+    if !crate::actions::is_present(world, &c.id, &t.id) || world.masked(c, t).is_some() {
+        return Err(format!("{} is not here: {}", t.name, crate::actions::not_here(world, &c.id, &t.id)));
+    }
+    if world.is_hostile(&c.faction, &t.faction) {
+        return Err(format!("your peoples are at war: no fair fight is owed {}, attack them", t.name));
+    }
+    if !crate::actions::able(world, t) || crate::actions::travelling(t) {
+        return Err(format!("{} is asleep, senseless or held and cannot answer a call now", t.name));
+    }
+    Ok(t)
+}
+
+/// What the loser of a call-out pays the winner: what they owe them on an open or broken debt, as
+/// far as they hold it, else a tenth of their purse (at most 100). True if it pays a debt.
+fn stake(world: &World, content: &Content, loser: &str, winner: &str) -> (crate::content::Bag, bool) {
+    let l = &world.characters[loser];
+    let own = crate::actions::own_goods(world, l);
+    let mut bag = crate::content::Bag::new();
+    for k in world.contracts.iter().filter(|k| k.debtor == loser && k.creditor == winner && k.status != Deal::Fulfilled) {
+        for (item, n) in &k.owed {
+            let have = if item == crate::state::COINS { l.coins } else { own.get(item).copied().unwrap_or(0) };
+            let pay = (*n + bag.get(item).copied().unwrap_or(0)).min(have);
+            if pay > 0 && (item == crate::state::COINS || content.items.contains_key(item)) {
+                bag.insert(item.clone(), pay);
+            }
+        }
+    }
+    if !bag.is_empty() {
+        return (bag, true);
+    }
+    let coins = (l.coins / 10).min(100);
+    (if coins > 0 { crate::content::Bag::from([(crate::state::COINS.to_string(), coins)]) } else { bag }, false)
+}
+
+fn pair(cid: &str, target: &str, content: &Content, world: &World) -> Vec<Fighter> {
+    let one = |id: &str, side| Fighter { say: true, ..crate::combat::person(&world.characters[id], content, side, "steady", "spare") };
+    let mut fighters = vec![one(cid, 0), one(target, 1)];
+    steel(world, content, &mut fighters);
+    fighters
+}
+
+/// Fought until one falls below half and yields.
+fn duel(fighters: Vec<Fighter>, rng: &mut impl rand::Rng) -> crate::combat::Fight {
+    let mut fight = crate::combat::Fight::new(fighters);
+    while let Some(i) = fight.run(rng) {
+        fight.choose(i, "yield", rng);
+    }
+    fight
+}
+
+/// The day's option to call out one's grudge, for the angry only.
+pub fn call_choice(world: &World, content: &Content, c: &Character) -> Option<Choice> {
+    let t = grudge(world, content, c).ok()?;
+    let fighters = pair(&c.id, &t.id, content, world);
+    let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(7);
+    let wins = (0..100).filter(|_| duel(fighters.clone(), &mut rng).winner() == Some(0)).count();
+    let p = crate::combat::percent(wins as f32 / 100.0);
+    let said = |b: &crate::content::Bag, debt: bool| if b.is_empty() { "nothing".to_string() } else { format!("{}{}", crate::actions::bag_text_coins(content, b), if debt { " of the debt" } else { "" }) };
+    let (theirs, mine) = (stake(world, content, &t.id, &c.id), stake(world, content, &c.id, &t.id));
+    let seen = crate::actions::present(world, &c.id).iter().filter(|o| !o.asleep).count();
+    Some(Choice {
+        label: format!("call out {} [{}], whom you are furious with: a fair fight to yield before {seen} here, no assault in anyone's eyes, nobody robbed or killed (you would win {p}); the loser pays: {} {}, you {}", t.name, t.id, t.name, said(&theirs.0, theirs.1), said(&mine.0, mine.1)),
+        template: serde_json::json!({"verb": "call_out", "target": t.id}),
+        args: "",
+    })
+}
+
+/// A grudge called out: a fair fight before all here, to yield. The loser pays the winner what the
+/// grudge is about (`stake`); the challenger's anger is spent either way, the winner is proud and
+/// gains 3 in name, the loser ashamed. No assault: no name lost, no gaol, no blood, no one joins.
+pub fn call_out(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut Log) -> Result<String, String> {
+    let c = world.characters[cid].clone();
+    let t = grudge(world, content, &c)?;
+    if t.id != target && !target.is_empty() {
+        return Err(format!("you are furious with {} [{}], not with them: only one's own grudge is called out", t.name, t.id));
+    }
+    let (tid, cause) = (t.id.clone(), c.mood.as_ref().map(|m| m.cause.clone()).unwrap_or_default());
+    let here = c.place.clone();
+    let seen = crate::actions::present(world, cid).iter().filter(|o| !o.asleep && o.id != tid).count();
+    let fight = duel(pair(cid, &tid, content, world), &mut rand::thread_rng());
+    let (me, them, at) = (world.char_name(cid), world.char_name(&tid), world.place_name(&here));
+    crate::combat::settle(world, content, &fight, &here, &format!("{me} calls out {them} at {at}"), log);
+    world.characters.get_mut(cid).unwrap().mood = None;
+    let tick = world.tick;
+    let won = match fight.winner() {
+        Some(0) => Some((cid.to_string(), tid.clone())),
+        Some(_) => Some((tid.clone(), cid.to_string())),
+        None => None,
+    };
+    let (end, paid, debt) = match &won {
+        None => ("neither yields and the quarrel is fought out".to_string(), crate::content::Bag::new(), false),
+        Some((w, l)) => {
+            let (bag, debt) = stake(world, content, l, w);
+            let paid = if !bag.is_empty() && crate::actions::hand_out(world, content, l, &bag).is_ok() {
+                crate::actions::char_give(world.characters.get_mut(w).unwrap(), &bag);
+                if debt {
+                    crate::actions::settle_debts(world, content, l, w, &bag, 0, log);
+                }
+                bag
+            } else {
+                crate::content::Bag::new()
+            };
+            world.characters.get_mut(w).unwrap().reputation += 3;
+            let (wn, ln) = (world.char_name(w), world.char_name(l));
+            for (who, kind, other, why) in [(w, "pride", l, format!("beat {ln} in a called-out fight at {at}")), (l, "shame", w, format!("lost a called-out fight to {wn} at {at}"))] {
+                world.characters.get_mut(who).unwrap().mood = Some(Mood { kind: kind.into(), strength: 50.0, cause: why, target: other.clone(), tick });
+            }
+            let pays = if paid.is_empty() { "has nothing to pay".to_string() } else { format!("pays {}{}", crate::actions::bag_text_coins(content, &paid), if debt { " of the debt" } else { "" }) };
+            (format!("{ln} yields to {wn} and {pays}; {wn} stands proud, {ln} ashamed"), paid, debt)
+        }
+    };
+    let text = format!("{me} calls out {them} ({cause}) at {at} before {seen} witnesses; {end}.");
+    log.push_data(tick, "callout", Some(&here), &[cid, &tid], text, serde_json::json!({"target": tid, "winner": won.as_ref().map(|w| w.0.clone()), "stake": paid, "debt": debt, "witnesses": seen}));
+    Ok(format!("calling out {them}"))
 }

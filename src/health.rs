@@ -108,7 +108,7 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
 /// plan (`key`; "plain" for the plain prompt): how many, failed, idle (move, sleep, rest), successful
 /// deeds that change the world, deeds with or against others, and the prompt's characters.
 fn arms(decisions: &[Value], physical: &[&str], key: &str) -> BTreeMap<String, BTreeMap<String, u64>> {
-    let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "track", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison"];
+    let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "track", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison", "call_out"];
     let mut arms: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
     // Asked ones only: a "then" or patrol carried on is no prompt's.
     for d in decisions.iter().filter(|d| d["prompt_chars"].is_u64()) {
@@ -216,7 +216,7 @@ const DEEDS: &[(&str, &[&str], &[&str], &[&str])] = &[
     ("steal", &["steal", "theft", "thiev", "rob ", "take everything"], &["steal", "backstab"], &[]),
     ("burn", &["burn", "raze", "arson", "sabotage"], &["raze", "arson"], &[]),
     ("spy", &["spy", "scout", "secret", "intel", "bribe"], &["spy", "pry", "bribe"], &[]),
-    ("fight", &["attack", "kill", "fight", "slay", "war ", "fighter", "soldier"], &["attack", "backstab", "assail"], &[]),
+    ("fight", &["attack", "kill", "fight", "slay", "war ", "fighter", "soldier"], &["attack", "backstab", "assail", "call_out"], &[]),
     ("seal", &["seal", "lair", "wyrm", "riddle", "chart"], &["rite", "read_seal", "assail"], &[]),
     ("build", &["build", "fortif"], &["build", "work", "supply", "upgrade"], &[]),
     ("mend", &["mend", "repair", "dilap", "delap"], &["repair"], &[]),
@@ -594,6 +594,11 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     held.sort_by(|a, b| b.mood.as_ref().unwrap().strength.total_cmp(&a.mood.as_ref().unwrap().strength));
     let _ = writeln!(s, "- Moods risen: {}; strongest now: {}", risen.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "),
         held.iter().take(5).map(|c| { let m = c.mood.as_ref().unwrap(); format!("{} {} {:.0}{} ({})", c.id, m.kind, m.strength, if m.target.is_empty() { String::new() } else { format!(" at {}", m.target) }, m.cause) }).collect::<Vec<_>>().join("; "));
+    // Grudges called out, and of the angers at someone risen this session, those called out within 2 days.
+    let calls: Vec<&Event> = events.iter().filter(|e| e.kind == "callout").collect();
+    let angers: Vec<&Event> = events.iter().filter(|e| e.kind == "mood" && e.data["kind"] == "anger" && e.data["target"].as_str().is_some_and(|t| world.characters.contains_key(t))).collect();
+    let deeds = angers.iter().filter(|a| calls.iter().any(|k| k.tick >= a.tick && k.tick <= a.tick + 48 && k.actors.first() == a.actors.first() && k.data["target"] == a.data["target"])).count();
+    let _ = writeln!(s, "- Grudges called out {} (anger at someone → called out within 2 days {deeds} of {})", calls.len(), angers.len());
     let _ = writeln!(s, "\n### Buildings by day\n");
     let mut by_day: BTreeMap<u64, BTreeMap<String, Vec<String>>> = BTreeMap::new();
     for e in events.iter().filter(|e| e.kind == "built" || e.kind == "demolished") {
