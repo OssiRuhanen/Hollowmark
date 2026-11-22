@@ -1249,7 +1249,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // Where they stand among other peoples, as a spy's report counts it (the night's, like reputation).
     if all_skills {
         let st: Vec<String> = world.standing(&c.id).iter().filter(|(_, t, via)| *t >= 1.0 || via.is_some())
-            .map(|(f, t, via)| format!("{} {} ({t:.0}){}", world.factions[f].name, crate::state::trust_name(*t), via.as_ref().map_or(String::new(), |n| format!(", {n} your inside hand: +{} unseen at their store", actions::INSIDE))))
+            .map(|(f, t, via)| {
+                let lends = actions::credit_limit(world, &c.id, f);
+                let lends = if lends > 0 && via.is_none() { format!(": their store lends you up to {lends} coins' worth on your word at their home, owed in 2 days") } else { String::new() };
+                format!("{} {} ({t:.0}){lends}{}", world.factions[f].name, crate::state::trust_name(*t), via.as_ref().map_or(String::new(), |n| format!(", {n} your inside hand: +{} unseen at their store", actions::INSIDE)))
+            })
             .collect();
         if !st.is_empty() {
             let _ = writeln!(s, "Among other peoples you are: {}.", st.join(", "));
@@ -2220,6 +2224,12 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         }
     }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
+        if let Some(f) = world.factions.get(&k.creditor) {
+            if k.debtor == c.id {
+                let _ = writeln!(s, "You OWE {} {} by {} for goods taken from their store on your word: give them coins or goods worth it at {} (going prices), or your standing among them is gone.", f.name, bag_text_coins(content, &k.owed), clock(k.due), world.place_name(&f.home));
+            }
+            continue;
+        }
         let house = world.collects(&k.creditor, content);
         if k.debtor == c.id {
             let seized = if house { "; unpaid then, their counting house takes it from your purse, pack and chest" } else { "" };
@@ -2879,7 +2889,7 @@ fn moved_today(world: &World, c: &Character) -> String {
 /// two wheels he owed Mikey at Bloodbriar's market, no debt in his day view (chat note 260.1).
 fn debts_due(world: &World, content: &Content, c: &Character) -> String {
     let lines: Vec<String> = world.contracts.iter().filter(|k| k.debtor == c.id && matches!(k.status, Deal::Open | Deal::Broken)).filter(|k| {
-        world.characters.get(&k.creditor).is_some_and(|o| o.place == c.place) || k.owed.keys().any(|i| i != "coins" && c.inventory.get(i).copied().unwrap_or(0) > 0)
+        world.characters.get(&k.creditor).is_some_and(|o| o.place == c.place) || world.factions.get(&k.creditor).is_some_and(|f| f.home == c.place) || k.owed.keys().any(|i| i != "coins" && c.inventory.get(i).copied().unwrap_or(0) > 0)
     }).map(|k| {
         let by = if k.status == Deal::Broken { format!("BROKEN, made good by {}", clock(k.due + LATE_HOURS)) } else { format!("by {}", clock(k.due)) };
         format!("{} to {} ({by})",bag_text_coins(content, &k.owed), world.true_name(&k.creditor))

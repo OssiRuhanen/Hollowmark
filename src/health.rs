@@ -680,6 +680,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     }
     let bribe = |kind: &str| events.iter().filter(|e| e.kind == kind && (kind != "offer" && kind != "decline" || e.data["bribe"] == true)).count();
     let _ = writeln!(s, "- bribes offered {}, taken {}, refused {}; thefts through an inside hand {}", bribe("offer"), bribe("bribe"), bribe("decline"), bribe("inside"));
+    let credit: Vec<_> = events.iter().filter(|e| e.kind == "credit").collect();
+    let worth: u64 = credit.iter().filter_map(|e| e.data["worth"].as_u64()).sum();
+    let by = |kind: &str| events.iter().filter(|e| e.kind == kind && e.data["credit"] == true).count();
+    let _ = writeln!(s, "- store credit drawn {} ({worth} coins' worth), repaid {}, broken {}", credit.len(), by("debt_paid"), by("debt_broken"));
     // What the craft wakes deepen: each people's paths, and whether what a rank opens is made.
     let _ = writeln!(s, "\n## Paths (rank; hall level; * what the folk are made for; open: last made)\n");
     for fid in world.factions.keys() {

@@ -2985,7 +2985,7 @@ impl World {
 
     /// The name behind any mask, where one is named by their real id anyway.
     pub fn true_name(&self, id: &str) -> String {
-        self.characters.get(id).map_or_else(|| id.to_string(), |c| c.name.clone())
+        self.characters.get(id).map(|c| c.name.clone()).or_else(|| self.factions.get(id).map(|f| f.name.clone())).unwrap_or_else(|| id.to_string())
     }
 
     /// A guise still worn.

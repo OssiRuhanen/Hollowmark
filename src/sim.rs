@@ -1104,6 +1104,11 @@ impl<'a> Sim<'a> {
         // session 1353, and nothing counted it).
         self.world.contracts.retain(|k| k.status == Deal::Open || (k.status == Deal::Broken && tick < k.due + LATE_HOURS));
         for mut k in broken {
+            // Store credit owed a people (actions::Credit) burns the standing that bought it.
+            if self.world.factions.contains_key(&k.creditor) {
+                actions::credit_broken(&mut self.world, self.content, &k, &mut self.log);
+                continue;
+            }
             // A creditor's counting house takes what is owed from the debtor's purse, pack and chest
             // (Seraphine's Nightjar's Bank: 6 debts broke in session 1304 and loans bound no one).
             let mut taken = Bag::new();

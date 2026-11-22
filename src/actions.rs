@@ -44,6 +44,8 @@ pub enum Action {
     Lend { to: String, coins: u32, back: u32, #[serde(default)] hours: u32 },
     /// Coins to one of another people to be one's eyes among them (state::PAID_HOURS).
     Bribe { to: String, coins: u32 },
+    /// Goods from another people's store on one's word, for one of their inner circle (CREDIT_HOURS).
+    Credit { #[serde(default)] people: String, items: Bag },
     Deposit { items: Bag },
     Withdraw { items: Bag },
     /// Trade with the caravan while it is here.
@@ -4789,6 +4791,25 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 args: "oath (the words you swear them)",
             });
         }
+        // Their store on one's word, named with what it holds that one's own people's lacks.
+        let limit = credit_limit(world, &c.id, fid);
+        if limit > 0 && credit_of(world, &c.id, fid).is_none() {
+            let own = world.factions.get(&c.faction).map(|f| &f.stockpile);
+            let mut goods: Vec<(u32, &String, u32)> = f.stockpile.iter().filter(|(k, n)| **n > 0 && lendable(content, k) && own.is_none_or(|s| s.get(*k).copied().unwrap_or(0) < 5))
+                .map(|(k, n)| (going_price(world, content, k).max(1), k, *n)).filter(|(p, _, _)| *p <= limit).collect();
+            // What one's plan and goals name first (Raivo paid 100-270 coins for valley steel), then the dearest.
+            let aims = aims(c);
+            let named = |k: &str| aims.contains(&k.replace('_', " ")) || aims.contains(k) || aims.contains(&content.item_name(k).to_lowercase());
+            goods.sort_by_key(|(p, k, _)| (!named(k), std::cmp::Reverse(*p)));
+            let goods: Vec<String> = goods.iter().take(5).map(|(p, k, n)| format!("{n} {} ({p}c)", content.item_name(k))).collect();
+            if !goods.is_empty() {
+                out.push(Choice {
+                    label: format!("take goods from {}'s store on your word (their inner circle): up to {limit} coins' worth, repaid in 2 days with coins or goods, or your standing there is gone; it holds {}", f.name, goods.join(", ")),
+                    template: json!({"verb":"credit","people":fid,"items":{}}),
+                    args: "items {\"<item>\": n}",
+                });
+            }
+        }
     }
     // Rest was chosen 146 times of 182 at full health, "before the theft", "before handling the
     // saw", as if it eased tiredness (session 481); three starved resting with food 2h off.
@@ -4991,7 +5012,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // Never chosen in all of w1 while shown only to sleuths and sneaks and buying only eyes (to
         // session 1677): one with coin to spend at another people's home, or a thief, may want a way in.
         "bribe" => skilled("investigation") || skilled("stealth") || wills(&["spy", "bribe", "informant", "in my pay", "their secrets", "their plans", "inner circle", "inside"])
-            || (c.coins >= 200 && (c.stole > 0 && world.tick < c.stole + 720 || world.factions.iter().any(|(f, x)| x.home == c.place && *f != c.faction))),
+            // One of their inner circle draws on their store by credit instead (session 1789).
+            || (c.coins >= 200 && (c.stole > 0 && world.tick < c.stole + 720 || world.factions.iter().any(|(f, x)| x.home == c.place && *f != c.faction && credit_limit(world, &c.id, f) == 0))),
         // An offer or a call waiting for a ruler's word is always shown.
         "propose" => ch.template["motion"] == "accept" || council_day || peace_foe(world, c).is_some() || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
@@ -5820,6 +5842,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Lend { to, coins, back, hours } => Action::Lend { to: find_char(world, &to), coins, back, hours },
         Action::Bribe { to, coins } => Action::Bribe { to: find_char(world, &to), coins },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
+        Action::Credit { people, items } => Action::Credit { people: find_faction(world, &people), items: norm_bag(content, &items) },
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
         Action::Sell { items } => Action::Sell { items: norm_bag(content, &items) },
         // "market" came back as Raivo Marko, two letters off "marko", and 14 buys failed as "Raivo Marko keeps
@@ -6827,6 +6850,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 store(world, content, cid, &to, &items)?;
                 let own = world.factions.get(&c.faction).map_or("your people".to_string(), |f| f.name.clone());
                 log.push(tick, "give", Some(&here), &[cid], format!("{me} gives {} to {}, a gift: theirs now, not {own}'s.", bag_text_coins(content, &items), stockpile_of(&world.factions[&to].name)));
+                repay_credit(world, content, cid, &to, &items, log);
                 start(world, cid, action, "giving".into(), 1, why, Bag::new());
                 return Ok(());
             }
@@ -7522,6 +7546,51 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             char_give(buyer, &items);
             log.push(tick, "market", Some(&here), &[cid], format!("{me} buys {} from the caravan for {cost} coins{short}.", content.bag_text(&items)));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
+        }
+        Action::Credit { people, items } => {
+            let fid = if world.factions.contains_key(&people) { people } else {
+                world.factions.iter().find(|(k, f)| f.home == here && **k != c.faction).map(|(k, _)| k.clone()).ok_or("no other people's store stands here: credit is drawn at their home")?
+            };
+            let f = &world.factions[&fid];
+            if fid == c.faction {
+                return Err("that is your own people's store: take from it (withdraw)".into());
+            }
+            if f.home != here {
+                return Err(format!("{} is at {}: draw on it there", stockpile_of(&f.name), world.place_name(&f.home)));
+            }
+            let limit = credit_limit(world, cid, &fid);
+            if limit == 0 {
+                return Err(format!("{} lend only to their inner circle; you are {} to them", f.name, crate::state::trust_name(world.trust(cid, &fid))));
+            }
+            if let Some(k) = credit_of(world, cid, &fid) {
+                return Err(format!("you owe {} {} already, by {}: give them coins or goods worth it here first (give, to \"{fid}\")", f.name, bag_text_coins(content, &k.owed), clock(k.due)));
+            }
+            bag_parse_check(content, &items)?;
+            if items.is_empty() || items.contains_key(COINS) {
+                return Err(format!("name goods from their store (their treasury lends no coins): up to {limit} coins' worth"));
+            }
+            if let Some(k) = items.keys().find(|k| !lendable(content, k)) {
+                return Err(format!("the {} is a treasure of theirs, kept for their renown, not lent", content.item_name(k)));
+            }
+            let lack: Vec<String> = items.iter().filter(|(k, n)| f.stockpile.get(*k).copied().unwrap_or(0) < **n).map(|(k, _)| format!("{} {}", f.stockpile.get(k).copied().unwrap_or(0), content.item_name(k))).collect();
+            if !lack.is_empty() {
+                return Err(format!("their store holds only {}", lack.join(", ")));
+            }
+            let items = content.fit(&c.inventory, &items)?;
+            let worth: u32 = items.iter().map(|(k, n)| n * going_price(world, content, k).max(1)).sum();
+            if worth > limit {
+                return Err(format!("that is {worth} coins' worth at going prices, and {} trust you with {limit}: take less", f.name));
+            }
+            let (name, home) = (f.name.clone(), f.home.clone());
+            let f = world.factions.get_mut(&fid).unwrap();
+            for (k, n) in &items {
+                bag_take(&mut f.stockpile, k, *n);
+            }
+            char_give(world.characters.get_mut(cid).unwrap(), &items);
+            let id = world.new_id();
+            world.contracts.push(Contract { id, debtor: cid.to_string(), creditor: fid.clone(), owed: Bag::from([(COINS.to_string(), worth)]), due: tick + CREDIT_HOURS, status: Deal::Open });
+            log.push_data(tick, "credit", Some(&home), &[cid], format!("{me} takes {} from {} on their word, as one of their inner circle: {worth} coins' worth, owed by {}.", content.bag_text(&items), stockpile_of(&name), clock(tick + CREDIT_HOURS)), json!({"news_for": fid, "worth": worth}));
+            start(world, cid, action, "taking goods on credit".into(), 1, why, Bag::new());
         }
         Action::Withdraw { items } => {
             withdraw(world, content, cid, items, log)?;
@@ -11131,6 +11200,74 @@ pub fn bag_text_coins(content: &Content, bag: &Bag) -> String {
         .map(|(k, v)| if k == COINS { format!("{v} coins") } else { format!("{v} {}", content.item_name(k)) })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// Store credit: trust among a people never bought anything but a spy's report (thefts through an
+/// inside hand 0, bribes 0-3 a session, sessions 1780-1789, while six outsiders stood 93-100 among
+/// the Pact). One of their inner circle takes goods from their store on their word, 10 coins' worth
+/// for each point past INNER, and repays it within two days by any gift to their store or treasury.
+pub const CREDIT_HOURS: u64 = 48;
+
+pub fn credit_limit(world: &World, cid: &str, fid: &str) -> u32 {
+    if crate::wyrm::of_people(world, fid).is_some() {
+        return 0;
+    }
+    ((world.trust(cid, fid) - crate::state::INNER).max(0.0) * 10.0) as u32
+}
+
+/// Their treasures and relics, kept for renown, are not lent: the Pact's store offered Saint Aud's Bell first.
+fn lendable(content: &Content, item: &str) -> bool {
+    content.items.get(item).is_some_and(|d| !d.treasure && d.renown == 0)
+}
+
+/// One's unpaid credit with people `fid`, open or broken and not yet made good.
+pub fn credit_of<'a>(world: &'a World, cid: &str, fid: &str) -> Option<&'a Contract> {
+    world.contracts.iter().find(|k| k.debtor == cid && k.creditor == fid && k.status != Deal::Fulfilled)
+}
+
+/// A gift to people `fid`'s store or treasury pays down one's credit there at going prices.
+fn repay_credit(world: &mut World, content: &Content, cid: &str, fid: &str, items: &Bag, log: &mut Log) {
+    let worth: u32 = items.iter().map(|(k, n)| if k == COINS { *n } else { n * going_price(world, content, k).max(1) }).sum();
+    let tick = world.tick;
+    let Some(k) = world.contracts.iter_mut().find(|k| k.debtor == cid && k.creditor == fid && k.status != Deal::Fulfilled) else { return };
+    let owed = k.owed.entry(COINS.to_string()).or_default();
+    *owed = owed.saturating_sub(worth);
+    let left = *owed;
+    if left > 0 {
+        log.push_data(tick, "credit_paid", None, &[cid], format!("{} pays down their credit with {}: {left} coins' worth still owed.", world.char_name(cid), world.people_name(fid)), json!({"news_for": fid, "left": left}));
+        return;
+    }
+    let late = k.status == Deal::Broken;
+    k.status = Deal::Fulfilled;
+    let id = k.id;
+    world.contracts.retain(|k| k.id != id);
+    let c = world.characters.get_mut(cid).unwrap();
+    c.reputation += if late { 4 } else { 1 };
+    // Paid on time, their word is worth more among them; late, the standing it burned stays gone.
+    if !late {
+        let t = c.trust.entry(fid.to_string()).or_default();
+        *t = (*t + 5.0).min(100.0);
+    }
+    let how = if late { "late, and makes good the broken word" } else { "in full, and stands higher among them" };
+    log.push_data(tick, "debt_paid", None, &[cid], format!("{} repays their credit with {} {how}.", world.char_name(cid), world.people_name(fid)), json!({"news_for": fid, "credit": true}));
+    live(world, content, cid, "keep_word", log);
+}
+
+/// Credit unpaid by its day: the people's trust is gone at once, and its folk are angry.
+pub fn credit_broken(world: &mut World, content: &Content, k: &Contract, log: &mut Log) {
+    let (tick, fid, cid) = (world.tick, k.creditor.as_str(), k.debtor.as_str());
+    world.burn(cid, fid);
+    if let Some(d) = world.characters.get_mut(cid) {
+        d.reputation -= 3;
+    }
+    let (me, people) = (world.true_name(cid), world.people_name(fid));
+    let owed = bag_text_coins(content, &k.owed);
+    log.push_data(tick, "debt_broken", None, &[cid], format!("{me} took goods from {people}'s store on their trust and never paid ({owed}): their standing among {people} is gone. Paid by {}, the debt is made good.", clock(k.due + crate::state::LATE_HOURS)), json!({"news_for": fid, "credit": true}));
+    let folk: Vec<String> = world.characters.values().filter(|o| o.alive && o.faction == fid).map(|o| o.id.clone()).collect();
+    for o in folk {
+        crate::mood::feel(world, content, &o, "anger", 40.0, cid, format!("{me} took from our store on our trust and never paid {owed}"), log);
+    }
+    betray(world, content, cid, "break_word", log);
 }
 
 /// Gifts from a debtor to a creditor pay down open contracts (those from id `since` on).
@@ -17689,6 +17826,32 @@ mod tests {
         assert_eq!(w.masked(&kin, &e).unwrap().name, STRANGER);
         let other = w.characters.values().find(|o| o.faction != host && o.id != "edda").unwrap().clone();
         assert_eq!(w.masked(&other, &e).unwrap().name, kin.name);
+    }
+
+    // Rule (store credit, Nov 22 2026): one of a people's inner circle draws on their store on their word
+    // once at a time; a gift to that store pays it off and raises their trust, and unpaid it burns it.
+    #[test]
+    fn store_credit_repaid_raises_trust_and_broken_burns_it() {
+        let (mut w, c) = world();
+        let fid = w.characters["edda"].faction.clone();
+        let host = w.factions.keys().find(|k| **k != fid && crate::wyrm::of_people(&w, k).is_none()).unwrap().clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.coins) = (w.factions[&host].home.clone(), 500);
+        e.trust.insert(host.clone(), 90.0);
+        bag_add(&mut w.factions.get_mut(&host).unwrap().stockpile, "wood", 20);
+        let mut log = Log::default();
+        let draw = || Action::Credit { people: host.clone(), items: Bag::from([("wood".to_string(), 5)]) };
+        begin(&mut w, &c, "edda", draw(), "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("wood"), Some(&5));
+        assert!(begin(&mut w, &c, "edda", draw(), "", &mut log).is_err(), "one open credit per people");
+        let owed = credit_of(&w, "edda", &host).unwrap().owed[COINS];
+        begin(&mut w, &c, "edda", Action::Give { to: host.clone(), items: Bag::from([(COINS.to_string(), owed)]) }, "", &mut log).unwrap();
+        assert!(credit_of(&w, "edda", &host).is_none());
+        assert_eq!(w.trust("edda", &host), 95.0);
+        begin(&mut w, &c, "edda", draw(), "", &mut log).unwrap();
+        let k = credit_of(&w, "edda", &host).unwrap().clone();
+        credit_broken(&mut w, &c, &k, &mut log);
+        assert_eq!(w.trust("edda", &host), 0.0);
     }
 
     // Rule (the user, Nov 17 2026: bribery as the road to a people's inner circle): one of them who takes
