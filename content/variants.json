@@ -895,7 +895,14 @@
     "id": "no_here",
     "born": 1771,
     "note": "A cut (session 1771, day median 12,647 chars; HERE 1,489 a prompt, the largest section after YOU and the options): the options already name who stands here, the beasts to fight, the sites to work and the stores to take from, so HERE says most of it twice; six gloss cuts in a row ended even, so this one cuts a whole section. bare_lay (the foundations gloss) ended even. Do folk act as well, and talk and trade with those here as often, with the place told only through its options?",
-    "drop": ["HERE"]
+    "drop": ["HERE"],
+    "ended": "lost: idle 19.4% vs plain 12.9% (+6.5), deeds 40.1% vs 48.2% (-8.1), failed 8.7% vs 7.7%, with others 32.4% vs 31.8%, 15% shorter, 3,226 decisions (session 1786): the place told only through its options left folk idle; a whole section cut loses where its glosses played even"
+  },
+  {
+    "id": "short_market",
+    "born": 1786,
+    "note": "A cut (session 1786, day median 11,637 chars): the market option is the longest a prompt (374 chars mean), and a third of it is its gloss: 'trade at the market here, when no one here will deal (it pays you: ... each sold lowers its price; its purse ...; it sells you: ...'. no_here (a whole section) lost, so this cuts only the words around the lists, which stay whole. Do folk sell and buy at home markets as often with the bare lists?",
+    "replace": [["trade at the market here, when no one here will deal (it pays you: ", "market here (pays: "], ["; each sold lowers its price; its purse ", "; purse "], ["; it sells you: ", "; sells: "]]
   },
   {
     "id": "store_moves",

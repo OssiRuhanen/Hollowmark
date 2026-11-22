@@ -15,7 +15,9 @@
     "isles": [
       { "name": "Saltpan Key", "kind": "isle", "plots": 2, "description": "A low white key in a warm lagoon, its flats crusted with salt that dries in the sun.", "resources": [
         { "item": "salt", "max": 60, "regen_per_day": 16, "hours_per_unit": 0.4, "skill": "foraging", "source": "salt pans drying on the flats" },
-        { "item": "fish", "max": 40, "regen_per_day": 10, "hours_per_unit": 0.75, "skill": "fishing", "source": "the lagoon's shoals" } ] },
+        { "item": "fish", "max": 40, "regen_per_day": 10, "hours_per_unit": 0.75, "skill": "fishing", "source": "the lagoon's shoals" },
+        { "item": "water", "max": 6, "regen_per_day": 4, "hours_per_unit": 0.5, "skill": "foraging", "source": "rain caught in hollows of the old salt pans" },
+        { "item": "wood", "max": 12, "regen_per_day": 3, "hours_per_unit": 1, "skill": "woodcutting", "source": "driftwood cast up by the tides" } ] },
       { "name": "Cedar Holm", "kind": "isle", "plots": 3, "description": "A steep green holm under sea-cedars no axe has touched, wild bees humming in the hollow trunks.", "resources": [
         { "item": "wood", "max": 120, "regen_per_day": 12, "hours_per_unit": 0.8, "skill": "woodcutting", "source": "old sea-cedars" },
         { "item": "honeycomb", "max": 40, "regen_per_day": 8, "hours_per_unit": 1, "skill": "beekeeping", "source": "wild bees in hollow cedars" },
@@ -23,10 +25,14 @@
       { "name": "Black Rock Isle", "kind": "isle", "plots": 2, "description": "A black volcanic isle ringed by surf, its cliffs veined red with ore and garnet.", "resources": [
         { "item": "stone", "max": 120, "regen_per_day": 8, "hours_per_unit": 2.5, "skill": "mining", "source": "black basalt cliffs" },
         { "item": "iron_ore", "max": 40, "regen_per_day": 3, "hours_per_unit": 5, "skill": "mining", "source": "red ore veins in the cliffs" },
-        { "item": "rough_garnet", "max": 20, "regen_per_day": 1, "hours_per_unit": 8, "skill": "mining", "source": "garnet in the black rock" } ] },
+        { "item": "rough_garnet", "max": 20, "regen_per_day": 1, "hours_per_unit": 8, "skill": "mining", "source": "garnet in the black rock" },
+        { "item": "water", "max": 6, "regen_per_day": 4, "hours_per_unit": 0.5, "skill": "foraging", "source": "rain pooled in the black rock" },
+        { "item": "wood", "max": 12, "regen_per_day": 3, "hours_per_unit": 1, "skill": "woodcutting", "source": "driftwood wedged in the surf-gullies" } ] },
       { "name": "Pearl Atoll", "kind": "isle", "plots": 1, "description": "A ring of coral round a still green lagoon, where oysters lie thick on the bottom.", "resources": [
         { "item": "pearl", "max": 12, "regen_per_day": 1, "hours_per_unit": 2, "skill": "seafaring", "tool": true, "source": "oyster beds in the lagoon, dived from a boat" },
-        { "item": "fish", "max": 40, "regen_per_day": 10, "hours_per_unit": 0.75, "skill": "fishing", "source": "reef fish" } ] },
+        { "item": "fish", "max": 40, "regen_per_day": 10, "hours_per_unit": 0.75, "skill": "fishing", "source": "reef fish" },
+        { "item": "water", "max": 6, "regen_per_day": 4, "hours_per_unit": 0.5, "skill": "foraging", "source": "rain caught in coral hollows" },
+        { "item": "wood", "max": 12, "regen_per_day": 3, "hours_per_unit": 1, "skill": "woodcutting", "source": "driftwood and wreck-timber on the coral" } ] },
       { "name": "Spice Isle", "kind": "isle", "plots": 2, "description": "A hot, green isle where wild pepper vines climb the palms and the air smells of cloves; a reef rings it, thick with fish, and a thin spring trickles from the rocks above the cove.", "resources": [
         { "item": "spice", "max": 20, "regen_per_day": 4, "hours_per_unit": 1, "skill": "foraging", "source": "wild pepper vines" },
         { "item": "berries", "max": 25, "regen_per_day": 8, "hours_per_unit": 0.34, "skill": "foraging", "source": "palm fruit" },
@@ -34,7 +40,9 @@
         { "item": "water", "max": 12, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a thin spring above the cove" } ] },
       { "name": "Whale Road Skerry", "kind": "isle", "plots": 1, "description": "A bare skerry on the whales' road, seals hauled out on its rocks and grey ambergris washing up in the wrack.", "resources": [
         { "item": "ambergris", "max": 6, "regen_per_day": 0.3, "hours_per_unit": 4, "skill": "seafaring", "tool": true, "source": "ambergris in the wrack, taken off the rocks by boat" },
-        { "item": "raw_meat", "max": 15, "regen_per_day": 4, "hours_per_unit": 1.5, "skill": "hunting", "source": "seals on the rocks" } ] }
+        { "item": "raw_meat", "max": 15, "regen_per_day": 4, "hours_per_unit": 1.5, "skill": "hunting", "source": "seals on the rocks" },
+        { "item": "water", "max": 6, "regen_per_day": 4, "hours_per_unit": 0.5, "skill": "foraging", "source": "rain pooled among the seal rocks" },
+        { "item": "wood", "max": 12, "regen_per_day": 3, "hours_per_unit": 1, "skill": "woodcutting", "source": "whale-road driftwood in the wrack" } ] }
     ],
     "wrecks": [
       { "bag": { "plank": 20, "rope": 6 }, "text": "a fishing smack's wreck awash on a reef" },

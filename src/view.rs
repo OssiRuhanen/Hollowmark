@@ -1632,7 +1632,11 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if world.marooned(&c.id) {
         let sailors: Vec<&str> = others.iter().filter(|o| world.ship_of(&o.id).is_some()).map(|o| o.name.as_str()).collect();
         let now = if sailors.is_empty() { "none is here now; your people's sailors are told".to_string() } else { format!("go with {} before they sail", sailors.join(" or ")) };
-        let _ = writeln!(s, "MAROONED: only the sea leads from {} and you have no ship; you leave only with one who sails ({now}).", world.place_name(&c.place));
+        // Archeon, marooned on Pearl Atoll, ordered and called off water and kilju some 40 times
+        // in session 1786 and never heard he could lash a raft of the atoll's driftwood.
+        let own = content.recipes.iter().filter(|(_, r)| r.station.is_none() && r.min_skill <= actions::skill_level(c, &r.skill) && r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.sails)))
+            .min_by_key(|(_, r)| r.inputs.values().sum::<u32>()).map_or(String::new(), |(id, r)| format!(", or sail yourself: craft {id} ({})", content.bag_text(&r.inputs)));
+        let _ = writeln!(s, "MAROONED: only the sea leads from {} and you have no ship; you leave with one who sails ({now}){own}.", world.place_name(&c.place));
     } else if world.ship_of(&c.id).is_some() {
         let left: Vec<String> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && o.id != c.id && world.marooned(&o.id))
             .map(|o| format!("{} at {}", o.name, world.place_name(&o.place))).collect();

@@ -173,6 +173,7 @@
   "hang_stockfish": {"inputs": {"fish": 4}, "outputs": {"stockfish": 3}, "hours": 1, "skill": "fishing"},
   "forge_harpoon": {"inputs": {"whalebone": 1, "plank": 1, "rope": 1}, "outputs": {"harpoon": 2}, "hours": 2, "skill": "fishing", "min_skill": 15},
   "knot_seine": {"inputs": {"linen": 6, "rope": 2, "bones": 4}, "outputs": {"seine": 1}, "hours": 3, "skill": "fishing", "min_skill": 10},  "knot_pearl_net": {"inputs": {"silk": 2, "rope": 3, "iron_ingot": 1, "beeswax": 1}, "outputs": {"pearl_net": 1}, "hours": 4, "skill": "fishing", "min_skill": 30},
+  "lash_raft": {"inputs": {"wood": 10}, "outputs": {"raft": 1}, "hours": 3, "skill": "seafaring"},
   "build_skiff": {"inputs": {"plank": 12, "rope": 2, "pitch": 2}, "outputs": {"skiff": 1}, "hours": 4, "skill": "seafaring"},
   "build_diving_bell": {"inputs": {"plank": 6, "pitch": 2, "rope": 2, "iron_ingot": 2, "glass": 1}, "outputs": {"diving_bell": 1}, "hours": 5, "skill": "seafaring", "station": "shipyard", "min_skill": 10},
   "build_cog": {"inputs": {"plank": 40, "rope": 6, "pitch": 4, "linen": 8, "iron_ingot": 2}, "outputs": {"cog": 1}, "hours": 12, "skill": "seafaring", "station": "shipyard", "min_skill": 15},

@@ -1968,9 +1968,10 @@ pub(crate) fn untooled(content: &Content, c: &Character, r: &Resource) -> Option
 pub fn untooled_line(world: &World, content: &Content, c: &Character) -> String {
     let Some(r) = world.places[&c.place].resources.iter().filter(|r| r.def.stock >= 1.0 && untooled(content, c, r).is_some()).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock)) else { return String::new() };
     let mut kinds: Vec<(&String, &crate::content::ItemDef)> = content.items.iter().filter(|(_, d)| d.work > 0.0 && d.skills.contains(&r.def.skill) && skill_level(c, &r.def.skill) >= d.handles).collect();
-    kinds.sort_by_key(|(_, d)| d.handles);
+    // The lasting tool first: a raft is lashed of 10 wood but comes apart under the work.
+    kinds.sort_by(|(_, a), (_, b)| a.handles.cmp(&b.handles).then(a.wear.total_cmp(&b.wear)));
     let mut ways: Vec<String> = kinds.iter().filter_map(|(k, d)| Some(crate::economy::asks(world, content, &c.place, k)).filter(|p| *p > 0).map(|p| format!("the market here sells a {} for {p}c", d.name))).take(1).collect();
-    ways.extend(content.recipes.iter().filter(|(_, rd)| rd.min_skill <= skill_level(c, &rd.skill) && kinds.iter().any(|(k, _)| rd.outputs.contains_key(*k))).take(1).map(|(id, rd)| format!("craft {id} ({}{})", content.bag_text(&rd.inputs), rd.station.as_ref().map_or(String::new(), |s| format!(", at a {s}")))));
+    ways.extend(kinds.iter().find_map(|(k, _)| content.recipes.iter().find(|(_, rd)| rd.min_skill <= skill_level(c, &rd.skill) && rd.outputs.contains_key(*k))).map(|(id, rd)| format!("craft {id} ({}{})", content.bag_text(&rd.inputs), rd.station.as_ref().map_or(String::new(), |s| format!(", at a {s}")))));
     format!("{} {} lie in {} here, which you cannot work without a {} in your pack{}.\n", r.def.stock.floor(), content.item_name(&r.def.item), r.def.source, kinds.first().map_or("tool", |(_, d)| d.name.as_str()), if ways.is_empty() { String::new() } else { format!(": {}", ways.join(", or ")) })
 }
 
@@ -6387,6 +6388,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if by_sea {
                 let aboard: Vec<String> = std::iter::once(cid.to_string()).chain(company.iter().cloned()).chain(borne.iter().cloned()).chain(led.iter().cloned()).collect();
                 drowned_rise(world, content, &aboard, log);
+                // A crossing wears the ship it is sailed on: a driftwood raft seldom makes two.
+                if let Some(k) = world.ship_of(cid) {
+                    wear(world, content, cid, Some(&k), log);
+                }
             }
             start(world, cid, Action::Move { to: to.clone(), carry: Bag::new() }, format!("{going} to {}{ship}", world.place_name(&to)), hours, why, Bag::new());
             for o in &company {
