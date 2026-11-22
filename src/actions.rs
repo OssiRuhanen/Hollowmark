@@ -1399,6 +1399,9 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 }
             },
             Motion::Wergild { from, killer: by, victim, coins } => {
+                // A feud raid after the asking took part of it: the Brotherhood got 386 by raid and the
+                // full 500 by vote for Corvin (w1, session 1787).
+                let coins = &(*coins).min(wergild_left(world, by, victim));
                 if !blood_between(world, from, fid).iter().any(|(a, v)| a == by && v == victim) {
                     done += " But that blood is settled already.";
                 } else if world.factions[fid].treasury < *coins {
@@ -11792,6 +11795,12 @@ pub fn foe_of(world: &World, me: &Character, fid: &str) -> bool {
     world.is_hostile(fid, &me.faction) || feud(world, me, fid).is_some()
 }
 
+/// What is left of the wergild for `victim`, slain by `by`, once feud raids took their share.
+fn wergild_left(world: &World, by: &str, victim: &str) -> u32 {
+    let taken = world.characters.values().flat_map(|o| &o.grudges).filter(|g| g.against == by && g.victim == victim).map(|g| g.taken).max();
+    BLOOD_PRICE.saturating_sub(taken.unwrap_or(0))
+}
+
 /// A feud raid's haul cut to what is left of the wergild, the rest left in the store; the worth kept.
 fn feud_cap(world: &mut World, content: &Content, fid: &str, g: &crate::state::Grudge, goods: &mut Bag, share: &mut u32, n: u32) -> u32 {
     let mut left = BLOOD_PRICE.saturating_sub(g.taken);
@@ -11858,7 +11867,7 @@ pub fn lay_wergilds(world: &mut World, log: &mut Log) {
             }
         }
         let (id, why) = (world.new_id(), format!("{} of ours slew {} of {}", world.char_name(&by), world.char_name(&victim), people_name(world, &a)));
-        let coins = BLOOD_PRICE;
+        let coins = wergild_left(world, &by, &victim);
         world.factions.get_mut(&b).unwrap().proposals.push(Proposal { id, by: holder.clone(), motion: Motion::Wergild { from: a.clone(), killer: by.clone(), victim: victim.clone(), coins }, why, tick, ballots: BTreeMap::new() });
         let (us, them, v, k) = (people_name(world, &a).to_string(), people_name(world, &b).to_string(), world.char_name(&victim), world.char_name(&by));
         log.push_data(tick, "claim", None, &[&by], format!("{us} ask the wergild of {them} for {v}, whom {k} slew: {coins} coins from their treasury (motion #{id} before {}), or their kin may take it from their store by raid.", council_of(&them)), json!({"news_for": b, "wergild": "asked"}));
@@ -22254,6 +22263,21 @@ mod tests {
         assert!(w.characters.values().all(|o| o.grudges.is_empty()));
         lay_wergilds(&mut w, &mut log);
         assert!(!w.factions[&fid].proposals.iter().any(|p| matches!(p.motion, Motion::Wergild { .. })));
+    }
+
+    // Bug: a wergild asked again after a feud raid asked the whole price; the Brotherhood got 386 by
+    // raid and then 500 by vote for Corvin (w1, session 1787).
+    #[test]
+    fn a_wergild_asks_only_what_the_feud_left() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        blood(&mut w, &c, "edda", "mordekai", false, &mut log);
+        let fid = w.characters["mordekai"].faction.clone();
+        let g = feud(&w, &w.characters["brann"], &fid).unwrap();
+        let us = w.characters["brann"].faction.clone();
+        feud_taken(&mut w, &g, &us, &fid, 300, &mut log);
+        lay_wergilds(&mut w, &mut log);
+        assert!(w.factions[&fid].proposals.iter().any(|p| matches!(p.motion, Motion::Wergild { coins, .. } if coins == BLOOD_PRICE - 300)));
     }
 
     // Rule: a killed undead's spirit goes home and their people can call it back there for its price.
