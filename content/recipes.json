@@ -143,7 +143,7 @@
   "forge_stiletto": {"inputs": {"iron_ingot": 1, "leather": 1}, "outputs": {"stiletto": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 5},
   "throw_crock":   {"inputs": {"clay": 3, "wood": 1}, "outputs": {"crock": 1}, "hours": 2, "skill": "pottery", "station": "kiln"},
   "glaze_jar":     {"inputs": {"clay": 3, "beeswax": 2, "bones": 1}, "outputs": {"jar": 1}, "hours": 3, "skill": "pottery", "station": "kiln", "min_skill": 5},
-  "fire_crucible": {"inputs": {"clay": 4, "bones": 2, "charcoal": 1}, "outputs": {"crucible": 1}, "hours": 3, "skill": "pottery", "station": "kiln", "min_skill": 10},
+  "fire_crucible": {"inputs": {"clay": 4, "bones": 2, "charcoal": 1}, "outputs": {"crucible": 1}, "hours": 3, "skill": "pottery", "station": "kiln", "min_skill": 5},
   "peg_frame":     {"inputs": {"wood": 16, "troll_nails": 2}, "outputs": {"timber_frame": 1}, "hours": 3, "skill": "carpentry", "station": "sawpit", "min_skill": 15},
   "dress_ashlar":  {"inputs": {"stone": 10}, "outputs": {"ashlar": 1}, "hours": 2, "skill": "building", "min_skill": 10},
   "hallow_salt":  {"inputs": {"salt": 2, "herbs": 1, "candle": 2}, "outputs": {"hallowed_salt": 2}, "hours": 2, "skill": "herbalism", "station": "infirmary", "min_skill": 10},
