@@ -889,7 +889,14 @@
     "id": "one_site_first",
     "born": 1784,
     "note": "Free (session 1784): the Marevanti League had five sites waiting on stone at once (watchtower 144, saw pit upgrade 158, ossuary 131, training yard 35, Great Lighthouse 2,212) and an empty store; Stellari, Fuocanti, Velori and Vittoria fed a little to each, so none stood, and four of the session's never-finished plans were theirs. circuit_moves_nothing (a walk that changes nothing) ended even. Does a line saying goods spread over many sites finish none turn builders to the one nearest done?",
-    "add": "Goods spread over many sites finish none: carry what you bring to the one of your people's sites nearest done until it stands."
+    "add": "Goods spread over many sites finish none: carry what you bring to the one of your people's sites nearest done until it stands.",
+    "ended": "even: failed 9.9% vs plain 9.6%, idle 12.2% vs 11.5%, deeds 43.3% vs 44.1%, with others 31.7% vs 33.2% (all within 2), +1% longer, 3,212 decisions (session 1797); the session still had a plan never finished (Stellari's market court), so the line did not turn builders to one site"
+  },
+  {
+    "id": "wanted_by_kin",
+    "born": 1797,
+    "note": "Free (session 1797): 52 of 59 offers were declined and 6 failures were 'a bare plea is almost always turned down', while the store orders that were filled (10) went to other peoples for coin; folk beg their own kin for goods instead of filling what their people's store has posted as wanted. one_site_first (carry to the site nearest done) ended even. Does a line turning folk from pleas to their people's posted wants raise trades and deeds with others?",
+    "add": "A plea for goods is seldom granted; a trade that gives first, or filling what your people's store asks for, is."
   },
   {
     "id": "no_here",
