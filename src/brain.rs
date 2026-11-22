@@ -407,7 +407,16 @@ impl Call for Local {
         if let Ok(Value::Object(extra)) = std::env::var("HOLLOWMARK_LOCAL_PARAMS").map(|p| serde_json::from_str(&p).unwrap_or(Value::Null)) {
             body.as_object_mut().unwrap().extend(extra);
         }
-        let reply = self.post(model, &body)?;
+        // A night's 20.8k-token prompt and 12,000 asked fell one token past vLLM's 32,768: when the
+        // day service went down in session 1783 the local model took every night, and all 42 failed.
+        // Asked again with no cap, vLLM answers in what room is left.
+        let reply = match self.post(model, &body) {
+            Err(e) if self.key.is_none() && format!("{e:#}").contains("maximum context length") => {
+                body.as_object_mut().unwrap().remove("max_tokens");
+                self.post(model, &body)?
+            }
+            r => r?,
+        };
         // The local model at times answered in prose alone, its intent sound but no JSON ("I'll
         // gather 2 hours of wood from the coppice."): 5% of its day decisions and 5 talks in
         // session 1294, half its failures. Its own words go back with a bid for the JSON.
