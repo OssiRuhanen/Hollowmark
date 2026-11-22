@@ -2941,7 +2941,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let _ = writeln!(s, "Your plan for today{woke}: {}{}", clip(&c.mind.plan, 400), plan_hour(world, &c.mind.plan));
     }
     s.push_str(&named_away(world, c));
-    if trying(world, content, c, false, "store_moves") { s.push_str(&store_moves(world, content, c)); }
+    // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
+    // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
+    if trying(world, content, c, false, "order_parts") { s.push_str(&order_parts(world, content, c)); }
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
     // What each fellow asks is the night's (variant no_asks won: with others 33.1% vs plain 30.9%,
@@ -3011,20 +3013,18 @@ pub fn trying(world: &World, content: &Content, c: &Character, night: bool, feat
     variant(world, content, &c.id, night).is_some_and(|v| v.show.iter().any(|s| s == feature))
 }
 
-/// Day show on trial: what one moved between pack and one's people's store in the last 6 hours.
-/// 9 of 72 failures in session 1773 took, gave or stored again what was already moved that day
-/// ("you took 2 plank from the stockpile at 11:00 already and carry it still"), told only on failing.
-fn store_moves(world: &World, content: &Content, c: &Character) -> String {
-    let recent = |inn: bool| -> Vec<String> {
-        c.mind.stocked.iter().filter(|(_, m)| m.1 == inn && m.2 > 0 && world.tick < m.0 + 6)
-            .map(|(k, m)| format!("{} {} ({}:00)", m.2, content.item_name(k), hour_of(m.0))).collect()
-    };
-    let (took, put) = (recent(false), recent(true));
-    if took.is_empty() && put.is_empty() { return String::new() }
-    let mut parts = vec![];
-    if !took.is_empty() { parts.push(format!("took {} (in your pack now, if not used)", took.join(", "))); }
-    if !put.is_empty() { parts.push(format!("put in {} (a craft at home draws on it there)", put.join(", "))); }
-    format!("Your people's store, these last hours: you {}.\n", parts.join("; you "))
+/// Day show on trial: one's orders of a named maker, till when each stands, and what the maker's
+/// recipe takes (the recipe, not their pack). 20 of 130 failures in session 1788 ordered again what
+/// stood on order, Fuocanti a codex 5 times at 60-500 coins, its maker lacking the parchment for it.
+fn order_parts(world: &World, content: &Content, c: &Character) -> String {
+    let os: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.store.is_empty() && !o.ready).filter_map(|o| {
+        let m = world.characters.get(&o.maker)?;
+        let till = if world.tick < o.tick + 24 { format!(", fixed till {} unless raised", clock(o.tick + 24)) } else { String::new() };
+        let takes = order_lack(content, m, &o.item, &Bag::new()).map_or(String::new(), |(rid, all)| format!("; {rid} takes {all}, and pay buys none of it"));
+        Some(format!("{} {} of {} at {}c{till}{takes}", o.count, content.item_name(&o.item), m.name, o.pay))
+    }).collect();
+    if os.is_empty() { return String::new() }
+    format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
 /// Night show on trial: what the rites among one's trades' work (named only) do. Rufus (poisoning

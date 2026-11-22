@@ -10682,7 +10682,9 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             // The Brotherhood passed a guards motion 5-0 with no inn at the Stair, and it hired nobody (chat note 16.1).
             if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&f.home, st, content) == 0) {
                 let at = content.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).map_or(st.clone(), |(_, d)| d.name.clone());
-                return Err(format!("{kind}s are hired at an {at}, and your people have none at {}: build one there first", world.place_name(&f.home)));
+                // Fuocanti asked for sellswords 4 times to guard wagon 1 (session 1788): that is the wagon lever.
+                let wagon = if f.wagons.is_empty() { String::new() } else { "; a wagon's guards are set by motion wagon, rule \"1=guards\"".into() };
+                return Err(format!("{kind}s are hired at an {at}, and your people have none at {}: build one there first{wagon}", world.place_name(&f.home)));
             }
             // A sum (coins 100, 1000) hires what it buys and none named hires one: the Pact's guards
             // motion failed 5 times so in session 1317, though the council's vote still decides.
@@ -10825,7 +10827,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 "produce" => "rule \"iron_ore=more\"".to_string(),
                 "trade" => "rule \"wood=sell 100\"".into(),
                 "route" => "rule \"1=mirelake,ashford\" (wagon number=places)".into(),
-                "wagon" => "rule \"1=speed\" (wagon number=capacity, speed or guards)".into(),
+                "wagon" => "rule \"1=guards\" (wagon number=capacity, speed or guards)".into(),
                 "spy" => "rule \"<people id>=on\"".into(),
                 "war_aim" => format!("rule \"<foe's people id>=land\" (land, tribute or any; at war with {})", foes.join(", ")),
                 "war_plan" => "rule \"war=defend\" (attack, defend or off)".into(),
@@ -10833,6 +10835,12 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 _ => "rule \"<place id>=on\"".into(),
             };
             let text = if rule.is_empty() { law.clone() } else { rule.clone() };
+            // Session 1788: Fuocanti put the wagon-guard motion 5 times with no rule, its words in why or
+            // law, told only "write it as what=how": name the empty field and show the whole reply.
+            if !text.contains('=') {
+                let ex = eg.split('"').nth(1).unwrap_or("");
+                return Err(format!("no rule given: a {k} motion's what=how goes in its own field beside why, {{\"motion\":\"{k}\",\"rule\":\"{ex}\",\"why\":\"...\"}} ({eg})"));
+            }
             let said = crate::economy::lever(&mut world.clone(), content, &c.faction, k, &text, &mut Log::default()).map_err(|e| format!("{e} (write it as {eg})"))?;
             Motion::Lever { kind: k.to_string(), text, said }
         }

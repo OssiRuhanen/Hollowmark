@@ -908,7 +908,14 @@
     "id": "store_moves",
     "born": 1773,
     "show": ["store_moves"],
-    "note": "A show (session 1773): 9 of the session's 72 failures took, gave or stored again what was already moved that day ('you took 2 plank from the stockpile at 11:00 already and carry it still', 'you stored 2 wood within the last few hours'), told only on failing. One line under NOW, for one who moved goods between pack and their people's store in the last 6 hours: what went each way and when. glut_here (glutted markets) ended even. Do such repeats fail less, and the freed hours go to deeds?"
+    "note": "A show (session 1773): 9 of the session's 72 failures took, gave or stored again what was already moved that day ('you took 2 plank from the stockpile at 11:00 already and carry it still', 'you stored 2 wood within the last few hours'), told only on failing. One line under NOW, for one who moved goods between pack and their people's store in the last 6 hours: what went each way and when. glut_here (glutted markets) ended even. Do such repeats fail less, and the freed hours go to deeds?",
+    "ended": "even: deeds 48.3% vs plain 46.7%, failed 7.2% vs 8.3%, idle 12.4% vs 12.8%, with others 31.9% vs 32.3%, 1% longer, 3,280 decisions (session 1788): a little better on every count but none by 2 points; its code taken out"
+  },
+  {
+    "id": "order_parts",
+    "born": 1788,
+    "show": ["order_parts"],
+    "note": "A show (session 1788): 20 of 130 failures ordered again what stood on order (Fuocanti a blank codex 5 times at 60 to 500 coins of Seraphine and Vaelith, Jack a salve of Rufus, Father Cain a knell-bell), told only on failing that the order stands its day and its maker's recipe wants parts more pay never buys. One line under NOW, for one with an order of a named maker: till when it stands and what the maker's recipe takes. store_moves (store moves of the last hours) ended even. Do folk re-order less and bring makers the parts instead?"
   },
   {
     "id": "no_memories",
