@@ -47,7 +47,7 @@
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
-      "wants": ["mead", "queens_mead", "ale", "wassail", "berserker_mead","blackblood_ale", "elixir", "spider_silk", "fang_charm", "basilisk_tears", "drakefire_pot", "honeycomb", "cheese", "salt_fish", "candle", "salve", "grave_ash", "jerky"],
+      "wants": ["mead", "queens_mead", "ale", "wassail", "berserker_mead","blackblood_ale", "elixir", "spider_silk", "fang_charm", "basilisk_tears", "drake_gland","honeycomb", "cheese", "salt_fish", "candle", "salve", "grave_ash", "jerky"],
       "pick": 3, "most": [8, 20], "times": [6, 14], "crew": [20, 40], "shore_pay": 8, "hold": {"coins": [200, 400], "spice": [6, 14], "silk": [3, 8]},
       "news": "Sails on the sea: a merchant fleet from far over the water is sighted, putting in at {place} on {comes} and lying until {until}, and its factors pay wild prices: {wants}. They buy from the pack of whoever stands there with it." },
     { "id": "famine_fleet", "chance": 0.08, "stays_days": 4,

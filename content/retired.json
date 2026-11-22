@@ -723,5 +723,14 @@
   "cured_sinew": "silk_cord",
   "cure_sinew": "braid_silk_cord",
   "amber_lute": "harp",
-  "varnish_amber_lute": "string_harp"
+  "varnish_amber_lute": "string_harp",
+  "stormwood_bow": "longbow",
+  "carve_stormwood_bow": "carve_longbow",
+  "bend_arbalest": "string_crossbow",
+  "wyrm_javelin": "francisca",
+  "set_wyrm_fang": "forge_francisca",
+  "thunder_pot": "firepot",
+  "pack_thunder_pot": "fill_firepot",
+  "drakefire_pot": "firepot",
+  "seal_drakefire_pot": "fill_firepot"
 }

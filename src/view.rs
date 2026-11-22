@@ -2956,7 +2956,11 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&named_away(world, c));
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
-    if trying(world, content, c, false, "order_parts") { s.push_str(&order_parts(world, content, c)); }
+    // An order of a named maker: till when it stands and what the maker's recipe takes (variant
+    // order_parts won: deeds 46.6% vs plain 43.0%, failed 8.0% vs 9.4%, idle 11.9% vs 12.0%,
+    // with others 32.3% vs 34.4%, 2% longer, 3,088 decisions, session 1801).
+    s.push_str(&order_parts(world, content, c));
+    if trying(world, content, c, false, "kin_makers") { s.push_str(&kin_makers(world, content, c)); }
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
     // What each fellow asks is the night's (variant no_asks won: with others 33.1% vs plain 30.9%,
@@ -3026,7 +3030,7 @@ pub fn trying(world: &World, content: &Content, c: &Character, night: bool, feat
     variant(world, content, &c.id, night).is_some_and(|v| v.show.iter().any(|s| s == feature))
 }
 
-/// Day show on trial: one's orders of a named maker, till when each stands, and what the maker's
+/// One's orders of a named maker, till when each stands, and what the maker's
 /// recipe takes (the recipe, not their pack). 20 of 130 failures in session 1788 ordered again what
 /// stood on order, Fuocanti a codex 5 times at 60-500 coins, its maker lacking the parchment for it.
 fn order_parts(world: &World, content: &Content, c: &Character) -> String {
@@ -3038,6 +3042,25 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     }).collect();
     if os.is_empty() { return String::new() }
     format!("Your orders of makers: {}.\n", os.join("; "))
+}
+
+/// Day show on trial: at home, which of one's own folk can make what the people's store lacks most.
+/// 5 failures in session 1801 ordered of their own kin from the treasury (Beard and Pete a salve of
+/// Second-hand Mikey, Rufus candles of Alban), told only on failing that kin fill it by depositing.
+fn kin_makers(world: &World, content: &Content, c: &Character) -> String {
+    let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place) else { return String::new() };
+    let mut lack: Vec<(u32, String)> = crate::economy::wants(world, &c.faction).into_iter()
+        .filter_map(|(k, n)| Some((n.checked_sub(f.stockpile.get(&k).copied().unwrap_or(0)).filter(|n| *n > 0)?, k))).collect();
+    lack.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    let gathered: BTreeSet<&str> = world.places.values().flat_map(|p| &p.resources).map(|r| r.def.item.as_str()).collect();
+    let lines: Vec<String> = lack.iter().filter(|(_, k)| !gathered.contains(k.as_str())).take(3).filter_map(|(_, k)| {
+        let who: Vec<&str> = world.characters.values().filter(|o| o.alive && o.faction == c.faction)
+            .filter(|o| content.recipes.values().any(|r| r.outputs.contains_key(k) && actions::skill_level(o, &r.skill) >= r.min_skill.max(10)))
+            .map(|o| if o.id == c.id { "you" } else { o.name.as_str() }).take(3).collect();
+        (!who.is_empty()).then(|| format!("{}: {}", content.item_name(k), who.join(", ")))
+    }).collect();
+    if lines.is_empty() { return String::new() }
+    format!("Your own folk make what your store lacks (they fill it by depositing; a treasury order is for other peoples' makers): {}.\n", lines.join("; "))
 }
 
 /// Night show on trial: what the rites among one's trades' work (named only) do. Rufus (poisoning

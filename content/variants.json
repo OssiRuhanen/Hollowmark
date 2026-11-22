@@ -923,7 +923,8 @@
     "id": "order_parts",
     "born": 1788,
     "show": ["order_parts"],
-    "note": "A show (session 1788): 20 of 130 failures ordered again what stood on order (Fuocanti a blank codex 5 times at 60 to 500 coins of Seraphine and Vaelith, Jack a salve of Rufus, Father Cain a knell-bell), told only on failing that the order stands its day and its maker's recipe wants parts more pay never buys. One line under NOW, for one with an order of a named maker: till when it stands and what the maker's recipe takes. store_moves (store moves of the last hours) ended even. Do folk re-order less and bring makers the parts instead?"
+    "note": "A show (session 1788): 20 of 130 failures ordered again what stood on order (Fuocanti a blank codex 5 times at 60 to 500 coins of Seraphine and Vaelith, Jack a salve of Rufus, Father Cain a knell-bell), told only on failing that the order stands its day and its maker's recipe wants parts more pay never buys. One line under NOW, for one with an order of a named maker: till when it stands and what the maker's recipe takes. store_moves (store moves of the last hours) ended even. Do folk re-order less and bring makers the parts instead?",
+    "ended": "won: deeds 46.6% vs plain 43.0% (+3.6), failed 8.0% vs 9.4%, idle 11.9% vs 12.0%, with others 32.3% vs 34.4% (-2.1), 2% longer, 3,088 decisions (session 1801); its line stands for all"
   },
   {
     "id": "no_memories",
@@ -956,5 +957,11 @@
       [" and a fifth more for each other of its kind your people keep, or leaves", ""],
       ["; ordered to guard home, it fights beside your people there and watches your store", ""]
     ]
+  },
+  {
+    "id": "kin_makers",
+    "born": 1801,
+    "show": ["kin_makers"],
+    "note": "A show (session 1801): the top failure (5) ordered from the treasury of one's own kin (Beard and Handyman Pete a healing salve of Second-hand Mikey, Rufus 13 candles of Alban, Fuocanti 20 of Aurelia), told only on failing that kin fill the store by depositing; the store-order option names what the store lacks but not who at home can make it. One line under NOW, at home: for the store's 3 greatest lacks, up to 3 of one's own folk whose skill makes it. order_parts (one's orders of makers) won and stands for all. Do folk turn to kin who can make the lack, and fail at kin orders less?"
   }
 ]
