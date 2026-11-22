@@ -448,6 +448,7 @@
   "sea_chart": {"name": "corsair's sea-chart", "kind": "material", "value": 60, "weight": 0, "chart": "sunken_chest"},
   "barrow_map": {"name": "grave-robber's map", "kind": "material", "value": 50, "weight": 0, "chart": "barrow_hoard"},
   "muster_roll": {"name": "Free Company muster roll", "kind": "material", "value": 70, "weight": 0, "chart": "war_chest"},
+  "resonance_cell": {"name": "saltglass resonance cell", "kind": "material", "value": 140, "weight": 1, "chart": "sunken_chest"},
   "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},
   "damask_steel": {"weight": 2, "name": "damask steel", "kind": "material", "value": 180},
   "silk_cord": {"name": "sea-silk lacing cord", "kind": "material", "value": 70},
