@@ -4481,7 +4481,7 @@ fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> 
     let all = |kind: &str| world.creatures.iter().filter(|m| commands(world, c, m) && (kind.is_empty() || m.kind == kind)).collect::<Vec<&Creature>>();
     let mine = Some(all(kind)).filter(|v| !v.is_empty()).unwrap_or_else(|| all(""));
     let hours = world.distances(&c.place, &c.id);
-    let mut found: BTreeSet<(u64, String)> = BTreeSet::new();
+    let mut found: BTreeSet<(std::cmp::Reverse<u32>, u64, String, &str)> = BTreeSet::new();
     // Adanneon sent hands after stone 13 times in sessions 1690-1695, the option saying "your stores
     // lack stone" while the Brotherhood's voice wanted less of it and the order was refused each time:
     // name only what the voice lets them gather (its less and its hold met stop them within the hour).
@@ -4501,15 +4501,31 @@ fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> 
         let held = f.stockpile.get(item).copied().unwrap_or(0);
         held < crate::creatures::STOCK_ENOUGH && !f.produce.get(item).is_some_and(|w| *w < 0) && !f.hold.get(item).is_some_and(|n| held >= *n) && !crowded(f, item)
     };
+    // The Pact's store asked for 37 healing salve in vain while its hands were offered only the
+    // nearest berries, wheat and fish; herbs grew 3h off and nobody sent them (session 1800). What
+    // the store wants most, or a gathered good its making takes, goes first.
+    let mut asked: BTreeMap<&str, u32> = BTreeMap::new();
+    if let Some(f) = world.factions.get(&c.faction) {
+        for (k, n) in crate::economy::wants(world, &c.faction) {
+            let Some(short) = n.checked_sub(f.stockpile.get(&k).copied().unwrap_or(0)).filter(|s| *s > 0) else { continue };
+            let made = content.recipes.values().filter(|r| r.outputs.contains_key(&k));
+            for i in made.flat_map(|r| r.inputs.keys()).chain([&k]).filter_map(|i| content.items.get_key_value(i).map(|(i, _)| i.as_str())) {
+                let e = asked.entry(i).or_default();
+                *e = (*e).max(short);
+            }
+        }
+    }
     for (pid, p) in &world.places {
         let Some(h) = hours.get(pid).copied().or((*pid == c.place).then_some(0)) else { continue };
         for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && world.factions.get(&c.faction).is_some_and(|f| wanted(f, &r.def.item))) {
             if mine.iter().any(|m| world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(&r.def.skill))) && beyond_leash(world, content, c, pid).is_ok() {
-                found.insert((h as u64, format!("{} at {} [{pid}]", r.def.item, p.name)));
+                let short = asked.get(r.def.item.as_str()).copied().unwrap_or(0);
+                found.insert((std::cmp::Reverse(short), h as u64, format!("{} at {} [{pid}]", r.def.item, p.name), r.def.item.as_str()));
             }
         }
     }
-    found.into_iter().map(|(_, s)| s).take(4).collect()
+    let mut seen = BTreeSet::new();
+    found.into_iter().filter(|(.., i)| seen.insert(*i)).map(|(_, _, s, _)| s).take(4).collect()
 }
 
 fn commands(world: &World, c: &Character, m: &Creature) -> bool {

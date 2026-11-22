@@ -561,6 +561,9 @@ fn source_rank(x: &str) -> u8 {
     let here = x.contains("(here");
     let farthest = x.split("h away").map(|s| s.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u32>().ok()).unwrap_or(0)).max().unwrap_or(0);
     match () {
+        // Roadman George, bear fat and herbs in the Pact's store beside him, was told only that his salve
+        // order "may never come"; the Pact chased salves by order and plea all session 1800.
+        _ if x.starts_with("your order") && !x.contains("READY") && !x.contains("on its way") => 2,
         _ if x.starts_with("your order") || x.starts_with("your own") || x.starts_with("your home") || x.starts_with("take it") => 0,
         _ if here && (x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("pick up") || x.starts_with("buy at")) => 1,
         _ if x.starts_with("craft") && (x.ends_with("all at hand here)") || x.contains("your trade, the ") && farthest <= 4) => 1,
