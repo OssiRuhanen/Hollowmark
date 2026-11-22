@@ -1,11 +1,11 @@
 // The realm: one's own people's levers, on the map, as a grand strategy game has its country panels.
 // The menu at the map's edge opens a panel: Economy (what its
-// works make, rates, course), Trade (wagons, their routes picked on the map, what they buy and sell,
+// works make, rates), Trade (wagons, their routes picked on the map, what they buy and sell,
 // the markets' prices), Diplomacy (how it stands with each people, stance, trade, war and peace), War
 // (each war's tally and what one would have at its end, land held, who patrols), Workers (its hands:
 // what they gather next, their keep, who leaves at dawn), Buildings (its builders and what they could raise,
 // the recommended first; 🏗 wishes one for its builders' nights), Spies (webs among
-// others and what they open) and People (one's own folk: follow, whisper, patrol, share). Everything
+// others and what they open) and People (its course, then one's own folk: follow, whisper, patrol, share). Everything
 // goes out as the mailbox takes it (sendMessage), so it is the same on the mirror and on a world served here.
 
 const realm = { tab: "", fid: "", html: "", pick: null, good: "", sent: [], out: Object.assign(document.createElement("span"), { id: "realm-result", className: "muted" }) };
@@ -38,9 +38,7 @@ function realmEconomy(fid, f) {
     <p class="muted">What your hands gather, their keep and who would leave: <a data-act="tab" data-arg="workers">👷 Workers</a></p>
     <h4>Rates <span class="muted">each one changed goes to your council as a motion</span></h4>
     <div class="row rates">${rate("tax", "Tax %", 50, f.tax ?? 0)}${rate("toll", "Toll c", 50, f.toll ?? 0)} <button data-act="levy">Propose</button></div>
-    <details class="fold"><summary class="muted">what the rates do</summary>${rateCards(f)}</details>
-    <h4>Course <span class="muted">the long way your people goes; its nights plan by it</span></h4>
-    <div class="row"><textarea name="course" rows="2" maxlength="500">${esc(f.course?.text || "")}</textarea> <button data-act="course">Set course</button></div>`;
+    <details class="fold"><summary class="muted">what the rates do</summary>${rateCards(f)}</details>`;
 }
 
 // A people's hands (the user, Nov 16 2026: a window to steer the workers, so they do not just vanish):
@@ -225,7 +223,13 @@ function realmSpies(fid, f) {
 
 // One's own folk of the people: on the mirror those one's code brought, on a world served here all of them.
 const realmMine = (id) => myIds.includes(id) || isKeeper;
-function realmPeople(fid) {
+// The people's course heads its folk (the user, Nov 22 2026: it sat under Economy, and a sent course showed
+// the old text again till the next hour took it up).
+function realmPeople(fid, f) {
+  const key = `course:${fid}`, course = shownSet(key, f.course?.text || "");
+  const head = `<h4>🧭 Course <span class="muted">the long way your people goes; its nights plan by it</span></h4>
+    <div class="row"><textarea name="course" rows="3" maxlength="500" placeholder="Where your people should head: what to build, whom to court or fight, what to become">${esc(course)}</textarea> <button data-act="course">Set course</button>${pendingNote(key)}</div>
+    <h4>Your folk</h4>`;
   const rows = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => `<div class="unit row" data-to="${esc(c.id)}">
       <div><a data-act="follow" data-arg="${esc(c.id)}"><b>${esc(c.name)}</b></a> <span class="muted">${esc(c.asleep ? "asleep" : c.activity?.label || "idle")} · ${esc(pname(c.place))}</span></div>
       ${c.path ? `<div class="muted">🧭 path: “${esc(c.path.text)}”</div>${downWarn(c.id, c.path.text)}` : ""}
@@ -233,7 +237,7 @@ function realmPeople(fid) {
       <textarea name="whisper" maxlength="400" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed), or their long path"></textarea>
       <div class="buttons"><button data-act="whisper">🤫 Whisper</button><button data-act="whisper" data-arg="then" title="after the one they carry, up to four in line">➕ Then</button><button data-act="path" title="their long way: the nights set goals toward it">🧭 ${c.path ? "Change path" : "Set path"}</button>${c.path ? `<button data-act="path" data-arg="drop" title="set their path down">✕ Path</button>` : ""}</div>
       <div class="muted">What they bring home goes to <select name="share" data-change="share" data-to="${esc(c.id)}">${[["", "themselves"], ["half", "half to the people"], ["people", "the people"]].map(([v, t]) => `<option value="${v}"${(c.share || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></div></div>`).join("");
-  return rows || `<p class="muted">None of this people's folk are yours to whisper to.</p>`;
+  return head + (rows || `<p class="muted">None of this people's folk are yours to whisper to.</p>`);
 }
 
 // Motions waiting for the council, the people's aims and laws, and the form to put a motion of any kind.
@@ -413,7 +417,7 @@ function realmClick(e) {
   const act = b.dataset.act, arg = b.dataset.arg || "", row = b.closest(".row") || b.closest(".unit") || $("#realm"), val = (name) => row.querySelector(`[name=${name}]`)?.value ?? "";
   if (act === "produce") { const [item, how] = arg.split("="); pendingSet(`produce:${realm.fid}:${item}`, how); }
   if (act === "produce" || act === "build" || act === "trade" || act === "route" || act === "wagon" || act === "spy") return realmSend(act, arg);
-  if (act === "course") return realmSend("course", val("course").trim());
+  if (act === "course") { const text = val("course").trim(); pendingSet(`course:${realm.fid}`, text); return realmSend("course", text); }
   if (act === "levy") return (async () => { for (const i of row.querySelectorAll("input")) if (i.value !== i.dataset.was) await realmSend("levy", `${i.name}=${i.value}`); })();
   if (act === "trade-add") return realmSend("trade", `${val("item")}=${val("how")} ${val("n")}`);
   if (act === "toward") return realmSend("stance", `${row.dataset.other}=${val("stance")}`).then(() => realmSend("toward", `${row.dataset.other}=${val("trade")}${val("note").trim() ? ": " + val("note").trim() : ""}`));
