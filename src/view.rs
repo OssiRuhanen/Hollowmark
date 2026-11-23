@@ -689,7 +689,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
             let _ = writeln!(out, "  - {}: done, your people's #{} stands here; {why}. This goal is met, turn to the next.", def.name, x.id);
             return true;
         }
-        let cost = World::upgrade_cost(def, x.level);
+        let cost = World::upgrade_cost(content, def, x.level);
         let missing = bag_missing(usable, &cost);
         // Velora, a minstrel told to upgrade her physic garden, crafted "upgrade_physic_garden" 24 times
         // in sessions 800-806: the upgrade is a builder's, and a builder's she must bring to it.
@@ -2652,7 +2652,7 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
             // Sessions 1295-1334: four level-1 barracks at Bloodbriar, never an archer, man-at-arms or
             // rider mustered: the line named only what level 1 fields.
             let next: Vec<String> = content.recipes.values().filter(|r| r.station.as_deref() == Some("barracks") && r.station_level == lvl + 1).filter_map(|r| r.creature.as_ref().map(|k| format!("{k} ({})", content.bag_text(&r.inputs)))).collect();
-            let up = content.buildings.get("barracks").filter(|_| !next.is_empty()).map_or(String::new(), |d| format!(" A builder who upgrades it to level {} ({}) lets it muster {} too.", lvl + 1, content.bag_text(&World::upgrade_cost(d, lvl)), next.join(", ")));
+            let up = content.buildings.get("barracks").filter(|_| !next.is_empty()).map_or(String::new(), |d| format!(" A builder who upgrades it to level {} ({}) lets it muster {} too.", lvl + 1, content.bag_text(&World::upgrade_cost(content, d, lvl)), next.join(", ")));
             let _ = writeln!(s, "Your barracks (level {lvl}) musters {}: a guards motion with rule the troop (and \"patrol\" to send them out: they burn the enemy's unguarded buildings and fall on its weaker folk) musters them from the treasury and stores, as many as its rooms lodge.{up}", troops.join(", "));
         }
     }

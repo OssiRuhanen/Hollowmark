@@ -3517,7 +3517,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         let rank = world.path_rank(content, fid, id);
         let hall = &content.buildings[&p.hall];
         let level = world.places.values().flat_map(|x| &x.buildings).filter(|b| b.kind == p.hall && b.faction.as_deref() == Some(fid)).map(|b| b.level).max().unwrap_or(0);
-        let next_cost = if level == 0 { hall.cost.clone() } else { World::upgrade_cost(hall, level) };
+        let next_cost = if level == 0 { hall.cost.clone() } else { World::upgrade_cost(content, hall, level) };
         let mut opens: Vec<(u32, String)> = content.recipes.iter().filter(|(_, r)| r.path_rank > 0 && content.path_of(&r.skill) == Some(id.as_str()))
             .map(|(rid, r)| (r.path_rank, r.outputs.keys().next().filter(|k| !content.recipes.values().any(|o| o.path_rank == 0 && o.outputs.contains_key(*k))).map_or(rid.replace('_', " "), |k| content.item_name(k))))
             .chain(content.buildings.values().filter(|d| d.path_rank > 0 && d.path.as_deref() == Some(id.as_str())).map(|d| (d.path_rank, d.name.clone()))).collect();
@@ -3562,7 +3562,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         };
         // A path's hall stands and rises on: its next level is what there is to raise.
         let hall = (d.max_level > 0).then(|| world.places[&f.home].buildings.iter().find(|b| b.kind == *bid && b.faction.as_deref() == Some(fid) && b.level < d.top_level())).flatten();
-        let cost = hall.map_or(d.cost.clone(), |b| World::upgrade_cost(d, b.level));
+        let cost = hall.map_or(d.cost.clone(), |b| World::upgrade_cost(content, d, b.level));
         let found = match hall {
             Some(_) => Some((&f.home, set_aside(content, best, "upgrade"))),
             None => tries.iter().map(|pid| (*pid, build_blocker(world, content, best, pid, bid))).min_by_key(|(_, why)| why.is_some()),
@@ -3629,7 +3629,7 @@ pub fn enlarge(world: &World, content: &Content, c: &Character, at: &str) -> Str
         .chain(world.places[at].buildings.iter()
             .filter(|x| x.faction.as_deref() == Some(fid) && x.level < MAX_LEVEL && foreign_ground(world, content, at, &x.kind).is_none())
             .filter_map(|x| content.buildings.get(&x.kind).filter(|d| d.plots > 0).map(|d| (x, d)))
-            .map(|(x, d)| format!("upgrade the {} #{} (+{} plots; {})", d.name, x.id, d.plots, content.bag_text(&World::upgrade_cost(d, x.level)))))
+            .map(|(x, d)| format!("upgrade the {} #{} (+{} plots; {})", d.name, x.id, d.plots, content.bag_text(&World::upgrade_cost(content, d, x.level)))))
         .collect();
     if walls.is_empty() { "a wall would enlarge it".to_string() } else { format!("{} to enlarge it", walls.join(" or ")) }
 }
@@ -3883,7 +3883,7 @@ pub fn needless_sites(world: &World, content: &Content) -> Vec<(String, u64, Bag
     world.places.iter().flat_map(|(pid, p)| p.sites.iter().filter_map(move |s| {
         let d = content.buildings.get(&s.kind).filter(|d| room_only(d) && world.free_plots(pid, content) >= d.plots as i32)?;
         let level = s.upgrade.and_then(|u| p.buildings.iter().find(|b| b.id == u)).map_or(0, |b| b.level);
-        let cost = if level > 0 { World::upgrade_cost(d, level) } else { d.cost.clone() };
+        let cost = if level > 0 { World::upgrade_cost(content, d, level) } else { d.cost.clone() };
         let put: Bag = cost.iter().map(|(k, v)| (k.clone(), v.saturating_sub(s.needed.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
         Some((pid.clone(), s.id, put))
     })).collect()
@@ -9276,7 +9276,7 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
     if lvl < def.min_skill {
         return Err(format!("upgrading a {} needs building level {} (yours {lvl})", def.name, def.min_skill));
     }
-    lay_site(world, content, cid, why, log, &b.kind, Some(&b), b.owner.clone(), &World::upgrade_cost(&def, b.level), def.work * b.level, host.as_deref());
+    lay_site(world, content, cid, why, log, &b.kind, Some(&b), b.owner.clone(), &World::upgrade_cost(content, &def, b.level), def.work * b.level, host.as_deref());
     Ok(())
 }
 
@@ -22953,7 +22953,7 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("building".into(), 100.0);
         assert!(begin(&mut w, &c, "edda", Action::Upgrade { building: 997 }, "", &mut log).unwrap_err().contains("room enough"));
-        let mut needed = World::upgrade_cost(&c.buildings["quarter"], 2);
+        let mut needed = World::upgrade_cost(&c, &c.buildings["quarter"], 2);
         needed.insert("stone".into(), needed["stone"] - 100);
         w.places.get_mut("ashford").unwrap().sites.push(Site { id: 996, kind: "quarter".into(), faction: Some("ashford".into()), upgrade: Some(997), needed, purse: 500, started_by: "edda".into(), work_done: 0.0, work_needed: 400.0, owner: None, materials: 0, hands: vec![] });
         let gone = needless_sites(&w, &c);

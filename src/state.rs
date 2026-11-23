@@ -3888,10 +3888,13 @@ impl World {
     }
 
     /// An upgrade costs the base times the building's current level; one that adds
-    /// plots doubles each level, since room is what a full village is short of.
-    pub fn upgrade_cost(def: &crate::content::BuildingDef, level: u32) -> Bag {
+    /// plots doubles each level, since room is what a full village is short of. A rare find in it
+    /// (an item with `found`) stays at its base: the League's Great Lighthouse stood at 399.7 of 400
+    /// work some 40 sessions on the 8 sturgeon isinglass its level 3 wanted, a 3% find of the
+    /// valley's two fishers past 50 (fix wake 1816); at level 10 it would have wanted 40.
+    pub fn upgrade_cost(content: &crate::content::Content, def: &crate::content::BuildingDef, level: u32) -> Bag {
         let mult = if def.plots > 0 { 1 << level.min(20) } else { level };
-        def.cost.iter().map(|(k, v)| (k.clone(), v.saturating_mul(mult))).collect()
+        def.cost.iter().map(|(k, v)| (k.clone(), if content.items.get(k).is_some_and(|i| i.found.is_some()) { *v } else { v.saturating_mul(mult) })).collect()
     }
 
     pub fn defense_at(&self, place: &str, content: &crate::content::Content) -> i32 {
