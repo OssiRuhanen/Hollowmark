@@ -4231,7 +4231,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         format!(" Put one forward tonight (people_aim): your path ranks {}; other peoples {}.", ranks.join(", "), others.join(", "))
     };
     // An aim names a deed the engine counts, kept for renown and pride, lapsed for its setter's shame.
-    let rule = format!("each names a deed done within {AIM_DAYS} days: kept, it wins {AIM_GLORY} renown and pride for all of you; lapsed unmet, shame for who set it");
+    let rule = format!("each names a deed done within {AIM_DAYS} days: kept, it wins {AIM_GLORY} renown and pride for all of you; lapsed unmet, shame for who set it{}", if world.rules(c) { "" } else { "; an aim motion carries at dawn once most of you have voted yes" });
     // One that names no deed is set down at dawn: it is no aim any more.
     let deeds: Vec<Law> = f.aims.iter().filter(|a| !a.deed.is_empty()).cloned().collect();
     if deeds.is_empty() {

@@ -1246,6 +1246,19 @@ pub fn aims_fade(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     let mut felt: Vec<(String, &str, String, String)> = vec![];
     for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        // An aim motion most of its living folk voted yes on in their nights carries now: councils meet
+        // weekly, and an aim put forward waited up to 7 of its 20 days for one (the well, session 1430).
+        let folk = world.characters.values().filter(|o| o.alive && o.faction == fid).count();
+        let carried: Vec<Proposal> = world.factions[&fid].proposals.iter().filter(|p| matches!(p.motion, Motion::Aim { .. })
+            && 2 * (p.ballots.values().filter(|y| **y).count() + !p.ballots.contains_key(&p.by) as usize) > folk).cloned().collect();
+        for p in carried {
+            world.factions.get_mut(&fid).unwrap().proposals.retain(|x| x.id != p.id);
+            let what = motion_text(world, content, &p.motion);
+            if enact_law(world, content, &fid, &p.by, &p.motion) {
+                let text = format!("Most of {} have voted yes, and motion #{} carries before the council meets: {what}.", world.factions[&fid].name, p.id);
+                log.push_data(tick, "aim_set", Some(&world.factions[&fid].home), &[&p.by], text, json!({"news_for": fid}));
+            }
+        }
         let (name, home, aims) = { let f = &world.factions[&fid]; (f.name.clone(), f.home.clone(), f.aims.clone()) };
         let mut stay = vec![];
         for a in aims {
@@ -18461,6 +18474,12 @@ mod tests {
         aims_fade(&mut w, &c, &mut log);
         assert!(w.factions[&despot].aims.is_empty());
         assert_eq!(w.renown(&despot, &c), renown + AIM_GLORY);
+        // Rule: an aim motion most folk voted yes on in their nights carries at dawn, not at the weekly council.
+        let folk: Vec<String> = w.characters.values().filter(|o| o.alive && o.faction == council).map(|o| o.id.clone()).collect();
+        let p = w.factions.get_mut(&council).unwrap().proposals.iter_mut().find(|p| matches!(p.motion, Motion::Aim { .. })).unwrap();
+        p.ballots = folk.iter().map(|id| (id.clone(), true)).collect();
+        aims_fade(&mut w, &c, &mut log);
+        assert_eq!(w.factions[&council].aims.iter().map(|a| a.deed.as_str()).collect::<Vec<_>>(), ["treasure"]);
         if let Some(sub) = subject {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());
