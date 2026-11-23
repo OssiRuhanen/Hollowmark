@@ -841,7 +841,9 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 let lack = bag_missing(&usable, &r.inputs);
                 if let Some(first) = lack.keys().find(|k| *k != crate::state::COINS) {
                     let away = world.factions.get(&c.faction).is_none_or(|f| f.home != c.place);
-                    let _ = write!(line, "; you lack {}{}", content.bag_text(&lack), actions::where_to_get(world, content, c, first, away));
+                    // Jack, Bob and Beard took from the store a codex, beeswax and leather this line said they
+                    // lacked, guessing it among "150 other kinds" (4 of 51 failures, session 1844).
+                    let _ = write!(line, "; you lack {}{}{}", content.bag_text(&lack), if away { "" } else { " even with your store here" }, actions::where_to_get(world, content, c, first, away));
                 }
                 // Session 35: 108 of 158 crafts were flour and bread while Ashford's
                 // stockpile sat on 408 loaves; the hint kept sending bakers for wheat.
@@ -2899,13 +2901,24 @@ fn moved_today(world: &World, c: &Character) -> String {
 /// A debt by day only while one carries what it owes or the creditor stands here: Beard sold the
 /// two wheels he owed Mikey at Bloodbriar's market, no debt in his day view (chat note 260.1).
 fn debts_due(world: &World, content: &Content, c: &Character) -> String {
-    let lines: Vec<String> = world.contracts.iter().filter(|k| k.debtor == c.id && matches!(k.status, Deal::Open | Deal::Broken)).filter(|k| {
+    let due: Vec<_> = world.contracts.iter().filter(|k| k.debtor == c.id && matches!(k.status, Deal::Open | Deal::Broken)).filter(|k| {
         world.characters.get(&k.creditor).is_some_and(|o| o.place == c.place) || world.factions.get(&k.creditor).is_some_and(|f| f.home == c.place) || k.owed.keys().any(|i| i != "coins" && c.inventory.get(i).copied().unwrap_or(0) > 0)
-    }).map(|k| {
+    }).collect();
+    let lines: Vec<String> = due.iter().map(|k| {
         let by = if k.status == Deal::Broken { format!("BROKEN, made good by {}", clock(k.due + LATE_HOURS)) } else { format!("by {}", clock(k.due)) };
         format!("{} to {} ({by})",bag_text_coins(content, &k.owed), world.true_name(&k.creditor))
     }).collect();
-    if lines.is_empty() { String::new() } else { format!("You OWE {}: give it to them to repay.\n", lines.join("; ")) }
+    if lines.is_empty() { return String::new() }
+    // Will took valley steel from a store that held none, twice, to repay Beard (session 1844): what one
+    // owes and lacks, store included, says where it is got.
+    let usable = actions::usable_bag(world, c);
+    let away = world.factions.get(&c.faction).is_none_or(|f| f.home != c.place);
+    let get = due.iter().flat_map(|k| k.owed.iter()).find(|(i, n)| *i != "coins" && usable.get(*i).copied().unwrap_or(0) < **n)
+        .map(|(i, _)| match actions::where_to_get(world, content, c, i, away) {
+            w if w.is_empty() => format!(" (you lack {})", content.item_name(i)),
+            w => format!(" (you lack {})", w.trim_start_matches("; ")),
+        }).unwrap_or_default();
+    format!("You OWE {}: give it to them to repay{get}.\n", lines.join("; "))
 }
 
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
