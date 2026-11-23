@@ -3798,7 +3798,7 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
     // A building that replaces one of one's own rises on its plot: the Pact's barracks stood unbuilt
     // 24 sessions at full Bloodbriar, beside 17 watch posts of its own (w1, session 1319).
     let over = b.replaces.as_ref().is_some_and(|old| place.buildings.iter().any(|x| &x.kind == old && x.faction.as_deref() == Some(c.faction.as_str())));
-    if b.plots == 0 && !over && world.free_plots(at, content) < 1 {
+    if b.plots == 0 && b.ranks == 0 && !over && world.free_plots(at, content) < 1 {
         let grow = enlarge(world, content, c, at);
         // Not "tear something down": Vel razed 13 of its own buildings over
         // two sessions hunting for one plot. Point at room next door instead,
@@ -3825,14 +3825,15 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
     let b = &content.buildings[bid];
     let fid = c.faction.as_str();
     let f = world.factions.get(fid)?;
-    if b.storage > 0 && home_only(b) {
+    // A great work is raised for its path, not its room: the Great Granary's store and beds barred it.
+    if b.storage > 0 && b.ranks == 0 && home_only(b) {
         let (held, cap) = (world.stock_held(fid, content), world.stock_capacity(fid, content));
         if held * 4 < cap * 3 {
             return Some(format!("your stockpile holds {held} of {cap}: room enough, and more {} stand idle until it is three-quarters full; build what your people lack", b.name));
         }
     }
     let alive = world.characters.values().filter(|o| o.alive).count();
-    if b.housing > 0 && home_only(b) && alive >= crate::state::NEWCOMER_LIMIT && up.is_none_or(|x| x.owner.is_none()) {
+    if b.housing > 0 && b.ranks == 0 && home_only(b) && alive >= crate::state::NEWCOMER_LIMIT && up.is_none_or(|x| x.owner.is_none()) {
         let houses = || world.places[&f.home].buildings.iter().filter(|x| x.faction.as_deref() == Some(fid) && content.buildings.get(&x.kind).is_some_and(|d| d.housing > 0 && home_only(d)));
         let empty = houses().find(|x| x.owner.is_none());
         match own {

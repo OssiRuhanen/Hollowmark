@@ -3840,13 +3840,16 @@ impl World {
 
     /// Plots still free at a place. Walls add plots (times their level) and
     /// take none; every other building or construction site takes one;
-    /// upgrades take none.
+    /// upgrades take none. A path's great work stands on ground of its own and takes none: every home
+    /// past a great work's rank was full, and none was ever laid but the lighthouse off a harbour
+    /// (w1, craft wake 1829; the basilica's cost was eased in 1813 and still none rose).
     pub fn free_plots(&self, place: &str, content: &crate::content::Content) -> i32 {
         let p = &self.places[place];
         let wall = |kind: &str| content.buildings.get(kind).map_or(0, |d| d.plots) as i32;
-        let built: i32 = p.buildings.iter().map(|b| if wall(&b.kind) > 0 { wall(&b.kind) * b.level as i32 } else { -1 }).sum();
+        let great = |kind: &str| content.buildings.get(kind).is_some_and(|d| d.ranks > 0);
+        let built: i32 = p.buildings.iter().map(|b| if wall(&b.kind) > 0 { wall(&b.kind) * b.level as i32 } else if great(&b.kind) { 0 } else { -1 }).sum();
         // An unfinished wall adds nothing yet.
-        let sites = p.sites.iter().filter(|s| wall(&s.kind) == 0 && s.upgrade.is_none()).count() as i32;
+        let sites = p.sites.iter().filter(|s| wall(&s.kind) == 0 && !great(&s.kind) && s.upgrade.is_none()).count() as i32;
         p.plots as i32 + built - sites
     }
 
