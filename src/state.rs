@@ -1281,6 +1281,9 @@ pub struct Clue {
     /// Of the robbed, those who saw its marked goods on another than the thief: they know where they are, not who took them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub eyed: Vec<String>,
+    /// Studies of it by the robbed people's folk that named no one: the case file each later study builds on.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub studies: u32,
 }
 
 impl Clue {

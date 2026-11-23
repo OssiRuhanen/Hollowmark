@@ -8776,7 +8776,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             return begin_here(world, content, cid, next, why, log);
         }
         Action::Investigate => {
-            let Some(i) = world.clues.iter().rposition(|k| traceable(world, assays(&c, content), audits(&c, content), &c, k)) else {
+            let Some(&i) = cases(world, content, &c).first() else {
                 if world.places[&here].lawless {
                     return Err(format!("no law reaches {}: what is stolen or slipped into a cup here leaves no trail; guard your pack, or settle it yourself", world.place_name(&here)));
                 }
@@ -8785,7 +8785,13 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let k = world.clues[i].clone();
             let thief = world.characters[&k.thief].clone();
             // A tool for investigation (a dark lantern) multiplies the odds and may burn out.
-            let odds = ((0.35 + 0.06 * skill_level(&c, "investigation") as f64 - 0.04 * skill_level(&thief, "stealth") as f64) * tool_mult(&c, content, "investigation") as f64).clamp(0.1, 0.9);
+            // A people's studies of one theft add up (the case file): sessions 1730-1814, the Pact's four
+            // studied 8 wheat 16 times and the Brotherhood's 2103-coin raid 13 times, each a fresh 10% roll
+            // against stealth 60-80, and named neither. Each earlier study of the robbed people adds 8%.
+            let ours = !c.faction.is_empty() && k.people == c.faction;
+            let file = if ours { k.studies } else { 0 };
+            let odds = (((0.35 + 0.06 * skill_level(&c, "investigation") as f64 - 0.04 * skill_level(&thief, "stealth") as f64) * tool_mult(&c, content, "investigation") as f64).clamp(0.1, 0.9) + 0.08 * file as f64).min(0.9);
+            let nth = if file == 0 { String::new() } else { format!(", study {} of your people's case", file + 1) };
             practice(tick, world.characters.get_mut(cid).unwrap(), "investigation", 2.0);
             wear(world, content, cid, Some("investigation"), log);
             let what = if k.poison {
@@ -8821,16 +8827,25 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
                 // Traced by their own: a kin-thief is shut out of the store as if caught.
                 let shut = if !k.poison && thief.faction == c.faction && shut_out(world, &thief.id, &k.people) { format!("; {} robbed their own, and {} shuts its store to them for 14 days", thief.name, world.people_name(&c.faction)) } else { String::new() };
-                format!("{me} works it out: {found}{shut}.")
+                format!("{me} works it out{nth}: {found}{shut}.")
             } else {
+                // Each study of a case turns up a hint not yet found in it, and the file keeps the earlier
+                // ones: "the thief was of the living" came 6 times in one case when hints were drawn at random.
                 let people = world.factions.get(&thief.faction).map_or("strangers".to_string(), |f| f.name.clone());
-                let hint = match rng.gen_range(0..3) {
-                    0 => format!("the trail leads toward {}", world.factions.get(&thief.faction).map_or("the wilds".to_string(), |f| world.place_name(&f.home))),
-                    1 => format!("the thief is likely one of {people}"),
-                    _ if cloak(&thief, content).is_some() => "the thief went hooded and cloaked".to_string(),
-                    _ => format!("the thief was {}", if thief.species == "undead" { "cold-handed, one of the dead" } else { "of the living" }),
+                let hint = |n: u32| match n % 4 {
+                    0 => format!("the thief was {}", if thief.species == "undead" { "cold-handed, one of the dead" } else { "of the living" }),
+                    1 if cloak(&thief, content).is_some() => "the thief went hooded and cloaked".to_string(),
+                    1 => "the thief went bare-faced".to_string(),
+                    2 => format!("the trail leads toward {}", world.factions.get(&thief.faction).map_or("the wilds".to_string(), |f| world.place_name(&f.home))),
+                    _ => format!("the thief is likely one of {people}"),
                 };
-                format!("{me} studies {what} and finds only a hint: {hint}.")
+                let new = hint(if ours { file } else { rng.gen_range(0..4) });
+                let earlier = if file == 0 { String::new() } else { format!("; the file holds: {}", (file.saturating_sub(3)..file).map(hint).collect::<Vec<_>>().join("; ")) };
+                let text = format!("{me} studies {what}{nth} and finds a hint: {new}{earlier}; your next study of it has {:.0}%.", 100.0 * (odds + if ours { 0.08 } else { 0.0 }).min(0.9));
+                if ours {
+                    world.clues[i].studies += 1;
+                }
+                text
             };
             // Only the investigator learns it; what they do with it is theirs.
             log.push(tick, "investigate", None, &[cid], text);
@@ -17226,10 +17241,12 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         let unread = if dregs > 0 { format!("; {dregs} poisoning{} here left dregs only a thief-taker's tracing glass (grind_tracing_glass, investigation 30) reads", if dregs > 1 { "s" } else { "" }) } else { String::new() };
         // Mara, robbed twice, was offered "the 1 unseen theft" 119 times in 20 w1 sessions and never
         // took it: a bare count named nothing of hers. The latest few name what went from whom.
-        let named: Vec<String> = world.clues.iter().rev().filter(|k| traceable(world, case, far, c, k)).take(2)
+        // The dearest of one's own people's first, as investigate takes it, with its case file.
+        let named: Vec<String> = cases(world, content, c).into_iter().take(2).map(|i| &world.clues[i])
             .map(|k| {
                 let whom = if k.victim == c.name { "you".to_string() } else { k.victim.clone() };
-                if k.poison { format!("slipped {} into {whom}'s food", bag_text_coins(content, &k.items)) } else { format!("took {} from {whom}", bag_text_coins(content, &k.items)) }
+                let file = if k.studies > 0 && k.people == c.faction { format!(" ({} studies on file)", k.studies) } else { String::new() };
+                if k.poison { format!("slipped {} into {whom}'s food", bag_text_coins(content, &k.items)) } else { format!("took {} from {whom}{file}", bag_text_coins(content, &k.items)) }
             }).collect();
         out.push(Choice {
             label: format!("investigate who {}{}{} this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep{unread})", named.join("; "), if open > 2 { format!(" and {} more", open - 2) } else { String::new() }, if far { "" } else { " here" }, skill_level(c, "investigation"),
@@ -17596,6 +17613,20 @@ fn robbed(world: &World, c: &Character, k: &Clue) -> bool {
 /// An unseen theft from one's own pack or people's stockpile here is still to be traced.
 fn robbed_here(world: &World, c: &Character) -> bool {
     world.clues.iter().any(|k| traceable(world, false, false, c, k) && robbed(world, c, k))
+}
+
+/// The thefts `c` may investigate, in the order studied: the dearest their own people lost first,
+/// then the newest. Taken newest-first, a fresh 8 wheat hid the Brotherhood's 2103-coin raid from
+/// 13 studies in session 1814.
+fn cases(world: &World, content: &Content, c: &Character) -> Vec<usize> {
+    let (case, far) = (assays(c, content), audits(c, content));
+    let mut out: Vec<usize> = (0..world.clues.len()).filter(|i| traceable(world, case, far, c, &world.clues[*i])).collect();
+    let ours = |k: &Clue| !k.poison && (!c.faction.is_empty() && k.people == c.faction || robbed(world, c, k));
+    out.sort_by_key(|i| {
+        let k = &world.clues[*i];
+        (std::cmp::Reverse(if ours(k) { theft_worth(content, &k.items) + 1 } else { 0 }), std::cmp::Reverse(*i))
+    });
+    out
 }
 
 fn traceable(world: &World, case: bool, far: bool, c: &Character, k: &Clue) -> bool {
@@ -21428,6 +21459,31 @@ mod tests {
         assert_eq!(w.clues[0].solved_by, vec![sleuth.clone()]);
         assert!(w.characters[&sleuth].mind.knowledge.iter().any(|k| k.contains(&w.characters["edda"].name)));
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
+    }
+
+    // Rule (trial, Nov 23 2026): a people's studies of one theft add up, and the dearest it lost is
+    // studied first. Sessions 1730-1814: a fresh 8 wheat hid a 2103-coin raid, and each of 16 studies
+    // was a fresh 10% roll against a stealthy thief.
+    #[test]
+    fn a_peoples_studies_of_the_dearest_theft_add_up() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let sleuth = w.characters.values().find(|o| o.faction == "ashford").unwrap().id.clone();
+        let thief = w.characters.values().find(|o| o.faction == "vel").unwrap().id.clone();
+        let place = w.characters[&sleuth].place.clone();
+        w.characters.get_mut(&sleuth).unwrap().skills.remove("investigation");
+        w.characters.get_mut(&thief).unwrap().skills.insert("stealth".into(), 1e4);
+        let theft = |n: u32| Clue { tick: w.tick, place: place.clone(), thief: thief.clone(), victim: "x".into(), items: Bag::from([(COINS.to_string(), n)]), people: "ashford".into(), ..Default::default() };
+        let (dear, trifle) = (theft(500), theft(2));
+        w.clues.extend([dear, trifle]);
+        for _ in 0..14 {
+            if !w.clues[0].solved_by.is_empty() {
+                break;
+            }
+            begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).unwrap();
+        }
+        assert!(w.clues[0].solved_by.contains(&sleuth), "{:?}", log.events.iter().map(|e| &e.text).collect::<Vec<_>>());
+        assert_eq!(w.clues[1].studies, 0, "the trifle waits");
     }
 
     // Rule: a theft at a lawless place leaves no clue (players' proposal, session 663: Smugglers' Stair).
