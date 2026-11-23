@@ -18,8 +18,8 @@
                    "rolls": { "lance_bond": 40, "war_lance": 15, "brigandine": 15, "lamellar": 10, "muster_roll": 10, "brigand_map": 5 } }
   },
   "raids": [
-    { "id": "sea_wolves", "kind": "sea_wolf", "count": [4, 6], "chance": 0.008, "coast": true, "stays_days": 3,
-      "news": "Longships run up on the shore below {home} at dawn: {n} sea-wolves from over the sea, come for drink, silver and whatever they can carry. They fall on {home} after dark, and in {days} days they row home with what they took; slain, they leave their hacksilver.",
+    { "id": "sea_wolves", "kind": "sea_wolf", "count": [4, 6], "chance": 0.015, "coast": true, "roads": true, "stays_days": 3,
+      "news": "Longships run up on a cove below {home} at dawn: {n} sea-wolves from over the sea, come for drink, silver and whatever they can carry. Too canny to break on its walls, they harry its shores instead: they fall on its wagons where they call and on its folk out at work beyond the walls, and in {days} days they row home with what they took; slain, they leave their hacksilver and what they carried off.",
       "gone": "The sea-wolves push their longships off and row away over the sea{took}." },
     { "id": "cottars", "kind": "cottar_rebel", "count": [5, 8], "chance": 0.005, "coast": false, "stays_days": 2,
       "news": "The cottars and field-hands about {home} rise at dawn, {n} of them, sickles in hand, sick of hunger and their lords' dues; they mean to break into its stores after dark and take what feeds them, and in {days} days they scatter back to their fields.",
