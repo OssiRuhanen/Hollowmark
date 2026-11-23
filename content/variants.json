@@ -910,7 +910,8 @@
     "id": "answer_wrongs",
     "born": 1824,
     "note": "Free (session 1824): Bob was fallen on 8 times for Beard's blood and slain, and 6 of the Pact now hold Pete's blood, yet in 20 sessions bounty was chosen 0 times, relent 0, and call_out 3 this session against 33 angers (4 called out within 2 days); grudges run on as bare assaults by the one who holds them. sell_the_sword (paid fights) ended even. Does a day told the other ways a wrong is answered set prices on heads, call out and take back by stealth, and do more with others?",
-    "system": "A wrong done you has more answers than your own blade: call the wrongdoer out, set a price on their head for others to take, or take back what they owe by stealth."
+    "system": "A wrong done you has more answers than your own blade: call the wrongdoer out, set a price on their head for others to take, or take back what they owe by stealth.",
+    "ended": "even: failed 5.7% vs plain 6.5%, idle 13.3% vs 13.6%, deeds 48.7% vs 47.0%, with others 31.3% vs 31.4%, -1% shorter, 3,181 decisions (session 1841); a little better on deeds and failures, short of 2 points, and no more with others"
   },
   {
     "id": "no_here",
@@ -1029,5 +1030,11 @@
     "born": 1808,
     "show": ["packs_here"],
     "note": "A show (session 1808): nights plan trades with whoever they guess holds a good ('Beard can provide the bread', 'Bob has plenty of wood', 'Nick has the wood I need'), and 6 of 58 failures were offers for goods the other carried none of; the day's offer option names packs, the night never does. One line after the trades' work: up to 5 folk where one stands and what they carry of the goods one's goals want. own_rites (what one's rites do) ended even. Do nights plan trades the day can make, and do offers fail less?"
+  },
+  {
+    "id": "top_of_hand",
+    "born": 1841,
+    "note": "Free (session 1841): 323 of 421 recipes went unmade in 14 days, path openings stand unmade at the ranks peoples hold (seal_embassy_patent, set_master_picks, raise_war_standard), while masters of 60-98 saw plain planks, bake bread and gather wood, and goals read as reserves kept and circuits 'without' this or that. answer_wrongs (other answers to a wrong) ended even. Does a day told that its best work is what few can make craft more master goods, and sell them to others?",
+    "system": "Your best work is what few others can make: when you can, work near the top of your hand and sell or give it to those who cannot make it."
   }
 ]
