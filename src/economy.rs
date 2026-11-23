@@ -447,6 +447,9 @@ fn wrights(world: &World, content: &Content, fid: &str) -> usize {
 /// of 3,986 coins were sold dry in nine days of a copy of w1, Nov 10 2026, with nothing bringing
 /// coin back), and a building kept does not wear that day. What the treasury cannot pay for wears
 /// as ever, the buildings longest unused first. No coin is made or lost.
+/// Past the wrights, the townsfolk take their keep first in the store's surplus (`keep_goods`), coin
+/// only for the rest: in session 1841 four of five treasuries held 198-668 coins and left 7-62
+/// buildings a dawn unkept while their stores held thousands of wheat, salt and charcoal past every want.
 fn keep(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
@@ -460,7 +463,9 @@ fn keep(world: &mut World, content: &Content, log: &mut Log) {
         let mut free: Vec<(u32, u64)> = theirs.iter().map(|&(_, id, cost)| (cost, id)).collect();
         free.sort_by(|a, b| b.cmp(a));
         let mut kept: std::collections::BTreeSet<u64> = free.iter().take(wrights(world, content, &fid)).map(|&(_, id)| id).collect();
-        let (mut left, mut unkept) = (world.factions[&fid].treasury, 0);
+        let (goods, worth) = keep_goods(world, content, &fid, &home, keep_cost(world, content, &fid));
+        let treasury = world.factions[&fid].treasury;
+        let (mut left, mut unkept) = (treasury + worth, 0);
         for (_, id, cost) in theirs {
             if kept.contains(&id) {
                 continue;
@@ -472,10 +477,21 @@ fn keep(world: &mut World, content: &Content, log: &mut Log) {
                 unkept += 1;
             }
         }
-        let paid = world.factions[&fid].treasury - left;
-        world.factions.get_mut(&fid).unwrap().treasury = left;
-        world.factions.get_mut(&fid).unwrap().flow("keep", -(paid as i64));
-        world.markets.get_mut(&home).unwrap().purse += paid;
+        let paid = (treasury + worth - left).saturating_sub(worth);
+        let f = world.factions.get_mut(&fid).unwrap();
+        f.treasury -= paid;
+        f.flow("keep", -(paid as i64));
+        for (k, n) in &goods {
+            bag_take(&mut f.stockpile, k, *n);
+        }
+        let m = world.markets.get_mut(&home).unwrap();
+        m.purse += paid;
+        for (k, n) in &goods {
+            bag_add(&mut m.stock, k, *n);
+        }
+        if !goods.is_empty() {
+            log.push_data(tick, "keep_goods", Some(&home), &[], format!("{}'s townsfolk take {} from its store toward their keep (worth {worth} coins at its market), and {paid} coins from its treasury.", world.factions[&fid].name, content.bag_text(&goods)), serde_json::json!({"news_for": fid, "worth": worth, "coins": paid}));
+        }
         // The day's wear (sim's dawn) is made good beforehand.
         for b in world.places.values_mut().flat_map(|p| &mut p.buildings).filter(|b| kept.contains(&b.id)) {
             b.condition = (b.condition + actions::WEAR_PER_DAY).min(100.0 + actions::WEAR_PER_DAY);
@@ -484,6 +500,34 @@ fn keep(world: &mut World, content: &Content, log: &mut Log) {
             log.push_data(tick, "keep", Some(&home), &[], format!("{}'s treasury pays its townsfolk {paid} coins to keep its buildings and cannot keep {unkept} more: those wear.", world.factions[&fid].name), serde_json::json!({"news_for": fid, "unkept": unkept}));
         }
     }
+}
+
+/// What a people's store pays toward `due` coins of keep, and its worth: of what its wagons would sell,
+/// dearest at its home market first, at what that market pays for one more, never under half a good's
+/// worth, or a fifth of it for a good the store holds in thousands. Never a treasure, find, gear, a good
+/// worth 100 or more (the master's bog-oak and deep bloom), what any site still needs, or a great work's
+/// rare part (named in under 10): the judge's watch on the first trial, Nov 23 2026.
+fn keep_goods(world: &World, content: &Content, fid: &str, home: &str, due: u32) -> (Bag, u32) {
+    let (f, m) = (&world.factions[fid], &world.markets[home]);
+    let mut kept: std::collections::BTreeSet<&String> = world.places.values().flat_map(|p| &p.sites).flat_map(|s| s.needed.keys()).collect();
+    kept.extend(content.buildings.values().filter(|d| d.ranks > 1).flat_map(|d| d.cost.iter().filter(|(_, n)| **n < 10).map(|(k, _)| k)));
+    // (item, spare, market holds, least price, floor)
+    let mut spare: Vec<(String, u32, u32, u32, u32)> = selling(world, content, fid).into_iter().filter(|(k, _)| !kept.contains(k)).filter_map(|(k, keep)| {
+        let d = content.items.get(&k).filter(|d| !d.treasure && d.found.is_none() && d.power == 0 && d.value < 100)?;
+        let held = f.stockpile.get(&k).copied().unwrap_or(0);
+        let fifth = d.value.div_ceil(5).max(1);
+        let least = if held >= 1000 { fifth } else { d.value.div_ceil(2).max(1) };
+        let floor = if held >= 1000 { fifth } else { 0 };
+        let n = held.saturating_sub(keep);
+        let at = m.stock.get(k.as_str()).copied().unwrap_or(0);
+        (n > 0).then(|| (k, n, at, least, floor))
+    }).collect();
+    let (mut bag, mut got) = (Bag::new(), 0);
+    while let Some((p, s)) = spare.iter_mut().filter(|s| s.1 > 0).map(|s| (price_at(content, s.2, &s.0).max(s.4), s)).filter(|(p, s)| *p >= s.3 && *p <= due - got).max_by_key(|(p, _)| *p) {
+        (s.1, s.2, got) = (s.1 - 1, s.2 + 1, got + p);
+        bag_add(&mut bag, &s.0, 1);
+    }
+    (bag, got)
 }
 
 /// Load a wagon may carry.
@@ -1126,7 +1170,7 @@ pub fn keep_line(world: &World, content: &Content, fid: &str) -> Option<String> 
         return None;
     }
     let lodge = content.buildings.values().find(|d| d.keeps > 0).map_or(String::new(), |d| format!(", or raise a {} (craft rank {}), whose wrights keep {} of them a level for nothing", d.name, d.path_rank, d.keeps));
-    Some(format!("Keeping your people's buildings costs its treasury {cost} coins a day, paid to the townsfolk of your market; it holds {} ({} days). What it cannot keep wears: sell from the store at a market, or tear down what stands idle{lodge}.", f.treasury, f.treasury / cost))
+    Some(format!("Keeping your people's buildings costs {cost} coins a day: your market's townsfolk take it first in the store's surplus at their price (raw goods past {SURPLUS}, made goods {UNUSED_DAYS} days untouched; nothing a site needs), then from the treasury, which holds {} ({} days). What neither pays for wears: tear down what stands idle{lodge}.", f.treasury, f.treasury / cost))
 }
 
 /// Other peoples' wagons sailing into a harbour `c` reaches before they do, within a day: a pirate's quarry.

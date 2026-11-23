@@ -18,7 +18,7 @@ const PRIVATE: &[&str] = &[
 /// Lines at another people's home its folk keep to those they trust: their store's comings and goings
 /// to one KNOWN, their orders and minions' work to one TRUSTED (the user, Nov 17 2026: a spy standing
 /// in a home saw its whole store at once). A stranger there sees the rest: who comes, works, talks.
-const KNOWN_LINES: &[&str] = &["withdraw", "deposit", "supply", "wagon", "vats", "bank", "keep"];
+const KNOWN_LINES: &[&str] = &["withdraw", "deposit", "supply", "wagon", "vats", "bank", "keep", "keep_goods"];
 const TRUSTED_LINES: &[&str] = &["order", "minion_work", "minion_move", "company"];
 /// A character's whispers: only the people whose players send them read them.
 const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "paths", "asked", "asking", "called", "voice_seen"];
