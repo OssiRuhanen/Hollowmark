@@ -688,6 +688,7 @@ fn deliver(world: &mut World, content: &Content, fid: &str, to: &str, w: &mut Wa
     let here = world.factions[to].home.clone();
     let last = finished_by(world, to, &got).map(|k| content.building_name(k));
     let tail = last.as_ref().map_or(String::new(), |b| format!(", the last they lacked for their {b}"));
+    world.aim_trade(fid, to);
     for news in [fid, to] {
         log.push_data(world.tick, "delivery", Some(&here), &[], format!("{seller}'s wagon {} brings {buyer} {text} they wanted{tail}, for {paid} coins from their treasury.", w.id), serde_json::json!({"news_for": news, "coins": paid, "finished": last.is_some()}));
     }

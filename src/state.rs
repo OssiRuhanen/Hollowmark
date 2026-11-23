@@ -775,6 +775,11 @@ pub const AIMS: usize = 3;
 /// Ten was too few for a new people: the Marevanti League's harbour, watch post, well and saw pit
 /// all lapsed unbuilt, the well's council vote alone taking 7 of its days (session 1430).
 pub const AIM_DAYS: u64 = 20;
+/// Renown a people wins for each aim kept, the worth of a treasure.
+pub const AIM_GLORY: u32 = 40;
+/// Path ranks an aim of a path asks, and trades one of trade.
+pub const AIM_RANKS: u32 = 5;
+pub const AIM_TRADES: u32 = 6;
 
 fn default_tax() -> u32 {
     10
@@ -1021,10 +1026,24 @@ pub struct Pass {
 /// Hours a pass still holds once taken back, at war or its work done: time to leave the land unharmed.
 pub const PASS_LEAVE: u64 = 12;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Law {
     pub text: String,
     pub since: u64,
+    /// An aim's deed (actions::aim_deed): "path:forge", "hall:forge", "trade:<people>", "take:<place>",
+    /// "treasure". A free aim was never checked, and councils set chores no verb does ("one voluntary
+    /// casualty-recovery circuit", the Pact for 20 days, session 1833).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub deed: String,
+    /// Where the deed's measure stood when it was set (rank, hall level, treasures).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub base: u32,
+    /// Trades, deliveries and filled orders with the named people since it was set.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub done: u32,
+    /// Who set it: the shame is theirs if it lapses unmet.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
 }
 
 
@@ -3829,6 +3848,18 @@ impl World {
             bag_add(&mut bag, k, *n);
         }
         bag
+    }
+
+    /// A trade, delivery or filled order between two peoples counts toward an aim of trade with the other.
+    pub fn aim_trade(&mut self, a: &str, b: &str) {
+        if a == b {
+            return;
+        }
+        for (x, y) in [(a, b), (b, a)] {
+            if let Some(f) = self.factions.get_mut(x) {
+                f.aims.iter_mut().filter(|l| l.deed.strip_prefix("trade:") == Some(y)).for_each(|l| l.done += 1);
+            }
+        }
     }
 
     /// A people's banner at its home: its renown, and half its allies', stiffen its defenders.

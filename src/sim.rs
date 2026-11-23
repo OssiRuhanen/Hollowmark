@@ -483,7 +483,7 @@ impl<'a> Sim<'a> {
             crate::economy::dawn(&mut self.world, self.content, &mut self.log);
             actions::armoury(&mut self.world, self.content, &mut self.log);
             actions::treaty_dawn(&mut self.world, self.content, &mut self.log);
-            actions::aims_fade(&mut self.world, &mut self.log);
+            actions::aims_fade(&mut self.world, self.content, &mut self.log);
             actions::claims_dawn(&mut self.world, self.content, &mut self.log);
             actions::reopen_ground(&mut self.world, self.content, &mut self.log);
             actions::sieges(&mut self.world, &mut self.log);
@@ -2818,6 +2818,8 @@ fn strike(world: &mut World, content: &Content, log: &mut Log, by: &str, to: &st
                 let (gt, gg) = (actions::bag_text_coins(content, &give), actions::bag_text_coins(content, &get));
                 let text = format!("{names} shake on it; {} got {gt}, {} got {gg}.", world.char_name(by), world.char_name(to));
                 log.push(tick, "trade", Some(&place), &[to, by], text);
+                let (a, b) = (world.characters[by].faction.clone(), world.characters[to].faction.clone());
+                world.aim_trade(&a, &b);
                 give.clear();
                 get.clear();
             }

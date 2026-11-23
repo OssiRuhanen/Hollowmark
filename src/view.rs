@@ -1967,6 +1967,11 @@ fn law_list(laws: &[Law], day: bool) -> String {
     laws.iter().enumerate().map(|(i, l)| format!("{}. {}", i + 1, if day { short(&l.text, LAW_DAY) } else { l.text.clone() })).collect::<Vec<_>>().join(" ")
 }
 
+/// A people's aims with their deeds, how far each is and why: "1. Smiths' Guildhall a level (0/1, 9 days left): ...".
+fn aims_text(world: &World, content: &Content, fid: &str, aims: &[Law]) -> String {
+    aims.iter().enumerate().map(|(i, a)| if a.deed.is_empty() { format!("{}. {}", i + 1, a.text) } else { format!("{}. {}: {}", i + 1, actions::aim_line(world, content, fid, a), a.text) }).collect::<Vec<_>>().join(" ")
+}
+
 const LAW_DAY: usize = 70;
 /// How long a treasure gone from the store is shown to those at home.
 const TAKEN_DAYS: u64 = 10;
@@ -2317,7 +2322,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             // The propose option names the meeting; say it here only when a motion waits.
             let council = if f.proposals.is_empty() { String::new() } else { format!("Your council votes at {} at {}. ", actions::next_council(world), world.place_name(&f.home)) };
             let _ = writeln!(s, "{council}Building and upgrading need nobody's leave.");
-            let _ = writeln!(s, "Any of you may propose at home, by day, a motion the council votes on: tear a building down; pay from the treasury to a person or into a construction's purse; hire guards for home; set the tax on sales at home or the toll each outsider pays on coming into your home or onto your land where your watch post stands; set a common building's terms or sell it to one of you; make, rewrite or repeal a law for your people and land ({LAWS} at most); set or rewrite an aim your people work toward together ({AIMS} at most, a new one past them dropping the oldest); write your people's creed; declare war, offer peace or an alliance (their council answers), or break an alliance; give an outsider or another people your pass (pass, to: their id: on your land neither side may lay hands on the other) and with it commission work of any trade with your stores at home, a building kind (rule) or one of yours raised a level (building) or a recipe and how many (rule \"forge_tools 20\"), coins as their pay, or post such work to anyone (to: anyone), or take a pass back (revoke).", LAWS = crate::state::LAWS, AIMS = crate::state::AIMS);
+            let _ = writeln!(s, "Any of you may propose at home, by day, a motion the council votes on: tear a building down; pay from the treasury to a person or into a construction's purse; hire guards for home; set the tax on sales at home or the toll each outsider pays on coming into your home or onto your land where your watch post stands; set a common building's terms or sell it to one of you; make, rewrite or repeal a law for your people and land ({LAWS} at most); set or rewrite an aim, a deed your people work toward together ({AIMS} at most, a new one past them dropping the oldest); write your people's creed; declare war, offer peace or an alliance (their council answers), or break an alliance; give an outsider or another people your pass (pass, to: their id: on your land neither side may lay hands on the other) and with it commission work of any trade with your stores at home, a building kind (rule) or one of yours raised a level (building) or a recipe and how many (rule \"forge_tools 20\"), coins as their pay, or post such work to anyone (to: anyone), or take a pass back (revoke).", LAWS = crate::state::LAWS, AIMS = crate::state::AIMS);
             for p in &f.proposals {
                 let _ = writeln!(s, "  Motion #{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
             }
@@ -2914,6 +2919,10 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     let _ = writeln!(s, "\n== YOUR GOALS ==");
     for g in &c.mind.goals {
         let _ = writeln!(s, "- {}", g.text);
+    }
+    // The people's aims the engine counts, so every member sees the deed and how far it is.
+    if let Some(f) = world.factions.get(&c.faction).filter(|f| f.aims.iter().any(|a| !a.deed.is_empty())) {
+        let _ = writeln!(s, "- People's aim: {}", f.aims.iter().filter(|a| !a.deed.is_empty()).map(|a| actions::aim_line(world, content, &c.faction, a)).collect::<Vec<_>>().join("; "));
     }
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, true));
@@ -3983,10 +3992,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let path = if c.path.is_none() { "" } else {
         ",\n  \"path_done\": \"only when your path is at its end: done: what you achieved; or let go: why it can no longer be walked (its end gone, or it would betray who you are); else leave this out\""
     };
-    let votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { "" } else if world.rules(c) {
-        ",\n  \"people_aim\": \"your people have room for an aim: one end, in a sentence, you will have them work toward together (defence, war or wealth); it stands as your decree\""
-    } else {
-        ",\n  \"people_aim\": \"your people have room for an aim: one end, in a sentence, you would have them work toward together (defence, war or wealth); it goes to your council as your motion\""
+    let votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { String::new() } else {
+        let how = if world.rules(c) { "it stands as your decree" } else { "it goes to your council as your motion" };
+        format!(",\n  \"people_aim\": \"your people have room for an aim: one deed first, then why in a sentence (\\\"hall:forge: ...\\\"); one of {}; {how}\"", actions::AIM_KINDS.replace('"', "'"))
     });
     let stances = if actions::chancellor(world, c) && world.factions.len() > 1 {
         ",\n  \"stances\": {\"<people id>\": \"friend, neutral, rival or enemy: how your people hold them from now; only those you would change\"}"
@@ -4216,12 +4224,21 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     if let Some(line) = crate::economy::keep_line(world, &c.faction) {
         let _ = writeln!(s, "{line}");
     }
-    let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
-    if f.aims.is_empty() {
-        let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.{tonight}");
+    // What a deed names, to the night that may put one: its ranks, the others by id.
+    let tonight = if !actions::may_aim(world, c) { String::new() } else {
+        let ranks: Vec<String> = content.paths.keys().map(|p| format!("{p} {}", world.path_rank(content, &c.faction, p))).collect();
+        let others: Vec<&str> = world.factions.keys().filter(|k| **k != c.faction).map(|k| k.as_str()).collect();
+        format!(" Put one forward tonight (people_aim): your path ranks {}; other peoples {}.", ranks.join(", "), others.join(", "))
+    };
+    // An aim names a deed the engine counts, kept for renown and pride, lapsed for its setter's shame.
+    let rule = format!("each names a deed done within {AIM_DAYS} days: kept, it wins {AIM_GLORY} renown and pride for all of you; lapsed unmet, shame for who set it");
+    // One that names no deed is set down at dawn: it is no aim any more.
+    let deeds: Vec<Law> = f.aims.iter().filter(|a| !a.deed.is_empty()).cloned().collect();
+    if deeds.is_empty() {
+        let _ = writeln!(s, "Your people have set no aims: up to {AIMS} deeds you work toward together; {rule}; {who}.{tonight}");
     } else {
-        let aims = law_list(&f.aims, false);
-        let _ = writeln!(s, "Your people's aims ({who}; each set down after {AIM_DAYS} days): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.{tonight}", if aims.ends_with('.') { "" } else { "." });
+        let aims = aims_text(world, content, &c.faction, &deeds);
+        let _ = writeln!(s, "Your people's aims ({who}; {rule}): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.{tonight}", if aims.ends_with('.') { "" } else { "." });
     }
     let members: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction).collect();
     // The Brotherhood is told where its brothers are already.
@@ -4552,7 +4569,7 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
         let _ = writeln!(s, "Your people's course, from the voice that guides your fate: \"{}\"", l.text);
     }
     if !f.aims.is_empty() {
-        let _ = writeln!(s, "Your people's aims now: {}", law_list(&f.aims, false));
+        let _ = writeln!(s, "Your people's aims now: {}", aims_text(world, content, &c.faction, &f.aims));
     }
     let _ = writeln!(s, "Speak once and vote on every motion. Reply with only JSON: {{\"say\": \"your words\", \"votes\": {{\"<motion number>\": \"yes\" or \"no\"}}}}");
     s

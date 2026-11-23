@@ -792,7 +792,7 @@ mod tests {
         for c in world.characters.values_mut().filter(|c| crate::wyrm::is(c)) {
             c.alive = false;
         }
-        world.factions.get_mut("ashford").unwrap().course = Some(Law { text: "Our treasury runs low; find the wyrm's lair.".into(), since: 0 });
+        world.factions.get_mut("ashford").unwrap().course = Some(Law { text: "Our treasury runs low; find the wyrm's lair.".into(), since: 0, ..Default::default() });
         let (_, deeds) = courses(&world, &content, &[], &[], 0, 0);
         assert_eq!(deeds["ashford"], json!({"trade": 0, "seal": "spent"}));
     }

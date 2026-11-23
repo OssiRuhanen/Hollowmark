@@ -835,7 +835,7 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
         // The mailbox lets only a people's own players set its course, through one of their characters there.
         Some("course") => {
             if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)) {
-                f.course = Some(Law { text: text.clone(), since: tick });
+                f.course = Some(Law { text: text.clone(), since: tick, ..Default::default() });
                 log.push(tick, "whisper", Some(&f.home.clone()), &[to], format!("A voice from beyond sets {} a course: \"{text}\"", f.name));
             }
         }

@@ -1094,9 +1094,11 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
 
 /// Whether one's night may put an aim forward: their people has none and none waits. Three Pact
 /// members put three near-alike aims of winter food the same night, and all passed (lab, Oct 26).
+/// Aims and aim motions that name no deed (set before deeds were asked) neither fill a slot nor wait.
 pub fn may_aim(world: &World, c: &Character) -> bool {
-    world.factions.get(&c.faction).is_some_and(|f| f.aims.len() < AIMS && (f.governance != "despot" || c.leader)
-        && !f.proposals.iter().any(|p| p.by == c.id || matches!(p.motion, Motion::Aim { .. })))
+    let deed = |t: &str| ["path:", "hall:", "trade:", "take:", "treasure"].iter().any(|k| t.trim_start().to_lowercase().starts_with(k));
+    world.factions.get(&c.faction).is_some_and(|f| f.aims.iter().filter(|a| !a.deed.is_empty()).count() < AIMS && (f.governance != "despot" || c.leader)
+        && !f.proposals.iter().any(|p| p.by == c.id || matches!(&p.motion, Motion::Aim { text, .. } if deed(text))))
 }
 
 /// An aim the night puts forward goes to the council as one's motion, or stands as a ruler's
@@ -1126,10 +1128,14 @@ pub fn night_aim(world: &mut World, content: &Content, cid: &str, v: &Value, log
         return;
     }
     let (tick, fid, me, home) = (world.tick, c.faction.clone(), world.char_name(cid), world.factions[&c.faction].home.clone());
+    if let Err(e) = aim_deed(world, content, &fid, &text) {
+        world.characters.get_mut(cid).unwrap().last_failure = Some(format!("your people's aim \"{text}\" was not put forward -> {e}"));
+        return;
+    }
     let m = Motion::Aim { text, replaces: None };
     let what = motion_text(world, content, &m);
     if world.rules(c) {
-        enact_law(world, &fid, &m);
+        enact_law(world, content, &fid, cid, &m);
         log.push_data(tick, "council", Some(&home), &[cid], format!("{me} decrees for {}: {what}.", world.factions[&fid].name), json!({"news_for": fid}));
         return;
     }
@@ -1139,37 +1145,169 @@ pub fn night_aim(world: &mut World, content: &Content, cid: &str, v: &Value, log
     log.push_data(tick, "council", Some(&home), &[cid], text, json!({"news_for": fid}));
 }
 
-/// At dawn an aim older than AIM_DAYS is set down, and the night may put a fresh one in its place.
-pub fn aims_fade(world: &mut World, log: &mut Log) {
-    let tick = world.tick;
-    for (fid, f) in world.factions.iter_mut() {
-        let (old, kept): (Vec<Law>, Vec<Law>) = f.aims.drain(..).partition(|a| tick.saturating_sub(a.since) > AIM_DAYS * 24);
-        f.aims = kept;
-        for a in old {
-            let text = format!("{}'s aim is set down, its {AIM_DAYS} days past: {}", f.name, a.text);
-            log.push_data(tick, "council", Some(&f.home), &[], text, json!({"news_for": fid}));
+/// The deeds an aim may name, as the night and a refused motion are told them.
+pub const AIM_KINDS: &str = "path:<path> (its rank up 5), hall:<path> (its hall up a level), trade:<people id> (6 trades, deliveries or filled orders with them), take:<place id> (hold it), treasure (one more treasure or relic in your hands)";
+
+/// An aim's words as its deed and its why: "hall:forge: our smiths first" -> ("hall:forge", "our smiths first").
+/// A free aim is refused: the engine never saw one kept, and councils set chores no verb does (the
+/// Pact's "voluntary casualty-recovery circuit", voted in again when it lapsed, session 1833).
+pub fn aim_deed(world: &World, content: &Content, fid: &str, s: &str) -> Result<(String, String), String> {
+    let s = s.trim();
+    let end = s.find(char::is_whitespace).unwrap_or(s.len());
+    let (head, rest) = s.split_at(end);
+    let head = head.trim_end_matches([':', ',', '.', ';', '-']).to_lowercase();
+    let cut = |t: &str| t.trim().trim_start_matches([':', ',', ';', '-', '\u{2014}', ' ']).trim().to_string();
+    let mut why = cut(rest);
+    let (kind, mut target) = head.split_once(':').map_or((head.clone(), String::new()), |(k, t)| (k.to_string(), t.to_string()));
+    // "hall: forge, for our smiths": the target is the next word.
+    if target.is_empty() && kind != "treasure" {
+        let end = why.find(char::is_whitespace).unwrap_or(why.len());
+        target = why[..end].trim_end_matches([':', ',', '.', ';']).to_lowercase();
+        why = cut(&why[end..]);
+    }
+    let deed = match kind.as_str() {
+        "path" | "hall" if content.paths.contains_key(&target) => format!("{kind}:{target}"),
+        "path" | "hall" => return Err(format!("there is no path '{target}'; the paths are {}", content.paths.keys().cloned().collect::<Vec<_>>().join(", "))),
+        "trade" => {
+            let o = find_faction(world, &target);
+            if o == fid || !world.factions.contains_key(&o) {
+                return Err(format!("'{target}' is no other people; name one by its id: {}", world.factions.keys().filter(|k| *k != fid).cloned().collect::<Vec<_>>().join(", ")));
+            }
+            format!("trade:{o}")
         }
+        "take" => {
+            let pid = find_place(world, &target);
+            if !world.places.contains_key(&pid) {
+                return Err(format!("there is no place '{target}' to take"));
+            }
+            if holds_place(world, fid, &pid) {
+                return Err(format!("{} is yours already", world.place_name(&pid)));
+            }
+            format!("take:{pid}")
+        }
+        "treasure" => "treasure".into(),
+        _ => return Err(format!("an aim names its deed first, then why in a sentence: {AIM_KINDS}")),
+    };
+    Ok((deed, why))
+}
+
+/// Whether a people holds a place: its own land not taken from it, or land it occupies.
+fn holds_place(world: &World, fid: &str, pid: &str) -> bool {
+    world.places.get(pid).is_some_and(|p| p.occupier.as_deref() == Some(fid) || (p.owner.as_deref() == Some(fid) && p.occupier.is_none()))
+}
+
+/// Where an aim's deed stands now: a path's rank, its hall's level, a place held (1), treasures and relics held.
+fn aim_measure(world: &World, content: &Content, fid: &str, deed: &str) -> u32 {
+    match deed.split_once(':') {
+        Some(("path", p)) => world.path_rank(content, fid, p),
+        Some(("hall", p)) => content.paths.get(p).map_or(0, |d| world.places.values().flat_map(|x| &x.buildings).filter(|b| b.kind == d.hall && b.faction.as_deref() == Some(fid)).map(|b| b.level).max().unwrap_or(0)),
+        Some(("take", p)) => holds_place(world, fid, p) as u32,
+        _ if deed == "treasure" => {
+            let store: u32 = world.factions.get(fid).map_or(0, |f| f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.treasure)).map(|(_, n)| *n).sum());
+            store + world.holdings(fid).iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.renown > 0 && !d.treasure)).map(|(_, n)| *n).sum::<u32>()
+        }
+        _ => 0,
     }
 }
 
-/// Write a law into a people's book, or strike one off; false when it cannot be done.
-fn enact_law(world: &mut World, fid: &str, m: &Motion) -> bool {
+/// An aim's deed done so far and what keeping it asks; None for an aim of no deed.
+pub fn aim_progress(world: &World, content: &Content, fid: &str, a: &Law) -> Option<(u32, u32)> {
+    if a.deed.is_empty() {
+        return None;
+    }
+    let now = aim_measure(world, content, fid, &a.deed);
+    Some(match a.deed.split(':').next() {
+        Some("path") => (now.saturating_sub(a.base), AIM_RANKS),
+        Some("trade") => (a.done, AIM_TRADES),
+        Some("take") => (now, 1),
+        _ => (now.saturating_sub(a.base), 1),
+    })
+}
+
+/// An aim's deed in words, how far it is and the days left: "Smiths' Guildhall a level (0/1, 9 days left)".
+pub fn aim_line(world: &World, content: &Content, fid: &str, a: &Law) -> String {
+    let what = match a.deed.split_once(':') {
+        Some(("path", p)) => format!("{p} path rank +{AIM_RANKS}"),
+        Some(("hall", p)) => format!("{} a level", content.paths.get(p).map_or(p.to_string(), |d| content.building_name(&d.hall))),
+        Some(("trade", o)) => format!("{AIM_TRADES} trades, deliveries or filled orders with {}", people_name(world, o)),
+        Some(("take", p)) => format!("hold {}", world.place_name(p)),
+        _ if a.deed == "treasure" => "one more treasure or relic".into(),
+        _ => return a.text.clone(),
+    };
+    let left = AIM_DAYS.saturating_sub(world.tick.saturating_sub(a.since) / 24);
+    let (have, need) = aim_progress(world, content, fid, a).unwrap_or((0, 1));
+    format!("{what} ({have}/{need}, {left} days left)")
+}
+
+/// At dawn an aim whose deed is done is kept: renown for its people and pride for its folk. One older
+/// than AIM_DAYS lapses, shaming who set it, and the night may put a fresh one in its place. An aim
+/// that names no deed (set before deeds were asked) is set down.
+pub fn aims_fade(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
+    let mut felt: Vec<(String, &str, String, String)> = vec![];
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        let (name, home, aims) = { let f = &world.factions[&fid]; (f.name.clone(), f.home.clone(), f.aims.clone()) };
+        let mut stay = vec![];
+        for a in aims {
+            let line = aim_line(world, content, &fid, &a);
+            let (kind, text) = match aim_progress(world, content, &fid, &a) {
+                None => ("council", format!("{name}'s aim is set down, as it names no deed: {}", a.text)),
+                Some((have, need)) if have >= need => {
+                    *world.factions.get_mut(&fid).unwrap().glory.entry("aims kept".into()).or_default() += AIM_GLORY;
+                    for m in world.characters.values().filter(|o| o.alive && o.faction == fid) {
+                        felt.push((m.id.clone(), "pride", String::new(), format!("{name} kept its aim: {line}")));
+                    }
+                    ("aim_kept", format!("{name} keeps its aim, {line}, and wins {AIM_GLORY} renown."))
+                }
+                Some(_) if tick.saturating_sub(a.since) > AIM_DAYS * 24 => {
+                    felt.push((a.by.clone(), "shame", fid.clone(), format!("the aim you set {name} lapsed unmet: {line}")));
+                    ("aim_failed", format!("{name} fails its aim, {line}: {}", a.text))
+                }
+                Some(_) => {
+                    stay.push(a);
+                    continue;
+                }
+            };
+            log.push_data(tick, kind, Some(&home), &[], text, json!({"news_for": fid}));
+        }
+        // A motion of an aim with no deed, put before deeds were asked, would only fail at the council.
+        let props = std::mem::take(&mut world.factions.get_mut(&fid).unwrap().proposals);
+        let props: Vec<Proposal> = props.into_iter().filter(|p| !matches!(&p.motion, Motion::Aim { text, .. } if aim_deed(world, content, &fid, text).is_err())).collect();
+        let f = world.factions.get_mut(&fid).unwrap();
+        (f.aims, f.proposals) = (stay, props);
+    }
+    for (who, kind, target, cause) in felt {
+        feel(world, content, &who, kind, 60.0, &target, cause, log);
+    }
+}
+
+/// Write a law into a people's book, or strike one off; false when it cannot be done. An aim is
+/// set with where its deed stands now and who set it (`by`).
+fn enact_law(world: &mut World, content: &Content, fid: &str, by: &str, m: &Motion) -> bool {
+    let tick = world.tick;
+    let aim = match m {
+        Motion::Aim { text, .. } => match aim_deed(world, content, fid, text) {
+            Ok((deed, why)) => Some(Law { base: aim_measure(world, content, fid, &deed), text: if why.is_empty() { deed.clone() } else { why }, deed, since: tick, done: 0, by: by.into() }),
+            Err(_) => return false,
+        },
+        _ => None,
+    };
     let f = world.factions.get_mut(fid).unwrap();
     match m {
-        Motion::Law { text, replaces: None } if f.laws.len() < LAWS => f.laws.push(Law { text: text.clone(), since: tick }),
-        Motion::Law { text, replaces: Some(n) } if (1..=f.laws.len()).contains(n) => f.laws[n - 1] = Law { text: text.clone(), since: tick },
+        Motion::Law { text, replaces: None } if f.laws.len() < LAWS => f.laws.push(Law { text: text.clone(), since: tick, ..Default::default() }),
+        Motion::Law { text, replaces: Some(n) } if (1..=f.laws.len()).contains(n) => f.laws[n - 1] = Law { text: text.clone(), since: tick, ..Default::default() },
         Motion::Repeal { law } if (1..=f.laws.len()).contains(law) => {
             f.laws.remove(law - 1);
         }
         Motion::Creed { text } => f.creed = text.clone(),
-        Motion::Aim { text, replaces: None } => {
+        Motion::Aim { replaces: None, .. } => {
+            f.aims.retain(|a| !a.deed.is_empty());
             if f.aims.len() >= AIMS {
                 f.aims.remove(0);
             }
-            f.aims.push(Law { text: text.clone(), since: tick });
+            f.aims.push(aim.unwrap());
         }
-        Motion::Aim { text, replaces: Some(n) } if (1..=f.aims.len()).contains(n) => f.aims[n - 1] = Law { text: text.clone(), since: tick },
+        Motion::Aim { replaces: Some(n), .. } if (1..=f.aims.len()).contains(n) => f.aims[n - 1] = aim.unwrap(),
         _ => return false,
     }
     true
@@ -1532,8 +1670,8 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 }
             },
             Motion::Law { .. } | Motion::Repeal { .. } | Motion::Creed { .. } | Motion::Aim { .. } => {
-                if !enact_law(world, fid, &p.motion) {
-                    done += match p.motion { Motion::Law { replaces: None, .. } => " But the book of laws is full.", Motion::Aim { .. } => " But that aim is already gone.", _ => " But that law is already gone." };
+                if !enact_law(world, content, fid, &p.by, &p.motion) {
+                    done += match p.motion { Motion::Law { replaces: None, .. } => " But the book of laws is full.", Motion::Aim { .. } => " But that aim is gone or names no deed.", _ => " But that law is already gone." };
                 }
             }
         }
@@ -1831,6 +1969,8 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
     let (place, how) = if o.bird { (None, "seal it by bird") } else { (Some(here.as_str()), "shake on it") };
     log.push(tick, "trade", place, &[&o.from, &o.to], format!("{to_name} and {from_name} {how}; {done}."));
     world.befriend(&o.from, &o.to, 1.0);
+    let (a, b) = (world.characters[&o.from].faction.clone(), world.characters[&o.to].faction.clone());
+    world.aim_trade(&a, &b);
     Ok(())
 }
 
@@ -7471,6 +7611,8 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             buyer.wares.retain(|k, _| !items.contains_key(k));
             let shown: Bag = items.iter().map(|(k, n)| (content.sold_as(k).to_string(), *n)).collect();
             log.push_data(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins{short}{}.", content.bag_text(&shown), tax.1), json!({"coins": cost, "tax": tax.0}));
+            let seller = world.characters.get(&from).map(|s| s.faction.clone()).unwrap_or_default();
+            world.aim_trade(&c.faction, &seller);
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
         }
         Action::Market { sell, buy } => {
@@ -7862,6 +8004,8 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 world.orders.iter_mut().find(|x| x.id == order).unwrap().ready = true;
                 log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} leaves {what} at {} for {} (order #{order}) and is paid {} coins{split}.", world.place_name(&here), orderer.name, o.pay));
             }
+            let to = if o.store.is_empty() { orderer.faction.clone() } else { o.store.clone() };
+            world.aim_trade(&c.faction, &to);
             // Debts are rare (3 repaid in 120 days of w1) and orders are filled every session.
             live(world, content, cid, "keep_word", log);
             start(world, cid, action, "delivering an order".into(), 1, why, Bag::new());
@@ -10709,9 +10853,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 _ => (None, law.trim()),
             };
             let text: String = words.trim().chars().take(160).collect();
-            if text.is_empty() {
-                return Err("write the aim itself (law), in a sentence: what your people work toward together".into());
-            }
+            aim_deed(world, content, &c.faction, &text)?;
             Motion::Aim { text, replaces }
         } else if motion == "law" {
             // "#3 ..." rewrites law 3: the Wardens filled their book with six near-alike gaol laws,
@@ -10741,7 +10883,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 return Err("only your leader makes your people's laws, aims and creed".into());
             }
             let what = motion_text(world, content, &m);
-            enact_law(world, &fid, &m);
+            enact_law(world, content, &fid, cid, &m);
             log.push_data(tick, "council", Some(&here), &[cid], format!("{me} decrees for {}: {what}.", { let n = &world.factions[&fid].name; if n.starts_with("The ") { n.clone() } else { format!("the {n}") } }), json!({"news_for": fid}));
             return Ok(());
         }
@@ -15933,7 +16075,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && f.home == c.place && c.leader) {
         out.push(Choice {
-            label: format!("decree or rewrite a law for your people and land ({} of {LAWS}), strike one off, set or rewrite an aim your people work toward together ({} of {AIMS}; a new one past them drops the oldest), or write your people's creed", f.laws.len(), f.aims.len()),
+            label: format!("decree or rewrite a law for your people and land ({} of {LAWS}), strike one off, set or rewrite an aim, a deed first ('hall:forge: why'; {} of {AIMS}; a new one past them drops the oldest), or write your people's creed", f.laws.len(), f.aims.len()),
             template: json!({"verb":"propose","motion":"law","law":""}),
             args: "motion (law|repeal|aim|creed), law (its words, #N first to rewrite law or aim N; the number to strike; or the creed up to 500 characters), why",
         });
@@ -18269,7 +18411,7 @@ mod tests {
         assert!(w.factions[&council].laws.is_empty());
         // Bug: repealing laws 2 and 3 at one meeting struck 2, then the law that had moved up to 3.
         let f = w.factions.get_mut(&council).unwrap();
-        f.laws = ["A", "B", "C", "D"].map(|t| Law { text: t.into(), since: 0 }).into();
+        f.laws = ["A", "B", "C", "D"].map(|t| Law { text: t.into(), since: 0, ..Default::default() }).into();
         f.proposals = [2, 3].map(|n| Proposal { id: 900 + n as u64, by: member.clone(), motion: Motion::Repeal { law: n }, why: String::new(), tick: 0, ballots: BTreeMap::new() }).into();
         settle_motions(&mut w, &c, &council, &BTreeMap::from([(902, (5, 0)), (903, (5, 0))]), &mut log);
         assert_eq!(w.factions[&council].laws.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["A", "D"]);
@@ -18294,19 +18436,31 @@ mod tests {
         // one at a time (three near-alike ones passed together).
         let both: Vec<String> = w.characters.values().filter(|o| o.alive && o.faction == council).map(|o| o.id.clone()).take(2).collect();
         assert_eq!(both.len(), 2);
-        for (who, t) in both.iter().zip(["Store a month of bread.", "Store bread for winter."]) {
+        for (who, t) in both.iter().zip(["treasure: a month of bread.", "treasure: bread for winter."]) {
             night_aim(&mut w, &c, who, &json!({"people_aim": t}), &mut log);
         }
         assert_eq!(w.factions[&council].proposals.iter().filter(|p| matches!(p.motion, Motion::Aim { .. })).count(), 1);
         // Rule: a people keeps AIMS aims; a new one past them drops the oldest, and #N rewrites aim N.
-        for t in ["A", "B", "C", "D", "#1 E"] {
+        for t in ["treasure: A", "treasure B", "treasure: C", "treasure: D", "#1 treasure: E"] {
             begin(&mut w, &c, &ruler, law("aim", t), "", &mut log).unwrap();
         }
         assert_eq!(w.factions[&despot].aims.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["E", "C", "D"]);
-        // Bug: aims never went, w1's up to 980 days old (session 1349): past AIM_DAYS they are set down.
+        // Bug: a free aim was never checked, and councils set chores no verb does (session 1833): it names a deed.
+        assert!(begin(&mut w, &c, &ruler, law("aim", "Complete one voluntary recovery circuit."), "", &mut log).unwrap_err().contains("treasure"));
+        // Bug: aims never went, w1's up to 980 days old (session 1349): past AIM_DAYS they lapse.
         w.tick += AIM_DAYS * 24 + 1;
-        aims_fade(&mut w, &mut log);
+        aims_fade(&mut w, &c, &mut log);
         assert!(w.factions[&despot].aims.is_empty());
+        // Rule: trades with the named people count on the aim, and a deed done is kept for renown.
+        let other = w.factions.keys().find(|k| **k != despot).unwrap().clone();
+        begin(&mut w, &c, &ruler, law("aim", &format!("trade:{other} for salt")), "", &mut log).unwrap();
+        for _ in 0..AIM_TRADES {
+            w.aim_trade(&other, &despot);
+        }
+        let renown = w.renown(&despot, &c);
+        aims_fade(&mut w, &c, &mut log);
+        assert!(w.factions[&despot].aims.is_empty());
+        assert_eq!(w.renown(&despot, &c), renown + AIM_GLORY);
         if let Some(sub) = subject {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());
