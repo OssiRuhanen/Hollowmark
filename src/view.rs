@@ -3275,13 +3275,18 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     // Rare finds a master of one's gathering turns up: nobody at woodcutting 68 was told the
     // amberheart and stormwood the great works ask for were in the trees (Nov 17 2026).
     let gathers: BTreeMap<&str, &str> = world.places.values().flat_map(|p| &p.resources).map(|r| (r.def.item.as_str(), r.def.skill.as_str())).collect();
-    let finds: Vec<String> = content.items.iter().filter_map(|(_, d)| {
+    let finds: Vec<String> = content.items.iter().filter_map(|(k, d)| {
         let f = d.found.as_ref()?;
         let sk = if f.skill.is_empty() { f.with.iter().find_map(|w| gathers.get(w.as_str()).copied())? } else { f.skill.as_str() };
         // The chalice under the pearl beds asks a diving bell carried; the line never said so,
         // and ~110 pearl gathers in 20 sessions turned up none (session 1823).
         let tool = if f.tool.is_empty() { String::new() } else { format!(", a {} carried", content.item_name(&f.tool)) };
-        best.iter().any(|b| b.as_str() == sk).then(|| format!("{} ({sk} {}, gathering {}{tool})", d.name, f.min_skill, f.with.join(" or ")))
+        // What it is made into: the one angelica root found in 17 sessions was sold at a market
+        // for 35 coins, its finder never told it distils into a poison-turning water (session 1839).
+        let made: BTreeSet<String> = content.recipes.values().filter(|r| r.inputs.contains_key(k)).flat_map(|r| r.outputs.keys()).filter(|o| *o != k).map(|o| content.item_name(o)).take(2).collect();
+        let made = if made.is_empty() { String::new() } else { format!("; makes {}", made.into_iter().collect::<Vec<_>>().join(", ")) };
+        // Foraging is no profession's, so its finds were told to nobody, at foraging 40-53 or not.
+        (best.iter().any(|b| b.as_str() == sk) || (f.min_skill >= 15 && skill_level(c, sk) >= f.min_skill)).then(|| format!("{} ({sk} {}, gathering {}{tool}{made})", d.name, f.min_skill, f.with.join(" or ")))
     }).collect();
     if !finds.is_empty() {
         let _ = writeln!(s, "Rare finds of your gathering, now and then past the level: {}.", finds.join("; "));
