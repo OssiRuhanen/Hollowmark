@@ -43,7 +43,11 @@
     { "id": "waylaid_envoys", "chance": 0.05, "men": [2, 4], "pay": [30, 60], "gives": "embassy_patent", "days": 3, "foes": ["reaver", [2, 3]],
       "called": "the far king's envoys", "kinds": ["crossroads", "ford", "fields", "pasture", "forest", "wilds", "abbey", "village"],
       "news": "Horns on the road at dawn: the embassy of a far king beyond the mountains, riding for the valley's courts with sealed letters, was waylaid by reavers in the night, and {n} of his envoys lie hurt at {place}, where the {foes} reavers still pick over the baggage: no one lifts an envoy there while one of them stands. The envoys will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the embassy's purse and {gives}: sealed in the far king's name, it opens a door into any other people's court, handed unmasked to one of them.",
-      "gone": "The last of the far king's envoys at {place} die where they fell, unborne, and their sealed letters rot in the rain." }
+      "gone": "The last of the far king's envoys at {place} die where they fell, unborne, and their sealed letters rot in the rain." },
+    { "id": "robbed_pilgrims", "chance": 0.05, "men": [2, 5], "pay": [15, 35], "gives": "old_relic", "days": 3, "foes": ["bandit", [2, 4]],
+      "called": "the robbed pilgrims", "kinds": ["abbey", "altar", "grave", "barrow", "queensbarrow", "necropolis", "crossroads", "ford"],
+      "news": "Bells on the wind at dawn: a band of pilgrims from over the hills, walking the valley's holy roads with the bones of their saint, were set on in the night by footpads, and {n} of them lie beaten at {place}, where the {foes} bandits still rifle their scrips: no one lifts a pilgrim there while one of them stands. The pilgrims will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the pilgrims' alms and {gives} from the saint they carried: carried, it steadies its bearer's arm in a fight, a cathedral and a saint's shrine are raised over such bones, and the pilgrim ships pay dearly for one.",
+      "gone": "The last of the robbed pilgrims at {place} die on the holy road, unborne, and their saint's bones are scattered in the ditch." }
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,

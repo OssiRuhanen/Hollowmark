@@ -1002,7 +1002,8 @@
       [" - more is waste: sell the surplus on your stall, to the caravan or to other folk, make it into ", " - more is waste; make it into "],
       [" - more is waste: sell the surplus on your stall, to the caravan or to other folk", " - more is waste"],
       [", or turn to other work", ""]
-    ]
+    ],
+    "ended": "even: failed 7.5% vs plain 6.3%, idle 14.0% vs 13.7%, deeds 45.4% vs 47.1%, with others 32.9% vs 31.5% (all within 2), +0% length (59 of 777 prompts saw it), 3,148 decisions (session 1842); the glut line's selling advice neither helps nor hurts"
   },
   {
     "id": "kin_makers",
@@ -1036,5 +1037,13 @@
     "born": 1841,
     "note": "Free (session 1841): 323 of 421 recipes went unmade in 14 days, path openings stand unmade at the ranks peoples hold (seal_embassy_patent, set_master_picks, raise_war_standard), while masters of 60-98 saw plain planks, bake bread and gather wood, and goals read as reserves kept and circuits 'without' this or that. answer_wrongs (other answers to a wrong) ended even. Does a day told that its best work is what few can make craft more master goods, and sell them to others?",
     "system": "Your best work is what few others can make: when you can, work near the top of your hand and sell or give it to those who cannot make it."
+  },
+  {
+    "id": "bare_mask",
+    "born": 1842,
+    "note": "A cut (session 1842, day median 14,000 chars): everyone carrying a mummer's mask reads its option glossed 'others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come)', some 230 chars each day, while the steal-in option already says 'masked' and the night's rules tell what a mask is. bare_glut (the glut line's selling advice) ended even; short_steal_in (the steal-in's gloss) ended even. Do the masked steal, raid and deceive as often with the bare offer to go as someone else?",
+    "replace": [
+      [" and go as someone else for 8h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come)", " and go as someone else for 8h"]
+    ]
   }
 ]
