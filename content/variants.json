@@ -959,11 +959,22 @@
   {
     "id": "bare_oaths",
     "born": 1798,
+    "ended": "even: failed 7.0% vs plain 8.1%, idle 12.4% vs 12.4%, deeds 45.9% vs 44.7%, with others 33.9% vs 35.1% (all within 2), 0% shorter (only fighters by a yard see the cut), 3,079 decisions (session 1811); the fourth cut of the troops' glosses to end even",
     "note": "A cut (session 1798, day median 13,737 chars, WHAT YOU CAN DO NOW 7,904): every fighter of the Pact reads 2-3 swear_ options a day, each glossed 'you command it; it takes 2 bread ... each dawn and a fifth more for each other of its kind your people keep, or leaves; ordered to guard home, it fights beside your people there and watches your store' (some 150 chars of how keep and guarding work, which the night's rules and the YOU upkeep line tell). short_market (the market's gloss) lost on deeds, bare_upkeep (the YOU upkeep rule) ended even. Do folk swear and keep troops as often with what a troop is and eats, but not how?",
     "replace": [
       ["; you command it; it takes ", "; it takes "],
       [" and a fifth more for each other of its kind your people keep, or leaves", ""],
       ["; ordered to guard home, it fights beside your people there and watches your store", ""]
+    ]
+  },
+  {
+    "id": "bare_store",
+    "born": 1811,
+    "note": "A cut (session 1811, day median 13,022 chars, WHAT YOU CAN DO NOW 7,216): everyone at home reads the people's store glossed three times over: the treasury 'which pays for goods any of you at home order for the store', the deposit option 'any goods you carry; coins go to your own chest', and the store order 'board here, or a maker of another people; one open each', which the night's rules and a failure tell. bare_oaths (the troops' glosses) ended even, no shorter, as few saw it; this one is read by all at home. Does the day deposit, withdraw and order for the store as often with the bare numbers?",
+    "replace": [
+      [", which pays for goods any of you at home order for the store (up to ", " ("],
+      [" (any goods you carry; coins go to your own chest, give them to ", " (coins: give them to "],
+      ["; board here, or a maker of another people; one open each)", ")"]
     ]
   },
   {

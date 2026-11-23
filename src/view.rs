@@ -4199,8 +4199,11 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let next = p["next"].as_array().and_then(|n| n.first()).and_then(|n| n.as_str()).map_or(String::new(), |n| format!(", next opens {n}"));
             let _ = writeln!(s, "Your people stand deepest on the {} path (rank {}{next}): its {} at level {} rises a level for {}.", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"], p["next_cost"].as_str().unwrap_or(""));
         }
-        // The great works their own paths have opened, the suited and the deepest (uptake wake 1719).
-        for p in v["paths"].as_array().into_iter().flatten().filter(|p| p["suited"] == true || deep.is_some_and(|d| d["path"] == p["path"])) {
+        // The great works their own paths have opened, the suited, the deepest (uptake wake 1719) and the
+        // one whose hall they raised highest: the Pact's smiths' guildhall stood at 7 and its Great
+        // Foundry was never named, as forge was neither its folk's path nor its deepest (uptake wake 1811).
+        let hall = v["paths"].as_array().into_iter().flatten().filter(|p| p["hall_level"].as_u64().unwrap_or(0) > 1).max_by_key(|p| p["hall_level"].as_u64());
+        for p in v["paths"].as_array().into_iter().flatten().filter(|p| p["suited"] == true || [deep, hall].iter().flatten().any(|d| d["path"] == p["path"])) {
             if let Some(g) = p["great"].as_str() {
                 let _ = writeln!(s, "Your people's great work of {}: the {g}.", p["name"].as_str().unwrap_or(""));
             }
