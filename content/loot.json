@@ -3,7 +3,7 @@
     "brigand_cache": { "name": "a brigands' buried strongbox", "kinds": ["wilds", "forest", "deepwood", "crag", "quarry", "crossroads", "ruin", "ruins"],
                        "guards": ["bandit", "highwayman", "reaver"], "count": [2, 3], "coins": [80, 220],
                        "goods": { "iron_ingot": [2, 6] },
-                       "rolls": { "longsword": 15, "cutpurse_gloves": 10, "spyglass": 10, "silver_torc": 15, "brigand_map": 12, "sea_chart": 5 } },
+                       "rolls": { "longsword": 15, "cutpurse_gloves": 10, "spyglass": 10, "silver_torc": 15, "brigand_map": 12, "sea_chart": 5, "muster_roll": 8 } },
     "sunken_chest": { "name": "a corsair's sunken chest", "kinds": ["coast", "strand", "reef", "isle", "wreck", "lowwater", "lake"],
                       "guards": ["drowned", "wrecker", "corsair"], "count": [2, 3], "coins": [120, 300],
                       "goods": { "spice": [2, 6], "pearl": [1, 3] },
