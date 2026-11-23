@@ -673,15 +673,11 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         by.sort_by(|a, b| b.0.total_cmp(&a.0));
         let top: Vec<String> = by.iter().take(6).map(|(t, n)| format!("{n} {t:.0}")).collect();
         let known = by.iter().filter(|(t, _)| *t >= crate::state::KNOWN).count();
-        let inner = by.iter().filter(|(t, _)| *t >= crate::state::INNER).count();
         // Bribes (actions::Bribe): who of them is in another's pay now.
         let paid: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == *fid).filter_map(|c| c.in_pay.as_ref().filter(|(_, u)| world.tick < *u).map(|(by, _)| format!("{} by {}", c.name, world.char_name(by)))).collect();
         let paid = if paid.is_empty() { String::new() } else { format!("; bought: {}", paid.join(", ")) };
-        let _ = writeln!(s, "- among {}: {} known or better, {inner} inner; {}{paid}", world.factions[fid].name, known, if top.is_empty() { "none".into() } else { top.join(", ") });
+        let _ = writeln!(s, "- among {}: {} known or better; {}{paid}", world.factions[fid].name, known, if top.is_empty() { "none".into() } else { top.join(", ") });
     }
-    // Standing fades each dawn without dealings (World::fade_standing): kept, it is being tended.
-    let fade = |k: &str| events.iter().filter(|e| e.kind == "fade").filter_map(|e| e.data[k].as_u64()).sum::<u64>();
-    let _ = writeln!(s, "- standing faded {} points; kept by dealings {} peoples·days", fade("faded"), fade("kept"));
     let bribe = |kind: &str| events.iter().filter(|e| e.kind == kind && (kind != "offer" && kind != "decline" || e.data["bribe"] == true)).count();
     let _ = writeln!(s, "- bribes offered {}, taken {}, refused {}; thefts through an inside hand {}", bribe("offer"), bribe("bribe"), bribe("decline"), bribe("inside"));
     let credit: Vec<_> = events.iter().filter(|e| e.kind == "credit").collect();

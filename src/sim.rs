@@ -487,10 +487,6 @@ impl<'a> Sim<'a> {
             actions::claims_dawn(&mut self.world, self.content, &mut self.log);
             actions::reopen_ground(&mut self.world, self.content, &mut self.log);
             actions::sieges(&mut self.world, &mut self.log);
-            let (faded, kept) = self.world.fade_standing();
-            if faded > 0.0 {
-                self.log.push_data(tick, "fade", None, &[], format!("Standing among other peoples fades where no dealings kept it ({faded:.0} points; {kept} kept)."), serde_json::json!({"faded": faded.round() as u64, "kept": kept}));
-            }
             self.newcomers()?;
         }
         if hour_of(tick) == actions::COUNCIL_HOUR {
@@ -531,7 +527,8 @@ impl<'a> Sim<'a> {
             // An hour among another people at their home, unmasked and not at war with them, builds their trust.
             let host = self.world.factions.iter().find(|(f, p)| p.home == self.world.characters[&id].place && **f != self.world.characters[&id].faction).map(|(f, _)| f.clone());
             if let Some(f) = host.filter(|f| { let c = &self.world.characters[&id]; !actions::travelling(c) && self.world.guise(c).is_none() && !self.world.is_hostile(f, &c.faction) }) {
-                self.world.keep_standing(&id, &f, crate::state::COVER);
+                let t = self.world.characters.get_mut(&id).unwrap().trust.entry(f).or_default();
+                *t = (*t + crate::state::COVER).min(100.0);
             }
             let c = self.world.characters.get_mut(&id).unwrap();
             if has_needs {

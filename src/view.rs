@@ -1256,21 +1256,12 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let st: Vec<String> = world.standing(&c.id).iter().filter(|(_, t, via)| *t >= 1.0 || via.is_some())
             .map(|(f, t, via)| {
                 let lends = actions::credit_limit(world, &c.id, f);
-                let lends = if lends > 0 && via.is_none() { format!(": their store lends you up to {lends} coins' worth") } else { String::new() };
-                // Standing fades without dealings (World::fade_standing): told, so it can be kept.
-                let fading = match world.since_dealt(&c.id, f) {
-                    _ if *t <= crate::state::KNOWN || via.is_some() => String::new(),
-                    Some(0) => String::new(),
-                    Some(d) => format!(", fading: no dealings for {d} days"),
-                    None => ", fading: no dealings lately".into(),
-                };
-                format!("{} {} ({t:.0}{fading}){lends}{}", world.factions[f].name, crate::state::trust_name(*t), via.as_ref().map_or(String::new(), |n| format!(", {n} your inside hand: +{} unseen at their store", actions::INSIDE)))
+                let lends = if lends > 0 && via.is_none() { format!(": their store lends you up to {lends} coins' worth on your word at their home, owed in 2 days") } else { String::new() };
+                format!("{} {} ({t:.0}){lends}{}", world.factions[f].name, crate::state::trust_name(*t), via.as_ref().map_or(String::new(), |n| format!(", {n} your inside hand: +{} unseen at their store", actions::INSIDE)))
             })
             .collect();
         if !st.is_empty() {
-            let lend = if st.iter().any(|l| l.contains("lends you")) { " A store lends on your word at their home, owed in 2 days." } else { "" };
-            let keep = if st.iter().any(|l| l.contains("fading")) { " A trade, gift, delivered order or an hour at their home unmasked keeps a standing from fading 3 a day." } else { "" };
-            let _ = writeln!(s, "Among other peoples you are: {}.{lend}{keep}", st.join("; "));
+            let _ = writeln!(s, "Among other peoples you are: {}.", st.join(", "));
         }
         if let Some((by, until)) = c.in_pay.as_ref().filter(|(_, u)| world.tick < *u) {
             let _ = writeln!(s, "You took {}'s coin, their inside hand among your own people for {} days more: their spying learns your inner circle's secrets and their thieves come at your store past you; a theft from it will point at you, and your people may seize you for it.", world.char_name(by), (until - world.tick).div_ceil(24));
