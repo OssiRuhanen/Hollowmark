@@ -17657,12 +17657,20 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     let them = world.masked(&c, &o).map_or(o.name.clone(), |g| g.name.clone());
     let (me, seen) = (c.name.clone(), world.masked(&o, &c).map_or(c.name.clone(), |g| g.name.clone()));
     if !rand::thread_rng().gen_bool(odds) {
+        // Uptake wake 1847: the confessor's tincture went unmade 12 sessions at the Library (faith 28,
+        // 45 nightshade, 644 wheat) while its sleuths (Ilyra, investigation 73) were never told it exists.
+        let tip = content.recipes.values().filter_map(|r| r.outputs.keys().find(|k| content.items.get(*k).is_some_and(|d| d.loosens > 0)).map(|k| (r, k)))
+            .max_by_key(|(_, k)| content.items[*k].loosens).map(|(r, k)| {
+            let path = content.path_of(&r.skill).filter(|_| r.path_rank > 0).map_or(String::new(), |p| format!(" of a people {} deep on the {p} path", r.path_rank));
+            format!(" A {} slipped into their cup first (steeped at {} {}, at {}{path}) loosens their tongue {}h: prying then hardly fails, is never caught and finds even what is kept in cipher.",
+                content.item_name(k), r.skill, r.min_skill, r.station.as_deref().map_or("any hearth".to_string(), |s| format!("an {s}")), content.items[k].loosens)
+        }).unwrap_or_default();
         let hushed = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.hushed));
         if o.alive && o.place == c.place && !o.asleep && !loose && !hushed {
             log.push(world.tick, "pry", None, &[whom], format!("{} catches {seen} prying into their affairs, asking about \"{}\".", o.name, about.chars().take(80).collect::<String>()));
-            return Ok(format!("{me} pries into {them}'s affairs about \"{about}\", and {them} catches them at it."));
+            return Ok(format!("{me} pries into {them}'s affairs about \"{about}\", and {them} catches them at it.{tip}"));
         }
-        return Ok(format!("{me} pries into {them}'s affairs about \"{about}\" but learns nothing yet."));
+        return Ok(format!("{me} pries into {them}'s affairs about \"{about}\" but learns nothing yet.{tip}"));
     }
     if hits.is_empty() {
         return Ok(format!("{me} pries into {them}'s affairs about \"{about}\": nothing of it among their things, their words or what they keep in mind."));
