@@ -1014,7 +1014,14 @@
     "id": "wagon_ahead",
     "born": 1815,
     "show": ["wagon_ahead"],
+    "ended": "even: deeds 45.9% vs plain 45.5%, with others 31.8% vs 33.0%, failed 7.0% vs 6.6%, idle 13.1% vs 12.8%, +1% length, 3,213 decisions; code taken out (session 1831)",
     "note": "A show (session 1815): waylay was chosen 4 times in 20 sessions and wagons were robbed 4 times, as a wagon is offered only in the hour it rolls past where one stands, and nothing says one is coming. One line under NOW: up to 2 laden wagons of other, unallied peoples whose road runs through here within 8 hours, with purse, goods, guards and the hour. kin_makers (own folk who make the store's lacks) lost on with others. Do folk lie in wait and waylay more, and do others guard their wagons?"
+  },
+  {
+    "id": "full_store",
+    "born": 1831,
+    "show": ["full_store"],
+    "note": "A show (session 1831): the top failure, 14 of 97, gave the sea League's store fish, salt and candles while it stood at 2,148 of 2,060 (Aurelia 7 times), its line saying 'It holds no fish: gather, make or order them for the store'; the bare count '(2148/2060 items)' never said it takes nothing more, and the give option names the store as a target. One line after the store's, at home, only while one's own store is full: nothing more goes in until goods leave, and its greatest pile, to use, sell or build with. wagon_ahead (wagons coming through) ended even. Do folk stop feeding a full store and use or sell its piles?"
   },
   {
     "id": "packs_here",

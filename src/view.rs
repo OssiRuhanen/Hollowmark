@@ -1634,6 +1634,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     for fid in world.factions.iter().filter(|(fid, f)| f.home == c.place && (**fid == c.faction || !world.hideout(fid, &c.place))).map(|(fid, _)| fid) {
         s.push_str(&store_line(world, content, c, fid));
     }
+    if trying(world, content, c, false, "full_store") { s.push_str(&full_store(world, content, c)); }
     s.push_str(&walls_line(world, content, c));
     s.push_str(&actions::untooled_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, true));
@@ -2964,7 +2965,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&order_parts(world, content, c));
     // Variant kin_makers (own folk who make the store's lacks) lost: with others 32.2% vs 35.5%,
     // failed 7.0% vs 7.7%, 3,247 decisions (session 1815); taken out.
-    if trying(world, content, c, false, "wagon_ahead") { s.push_str(&wagon_ahead(world, c)); }
+    // Variant wagon_ahead (laden wagons coming through) ended even: deeds 45.9% vs 45.5%, with others
+    // 31.8% vs 33.0%, failed 7.0% vs 6.6%, 1% longer, 3,213 decisions (session 1831); taken out.
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
     // What each fellow asks is the night's (variant no_asks won: with others 33.1% vs plain 30.9%,
@@ -3048,23 +3050,14 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-/// Day show on trial: another people's laden wagon whose road runs through here within 8 hours.
-/// Waylay was chosen 4 times in 20 sessions: a wagon is offered only in the hour it rolls by
-/// where one stands, so no one waits for one (session 1815).
-fn wagon_ahead(world: &World, c: &Character) -> String {
-    let tick = world.tick;
-    let lines: Vec<String> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w)))
-        .filter(|(_, w)| w.heading.is_some() && w.busy_until > tick && (w.purse > 0 || !w.cargo.is_empty() || !w.wares.is_empty() || !w.sent.is_empty()))
-        .filter_map(|(f, w)| {
-            let (n, span) = (w.way.len() as u64, w.busy_until.saturating_sub(w.set_out).max(1));
-            let now = tick.saturating_sub(w.set_out) * n / span;
-            let j = (now + 1..n.saturating_sub(1)).find(|j| w.way[*j as usize] == c.place)?;
-            let at = w.set_out + j * span / n;
-            let goods: u32 = w.cargo.values().chain(w.wares.values()).chain(w.sent.values()).sum();
-            (at <= tick + 8).then(|| format!("{}'s wagon ({} coins, {goods} goods, {} guards) about {:02}:00", f.name, w.purse, w.guards, hour_of(at)))
-        }).take(2).collect();
-    if lines.is_empty() { return String::new() }
-    format!("Coming down the road through here, where it may be waylaid: {}.\n", lines.join("; "))
+/// Day show on trial: one's own store at home is full and takes nothing more. 14 of 97 failures in
+/// session 1831 gave the sea League's store (2,148 of 2,060) fish, salt and candles, Aurelia 7 times,
+/// while its line said "It holds no fish: gather, make or order them for the store".
+fn full_store(world: &World, content: &Content, c: &Character) -> String {
+    let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place) else { return String::new() };
+    let (held, cap) = (world.stock_held(&c.faction, content), world.stock_capacity(&c.faction, content));
+    let Some((k, n)) = f.stockpile.iter().max_by_key(|(_, n)| **n).filter(|_| held >= cap) else { return String::new() };
+    format!("Your people's store is full: given or deposited, nothing more goes in (a site at home takes what it wants) until goods leave it; its most is {n} {}, to use, sell or build with.\n", content.item_name(k))
 }
 
 /// Night show on trial: who beside one carries the goods one's goals want. Second-hand Mikey asked

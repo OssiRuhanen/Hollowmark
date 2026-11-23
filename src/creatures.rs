@@ -453,7 +453,11 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
     let mut fight = combat::Fight::new(fighters);
     fight.run(&mut rand::thread_rng());
     let (me, name, here) = (world.char_name(cid), fight.fighters.last().unwrap().name.clone(), world.place_name(&m.place));
-    let opening = if ambush { format!("{} falls on {me} at {here}", combat::capital(&combat::a(&name))) } else { format!("{me} goes after {} at {here}", combat::a(&name)) };
+    // A living waylayer's fall names the mantle that would have turned it aside: some 200 such falls in
+    // 29 sessions and no march-mantle worn, as none of those fallen on was ever told of it (uptake wake 1831).
+    let waits = ambush && m.preys.is_none() && content.wild.get(&m.kind).is_some_and(|d| d.species.is_empty() && !d.bounty && d.seeks.is_none());
+    let mantle = if waits { " (a march-mantle carried, sewn by weavers of 20, would have had it pass them by)" } else { "" };
+    let opening = if ambush { format!("{} falls on {me} at {here}{mantle}", combat::capital(&combat::a(&name))) } else { format!("{me} goes after {} at {here}", combat::a(&name)) };
     combat::settle(world, content, &fight, &m.place, &opening, log);
 }
 
