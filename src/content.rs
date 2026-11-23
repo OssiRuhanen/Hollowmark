@@ -2435,7 +2435,7 @@ impl Content {
             " (a love token: given or sent by bird, its receiver trusts you more, up to fondness, and keeps it)".to_string()
         } else if i.credence > 0.0 {
             format!(" (given unmasked to one of another people, read and spent: you stand {:.0} better among their people, up to {})", i.credence,
-                if i.embassy { "their inner circle, so spying there shows their secret allies and council" } else { "trusted" })
+                if i.embassy { "their inner circle, so spying there shows their secret allies and council" } else { "trusted, so spying there shows their aims and each one's plan" })
         } else if i.stores > 0 {
             format!(" (kept in your people's store, keeps {} of its food from rotting)", i.stores)
         } else if i.work > 0.0 {

@@ -17776,7 +17776,13 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     text += ".";
     let more = if inner { world.bought(cid, &fid).map_or(String::new(), |o| format!(" {} in your pay told you the rest.", o.name)) } else {
         let next = if trust >= TRUSTED { "their secret allies and council" } else if trust >= KNOWN { "their aims and plans" } else { "whose homes hold coin" };
-        format!(" You are {} to them (trust {:.0}); {next} you learn once they trust you more: deal with their folk unmasked, and keep among them uncaught.", trust_name(trust), trust)
+        // The court path's letter of credence stood unsealed some 80 sessions while the Pact and the
+        // Library stood at its rank, the Library's course asking spies; no spy was told of it (craft wake 1849).
+        let letter = content.recipes.iter().find(|(_, r)| r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.credence > 0.0 && !d.embassy))
+            && path_short(world, content, &c.faction, content.path_of(&r.skill), r.path_rank).is_none())
+            .map_or(String::new(), |(_, r)| format!(", or hand one of them a letter of credence (+{} trust each; your people's {} of {} seal them of {})",
+                r.outputs.keys().filter_map(|k| content.items.get(k)).map(|d| d.credence).fold(0.0, f32::max), r.skill, r.min_skill, bag_text_coins(content, &r.inputs)));
+        format!(" You are {} to them (trust {:.0}); {next} you learn once they trust you more: deal with their folk unmasked, and keep among them uncaught{letter}.", trust_name(trust), trust)
     };
     let pacts = f.secret.iter().filter(|_| !shut && inner).map(|x| pact_key(&fid, x)).collect();
     world.note(cid, Intel { tick: world.tick, about: fid.clone(), text: text.clone(), pacts, from: None, guard: Some(guard) }, true, content);
