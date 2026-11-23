@@ -959,6 +959,10 @@ pub struct BuildingDef {
     pub archive: usize,
     #[serde(default)]
     pub insight: f64,
+    /// Its wrights keep this many of its people's common buildings a level each dawn without
+    /// the treasury's coin, the dearest first (economy::keep).
+    #[serde(default)]
+    pub keeps: u32,
     /// Standing, it adds this to its people's renown, again for each level.
     #[serde(default)]
     pub renown: u32,

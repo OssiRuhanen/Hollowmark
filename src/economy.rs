@@ -356,7 +356,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     // Coin comes home before the keep is paid: banked after it, Ashford still left 27 buildings unkept
     // on the first dawn with 9,169 coins on their way back.
     bank(world, log);
-    keep(world, log);
+    keep(world, content, log);
     float(world);
     let tick = world.tick;
     // Each people with a market is given one wagon, once: in the first days only the two peoples that
@@ -429,9 +429,17 @@ fn bank(world: &mut World, log: &mut Log) {
 /// Coins a day a people's treasury pays its townsfolk to keep one building it holds in common, for each level.
 pub const KEEP: u32 = 1;
 
-/// What keeping all of a people's common buildings would cost it a day.
-pub fn keep_cost(world: &World, fid: &str) -> u32 {
-    world.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid) && b.owner.is_none()).map(|b| KEEP * b.level.max(1)).sum()
+/// What keeping all of a people's common buildings would cost it a day, past what its wrights keep.
+pub fn keep_cost(world: &World, content: &Content, fid: &str) -> u32 {
+    let mut costs: Vec<u32> = world.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid) && b.owner.is_none()).map(|b| KEEP * b.level.max(1)).collect();
+    costs.sort();
+    costs.iter().rev().skip(wrights(world, content, fid)).sum()
+}
+
+/// Buildings a people's wrights' lodges keep each dawn without coin (`keeps` a level): the Pact's
+/// treasury could not keep 13 to 98 of its 98 buildings a dawn in session 1837.
+fn wrights(world: &World, content: &Content, fid: &str) -> usize {
+    world.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid)).map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.keeps * b.level) as usize).sum()
 }
 
 /// At dawn each people with a market pays its townsfolk to keep the buildings it holds in common: the
@@ -439,7 +447,7 @@ pub fn keep_cost(world: &World, fid: &str) -> u32 {
 /// of 3,986 coins were sold dry in nine days of a copy of w1, Nov 10 2026, with nothing bringing
 /// coin back), and a building kept does not wear that day. What the treasury cannot pay for wears
 /// as ever, the buildings longest unused first. No coin is made or lost.
-fn keep(world: &mut World, log: &mut Log) {
+fn keep(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
         let home = world.factions[&fid].home.clone();
@@ -448,8 +456,15 @@ fn keep(world: &mut World, log: &mut Log) {
         }
         let mut theirs: Vec<(u64, u64, u32)> = world.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid.as_str()) && b.owner.is_none()).map(|b| (b.used, b.id, KEEP * b.level.max(1))).collect();
         theirs.sort_by(|a, b| b.cmp(a));
-        let (mut left, mut kept, mut unkept) = (world.factions[&fid].treasury, std::collections::BTreeSet::new(), 0);
+        // The wrights keep the dearest first; the treasury pays for the rest.
+        let mut free: Vec<(u32, u64)> = theirs.iter().map(|&(_, id, cost)| (cost, id)).collect();
+        free.sort_by(|a, b| b.cmp(a));
+        let mut kept: std::collections::BTreeSet<u64> = free.iter().take(wrights(world, content, &fid)).map(|&(_, id)| id).collect();
+        let (mut left, mut unkept) = (world.factions[&fid].treasury, 0);
         for (_, id, cost) in theirs {
+            if kept.contains(&id) {
+                continue;
+            }
             if cost <= left {
                 left -= cost;
                 kept.insert(id);
@@ -1105,12 +1120,13 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, by_se
 }
 
 /// The keep of a people's buildings, for its folk at night once the treasury holds under 30 days of it.
-pub fn keep_line(world: &World, fid: &str) -> Option<String> {
-    let (f, cost) = (world.factions.get(fid)?, keep_cost(world, fid));
+pub fn keep_line(world: &World, content: &Content, fid: &str) -> Option<String> {
+    let (f, cost) = (world.factions.get(fid)?, keep_cost(world, content, fid));
     if cost == 0 || !world.markets.contains_key(&f.home) || f.treasury >= cost * 30 {
         return None;
     }
-    Some(format!("Keeping your people's buildings costs its treasury {cost} coins a day, paid to the townsfolk of your market; it holds {} ({} days). What it cannot keep wears: sell from the store at a market, or tear down what stands idle.", f.treasury, f.treasury / cost))
+    let lodge = content.buildings.values().find(|d| d.keeps > 0).map_or(String::new(), |d| format!(", or raise a {} (craft rank {}), whose wrights keep {} of them a level for nothing", d.name, d.path_rank, d.keeps));
+    Some(format!("Keeping your people's buildings costs its treasury {cost} coins a day, paid to the townsfolk of your market; it holds {} ({} days). What it cannot keep wears: sell from the store at a market, or tear down what stands idle{lodge}.", f.treasury, f.treasury / cost))
 }
 
 /// Other peoples' wagons sailing into a harbour `c` reaches before they do, within a day: a pirate's quarry.

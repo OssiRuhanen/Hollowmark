@@ -4221,7 +4221,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     if let Some(line) = crate::economy::wagons_line(world, content, &c.faction) {
         let _ = writeln!(s, "{line}");
     }
-    if let Some(line) = crate::economy::keep_line(world, &c.faction) {
+    if let Some(line) = crate::economy::keep_line(world, content, &c.faction) {
         let _ = writeln!(s, "{line}");
     }
     // What a deed names, to the night that may put one: its ranks, the others by id.
