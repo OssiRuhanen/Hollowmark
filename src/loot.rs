@@ -703,7 +703,23 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
         let far = world.route(&c.place, &f.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
         let when = if f.comes > world.tick { format!("its sails are sighted: it puts in at {}{far} on {} and lies until {}", world.place_name(&f.place), clock(f.comes), clock(f.until)) } else { format!("it lies at {}{far} until {}", world.place_name(&f.place), clock(f.until)) };
         let tars = if f.ashore > 0 { format!(" Its {} sailors come ashore with {} coins of shore pay for shows, dice and drink.", f.crew, f.ashore) } else { String::new() };
-        let _ = writeln!(s, "A {}: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.{tars}", f.called(), wants_text(content, &f.wants, &f.prices));
+        // What of it one's own pack and store hold, at its prices: war-galleys, jewel carracks and
+        // herring busses came 7 times in 20 sessions and bought nothing, while the Pact's store held
+        // 15 of the iron-bossed shields one asked 112c for (sessions 1806-1826).
+        let store = world.factions.get(&c.faction);
+        let (mut pack, mut kept, mut worth) = (Bag::new(), Bag::new(), 0);
+        for (k, want) in &f.wants {
+            let (a, b) = (c.inventory.get(k).copied().unwrap_or(0).min(*want), store.and_then(|p| p.stockpile.get(k)).copied().unwrap_or(0));
+            let b = b.min(want - a);
+            worth += (a + b) * f.prices[k];
+            if a > 0 { pack.insert(k.clone(), a); }
+            if b > 0 { kept.insert(k.clone(), b); }
+        }
+        let mut have = Vec::new();
+        if !pack.is_empty() { have.push(format!("you carry {}", content.bag_text(&pack))); }
+        if let Some(p) = store.filter(|_| !kept.is_empty()) { have.push(format!("your people's store at {} holds {}", world.place_name(&p.home), content.bag_text(&kept))); }
+        let have = if have.is_empty() { String::new() } else { format!(" Of these, {}: {worth} coins there.", have.join(" and ")) };
+        let _ = writeln!(s, "A {}: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.{have}{tars}", f.called(), wants_text(content, &f.wants, &f.prices));
     }
     for t in &world.tourneys {
         let far = world.route(&c.place, &t.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
