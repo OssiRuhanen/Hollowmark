@@ -1195,10 +1195,24 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 // Other peoples' markets count: kept off every home, it found no stop in 20 sessions, as the
                 // Pact's and the Library's bare wagons call only at other homes (session 1802).
                 if let Some(prey) = world.creatures[idx].preys.clone() {
-                    let stop = world.factions.get(&prey).and_then(|f| f.wagons.iter().filter(|w| w.heading.as_ref().is_some_and(|h| *h != f.home)).max_by_key(|w| w.purse)).and_then(|w| w.heading.clone());
                     let m = world.creatures[idx].clone();
-                    if !stop.is_some_and(|to| to != place && walk(world, &m, &to)) {
-                        world.creatures[idx].busy_until = tick + 1;
+                    let roads = |to: &String| *to == place || world.route(&place, to, guide(&m)).is_some();
+                    let stop = world.factions.get(&prey).and_then(|f| f.wagons.iter().filter(|w| w.heading.as_ref().is_some_and(|h| *h != f.home && roads(h))).max_by_key(|w| w.purse)).and_then(|w| w.heading.clone());
+                    // With no wagon in reach by road it rides on the prey's folk out at work off any home: the
+                    // Pact's wagons all sailed for Isola Ardente, an island no lance rides to, and the company sat
+                    // below Bloodbriar its 3 days, three times in 20 sessions, and nothing came of it (session 1814).
+                    let homes: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
+                    let out: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.faction == prey && !homes.contains(&&c.place) && !actions::travelling(c) && !actions::senseless(c) && roads(&c.place)).collect();
+                    let field = stop.is_none().then(|| out.iter().map(|c| &c.place).max_by_key(|p| out.iter().filter(|c| c.place == **p).count()).cloned()).flatten();
+                    let folk: Vec<String> = out.iter().filter(|c| c.place == place).map(|c| c.id.clone()).collect();
+                    match stop.or(field) {
+                        Some(to) if to != place && walk(world, &m, &to) => {}
+                        _ => {
+                            world.creatures[idx].busy_until = tick + 1;
+                            if let Some(v) = folk.choose(&mut rng).filter(|_| rng.gen_bool(AMBUSH)) {
+                                fight_wild(world, content, id, v, true, log);
+                            }
+                        }
                     }
                     continue;
                 }
