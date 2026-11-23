@@ -2962,7 +2962,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // order_parts won: deeds 46.6% vs plain 43.0%, failed 8.0% vs 9.4%, idle 11.9% vs 12.0%,
     // with others 32.3% vs 34.4%, 2% longer, 3,088 decisions, session 1801).
     s.push_str(&order_parts(world, content, c));
-    if trying(world, content, c, false, "kin_makers") { s.push_str(&kin_makers(world, content, c)); }
+    // Variant kin_makers (own folk who make the store's lacks) lost: with others 32.2% vs 35.5%,
+    // failed 7.0% vs 7.7%, 3,247 decisions (session 1815); taken out.
+    if trying(world, content, c, false, "wagon_ahead") { s.push_str(&wagon_ahead(world, c)); }
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
     // What each fellow asks is the night's (variant no_asks won: with others 33.1% vs plain 30.9%,
@@ -3046,23 +3048,23 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-/// Day show on trial: at home, which of one's own folk can make what the people's store lacks most.
-/// 5 failures in session 1801 ordered of their own kin from the treasury (Beard and Pete a salve of
-/// Second-hand Mikey, Rufus candles of Alban), told only on failing that kin fill it by depositing.
-fn kin_makers(world: &World, content: &Content, c: &Character) -> String {
-    let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place) else { return String::new() };
-    let mut lack: Vec<(u32, String)> = crate::economy::wants(world, &c.faction).into_iter()
-        .filter_map(|(k, n)| Some((n.checked_sub(f.stockpile.get(&k).copied().unwrap_or(0)).filter(|n| *n > 0)?, k))).collect();
-    lack.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
-    let gathered: BTreeSet<&str> = world.places.values().flat_map(|p| &p.resources).map(|r| r.def.item.as_str()).collect();
-    let lines: Vec<String> = lack.iter().filter(|(_, k)| !gathered.contains(k.as_str())).take(3).filter_map(|(_, k)| {
-        let who: Vec<&str> = world.characters.values().filter(|o| o.alive && o.faction == c.faction)
-            .filter(|o| content.recipes.values().any(|r| r.outputs.contains_key(k) && actions::skill_level(o, &r.skill) >= r.min_skill.max(10)))
-            .map(|o| if o.id == c.id { "you" } else { o.name.as_str() }).take(3).collect();
-        (!who.is_empty()).then(|| format!("{}: {}", content.item_name(k), who.join(", ")))
-    }).collect();
+/// Day show on trial: another people's laden wagon whose road runs through here within 8 hours.
+/// Waylay was chosen 4 times in 20 sessions: a wagon is offered only in the hour it rolls by
+/// where one stands, so no one waits for one (session 1815).
+fn wagon_ahead(world: &World, c: &Character) -> String {
+    let tick = world.tick;
+    let lines: Vec<String> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w)))
+        .filter(|(_, w)| w.heading.is_some() && w.busy_until > tick && (w.purse > 0 || !w.cargo.is_empty() || !w.wares.is_empty() || !w.sent.is_empty()))
+        .filter_map(|(f, w)| {
+            let (n, span) = (w.way.len() as u64, w.busy_until.saturating_sub(w.set_out).max(1));
+            let now = tick.saturating_sub(w.set_out) * n / span;
+            let j = (now + 1..n.saturating_sub(1)).find(|j| w.way[*j as usize] == c.place)?;
+            let at = w.set_out + j * span / n;
+            let goods: u32 = w.cargo.values().chain(w.wares.values()).chain(w.sent.values()).sum();
+            (at <= tick + 8).then(|| format!("{}'s wagon ({} coins, {goods} goods, {} guards) about {:02}:00", f.name, w.purse, w.guards, hour_of(at)))
+        }).take(2).collect();
     if lines.is_empty() { return String::new() }
-    format!("Your own folk make what your store lacks (they fill it by depositing; a treasury order is for other peoples' makers): {}.\n", lines.join("; "))
+    format!("Coming down the road through here, where it may be waylaid: {}.\n", lines.join("; "))
 }
 
 /// Night show on trial: who beside one carries the goods one's goals want. Second-hand Mikey asked

@@ -989,7 +989,14 @@
     "id": "kin_makers",
     "born": 1801,
     "show": ["kin_makers"],
-    "note": "A show (session 1801): the top failure (5) ordered from the treasury of one's own kin (Beard and Handyman Pete a healing salve of Second-hand Mikey, Rufus 13 candles of Alban, Fuocanti 20 of Aurelia), told only on failing that kin fill the store by depositing; the store-order option names what the store lacks but not who at home can make it. One line under NOW, at home: for the store's 3 greatest lacks, up to 3 of one's own folk whose skill makes it. order_parts (one's orders of makers) won and stands for all. Do folk turn to kin who can make the lack, and fail at kin orders less?"
+    "ended": "lost: with others 32.2% vs plain 35.5%, failed 7.0% vs 7.7%, idle 11.8% vs 12.0%, deeds 46.3% vs 45.7%, +0% length, 3,247 decisions; code taken out (session 1815)",
+    "note":"A show (session 1801): the top failure (5) ordered from the treasury of one's own kin (Beard and Handyman Pete a healing salve of Second-hand Mikey, Rufus 13 candles of Alban, Fuocanti 20 of Aurelia), told only on failing that kin fill the store by depositing; the store-order option names what the store lacks but not who at home can make it. One line under NOW, at home: for the store's 3 greatest lacks, up to 3 of one's own folk whose skill makes it. order_parts (one's orders of makers) won and stands for all. Do folk turn to kin who can make the lack, and fail at kin orders less?"
+  },
+  {
+    "id": "wagon_ahead",
+    "born": 1815,
+    "show": ["wagon_ahead"],
+    "note": "A show (session 1815): waylay was chosen 4 times in 20 sessions and wagons were robbed 4 times, as a wagon is offered only in the hour it rolls past where one stands, and nothing says one is coming. One line under NOW: up to 2 laden wagons of other, unallied peoples whose road runs through here within 8 hours, with purse, goods, guards and the hour. kin_makers (own folk who make the store's lacks) lost on with others. Do folk lie in wait and waylay more, and do others guard their wagons?"
   },
   {
     "id": "packs_here",
