@@ -1023,7 +1023,14 @@
     "id": "full_store",
     "born": 1831,
     "show": ["full_store"],
+    "ended": "even: failed 6.1% vs plain 6.4%, idle 11.9% vs 13.0%, deeds 45.8% vs 46.7%, with others 32.5% vs 32.1% (all within 2), +0% length, 3,164 decisions; code taken out (session 1848)",
     "note": "A show (session 1831): the top failure, 14 of 97, gave the sea League's store fish, salt and candles while it stood at 2,148 of 2,060 (Aurelia 7 times), its line saying 'It holds no fish: gather, make or order them for the store'; the bare count '(2148/2060 items)' never said it takes nothing more, and the give option names the store as a target. One line after the store's, at home, only while one's own store is full: nothing more goes in until goods leave, and its greatest pile, to use, sell or build with. wagon_ahead (wagons coming through) ended even. Do folk stop feeding a full store and use or sell its piles?"
+  },
+  {
+    "id": "foe_drops",
+    "born": 1848,
+    "show": ["foe_drops"],
+    "note": "A show (session 1848): a goal's 'you lack' line names where a good is gathered, made, bought or hunted from game, never a fierce beast that leaves it: Adanneon, one thorn-spider silk short of their stealing gloves, was told no source and spent the day at a market they could not afford, while Iven slew three thorn spiders for 2 silk each. After the lack, when a fierce beast's loot holds it: the nearest known place it lurks. full_store (a full store's line) ended even. Do folk go out and fight for what their goals lack, and are such goals finished more?"
   },
   {
     "id": "packs_here",

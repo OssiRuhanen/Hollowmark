@@ -844,6 +844,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     // Jack, Bob and Beard took from the store a codex, beeswax and leather this line said they
                     // lacked, guessing it among "150 other kinds" (4 of 51 failures, session 1844).
                     let _ = write!(line, "; you lack {}{}{}", content.bag_text(&lack), if away { "" } else { " even with your store here" }, actions::where_to_get(world, content, c, first, away));
+                    if trying(world, content, c, false, "foe_drops") { line.push_str(&foe_drops(world, content, c, first)); }
                 }
                 // Session 35: 108 of 158 crafts were flour and bread while Ashford's
                 // stockpile sat on 408 loaves; the hint kept sending bakers for wheat.
@@ -1636,7 +1637,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     for fid in world.factions.iter().filter(|(fid, f)| f.home == c.place && (**fid == c.faction || !world.hideout(fid, &c.place))).map(|(fid, _)| fid) {
         s.push_str(&store_line(world, content, c, fid));
     }
-    if trying(world, content, c, false, "full_store") { s.push_str(&full_store(world, content, c)); }
     s.push_str(&walls_line(world, content, c));
     s.push_str(&actions::untooled_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, true));
@@ -3072,14 +3072,19 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-/// Day show on trial: one's own store at home is full and takes nothing more. 14 of 97 failures in
-/// session 1831 gave the sea League's store (2,148 of 2,060) fish, salt and candles, Aurelia 7 times,
-/// while its line said "It holds no fish: gather, make or order them for the store".
-fn full_store(world: &World, content: &Content, c: &Character) -> String {
-    let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place) else { return String::new() };
-    let (held, cap) = (world.stock_held(&c.faction, content), world.stock_capacity(&c.faction, content));
-    let Some((k, n)) = f.stockpile.iter().max_by_key(|(_, n)| **n).filter(|_| held >= cap) else { return String::new() };
-    format!("Your people's store is full: given or deposited, nothing more goes in (a site at home takes what it wants) until goods leave it; its most is {n} {}, to use, sell or build with.\n", content.item_name(k))
+/// Day show on trial: a good one's goal lacks that only a fierce beast leaves. Adanneon, a third
+/// thorn-spider silk short of their gloves, was told no source and tried to buy a black pearl 4 times,
+/// while Iven slew three thorn spiders for 2 silk each (session 1848): sources name only game.
+fn foe_drops(world: &World, content: &Content, c: &Character, item: &str) -> String {
+    let foes: Vec<&crate::content::WildDef> = content.wild.values().filter(|d| d.aggressive && d.loot.contains_key(item)).collect();
+    if foes.is_empty() { return String::new() }
+    let hours = world.distances(&c.place, &c.id);
+    let near = world.places.iter().filter(|(pid, p)| !p.hidden && world.knows_way(&c.id, pid)).filter_map(|(pid, p)| {
+        let kinds: Vec<&str> = foes.iter().filter(|d| d.haunts.contains(&p.kind)).map(|d| d.name.as_str()).collect();
+        Some((*hours.get(pid)?, &p.name, kinds)).filter(|x| !x.2.is_empty())
+    }).min_by_key(|x| x.0);
+    let Some((h, at, kinds)) = near else { return String::new() };
+    format!("; a slain {} leaves {} ({at}, {h}h)", kinds.join(" or "), content.item_name(item))
 }
 
 /// Night show on trial: who beside one carries the goods one's goals want. Second-hand Mikey asked
