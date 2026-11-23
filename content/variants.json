@@ -946,7 +946,15 @@
     "night": true,
     "born": 1793,
     "note": "A cut (session 1793, night median some 71,250 chars): Bennet's night holds two rolls of what lies far from him, 'Your people's watch posts and troops see' (every folk and minion his people's posts see across the valley, some 1,000 chars) and 'Relics (each adds its renown...)' (who carries which relic, some 700), neither of which his plan or goals touched. no_roll_call (the people and hidden ways) ended even, no_renown_roll won. Does the night plan as well without the far sightings and the relic roll?",
-    "cut": ["Your people's watch posts and troops see", "Relics (each adds"]
+    "cut": ["Your people's watch posts and troops see", "Relics (each adds"],
+    "ended": "even: failed 8.0% vs plain 8.8%, idle 12.6% vs 11.0%, deeds 45.6% vs 45.1%, with others 34.1% vs 33.5% (all within 2), 2% shorter (not 5%), 618 nights, 6,091 decisions (session 1813)"
+  },
+  {
+    "id": "no_council_gloss",
+    "night": true,
+    "born": 1813,
+    "note": "A cut (session 1813, night median some 72,300 chars): every night at home reads two lines on how its council works, 'Your council sets by motion at home...' (each lever written out with examples: produce, trade, route, wagon, spy, war_plan..., some 1,060 chars) and 'Any of you may propose at home, by day, a motion...' (every kind of motion, some 1,050), the same each night, while the day's motion option names its kinds and a failure tells the rule. no_other_councils (others' ballots) and no_far_sightings ended even, no_renown_roll won. Does the night plan motions and the rest as well without the council's how-to?",
+    "cut": ["Your council sets by motion at home", "Any of you may propose at home"]
   },
   {
     "id": "own_rites",
