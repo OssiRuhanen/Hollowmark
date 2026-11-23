@@ -30,7 +30,7 @@
   ],
   "tourneys": [
     { "id": "march_tourney", "chance": 0.05, "purse": [200, 600], "prize": "champions_chaplet",
-      "news": "Heralds ride every road at dawn: a far lord of the marches, bored with peace beyond the hills, proclaims a tourney at {place}, the fairest ground between the valley's homes, from {when}. Whoever comes there in those hours, of any people, awake with a weapon in hand, fights in the lists with blunted arms, no one hurt, against all comers; who holds the field at the close takes his purse of {purse} coins and {prize}, and fame for their people." }
+      "news": "Heralds ride every road at dawn: a far lord of the marches, bored with peace beyond the hills, proclaims a tourney at {place}, its lists pitched below the home's own walls, from {when}. Its own folk and whoever else comes there in those hours, of any people, awake with a weapon in hand, fights in the lists with blunted arms, no one hurt, against all comers; who holds the field at the close takes his purse of {purse} coins and {prize}, and fame for their people." }
   ],
   "fallen": [
     { "id": "march_wounded", "chance": 0.07, "men": [3, 8], "pay": [30, 80], "gives": "lance_bond", "days": 3, "foes": ["reaver", [2, 4]],

@@ -169,7 +169,7 @@ pub struct World {
     /// Merchant fleets lying at a harbour home, buying at wild prices (loot.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fleets: Vec<crate::loot::Fleet>,
-    /// A far lord's tourney proclaimed, its lists where every home is nearest (loot.rs).
+    /// A far lord's tourney proclaimed, its lists at a people's home (loot.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tourneys: Vec<crate::loot::Tourney>,
     /// Wounded of a far skirmish lying in the valley or borne on litters (loot.rs).

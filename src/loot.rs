@@ -221,7 +221,13 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         if !world.tourneys.is_empty() || !rng.gen_bool(d.chance.clamp(0.0, 1.0)) {
             continue;
         }
-        let Some(place) = fair_place(world, &mut rng, 0, false, &[]) else { continue };
+        // At a home, by lot as many folk stand at each, its own armed folk riding and others coming as
+        // guests: at the fairest ground between the homes the heralds waited by empty lists three times
+        // running (Bee-Oaks twice, Split Crag; sessions 1803-1817) while the Pact's armed folk stood 2h
+        // off at their crafts, and the tourneys that drew riders stood at or by a home.
+        let homes: Vec<(String, usize)> = peopled_homes(world).into_iter()
+            .map(|(f, h)| { let n = world.characters.values().filter(|c| c.alive && c.faction == f && c.place == h).count(); (h, n) }).collect();
+        let Ok((place, _)) = homes.choose_weighted(&mut rng, |(_, n)| *n).cloned() else { continue };
         // Noon two days on (the day's 00:00 now): at 06:00 the lists stood among sleepers, two of three empty.
         let at = tick + SIGHTED + 12;
         let purse = between(&mut rng, d.purse);
@@ -234,7 +240,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         // Somewhere near fair to every home, wild things or not: the skirmish was not fought for the valley's sake.
-        let Some(place) = fair_place(world, &mut rng, 12, true, &d.kinds) else { continue };
+        let Some(place) = fair_place(world, &mut rng, 12, &d.kinds) else { continue };
         let (n, pay, until) = (between(&mut rng, d.men), between(&mut rng, d.pay), tick + d.days * 24);
         // The reavers who cut them down hold the field: the Pact drilled "combat and casualty recovery"
         // with litters round its yard for 100 sessions while every real carry was a walk (session 1798).
@@ -299,11 +305,11 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
 }
 
 /// A place where the farthest home is nearest, or within `slack` hours of it: at no home, no
-/// hidden place, and unless `wild`, none where a wild thing lurks (the tourney's lists).
-fn fair_place(world: &World, rng: &mut impl Rng, slack: u64, wild: bool, kinds: &[String]) -> Option<String> {
+/// hidden place (the far skirmish's wounded).
+fn fair_place(world: &World, rng: &mut impl Rng, slack: u64, kinds: &[String]) -> Option<String> {
     let homes = peopled_homes(world);
     let ways: Vec<_> = homes.iter().map(|(f, h)| world.distances(h, f)).collect();
-    let free = |p: &String| !homes.iter().any(|(_, h)| h == p) && !world.places[p].hidden && (wild || !world.creatures.iter().any(|m| m.faction.is_none() && &m.place == p))
+    let free = |p: &String| !homes.iter().any(|(_, h)| h == p) && !world.places[p].hidden
         && (kinds.is_empty() || kinds.contains(&world.places[p].kind));
     let far = |p: &String| ways.iter().map(|w| w.get(p).copied().unwrap_or(u64::MAX)).max().unwrap_or(u64::MAX);
     let best = world.places.keys().filter(|p| free(p)).map(far).min().filter(|h| *h < u64::MAX)?;
