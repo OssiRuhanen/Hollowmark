@@ -20221,6 +20221,9 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", Action::Move { to: b.clone(), carry: Bag::new() }, "", &mut log).is_ok());
         assert!(w.characters["edda"].activity.as_ref().unwrap().label.starts_with("sailing"), "the map draws her ship");
         w.characters.get_mut("edda").unwrap().activity = None;
+        // Bug (mend, Nov 23 2026): setting sail may wear the skiff to a broken one (about 1 in 70), and
+        // with no ship she was no pirate, so this failed the gate at random and stopped the world.
+        w.characters.get_mut("edda").unwrap().inventory.insert("skiff".into(), 1);
         // Edda of Ashford lies in wait at Saltmere for a sea people's wagon from Ashford, no war between them.
         let mut sea = w.factions["ashford"].clone();
         (sea.name, sea.home) = ("Sea Folk".into(), "tidewood".into());
