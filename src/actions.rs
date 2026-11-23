@@ -7303,11 +7303,22 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 format!(" (the smugglers deal no {}{})", rest.keys().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), rest.keys().map(|k| where_to_get(world, content, &c, k, true)).collect::<String>())
             };
             let day = day_of(tick);
-            let items: Bag = content.fit(&c.inventory, &items.into_iter().map(|(k, n)| (k, n.min(d.most))).collect())?;
-            let cost: u32 = items.iter().map(|(k, n)| d.asks(content, k, day) * n).sum();
-            if c.coins < cost {
-                return Err(format!("the black market asks {cost} coins today for {}, real coin only, and {}", content.bag_text(&items), purse_short(world, content, &c, c.coins)));
+            let asked: Bag = content.fit(&c.inventory, &items.into_iter().map(|(k, n)| (k, n.min(d.most))).collect())?;
+            // Adanneon asked 2 iron ingots at 16-48c with 14-59 coins and was turned away 4 times in
+            // session 1812, though one was in his purse's reach: sell what the coins cover.
+            let mut left = c.coins;
+            let items: Bag = asked.iter().filter_map(|(k, n)| {
+                let p = d.asks(content, k, day).max(1);
+                let m = (*n).min(left / p);
+                left -= m * p;
+                (m > 0).then(|| (k.clone(), m))
+            }).collect();
+            let cost = c.coins - left;
+            if items.is_empty() {
+                let full: u32 = asked.iter().map(|(k, n)| d.asks(content, k, day) * n).sum();
+                return Err(format!("the black market asks {full} coins today for {}, real coin only, and {}", content.bag_text(&asked), purse_short(world, content, &c, c.coins)));
             }
+            let rest = if items == asked { rest } else { format!("{rest} (the coin ran out for the rest)") };
             world.characters.get_mut(cid).unwrap().coins -= cost;
             let roll: f32 = rand::thread_rng().r#gen();
             if roll < d.knife {
@@ -7334,7 +7345,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     let names: Vec<String> = items.keys().map(|k| content.item_name(k)).collect();
                     let srcs: String = items.keys().map(|k| where_to_get(world, content, &c, k, true)).collect();
                     let d = &content.caravan;
-                    return Err(format!("the smugglers deal no {}, and the caravan comes to {} on {}{srcs}", names.join(", "), world.place_name(d.place_now(tick)), clock(d.next(tick))));
+                    // With no wagon route the place was empty: "the caravan comes to  on" (session 1812).
+                    let to = match d.place_now(tick) { "" => String::new(), p => format!(" to {}", world.place_name(p)) };
+                    return Err(format!("the smugglers deal no {}, and the caravan comes{to} on {}{srcs}", names.join(", "), clock(d.next(tick))));
                 }
                 return caravan_open(world, content, &c, &here);
             };
