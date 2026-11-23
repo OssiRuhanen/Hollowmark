@@ -3160,6 +3160,15 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     if !c.mind.study.is_empty() && !best.contains(&&c.mind.study) && !crate::actions::marked_down(c, &c.mind.study) {
         best.push(&c.mind.study);
     }
+    // A skill one leads the valley in stands with one's trades: Raivo, axes 84 and sworn to get
+    // "the finest axe in the valley", saw only "axes 7 (84)", and none of the seven axe recipes
+    // (huscarls for a robbed Ashford, the oath axe, the rite on the risen) was made in 14 days (uptake wake 1843).
+    let lead = masters(world, content, c);
+    for k in c.skills.keys().filter(|k| lead.get(k.as_str()).is_some_and(|(o, l)| o.id == c.id && *l >= 40) && !crate::actions::marked_down(c, k)) {
+        if !best.contains(&k) {
+            best.push(k);
+        }
+    }
     let builder = crate::actions::set_aside(content, c, "build").is_none();
     // Costs and needs are for builders, who raise them, and for one's goal: a minstrel read
     // 42 buildings' costs a night only to learn that builders build (session 471).
