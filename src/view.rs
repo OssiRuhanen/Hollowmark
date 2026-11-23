@@ -3282,7 +3282,10 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let finds: Vec<String> = content.items.iter().filter_map(|(_, d)| {
         let f = d.found.as_ref()?;
         let sk = if f.skill.is_empty() { f.with.iter().find_map(|w| gathers.get(w.as_str()).copied())? } else { f.skill.as_str() };
-        best.iter().any(|b| b.as_str() == sk).then(|| format!("{} ({sk} {}, gathering {})", d.name, f.min_skill, f.with.join(" or ")))
+        // The chalice under the pearl beds asks a diving bell carried; the line never said so,
+        // and ~110 pearl gathers in 20 sessions turned up none (session 1823).
+        let tool = if f.tool.is_empty() { String::new() } else { format!(", a {} carried", content.item_name(&f.tool)) };
+        best.iter().any(|b| b.as_str() == sk).then(|| format!("{} ({sk} {}, gathering {}{tool})", d.name, f.min_skill, f.with.join(" or ")))
     }).collect();
     if !finds.is_empty() {
         let _ = writeln!(s, "Rare finds of your gathering, now and then past the level: {}.", finds.join("; "));
