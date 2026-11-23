@@ -2405,7 +2405,8 @@ impl Content {
         } else if i.burns {
             format!(" (+{} strength, breaks half the fights; a raid with it counts the walls once fewer)", i.power)
         } else if i.hallows && i.power > 0 {
-            format!(" (+{} strength; silver, carried, skeletons and the other dead hit you less often and you hit them harder, spending nothing; a fight may wear it out)", i.power)
+            // Never said it guards a crossing, so the League spent salt and coral each voyage (session 1827).
+            format!(" (+{} strength; silver, carried, turns back the drowned under your ship on every crossing, and skeletons and the other dead hit you less often and you hit them harder, spending nothing; a fight may wear it out)", i.power)
         } else if i.blesses {
             format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed, spending nothing; a fight may wear it out)", i.power)
         } else if i.delves > 0 {

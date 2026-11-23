@@ -3236,7 +3236,10 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         // the Brotherhood's war 15 only Corvin was shown the lance-sergeant, while Rufus (blades 72),
         // Alban, Adanneon and Seraphine (51-55) never were; none sworn in 63 sessions (uptake wake 1727).
         let in_hand = opened && r.min_skill <= crate::actions::skill_level(c, &r.skill);
-        if !in_hand && !best.contains(&&r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) && !r.outputs.keys().any(|k| wanted.contains(&k)) {
+        // A people deep on a path (20+) hears its recipes within hand by name: the sea League (rank 23)
+        // has no mariner, so none of its sailors at seafaring 18-24 was shown the drowned-ward (uptake wake 1827).
+        let deep = r.min_skill <= crate::actions::skill_level(c, &r.skill) && content.path_of(&r.skill).is_some_and(|p| world.path_rank(content, &c.faction, p) >= 20);
+        if !in_hand && !deep &&!best.contains(&&r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) && !r.outputs.keys().any(|k| wanted.contains(&k)) {
             other.entry(r.skill.as_str()).or_default().push(rid);
             continue;
         }
