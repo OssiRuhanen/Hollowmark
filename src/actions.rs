@@ -18923,6 +18923,9 @@ mod tests {
         let q = w.places.get_mut("quarry").unwrap();
         (q.hidden, q.known) = (true, vec![]);
         q.buildings.push(Building { id: 995, kind: "watch_post".into(), faction: Some(b.clone()), ..Default::default() });
+        // Flake (gate, Nov 23 2026): Ashford's 40 coins paid the web only two days; found out twice
+        // (1.65% each), it sank below eyes for good and the test failed about once in 3,600 runs.
+        w.factions.get_mut(&a).unwrap().treasury = 20 * crate::spy::COST;
         for _ in 0..20 {
             w.spies.insert(format!("{a}>{b}"), (crate::spy::EYES, true));
             crate::spy::dawn(&mut w, &mut log);
