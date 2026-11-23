@@ -1663,6 +1663,10 @@ pub struct Character {
     /// only what it earns (the user, Nov 17 2026: a spy in a people's home saw everything at once).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub trust: BTreeMap<String, f32>,
+    /// The day one last dealt with each other people (a trade, gift, order, credit repaid, an hour at
+    /// their home unmasked): standing above KNOWN fades each dawn without it (World::fade_standing).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dealt: BTreeMap<String, u64>,
     /// Who has bought them as their eyes among their own people, and until when (actions::Bribe).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_pay: Option<(String, u64)>,
@@ -1896,6 +1900,7 @@ impl Character {
             trail: vec![],
             intel: vec![],
             trust: BTreeMap::new(),
+            dealt: BTreeMap::new(),
             in_pay: None,
             grudges: vec![],
         }
@@ -2347,6 +2352,8 @@ pub const INNER: f32 = 60.0;
 /// How long a bribe buys one's eyes among another people.
 pub const PAID_HOURS: u64 = 336;
 pub const COVER: f32 = 0.02;
+/// What standing above KNOWN loses a dawn without dealings (World::fade_standing).
+pub const FADE: f32 = 3.0;
 /// Below this health one is truly hurt: a litter bears and mends only them. The Pact carried whole
 /// comrades in circles as "rescues" ("Jaquki ... borne on Jack's casualty litter (health 98 to 100)",
 /// session 1786) while Garrick lay at 64 and Stellari at 68 unhelped.
@@ -3733,9 +3740,43 @@ impl World {
         }
         let (fa, fb) = (x.faction.clone(), y.faction.clone());
         for (id, f) in [(a, fb), (b, fa)] {
-            let t = self.characters.get_mut(id).unwrap().trust.entry(f).or_default();
-            *t = (*t + by).min(100.0);
+            self.keep_standing(id, &f, by);
         }
+    }
+
+    /// `cid` dealt with people `fid` unmasked: standing rises `by` and does not fade this dawn.
+    pub fn keep_standing(&mut self, cid: &str, fid: &str, by: f32) {
+        let tick = self.tick;
+        let Some(c) = self.characters.get_mut(cid) else { return };
+        let t = c.trust.entry(fid.to_string()).or_default();
+        *t = (*t + by).min(100.0);
+        c.dealt.insert(fid.to_string(), tick);
+    }
+
+    /// Each dawn standing above KNOWN falls FADE among each people one had no dealings with since the
+    /// last: standing only rose, and in 50 sessions every people's inner circle filled with those who
+    /// once traded there (the Pact's top six from 35-57 to 99-100, sessions 1740-1790), so the spy's
+    /// gate stood open and no one bought a bribe. Returns the points faded and the standings kept.
+    pub fn fade_standing(&mut self) -> (f32, u32) {
+        let tick = self.tick;
+        let (mut faded, mut kept) = (0.0, 0);
+        for c in self.characters.values_mut().filter(|c| c.alive) {
+            for (f, t) in c.trust.iter_mut().filter(|(_, t)| **t > KNOWN) {
+                if c.dealt.get(f).is_some_and(|d| tick < d + 24) {
+                    kept += 1;
+                } else {
+                    let to = (*t - FADE).max(KNOWN);
+                    faded += *t - to;
+                    *t = to;
+                }
+            }
+        }
+        (faded, kept)
+    }
+
+    /// Days since `cid` last dealt with people `fid`, if they ever did since standing began to fade.
+    pub fn since_dealt(&self, cid: &str, fid: &str) -> Option<u64> {
+        self.characters.get(cid)?.dealt.get(fid).map(|d| self.tick.saturating_sub(*d) / 24)
     }
 
     /// Caught at work against people `fid` with one's own face: their trust is gone.

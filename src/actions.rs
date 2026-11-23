@@ -6249,6 +6249,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     // Dealings across peoples build trust between them (a spy's way in).
     match &a {
         Action::Give { to, .. } if world.characters.contains_key(to) => world.befriend(cid, to, 2.0),
+        // A gift to another people's store keeps one's standing there from fading (World::fade_standing).
+        Action::Give { to, .. } if world.factions.contains_key(to) && world.characters[cid].faction != *to && world.guise(&world.characters[cid]).is_none() => world.keep_standing(cid, to, 0.0),
         Action::Buy { from, .. } if !from.is_empty() => {
             let from = find_char(world, from);
             world.befriend(cid, &from, 1.0)
@@ -11308,12 +11310,10 @@ fn repay_credit(world: &mut World, content: &Content, cid: &str, fid: &str, item
     k.status = Deal::Fulfilled;
     let id = k.id;
     world.contracts.retain(|k| k.id != id);
-    let c = world.characters.get_mut(cid).unwrap();
-    c.reputation += if late { 4 } else { 1 };
+    world.characters.get_mut(cid).unwrap().reputation += if late { 4 } else { 1 };
     // Paid on time, their word is worth more among them; late, the standing it burned stays gone.
     if !late {
-        let t = c.trust.entry(fid.to_string()).or_default();
-        *t = (*t + 5.0).min(100.0);
+        world.keep_standing(cid, fid, 5.0);
     }
     let how = if late { "late, and makes good the broken word" } else { "in full, and stands higher among them" };
     log.push_data(tick, "debt_paid", None, &[cid], format!("{} repays their credit with {} {how}.", world.char_name(cid), world.people_name(fid)), json!({"news_for": fid, "credit": true}));
@@ -17949,6 +17949,25 @@ mod tests {
         assert_eq!(w.masked(&kin, &e).unwrap().name, STRANGER);
         let other = w.characters.values().find(|o| o.faction != host && o.id != "edda").unwrap().clone();
         assert_eq!(w.masked(&other, &e).unwrap().name, kin.name);
+    }
+
+    // Rule (fading standing, trial Nov 23 2026): standing above known falls each dawn without dealings,
+    // never below known; a dealing that day keeps it.
+    #[test]
+    fn standing_fades_without_dealings_but_not_below_known() {
+        let (mut w, _) = world();
+        let fid = w.characters["edda"].faction.clone();
+        let host = w.factions.keys().find(|k| **k != fid).unwrap().clone();
+        w.characters.get_mut("edda").unwrap().trust.insert(host.clone(), 70.0);
+        w.fade_standing();
+        assert_eq!(w.characters["edda"].trust[&host], 70.0 - crate::state::FADE);
+        w.keep_standing("edda", &host, 0.0);
+        w.tick += 23;
+        assert_eq!(w.fade_standing().1, 1, "dealt with since the last dawn: kept");
+        w.tick += 1;
+        w.characters.get_mut("edda").unwrap().trust.insert(host.clone(), 11.0);
+        w.fade_standing();
+        assert_eq!(w.characters["edda"].trust[&host], crate::state::KNOWN, "a face once known stays known");
     }
 
     // Rule (store credit, Nov 22 2026): one of a people's inner circle draws on their store on their word
