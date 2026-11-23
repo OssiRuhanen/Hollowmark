@@ -5316,6 +5316,22 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
 /// (session 888: 2 offers failed), a bag wrapped as {"items":{"beeswax":1}} or one good as
 /// {"item":"wood","count":5} (sessions 880-891: Ilyra's, Mara's, Beard's and Mikey's offers failed).
 fn one_bag(val: &Value) -> Value {
+    // Goods named in a list, ["1 Bob's masterwork sea-silk cutpurse gloves", "quiver of wyrm-scale quarrels"], or
+    // ticked off, {"28 bread": true, "2 water": ""}: 5 pickups of slain Bob's and others' goods failed as "could not
+    // understand the arguments" in sessions 1819-1828. A count leading the name is its number, else one.
+    let counted = |name: &str, n: Option<u64>| match name.trim().split_once(' ').and_then(|(k, rest)| Some((k.parse::<u64>().ok()?, rest))) {
+        Some((k, rest)) => (rest.trim().to_string(), Value::from(n.unwrap_or(k))),
+        None => (name.trim().to_string(), Value::from(n.unwrap_or(1))),
+    };
+    if let Some(list) = val.as_array().filter(|l| !l.is_empty() && l.iter().all(Value::is_string)) {
+        return Value::Object(list.iter().filter_map(Value::as_str).map(|s| counted(s, None)).collect());
+    }
+    if let Some(o) = val.as_object().filter(|o| o.values().any(|n| n.is_boolean() || n.is_string())) {
+        return Value::Object(o.iter().filter(|(_, n)| n.as_bool() != Some(false)).map(|(k, n)| match n {
+            Value::Bool(_) | Value::String(_) => counted(k, n.as_str().and_then(|s| s.trim().split(|ch: char| !ch.is_ascii_digit()).next()?.parse().ok())),
+            _ => (k.clone(), n.clone()),
+        }).collect());
+    }
     let Some(list) = val.as_array().cloned().or_else(|| val.is_object().then(|| vec![val.clone()])) else { return val.clone() };
     if !list.iter().all(Value::is_object) {
         return val.clone();
@@ -24705,6 +24721,12 @@ mod tests {
         let withdraw = Choice { label: String::new(), template: json!({"verb":"withdraw","items":{}}), args: "" };
         let Ok(Action::Withdraw { items }) = resolve(&withdraw, &json!({"items":{},"coins":"41"})) else { panic!() };
         assert_eq!(items[COINS], 41);
+        // Sessions 1819-1828: pickups of the slain's goods as a list of names or {"28 bread": true}.
+        let pickup = Choice { label: String::new(), template: json!({"verb":"pickup","items":{}}), args: "" };
+        let Ok(Action::Pickup { items }) = resolve(&pickup, &json!({"items":["1 Bob's gloves","quiver"]})) else { panic!() };
+        assert_eq!((items["Bob's gloves"], items["quiver"]), (1, 1));
+        let Ok(Action::Pickup { items }) = resolve(&pickup, &json!({"items":{"28 bread":true,"2 water":""}})) else { panic!() };
+        assert_eq!((items["bread"], items["water"]), (28, 2));
         // Session 888: Jaquki's and Seraphine's offers sent goods as a list of bags.
         let offer = Choice { label: String::new(), template: json!({"verb":"offer","to":"","give":{},"want":{}}), args: "" };
         let Ok(Action::Offer { give, .. }) = resolve(&offer, &json!({"to":"ilyra","give":[{"coins":30},{"sword":1}],"want":[{"iron hoops":2}]})) else { panic!() };
