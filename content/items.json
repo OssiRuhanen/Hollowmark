@@ -155,6 +155,7 @@
   "toll_token": {"name": "Vel's bone toll-token", "kind": "material", "value": 16, "passes_hold": true, "pass_of": "vel"},
   "charter": {"name": "sealed charter", "kind": "material", "value": 300, "treasure": true},
   "lance_bond": {"name": "lance's bond", "kind": "material", "value": 60},
+  "rowers_oath": {"name": "freed rower's oath", "kind": "material", "value": 30},
   "warrant": {"name": "forged bailiff's warrant", "kind": "material", "value": 30, "excuses": true},
   "bill_of_exchange": {"name": "forged bill of exchange", "kind": "material", "value": 12, "weight": 0, "false_coin": true, "face": 50},
   "fever_ward": {"name": "fever ward", "kind": "material", "value": 18, "wards_fever": true},

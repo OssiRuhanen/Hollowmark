@@ -47,7 +47,11 @@
     { "id": "robbed_pilgrims", "chance": 0.05, "men": [2, 5], "pay": [15, 35], "gives": "old_relic", "days": 3, "foes": ["bandit", [2, 4]],
       "called": "the robbed pilgrims", "kinds": ["abbey", "altar", "grave", "barrow", "queensbarrow", "necropolis", "crossroads", "ford"],
       "news": "Bells on the wind at dawn: a band of pilgrims from over the hills, walking the valley's holy roads with the bones of their saint, were set on in the night by footpads, and {n} of them lie beaten at {place}, where the {foes} bandits still rifle their scrips: no one lifts a pilgrim there while one of them stands. The pilgrims will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the pilgrims' alms and {gives} from the saint they carried: carried, it steadies its bearer's arm in a fight, a cathedral and a saint's shrine are raised over such bones, and the pilgrim ships pay dearly for one.",
-      "gone": "The last of the robbed pilgrims at {place} die on the holy road, unborne, and their saint's bones are scattered in the ditch." }
+      "gone": "The last of the robbed pilgrims at {place} die on the holy road, unborne, and their saint's bones are scattered in the ditch." },
+    { "id": "runaway_rowers", "chance": 0.05, "men": [3, 6], "pay": [10, 25], "gives": "rowers_oath", "days": 3, "foes": ["slaver", [2, 3]],
+      "called": "the runaway galley-rowers", "kinds": ["coast", "strand", "reef", "isle", "wreck", "lake", "lowwater"],
+      "news": "Chains on the shingle at dawn: the rowers of a far slaver's galley rose in the night, broke their oars and swam for land, and {n} of them lie spent and lashed at {place}, where the {foes} slavers who rowed after them stand over them with whips and fetters to drag them back aboard: no one lifts a rower there while one of them stands. The rowers will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins cut from the overseer's belt and {gives}: sworn at an inn, a free man pulls an oar, a net or a pick for the one who carried him.",
+      "gone": "The last of the runaway rowers at {place} are dragged back to the galley in chains, unborne, and her oars beat out to sea." }
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
