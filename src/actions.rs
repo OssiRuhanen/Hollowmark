@@ -5802,15 +5802,19 @@ fn own_works(world: &World, content: &Content, cid: &str, a: Action) -> Action {
         let of = |w: &str| w.split_once('@').is_some_and(|(b, _)| if name.is_some() { content.items.get(w).map(|d| d.name.as_str()) == name } else { b == k });
         have.iter().filter(|(w, _)| of(w)).map(|(w, m)| (w.clone(), *m)).collect()
     };
+    // What one carries comes first: Mikey's treatise in his pack read as the store's two of its name
+    // (shut to him for theft), and his cries, stall, sales and gifts of it failed 13 times (session 1832).
+    let carried = |w: &str| c.inventory.contains_key(w);
     let from = |b: Bag, have: &Bag| -> Bag {
         let mut out = Bag::new();
         for (k, n) in b {
-            if have.get(&k).copied().unwrap_or(0) >= n {
-                bag_add(&mut out, &k, n);
-                continue;
+            let mut held = twins(&k, have);
+            if !held.iter().any(|(w, _)| *w == k) {
+                held.extend(have.get(&k).map(|m| (k.clone(), *m)));
             }
+            held.sort_by_key(|(w, _)| (!carried(w), *w != k));
             let mut rest = n;
-            for (w, m) in twins(&k, have) {
+            for (w, m) in held {
                 let m = m.min(rest);
                 bag_add(&mut out, &w, m);
                 rest -= m;
@@ -5827,8 +5831,12 @@ fn own_works(world: &World, content: &Content, cid: &str, a: Action) -> Action {
     let priced = |b: Bag| -> Bag {
         let mut out = Bag::new();
         for (k, p) in b {
-            let held = twins(&k, &have);
-            if held.is_empty() || have.contains_key(&k) {
+            let mut held = twins(&k, &have);
+            let carry = carried(&k) || held.iter().any(|(w, _)| carried(w));
+            if carry {
+                held.retain(|(w, _)| carried(w));
+            }
+            if held.is_empty() || have.contains_key(&k) && (carried(&k) || !carry) {
                 out.insert(k, p);
             }
             out.extend(held.into_iter().map(|(w, _)| (w, p)));
@@ -25429,8 +25437,15 @@ mod tests {
         // Bug (session 1724): Pete's take of his shield off his own stall failed 8 times, read as the first twin.
         let place = w.characters["edda"].place.clone();
         w.stalls.insert("edda".into(), crate::state::Stall { place, name: String::new(), goods: Bag::from([(twins[2].clone(), 1)]), prices: Bag::new(), till: 0 });
-        let Action::Stall { take, .. } = own_works(&w, &c, "edda", normalize(&w, &c, Action::Stall { put: Bag::new(), prices: Bag::new(), take: Bag::from([(name, 1)]), name: String::new() })) else { panic!() };
+        let Action::Stall { take, .. } = own_works(&w, &c, "edda", normalize(&w, &c, Action::Stall { put: Bag::new(), prices: Bag::new(), take: Bag::from([(name.clone(), 1)]), name: String::new() })) else { panic!() };
         assert_eq!(take, Bag::from([(twins[2].clone(), 1)]));
+        // Bug (session 1832): Mikey's treatise in his pack read as the store's of its name; what one carries comes first.
+        let first = find_item(&c, &name);
+        let other = twins.iter().find(|t| **t != first).unwrap().clone();
+        w.stalls.get_mut("edda").unwrap().goods = Bag::from([(first, 1)]);
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([(other.clone(), 1)]);
+        let Action::Sell { items } = own_works(&w, &c, "edda", normalize(&w, &c, Action::Sell { items: Bag::from([(name.clone(), 1)]) })) else { panic!() };
+        assert_eq!(items, Bag::from([(other, 1)]));
         // Bug (the same hunt): ammo is spent, yet Nick's edge wax came out as 26 works no drill took.
         let ammo = c.items.iter().find(|(_, d)| d.kind == "ammo").unwrap().0.clone();
         let (rid, _) = c.recipes.iter().find(|(_, r)| r.outputs.contains_key(&ammo)).unwrap();
