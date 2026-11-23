@@ -903,7 +903,14 @@
     "id": "sell_the_sword",
     "born": 1810,
     "note": "Free (session 1810): the far lord's tourneys drew 1-2 riders each in 20 sessions (Raivo alone took 421 coins at Ashford, Ted 376 against one), the Free Company's lances lay for bare wagons, no people is at war, and fighters spend days mending, gathering and baking. plunder (a store is a prize) lost and dark_and_day lost; this one names paid fights, not raids. Does a day told that arms earn coin without a war fight more, guard wagons and ride in the lists, and do more with others?",
-    "system": "Arms earn without a war: a fighter can ride in a lord's lists, guard a wagon, hunt a beast for its spoils or take a price set on a head."
+    "system": "Arms earn without a war: a fighter can ride in a lord's lists, guard a wagon, hunt a beast for its spoils or take a price set on a head.",
+    "ended": "even: failed 6.8% vs plain 6.5%, idle 12.3% vs 12.7%, deeds 44.1% vs 44.8%, with others 34.1% vs 34.0%, +0% longer, 3,086 decisions (session 1824); fighters told arms earn did no more than plain"
+  },
+  {
+    "id": "answer_wrongs",
+    "born": 1824,
+    "note": "Free (session 1824): Bob was fallen on 8 times for Beard's blood and slain, and 6 of the Pact now hold Pete's blood, yet in 20 sessions bounty was chosen 0 times, relent 0, and call_out 3 this session against 33 angers (4 called out within 2 days); grudges run on as bare assaults by the one who holds them. sell_the_sword (paid fights) ended even. Does a day told the other ways a wrong is answered set prices on heads, call out and take back by stealth, and do more with others?",
+    "system": "A wrong done you has more answers than your own blade: call the wrongdoer out, set a price on their head for others to take, or take back what they owe by stealth."
   },
   {
     "id": "no_here",

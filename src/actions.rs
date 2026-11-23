@@ -8587,18 +8587,29 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // A shortened name means the one thing on the ground that bears it: {"hive_frame": 48}
             // for 48 Mara's branded hive frames failed 9 times in session 504. Punctuation does not
             // count: "Rowena's tally board" failed 6 times on Rowena's tally board (session 513).
+            // Two masterworks of one maker share a name ("Nick the Neck's masterwork riveted
+            // brigandine" was brigandine@580 and @610): the ask is spread over all so named, as Bob's
+            // dropped pieces failed 7 pickups in session 1824 as "not on the ground".
             let bare = |s: &str| s.to_lowercase().chars().filter(|ch| ch.is_alphanumeric()).collect::<String>();
-            let want: Bag = want
-                .into_iter()
-                .map(|(k, v)| {
-                    let short = bare(&content.item_name(&k));
-                    let mut m = ground.keys().filter(|g| bare(&content.item_name(g)).contains(&short));
-                    match (ground.contains_key(&k), m.next(), m.next()) {
-                        (false, Some(g), None) => (g.clone(), v),
-                        _ => (k, v),
+            let mut spread = Bag::new();
+            for (k, v) in want {
+                let short = bare(&content.item_name(&k));
+                let m: Vec<&String> = ground.keys().filter(|g| bare(&content.item_name(g)).contains(&short)).collect();
+                let same = m.iter().all(|g| content.item_name(g) == content.item_name(m[0]));
+                if ground.contains_key(&k) || m.is_empty() || (m.len() > 1 && !same) {
+                    *spread.entry(k).or_insert(0) += v;
+                    continue;
+                }
+                let mut left = v;
+                for g in m {
+                    let n = if v == 0 { 0 } else { left.min(ground[g]) };
+                    if v == 0 || n > 0 {
+                        *spread.entry(g.clone()).or_insert(0) += n;
                     }
-                })
-                .collect();
+                    left -= n;
+                }
+            }
+            let want = spread;
             let mut got = Bag::new();
             let mut room = content.room(&c.inventory);
             // A count of 0 means all there is: Garrick, starving, asked {"cooked fish": 0, "wheat": 0},
