@@ -5458,9 +5458,12 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
     }
     // One's own anywhere may be managed: Nick's {"building":"training_yard"} failed away from Bloodbriar (session 807).
     let own = world.places.values().flat_map(|p| &p.buildings).find(|b| choice.template["verb"] == "manage" && b.owner.as_deref() == Some(c.id.as_str()) && kind(&b.kind));
+    // To upgrade, one that can still rise comes first: Garrick and Vaelith each named "bat roost" and got
+    // their own at the top level (3), while Iven's at level 1 beside them was the one offered (session 1836).
+    let topped = |b: &Building| choice.template["verb"] == "upgrade" && content.buildings.get(&b.kind).is_some_and(|d| b.level >= d.top_level());
     let pick = own.into_iter().chain(world.places[&c.place].buildings.iter())
         .filter(|b| kind(&b.kind))
-        .min_by_key(|b| (b.owner.as_deref() != Some(c.id.as_str()), b.faction.as_deref() != Some(c.faction.as_str()), b.level));
+        .min_by_key(|b| (topped(b), b.owner.as_deref() != Some(c.id.as_str()), b.faction.as_deref() != Some(c.faction.as_str()), b.level));
     if let Some(b) = pick {
         args["building"] = Value::from(b.id);
     }
