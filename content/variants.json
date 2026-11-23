@@ -985,11 +985,22 @@
   {
     "id": "bare_store",
     "born": 1811,
+    "ended": "even: failed 7.4% vs plain 6.3%, idle 12.4% vs 12.7%, deeds 45.3% vs 44.8%, with others 32.9% vs 34.5% (all within 2), 1% shorter (not 5%), 3,114 decisions (session 1825); the store's glosses neither help nor hurt",
     "note": "A cut (session 1811, day median 13,022 chars, WHAT YOU CAN DO NOW 7,216): everyone at home reads the people's store glossed three times over: the treasury 'which pays for goods any of you at home order for the store', the deposit option 'any goods you carry; coins go to your own chest', and the store order 'board here, or a maker of another people; one open each', which the night's rules and a failure tell. bare_oaths (the troops' glosses) ended even, no shorter, as few saw it; this one is read by all at home. Does the day deposit, withdraw and order for the store as often with the bare numbers?",
     "replace": [
       [", which pays for goods any of you at home order for the store (up to ", " ("],
       [" (any goods you carry; coins go to your own chest, give them to ", " (coins: give them to "],
       ["; board here, or a maker of another people; one open each)", ")"]
+    ]
+  },
+  {
+    "id": "bare_glut",
+    "born": 1825,
+    "note": "A cut (session 1825, day median 13,456 chars): a goal's line for a good already piled ('you and the League stockpile already hold 190 plank - more is waste: sell the surplus on your stall, to the caravan or to other folk, make it into build_cog (...), build_galley (...), or turn to other work') stood in 59 of 777 prompts, the selling advice and 'turn to other work' the same each time, while the stall, caravan and market options name where it sells. bare_store (the store's glosses) ended even. Does the day sell and use its gluts as well with only 'more is waste' and what it could be made into?",
+    "replace": [
+      [" - more is waste: sell the surplus on your stall, to the caravan or to other folk, make it into ", " - more is waste; make it into "],
+      [" - more is waste: sell the surplus on your stall, to the caravan or to other folk", " - more is waste"],
+      [", or turn to other work", ""]
     ]
   },
   {
