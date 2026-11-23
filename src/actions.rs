@@ -6720,6 +6720,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // naming the goods crafts a recipe that makes them, one that can be made here first.
             // Bennet crafted "brew_healing_salve" six times, a deed and the goods' name, and brew_salve
             // the hour after each (session 852): an id ending in the goods' name names them too.
+            // Seraphine Vex crafted "archery" twice beside an offered drill_archery (session 1840), and
+            // thieves "stealing", "steal", "stealth", "blades" some 60 times: a skill's name drills it.
+            let bare = recipe.strip_prefix("craft_").unwrap_or(&recipe);
+            let recipe = [bare.to_string(), format!("drill_{bare}"), format!("drill_{bare}s"), format!("drill_{bare}ing")].into_iter()
+                .find(|k| content.recipes.contains_key(k)).unwrap_or(recipe);
             let slug = |i: &crate::content::ItemDef| i.name.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), "_");
             let named = |k: &String, i: &crate::content::ItemDef| *k == recipe || i.name.replace(' ', "_") == recipe || recipe.ends_with(&format!("_{}", slug(i))) || slug(i) == recipe;
             let recipe = match content.items.iter().filter(|(k, i)| !content.recipes.contains_key(&recipe) && named(k, i)).max_by_key(|(_, i)| slug(i).len()) {
