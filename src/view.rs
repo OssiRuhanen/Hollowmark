@@ -538,9 +538,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
 /// The recipe a maker would make an ordered good by, and its inputs `have` does not cover. Beard
 /// ordered a heartwood plough of Will (farming 95) four times in session 1692, raising 500 to 2,000
 /// coins, while Will lacked its damask steel and sturgeon glue and was told only "make it".
-pub fn order_lack(content: &Content, maker: &Character, item: &str, have: &Bag) -> Option<(String, String)> {
-    let (id, r) = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(item) && r.creature.is_none() && skill_level(maker, &r.skill) >= r.min_skill && (r.species.is_empty() || r.species.contains(&maker.species)) && (r.factions.is_empty() || r.factions.contains(&maker.faction))).max_by_key(|(_, r)| r.min_skill)?;
-    let lack: Vec<String> = r.inputs.iter().filter(|(k, n)| *k != COINS && have.get(*k).copied().unwrap_or(0) < **n).map(|(k, n)| format!("{} {}", n - have.get(k).copied().unwrap_or(0).min(*n), content.item_name(k))).collect();
+/// The recipe is the one the maker lacks least for, the plainest first: the hardest was taken, and
+/// in session 1884 Adanneon was sent for 24 stockfish to make plank by land_ballast (a quay at sea
+/// rank 20 his people lack), smiths to melt swords for iron ingots, Rufus to bear fat for a salve.
+pub fn order_lack(world: &World, content: &Content, maker: &Character, item: &str, have: &Bag) -> Option<(String, String)> {
+    let lack = |r: &crate::content::RecipeDef| -> Vec<String> { r.inputs.iter().filter(|(k, n)| *k != COINS && have.get(*k).copied().unwrap_or(0) < **n).map(|(k, n)| format!("{} {}", n - have.get(k).copied().unwrap_or(0).min(*n), content.item_name(k))).collect() };
+    let (id, lack) = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(item) && r.creature.is_none() && skill_level(maker, &r.skill) >= r.min_skill && (r.species.is_empty() || r.species.contains(&maker.species)) && (r.factions.is_empty() || r.factions.contains(&maker.faction))
+        && actions::path_short(world, content, &maker.faction, content.path_of(&r.skill), r.path_rank).is_none())
+        .map(|(id, r)| (id, lack(r), r.min_skill)).min_by_key(|(_, l, m)| (l.len(), *m)).map(|(id, l, _)| (id, l))?;
     (!lack.is_empty()).then(|| (id.clone(), lack.join(", ")))
 }
 
@@ -2206,7 +2211,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
                     crate::state::bag_add(&mut bag, k, *v);
                 }
             }
-            let how = match order_lack(content, c, &o.item, &bag) {
+            let how = match order_lack(world, content, c, &o.item, &bag) {
                 _ if !have.is_empty() => format!("no need to make it: {}", have.join("; ")),
                 Some((rid, lack)) => format!("you are its maker: make it by {rid}, for which you lack {lack} (buy or order them; its pay covers them)"),
                 None => "you are its maker: make it".to_string(),
@@ -3096,7 +3101,7 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     let os: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.store.is_empty() && !o.ready).filter_map(|o| {
         let m = world.characters.get(&o.maker)?;
         let till = if world.tick < o.tick + 24 { format!(", fixed till {} unless raised", clock(o.tick + 24)) } else { String::new() };
-        let takes = order_lack(content, m, &o.item, &Bag::new()).map_or(String::new(), |(rid, all)| format!("; {rid} takes {all}, and pay buys none of it"));
+        let takes = order_lack(world, content, m, &o.item, &Bag::new()).map_or(String::new(), |(rid, all)| format!("; {rid} takes {all}, and pay buys none of it"));
         Some(format!("{} {} of {} at {}c{till}{takes}", o.count, content.item_name(&o.item), m.name, o.pay))
     }).collect();
     if os.is_empty() { return String::new() }

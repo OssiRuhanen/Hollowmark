@@ -7942,7 +7942,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     // name what the recipe wants beyond the maker's people's store, if it is one's own.
                     if let Some(m) = world.characters.get(&o.maker) {
                         let store = world.factions.get(&m.faction).filter(|_| m.faction == c.faction).map(|f| f.stockpile.clone()).unwrap_or_default();
-                        if let Some((rid, lack)) = crate::view::order_lack(content, m, &item, &store) {
+                        if let Some((rid, lack)) = crate::view::order_lack(world, content, m, &item, &store) {
                             let ours = if store.is_empty() { "" } else { " beyond your people's store" };
                             ways = format!("; {} makes it by {rid}, which wants {lack}{ours}: bring or buy them those, as more pay makes nothing{ways}", m.name);
                         }
@@ -20188,8 +20188,10 @@ mod tests {
         assert!(e.contains("has stood with"), "{e}");
         // Session 1692: Beard raised Will's plough order to 2,000 coins, told only to order it of Will; the
         // refusal names the recipe the maker lacks parts for, not the maker it already stands with.
-        let (rid, _) = crate::view::order_lack(&c, &w.characters["brann"], "sword", &Bag::new()).expect("brann makes swords");
+        let (rid, _) = crate::view::order_lack(&w, &c, &w.characters["brann"], "sword", &Bag::new()).expect("brann makes swords");
         assert!(e.contains(&format!("makes it by {rid}")) && !e.contains("[brann]"), "{e}");
+        // Session 1884: the hardest recipe was named, smiths sent to melt swords for iron ingots.
+        assert_eq!(crate::view::order_lack(&w, &c, &w.characters["brann"], "iron_ingot", &Bag::new()).unwrap().0, "smelt_iron");
         // Session 1683: Vittoria re-posted her biscuits ~20 times from one board to the next; it stands from elsewhere too.
         let far = w.places.keys().find(|p| **p != w.characters["edda"].place).unwrap().clone();
         w.characters.get_mut("edda").unwrap().place = far;
