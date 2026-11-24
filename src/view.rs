@@ -689,16 +689,18 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
             let _ = writeln!(out, "  - {}: done, your people's #{} stands here; {why}. This goal is met, turn to the next.", def.name, x.id);
             return true;
         }
-        let cost = World::upgrade_cost(content, def, x.level);
+        let top = world.top_paths(content, &c.faction);
+        let cost = World::priced(content, def, x.level, &top);
+        let x2 = World::off_note(def, &top);
         let missing = bag_missing(usable, &cost);
         // Velora, a minstrel told to upgrade her physic garden, crafted "upgrade_physic_garden" 24 times
         // in sessions 800-806: the upgrade is a builder's, and a builder's she must bring to it.
         if let Some(why) = actions::set_aside(content, c, "upgrade") {
-            let _ = writeln!(out, "  - {}: done, your people's #{} stands here; {why}, or a builder raises it to level {} (costs {}): ask, hire or order one, and bring what it costs.", def.name, x.id, x.level + 1, content.bag_text(&cost));
+            let _ = writeln!(out, "  - {}: done, your people's #{} stands here; {why}, or a builder raises it to level {} (costs {}{x2}): ask, hire or order one, and bring what it costs.", def.name, x.id, x.level + 1, content.bag_text(&cost));
             return true;
         }
         let now = if missing.is_empty() { "; you have everything, UPGRADE IT NOW" } else { "" };
-        let _ = writeln!(out, "  - {}: done, your people's #{} stands here; to strengthen it, upgrade it to level {} (costs {}){now}.", def.name, x.id, x.level + 1, content.bag_text(&cost));
+        let _ = writeln!(out, "  - {}: done, your people's #{} stands here; to strengthen it, upgrade it to level {} (costs {}{x2}){now}.", def.name, x.id, x.level + 1, content.bag_text(&cost));
         return true;
     }
     // Brann was told "your people have a stone wall at Hartsfell Downs; use it"
@@ -749,7 +751,9 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         return true;
     }
     let mine = if actions::build_blocker(world, content, c, &home, b).is_some() { " as your own" } else { "" };
-    let cost = def.cost.clone();
+    let top = world.top_paths(content, &c.faction);
+    let cost = World::priced(content, def, 0, &top);
+    let x2 = World::off_note(def, &top);
     // Building elsewhere takes only what is carried there, not the stockpile here.
     let missing = bag_missing(if c.place == home { usable } else { &c.inventory }, &cost);
     // Severine carried stone and plank toward full Ashford for her house, told
@@ -759,16 +763,16 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     let not_here = blocker(&c.place).map_or(String::new(), |w| format!("; it cannot go up here at {} yet: {w}", world.place_name(&c.place)));
     if missing.is_empty() {
         if c.place == home {
-            let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW{mine}, no more gathering needed{}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
+            let _ = writeln!(out, "  - {}: you have everything (costs {}{x2}); BUILD IT NOW{mine}, no more gathering needed{}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
         } else {
-            let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there{mine}{not_here}.", def.name, content.bag_text(&cost), world.place_name(&home));
+            let _ = writeln!(out, "  - {}: you carry everything it costs ({}{x2}); stop gathering, travel to {} ({h}h) and build it there{mine}{not_here}.", def.name, content.bag_text(&cost), world.place_name(&home));
         }
     } else {
         let at = if c.place == home { String::new() } else { format!(" at {} ({h}h away)", world.place_name(&home)) };
         // Rufus planned the Stair storehouse two nights, gathering for it, and never
         // laid the foundations that cost nothing (session 432).
         let lay = if c.place == home && !world.places[&home].sites.iter().any(|s| ours(&s)) && actions::own_waiting_site(world, c, &home).is_none() { "; lay its foundations here now, free, and work the materials in as they come" } else { "" };
-        let _ = writeln!(out, "  - build a {}{mine}{at} (costs {}{not_here}{lay}){}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
+        let _ = writeln!(out, "  - build a {}{mine}{at} (costs {}{x2}{not_here}{lay}){}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
     }
     false
 }
@@ -4277,6 +4281,10 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         }).collect();
         if !made.is_empty() {
             let _ = writeln!(s, "Your folk's trades are made for the paths of {}: each kind of a path's buildings adds its level to the rank, its hall rises without end, and work at its skills goes faster at home as it rises.", made.join(" and "));
+        }
+        let top = world.top_paths(content, &c.faction);
+        if !top.is_empty() {
+            let _ = writeln!(s, "Your people's top paths by rank are {}: a building of any other path costs twice as much to lay or raise, so deepen these, or raise another past them.", top.join(", "));
         }
         // The path a people stands deepest on, when it is not one they are made for: the Library stood
         // at faith 23, two short of compound theriac, and no builder of theirs was ever told it, nor what

@@ -3668,6 +3668,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
     let Some(best) = builders.first().copied().or(folk.first().copied()) else { return json!({}) };
     let lands: Vec<&String> = world.places.keys().filter(|pid| world.places[*pid].owner.as_deref() == Some(fid) || **pid == f.home).collect();
     let at_war = !f.hostile.is_empty();
+    let top = world.top_paths(content, fid);
     // The paths the folk are made for: each one's best skill on it, summed, a skill counting
     // when it is of their trade or past 30 (all perform a little; minstrels are made for it).
     let theirs = |c: &Character, k: &String| skill_level(c, k) >= 30 || c.professions.iter().any(|p| content.professions.get(p).is_some_and(|t| t.skills.contains(k)));
@@ -3680,7 +3681,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         let rank = world.path_rank(content, fid, id);
         let hall = &content.buildings[&p.hall];
         let level = world.places.values().flat_map(|x| &x.buildings).filter(|b| b.kind == p.hall && b.faction.as_deref() == Some(fid)).map(|b| b.level).max().unwrap_or(0);
-        let next_cost = if level == 0 { hall.cost.clone() } else { World::upgrade_cost(content, hall, level) };
+        let next_cost = World::priced(content, hall, level, &top);
         let mut opens: Vec<(u32, String)> = content.recipes.iter().filter(|(_, r)| r.path_rank > 0 && content.path_of(&r.skill) == Some(id.as_str()))
             .map(|(rid, r)| (r.path_rank, r.outputs.keys().next().filter(|k| !content.recipes.values().any(|o| o.path_rank == 0 && o.outputs.contains_key(*k))).map_or(rid.replace('_', " "), |k| content.item_name(k))))
             .chain(content.buildings.values().filter(|d| d.path_rank > 0 && d.path.as_deref() == Some(id.as_str())).map(|d| (d.path_rank, d.name.clone()))).collect();
@@ -3725,7 +3726,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         };
         // A path's hall stands and rises on: its next level is what there is to raise.
         let hall = (d.max_level > 0).then(|| world.places[&f.home].buildings.iter().find(|b| b.kind == *bid && b.faction.as_deref() == Some(fid) && b.level < d.top_level())).flatten();
-        let cost = hall.map_or(d.cost.clone(), |b| World::upgrade_cost(content, d, b.level));
+        let cost = World::priced(content, d, hall.map_or(0, |b| b.level), &top);
         let found = match hall {
             Some(_) => Some((&f.home, set_aside(content, best, "upgrade"))),
             None => tries.iter().map(|pid| (*pid, build_blocker(world, content, best, pid, bid))).min_by_key(|(_, why)| why.is_some()),
@@ -3752,7 +3753,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
             score += 200 - i as i32;
         }
         let able = builders.iter().filter(|c| skill_level(c, "building") >= d.min_skill).count();
-        rows.push((score, json!({"kind": bid, "name": d.name, "up": hall.map(|b| b.level + 1), "cost": content.bag_text(&cost), "cover": cover, "at": at, "why": why, "score": score, "wish": wish.is_some(), "standing": standing, "min_skill": d.min_skill, "able": able, "crafts": crafts, "path": d.path, "note": d.note.chars().take(220).collect::<String>()})));
+        rows.push((score, json!({"kind": bid, "name": d.name, "up": hall.map(|b| b.level + 1), "cost": format!("{}{}", content.bag_text(&cost), World::off_note(d, &top)), "cover": cover, "at": at, "why": why, "score": score, "wish": wish.is_some(), "standing": standing, "min_skill": d.min_skill, "able": able, "crafts": crafts, "path": d.path, "note": d.note.chars().take(220).collect::<String>()})));
     }
     rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["name"].as_str().cmp(&b.1["name"].as_str())));
     let builders: Vec<serde_json::Value> = builders.iter().map(|c| json!({"id": c.id, "name": c.name, "level": skill_level(c, "building"), "at": world.place_name(&c.place)})).collect();
@@ -9455,13 +9456,14 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
         return Err(why);
     }
     // One construction waiting on materials at a time, or free foundations would fill every plot.
-    if let Some(w) = own_waiting_site(world, &c, &here).filter(|_| !bag_has(&usable_bag(world, &c), &b.cost)) {
+    let cost = World::priced(content, &b, 0, &world.top_paths(content, &c.faction));
+    if let Some(w) = own_waiting_site(world, &c, &here).filter(|_| !bag_has(&usable_bag(world, &c), &cost)) {
         return Err(format!("the {} #{} you laid here still wants {}; work on it or bring materials before laying another foundation without them",content.building_name(&w.kind), w.id, content.bag_text(&w.needed)));
     }
     if let Some(o) = owner.as_ref().filter(|_| b.stash > 0) {
         home_blocker(world, content, &world.characters[o])?;
     }
-    lay_site(world, content, cid, why, log, &building, None, owner, &b.cost, b.work, host.as_deref());
+    lay_site(world, content, cid, why, log, &building, None, owner, &cost, b.work, host.as_deref());
     Ok(())
 }
 
@@ -9509,7 +9511,7 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
     if lvl < def.min_skill {
         return Err(format!("upgrading a {} needs building level {} (yours {lvl})", def.name, def.min_skill));
     }
-    lay_site(world, content, cid, why, log, &b.kind, Some(&b), b.owner.clone(), &World::upgrade_cost(content, &def, b.level), def.work * b.level, host.as_deref());
+    lay_site(world, content, cid, why, log, &b.kind, Some(&b), b.owner.clone(), &World::priced(content, &def, b.level, &world.top_paths(content, &c.faction)), def.work * b.level, host.as_deref());
     Ok(())
 }
 
@@ -15921,8 +15923,10 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         });
     }
     if !hostile_home {
+        let top = world.top_paths(content, &c.faction);
         for (bid, b) in &content.buildings {
-            let cost = b.cost.clone();
+            let cost = World::priced(content, b, 0, &top);
+            let x2 = World::off_note(b, &top);
             // One that would stand unused beside as good a yield was offered with a warning and
             // never built (0 of 1,700 shown, w1 sessions 740-746): it is not offered.
             if bag_has(&usable, &cost) && build_blocker_for(world, content, c, &c.place, bid, mine).is_none() && spare_yield(world, content, &c.place, bid).is_empty() {
@@ -15931,12 +15935,12 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 let note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
                 out.push(match mine {
                     Some(me) => Choice {
-                        label: format!("build your own {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
+                        label: format!("build your own {} here ({}{x2}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
                         template: json!({"verb":"build","building":bid,"owner":me}),
                         args: "",
                     },
                     None => Choice {
-                        label: format!("build a {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
+                        label: format!("build a {} here ({}{x2}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
                         template: json!({"verb":"build","building":bid}),
                         args: "owner (optional: you or another of your people; else in common)",
                     },
@@ -15945,7 +15949,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         // Short of materials, a foundation still costs nothing: they come as people work on it.
         let waiting = own_waiting_site(world, c, &c.place).is_some();
-        let short: Vec<&str> = content.buildings.iter().filter(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker_for(world, content, c, &c.place, id, mine).is_none()).map(|(id, _)| id.as_str()).collect();
+        let short: Vec<&str> = content.buildings.iter().filter(|(id, b)| !bag_has(&usable, &World::priced(content, b, 0, &top)) && build_blocker_for(world, content, c, &c.place, id, mine).is_none()).map(|(id, _)| id.as_str()).collect();
         if !short.is_empty() && !waiting {
             // Ted laid a well, a cart shed and a stone pit at full Bloodbriar six times, the option
             // saying only "free now" (sessions 915-954): with no plot free, name what may still go up.

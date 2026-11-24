@@ -3935,6 +3935,34 @@ impl World {
         def.cost.iter().map(|(k, v)| (k.clone(), if content.items.get(k).is_some_and(|i| i.found.is_some()) { *v } else { v.saturating_mul(mult) })).collect()
     }
 
+    /// The paths a people stands highest on, ties counting: its top two by rank, empty while it
+    /// has no rank. The Pact spread over faith 19, land 13, craft 13, war 12 and forge 12 while its
+    /// crafts guildhall stood unraised and 260 buildings went unkept (w1, session 1867).
+    pub fn top_paths(&self, content: &crate::content::Content, fid: &str) -> Vec<String> {
+        let mut ranks: Vec<(u32, &String)> = content.paths.keys().map(|p| (self.path_rank(content, fid, p), p)).collect();
+        ranks.sort_by(|a, b| b.0.cmp(&a.0));
+        let bar = ranks.get(1).map_or(0, |r| r.0);
+        if bar == 0 { return vec![] }
+        ranks.into_iter().filter(|r| r.0 >= bar).map(|r| r.1.clone()).collect()
+    }
+
+    /// What laying (level 0) or raising a building costs a people whose top paths are `top`: twice
+    /// its price, rare finds aside, when its path is not among them, so a people deepens a path.
+    pub fn priced(content: &crate::content::Content, def: &crate::content::BuildingDef, level: u32, top: &[String]) -> Bag {
+        let cost = if level == 0 { def.cost.clone() } else { Self::upgrade_cost(content, def, level) };
+        if !Self::off_path(def, top) { return cost }
+        cost.into_iter().map(|(k, v)| { let n = if content.items.get(&k).is_some_and(|i| i.found.is_some()) { v } else { v.saturating_mul(2) }; (k, n) }).collect()
+    }
+
+    pub fn off_path(def: &crate::content::BuildingDef, top: &[String]) -> bool {
+        !top.is_empty() && def.path.as_ref().is_some_and(|p| !top.contains(p))
+    }
+
+    /// The note an off-path price carries: " (x2: off your top paths, faith and land)".
+    pub fn off_note(def: &crate::content::BuildingDef, top: &[String]) -> String {
+        if Self::off_path(def, top) { format!(" (x2: off your top paths, {})", top.join(", ")) } else { String::new() }
+    }
+
     pub fn defense_at(&self, place: &str, content: &crate::content::Content) -> i32 {
         self.places[place]
             .buildings
