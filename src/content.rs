@@ -924,6 +924,10 @@ pub struct BuildingDef {
     /// take half its harm and none blows down (Artefici's surge alarm, wake 1762).
     #[serde(default)]
     pub storm_ward: bool,
+    /// A fire-main: standing at a place (above half), each hour of dousing a fire there counts
+    /// this many, as a pump does that none can carry off (Artefici's idea, wake 1886).
+    #[serde(default)]
+    pub pumps: u32,
     /// One who attacks a non-enemy at its place and loses is held as for a theft of this worth;
     /// a fight's fallen taken captive here by its people, as for this.
     #[serde(default)]
