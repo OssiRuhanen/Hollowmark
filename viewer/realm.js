@@ -34,7 +34,15 @@ function realmEconomy(fid, f) {
   const few = (xs) => xs.slice(0, 8).map(([k, n]) => `${esc(gname(k))} ${signed(n)}`).join(", ") + (xs.length > 8 ? ` <span class="muted">and ${xs.length - 8} more</span>` : "");
   const book = L.day ? `<div class="book"><div><b>Yesterday</b> the treasury ${net ? signed(net) : "stood still"}${flows.length ? ": " + flows.map(([k, n]) => `${CAUSES[k] || k} ${signed(n)}`).join(" · ") : ""}</div>
     <div><span class="muted">Into the store</span> ${ins.length ? few(ins) : "nothing"}</div><div><span class="muted">Out of it</span> ${outs.length ? few(outs) : "nothing"}</div></div>` : `<p class="muted">The day's book opens at the next dawn.</p>`;
+  // One's own folk's purses (the user, Nov 24 2026: they asked Logos for them again and again):
+  // carried, at their homes and in their chest at the people's home.
+  const folk = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => {
+    const home = Object.values(state.places).flatMap((p) => p.buildings).filter((b) => b.owner === c.id && b.stash).reduce((t, b) => t + (b.stash.coins || 0), 0), chest = c.chest?.coins || 0;
+    return [c, c.coins || 0, home, chest, (c.coins || 0) + home + chest];
+  }).sort((a, b) => b[4] - a[4]);
+  const purses = folk.length ? `<h4>Your folk's purses</h4><table class="grid"><tr><th></th><th>carrying</th><th>at home</th><th>chest</th><th>all</th></tr>${folk.map(([c, ...n]) => `<tr><td class="left"><a data-act="follow" data-arg="${esc(c.id)}">${esc(c.name)}</a></td>${n.map((v, i) => `<td>${i === 3 ? `<b>${v}</b>` : v || "—"}</td>`).join("")}</tr>`).join("")}${folk.length > 1 ? `<tr><td class="left muted">together</td>${[1, 2, 3, 4].map((i) => `<td>${folk.reduce((t, r) => t + r[i], 0)}</td>`).join("")}</tr>` : ""}</table>` : "";
   return `<p>💰 Treasury <b>${f.treasury ?? "?"}</b> coins · store holds ${Object.values(f.stockpile || {}).reduce((a, b) => a + b, 0)} goods of ${Object.keys(f.stockpile || {}).length} kinds${state.unrest?.[fid] > state.tick ? ` · <b class="bad">unrest: labourers at half pace until ${clock(state.unrest[fid])}</b>` : ""}</p>${keepLine}${book}
+${purses}
     <p class="muted">What your hands gather, their keep and who would leave: <a data-act="tab" data-arg="workers">👷 Workers</a></p>
     <h4>Rates <span class="muted">each one changed goes to your council as a motion</span></h4>
     <div class="row rates">${rate("tax", "Tax %", 50, f.tax ?? 0)}${rate("toll", "Toll c", 50, f.toll ?? 0)} <button data-act="levy">Propose</button></div>
