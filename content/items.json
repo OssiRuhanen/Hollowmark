@@ -452,6 +452,7 @@
   "silver_torc": {"name": "twisted silver torc", "kind": "material", "value": 140, "weight": 0, "treasure": true},
   "champions_chaplet": {"name": "a tourney champion's gilt chaplet", "kind": "material", "value": 150, "weight": 0, "renown": 40},
   "brigand_map": {"name": "brigand's map", "kind": "material", "value": 40, "weight": 0, "chart": "brigand_cache"},
+  "fence_ledger": {"name": "fence's tally-book", "kind": "material", "value": 60, "weight": 0, "chart": "fence_hoard"},
   "sea_chart": {"name": "corsair's sea-chart", "kind": "material", "value": 60, "weight": 0, "chart": "sunken_chest"},
   "barrow_map": {"name": "grave-robber's map", "kind": "material", "value": 50, "weight": 0, "chart": "barrow_hoard"},
   "muster_roll": {"name": "Free Company muster roll", "kind": "material", "value": 70, "weight": 0, "chart": "war_chest"},
