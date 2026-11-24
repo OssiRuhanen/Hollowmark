@@ -2438,6 +2438,11 @@ impl Content {
                 if i.embassy { "their inner circle, so spying there shows their secret allies and council" } else { "trusted, so spying there shows their aims and each one's plan" })
         } else if i.stores > 0 {
             format!(" (kept in your people's store, keeps {} of its food from rotting)", i.stores)
+        } else if i.sails {
+            // "seafaring x3.2" read as a fishing tool: two galleys and three cogs lay unbought at Spice
+            // Isle while the League's sailors went by skiff (session 1855).
+            let from = if i.handles > 0 { format!(", sailed from {} {}", i.skills.join("/"), i.handles) } else { String::new() };
+            format!(" (a ship{from}: crosses the sea lanes at x{} pace, a skiff x1.5, and explores the sea {:.0} levels deeper; in your people's store, their wagons sail at its pace)", i.work, (i.work - 1.0) * 5.0)
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };

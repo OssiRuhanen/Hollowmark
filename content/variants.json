@@ -962,7 +962,15 @@
     "night": true,
     "born": 1813,
     "note": "A cut (session 1813, night median some 72,300 chars): every night at home reads two lines on how its council works, 'Your council sets by motion at home...' (each lever written out with examples: produce, trade, route, wagon, spy, war_plan..., some 1,060 chars) and 'Any of you may propose at home, by day, a motion...' (every kind of motion, some 1,050), the same each night, while the day's motion option names its kinds and a failure tells the rule. no_other_councils (others' ballots) and no_far_sightings ended even, no_renown_roll won. Does the night plan motions and the rest as well without the council's how-to?",
-    "cut": ["Your council sets by motion at home", "Any of you may propose at home"]
+    "cut": ["Your council sets by motion at home", "Any of you may propose at home"],
+    "ended": "even: failed 6.4% vs plain 6.4%, idle 12.4% vs 12.5%, deeds 47.4% vs 47.0%, with others 31.1% vs 30.9% (all within 2), 4% shorter (71,646 vs 74,386, not 5%), 600 nights, 5,101 decisions (session 1855)"
+  },
+  {
+    "id": "no_deeds_roll",
+    "night": true,
+    "born": 1855,
+    "note": "A cut (session 1855, night median some 74,400 chars): every night's rules carry one line, 'Deeds (the day offers each where it can be done): ...', some 4,000 chars naming every deed of the valley with its terms (stalls, orders, talk, deals, bands, ballads, birds, theft, poison, spying, bribes, bounties, taming, motions, laws...), the same each night for everyone, while the day offers each deed where it can be done with its targets and a failure tells its rule. no_council_gloss (the council's how-to) ended even at 4% shorter, no_far_lists and no_rare_rolls won. A bolder cut: does the night plan as many and as varied deeds without the roll of all of them?",
+    "cut": ["Deeds (the day offers"]
   },
   {
     "id": "own_rites",

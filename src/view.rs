@@ -3691,6 +3691,30 @@ pub const HEAD_END: &str = "\n== YOUR NIGHT ==\n";
 /// Named works another people's folk sell that would beat one's own piece, as one knows them (a stall
 /// seen, wares cried beside one), the two best: 124 named works were made in w1 sessions 1719-1727
 /// and none passed to another people; buyers never heard of them (trial, Nov 20 2026).
+/// Ships at markets one has seen, faster than one sails now and within one's skill: two galleys and
+/// three cogs lay unbought at Spice Isle while the League went by skiff and Velori saved for a cog
+/// she meant to build (session 1855).
+fn ships_for_sale(world: &World, content: &Content, c: &Character) -> String {
+    let pace = world.sail_pace(&c.id);
+    let mut best: BTreeMap<&str, (u32, &str)> = BTreeMap::new();
+    for (pid, m) in world.markets.iter().filter(|(p, _)| **p == c.place || c.seen.contains_key(*p)) {
+        for k in m.stock.iter().filter(|(_, n)| **n > 0).map(|(k, _)| k.as_str()) {
+            let Some((p, h, sk)) = world.ships.get(k) else { continue };
+            let ask = crate::economy::asks(world, content, pid, k);
+            if *p > pace && actions::skill_level(c, sk) >= *h && best.get(k).is_none_or(|(a, _)| ask < *a) {
+                best.insert(k, (ask, pid));
+            }
+        }
+    }
+    if best.is_empty() {
+        return String::new();
+    }
+    let mut best: Vec<_> = best.into_iter().collect();
+    best.sort_by(|a, b| world.ships[b.0].0.total_cmp(&world.ships[a.0].0));
+    let list: Vec<String> = best.iter().take(2).map(|(k, (ask, pid))| format!("{} at {} market, {ask}c{}", content.item_name(k), world.place_name(pid), content.item_use(k))).collect();
+    format!("Ships for sale, faster than you sail now (x{pace}): {}.\n", list.join("; "))
+}
+
 fn named_for_sale(world: &World, content: &Content, c: &Character) -> String {
     let theirs = |o: &str| world.characters.get(o).filter(|x| x.faction != c.faction);
     let mut offers: Vec<(&str, &str, &str, u32, u64)> = vec![];
@@ -3761,6 +3785,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it; from {} some of their gear and tools bear their name, a third better, worth thrice): {}.", actions::NAMED_FROM, best.join(", "));
     }
     s.push_str(&named_for_sale(world, content, c));
+    s.push_str(&ships_for_sale(world, content, c));
     s.push_str(&work_offers(world, content, c));
     s.push_str(&chain_lines(world, content, c));
     s.push_str(&secret_line(c));
