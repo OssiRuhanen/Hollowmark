@@ -3106,6 +3106,16 @@ pub fn own_site(content: &Content, s: &Site) -> bool {
     s.owner.is_some() && !content.buildings[&s.kind].common()
 }
 
+/// An upgrade begun here that has had all the work its goods allow, and one has none of what it wants:
+/// "upgrade" named it again only to fail, 38 times in w1 sessions 1830-1852 (the ossuary, a lighthouse
+/// short of isinglass, the thieves' guild short of candles), while working on it names what to fetch.
+fn stalled_upgrade(world: &World, content: &Content, c: &Character, b: &Building) -> bool {
+    world.places[&c.place].sites.iter().any(|s| s.upgrade == Some(b.id) && !s.needed.is_empty() && s.work_done + 0.01 >= s.work_allowed() && {
+        let usable = if own_site(content, s) { own_goods(world, c) } else { usable_bag(world, c) };
+        cover(content, &usable, &s.needed).1.is_empty()
+    })
+}
+
 fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64, only: Option<&Bag>) -> Bag {
     // One raising a commission draws on its host's store at home first.
     let host = world.passes.iter().find(|p| p.site == site && holds(world, &world.characters[cid], p)).map(|p| p.by.clone());
@@ -5460,7 +5470,7 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
     let own = world.places.values().flat_map(|p| &p.buildings).find(|b| choice.template["verb"] == "manage" && b.owner.as_deref() == Some(c.id.as_str()) && kind(&b.kind));
     // To upgrade, one that can still rise comes first: Garrick and Vaelith each named "bat roost" and got
     // their own at the top level (3), while Iven's at level 1 beside them was the one offered (session 1836).
-    let topped = |b: &Building| choice.template["verb"] == "upgrade" && content.buildings.get(&b.kind).is_some_and(|d| b.level >= d.top_level());
+    let topped = |b: &Building| choice.template["verb"] == "upgrade" && (content.buildings.get(&b.kind).is_some_and(|d| b.level >= d.top_level()) || stalled_upgrade(world, content, c, b));
     let pick = own.into_iter().chain(world.places[&c.place].buildings.iter())
         .filter(|b| kind(&b.kind))
         .min_by_key(|b| (topped(b), b.owner.as_deref() != Some(c.id.as_str()), b.faction.as_deref() != Some(c.faction.as_str()), b.level));
@@ -15877,7 +15887,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
         let mut ups: BTreeMap<&str, u32> = BTreeMap::new();
-        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.levels() && b.level < d.top_level()) && foreign_ground(world, content, &c.place, &b.kind).is_none() && no_need(world, content, c, &c.place, &b.kind, b.owner.as_deref(), Some(b)).is_none()) {
+        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.levels() && b.level < d.top_level()) && foreign_ground(world, content, &c.place, &b.kind).is_none() && !stalled_upgrade(world, content, c, b) && no_need(world, content, c, &c.place, &b.kind, b.owner.as_deref(), Some(b)).is_none()) {
             *ups.entry(&content.buildings[&b.kind].name).or_default() += 1;
         }
         if !ups.is_empty() {
