@@ -204,6 +204,7 @@
   "ambergris": {"name": "ambergris", "kind": "material", "value": 70, "found": {"with": ["fish"], "min_skill": 50, "chance": 0.02, "tool": "pearl_net"}},
   "seine": {"weight": 2, "name": "seine net", "kind": "tool", "value": 40, "work": 3.6, "skills": ["fishing"], "wear": 0.02, "fills": 8},  "roe_cask": {"weight": 2, "name": "cask of brined roe", "kind": "material", "value": 120, "treasure": true},
   "stockfish_tun": {"weight": 4, "name": "tun of island stockfish", "kind": "material", "value": 160},
+  "sea_victuals": {"name": "ship's victuals", "kind": "food", "hunger": 45, "value": 9, "spoils": 0.001, "mess": true},
   "sounding_reel": {"weight": 2, "name": "sevenfold sounding reel", "kind": "tool", "value": 45, "sounds": 8, "wear": 0.08},
   "raft": {"sails": true, "weight": 10, "name": "driftwood raft", "kind": "tool", "value": 4, "work": 1.2, "skills": ["seafaring"], "wear": 0.6},
   "skiff": {"sails": true, "weight": 3, "name": "fishing skiff", "kind": "tool", "value": 30, "work": 1.5, "skills": ["seafaring"], "wear": 0.01},
