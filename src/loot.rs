@@ -749,7 +749,15 @@ fn fallen_lines(world: &World, content: &Content, c: &Character, night: bool) ->
         let pays = format!("at an infirmary ({}) each is tended and pays {} coins and {}{foes}", infirmary(world, content, c), f.pay, content.item_name(&d.gives));
         if f.left > 0 && (night || f.place == c.place) {
             let far = world.route(&c.place, &f.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
-            let _ = writeln!(s, "{} of {} lie at {}{far} until {}, when they die: one standing there awake, of any people, lifts one onto each casualty litter they carry; {pays}.", f.left, d.called, world.place_name(&f.place), clock(f.until));
+            // Every coastal wounded in the west died unborne for 20 sessions (1858-1878) while the League,
+            // an infirmary 2h from the Saltglass Shallows, held 192 plank and not one litter: the night
+            // never said how a litter is had.
+            let stored = world.factions.get(&c.faction).is_some_and(|p| p.stockpile.get("litter").is_some_and(|n| *n > 0));
+            let lash = if litters(c, content) > 0 || stored { String::new() } else {
+                content.recipes.iter().find(|(_, r)| r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.bears > 0.0)))
+                    .map_or(String::new(), |(id, r)| format!(" (you have none: {id} lashes one of {}, {} {}, {}h)", content.bag_text(&r.inputs), r.skill, r.min_skill, r.hours))
+            };
+            let _ = writeln!(s, "{} of {} lie at {}{far} until {}, when they die: one standing there awake, of any people, lifts one onto each casualty litter they carry{lash}; {pays}.", f.left, d.called, world.place_name(&f.place), clock(f.until));
         } else if f.left > 0 && !f.borne.contains_key(&c.id) {
             // By day, to who has a litter in pack or home store and can still reach them: the night named
             // them to all, and in 20 sessions only Iven Sable bore any; Aurelia, two litters in her pack
