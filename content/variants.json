@@ -1070,18 +1070,34 @@
     "note": "A cut (session 1857, day median 14,027 chars; 'steal up to' the 4th longest option at 241 chars a prompt): everyone at home with kin about reads the steal option glossed '; your own: caught or traced, your people's store shuts to you 14 days', some 70 chars each day, a rule the failure and the night already tell, while betrayals of one's own were 4 this session. bare_mask (the mask's gloss) and top_of_hand (work at the top of one's hand) ended even. Do folk steal, scheme and betray as often, and fail no more, with the bare offer?",
     "replace": [
       ["; your own: caught or traced, your people's store shuts to you 14 days", ""]
-    ]
+    ],
+    "ended": "even: failed 7.3% vs plain 7.2%, idle 14.0% vs 13.2%, deeds 46.0% vs 46.5%, with others 29.3% vs 30.4% (all within 2), 1% shorter (not 5%), 3,041 decisions (session 1873)"
   },
   {
     "id": "many_hands",
     "born": 1857,
     "note": "Free (session 1857): the valley's great works want thousands (the Great Lighthouse 5,421 stone, 2,350 fish, 1,144 plank) and six folk planned a building 2-5 nights that was never finished (Vittoria's apiary 5 nights, alone, fetching stone a few at a time), while hands on one site build up to ten times faster together and only 2 buildings were finished in the session. beside_you (deed with or against whoever stands by) ended even (mixed); top_of_hand ended even. Does a day told that work goes faster shared join others' sites, teach and travel together, and finish more?",
-    "system": "Work goes faster shared: hands on one site build many times faster together, a teacher saves days of practice, and company on the road is safer; join another's work where it helps you both, and ask others to join yours."
+    "system": "Work goes faster shared: hands on one site build many times faster together, a teacher saves days of practice, and company on the road is safer; join another's work where it helps you both, and ask others to join yours.",
+    "ended": "even: failed 7.5% vs plain 7.2%, idle 13.4% vs 13.2%, deeds 45.2% vs 46.5%, with others 30.1% vs 30.4% (all within 2), +1% longer, 3,198 decisions (session 1873); 12 buildings still planned night after night and 1 finished this session either way"
   },
   {
     "id": "remedy_ways",
     "born": 1864,
     "show": ["remedy_ways"],
     "note": "A show (session 1864): a fevered one with no remedy near reads only 'You carry no healing item', and Aurelia and Artefici rested out fever 3 times at Isola Ardente, Aurelia's goal 'get my fever tended', while a healing salve brews from 3 herbs and 1 water and herbs grow 2h off at the Ember Caldera. Under that line, the nearest ways to the humblest remedy (gather, craft, buy, order). foe_drops (beasts that leave what a goal lacks) ended even. Do the fevered go and make or fetch a cure, and lose less health and fewer days?"
+  },
+  {
+    "id": "bare_purse",
+    "born": 1873,
+    "note": "A cut (session 1873, day median 12,867 chars; 'put coins in' the 5th longest option at 190 chars a prompt): everyone beside a site under way reads the purse option glossed 'it pays whoever works on it 5 an hour and, the fatter it is, the more for what they bring, the rest to whose it will be', some 120 chars, while the site's own line already says what its purse pays. bare_kin_steal (the steal option's kin gloss) and many_hands ended even. Do folk fund and work sites as often with the bare offer?",
+    "replace": [
+      ["): it pays whoever works on it 5 an hour and, the fatter it is, the more for what they bring, the rest to whose it will be", ")"]
+    ]
+  },
+  {
+    "id": "named_wares",
+    "born": 1873,
+    "note": "Free (session 1873): the top failures were buys of what a stall or pack did not hold ('Garrick's Stall has only steel arbalest 70c' x4, 'handcart_for_sale has only handcart 24c' x4, 'Velora Goldsmile's pack has only sword 38c' x3), 11 of 77 failures, while the buy option names each seller's goods and how many are left. many_hands (work shared) ended even. Does a day told that a seller holds only what its option names guess less, buy what is there, and fail less?",
+    "system": "A stall, pack or market holds only what its option names, at the price and count it shows: buy from those lines, and what none names, gather, make or order."
   }
 ]
