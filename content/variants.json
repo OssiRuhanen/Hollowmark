@@ -1046,7 +1046,15 @@
     "night": true,
     "born": 1808,
     "show": ["packs_here"],
-    "note": "A show (session 1808): nights plan trades with whoever they guess holds a good ('Beard can provide the bread', 'Bob has plenty of wood', 'Nick has the wood I need'), and 6 of 58 failures were offers for goods the other carried none of; the day's offer option names packs, the night never does. One line after the trades' work: up to 5 folk where one stands and what they carry of the goods one's goals want. own_rites (what one's rites do) ended even. Do nights plan trades the day can make, and do offers fail less?"
+    "note": "A show (session 1808): nights plan trades with whoever they guess holds a good ('Beard can provide the bread', 'Bob has plenty of wood', 'Nick has the wood I need'), and 6 of 58 failures were offers for goods the other carried none of; the day's offer option names packs, the night never does. One line after the trades' work: up to 5 folk where one stands and what they carry of the goods one's goals want. own_rites (what one's rites do) ended even. Do nights plan trades the day can make, and do offers fail less?",
+    "ended": "even: failed 7.2% vs plain 8.0%, idle 13.5% vs 13.9%, deeds 46.0% vs 45.4%, with others 30.1% vs 29.7% (all within 2), +1% length, 600 nights, 5,389 decisions (session 1874); code taken out"
+  },
+  {
+    "id": "rich_lack",
+    "night": true,
+    "born": 1874,
+    "show": ["rich_lack"],
+    "note": "A show (session 1874): the Pact's sites lacked some 1,700 stone and its nights planned stone from the Split Crag's 14 (2h), while the Giants' Delf held 400 untouched 3h off; the night lists places by distance with their stock, and the sites' wants apart, never which known place holds most of the sites' greatest lack. One line after the people's works: that lack in all and the place within 8h one knows holds most of it. packs_here (who beside one carries what one's goals want) ended even. Do nights send folk to the rich source, and do sites get their goods and finish more?"
   },
   {
     "id": "top_of_hand",

@@ -238,7 +238,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         } else if *pid != c.place && grows {
             match known_left(world, c, pid, item) {
                 Some((0, _)) => {}
-                Some((n, t)) => gather.push((dist, format!("gather at {} ({dist}h away; {}{})", p.name, left_text(world, n, t), enemy_hold(world, content, c, pid)))),
+                // A near-bare place counts 3h farther: the Pact's sites, 1,600 stone short, were sent to the
+                // Split Crag's 14 (2h) while the Giants' Delf held 400 untouched 3h off (sessions 1870-1874).
+                Some((n, t)) => gather.push((dist + if n < 20 { 3 } else { 0 }, format!("gather at {} ({dist}h away; {}{})", p.name, left_text(world, n, t), enemy_hold(world, content, c, pid)))),
                 None => gather.push((dist, format!("gather at {} ({dist}h away; amount unseen{})", p.name, enemy_hold(world, content, c, pid)))),
             }
         }
@@ -1729,10 +1731,14 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));
     }
     // Sherlock stayed at the Barge and a drowned one felled him nine times in two days (w1, session 174).
-    let fierce: std::collections::BTreeSet<String> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick).filter_map(|m| content.wild.get(&m.kind)).filter(|d| d.aggressive && !d.bounty && d.species != c.species).map(|d| crate::combat::a(&d.name)).collect();
+    let fierce: Vec<&crate::state::Creature> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick).filter(|m| content.wild.get(&m.kind).is_some_and(|d| d.aggressive && !d.bounty && d.species != c.species)).collect();
     if !fierce.is_empty() {
-        let names: Vec<String> = fierce.into_iter().collect();
-        let _ = writeln!(s, "DANGER: {} here falls on someone about twice a day, however wounded; hunt it with others, or go.", names.join(" and "));
+        let names: std::collections::BTreeSet<String> = fierce.iter().map(|m| crate::combat::a(&content.wild[&m.kind].name)).collect();
+        // Roadman George, told "hunt it with others, or go", left the Giants' Delf's 400 stone twice
+        // to one bandit he beat 100 in 100 alone (session 1874).
+        let alone = fierce.iter().map(|m| crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::creature(world, content, m, 1)])).fold(1.0f32, f32::min);
+        let way = if alone >= 0.8 { "you alone would beat it (fight it, below)" } else { "hunt it with others, or go" };
+        let _ = writeln!(s, "DANGER: {} here falls on someone about twice a day, however wounded; {way}.", names.into_iter().collect::<Vec<_>>().join(" and "));
     }
     // The tame option shows only with the bait in one's pack, so nobody carried it: wolves and
     // boars met nobody with raw meat or wheat, and tame was chosen 0 times in 20 sessions.
@@ -3098,19 +3104,23 @@ fn remedy_ways(world: &World, content: &Content, c: &Character) -> String {
     format!("The humblest remedy, {}.\n", ways.trim_start_matches("; "))
 }
 
-/// Night show on trial: who beside one carries the goods one's goals want. Second-hand Mikey asked
-/// Beard 6 bread, Alban asked Bob a wood, Fuocanti Nick 2 wood, none of whom carried it: 6 of 58
-/// failures were offers for goods the other lacked (session 1808).
-fn packs_here(world: &World, content: &Content, c: &Character, wanted: &[&String]) -> String {
-    let mut wanted: Vec<&String> = wanted.to_vec();
-    wanted.sort();
-    wanted.dedup();
-    let lines: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.place == c.place).filter_map(|o| {
-        let has: Vec<String> = wanted.iter().filter_map(|k| o.inventory.get(*k).filter(|n| **n > 0).map(|n| format!("{n} {}", content.item_name(k)))).take(3).collect();
-        (!has.is_empty()).then(|| format!("{} [{}] {}", o.name, o.id, has.join(", ")))
-    }).take(5).collect();
-    if lines.is_empty() { return String::new() }
-    format!("Who beside you carries what your goals want (others here carry none of it): {}.\n", lines.join("; "))
+/// Night show on trial: where one knows most of the good one's people's sites lack most. The Pact's
+/// nights sent its folk 2h to the Split Crag's 14 stone while its sites wanted 1,700 and the Giants'
+/// Delf held 400 untouched 3h off (sessions 1870-1874).
+fn rich_lack(world: &World, content: &Content, c: &Character) -> String {
+    let mut lack = Bag::new();
+    for x in world.places.values().flat_map(|p| &p.sites).filter(|x| x.faction.as_deref() == Some(&c.faction)) {
+        for (k, n) in &x.needed { *lack.entry(k.clone()).or_default() += n; }
+    }
+    let Some((item, short)) = lack.into_iter().filter(|(k, _)| k != COINS).max_by_key(|x| x.1) else { return String::new() };
+    let hours = world.distances(&c.place, &c.id);
+    let best = world.places.iter().filter_map(|(pid, p)| {
+        let d = *hours.get(pid).filter(|d| **d <= 8)?;
+        p.resources.iter().any(|r| r.def.item == item && r.building.is_none()).then_some(())?;
+        known_left(world, c, pid, &item).map(|(n, t)| (n, d, p, t))
+    }).max_by_key(|x| (x.0, std::cmp::Reverse(x.1)));
+    let Some((n, d, p, t)) = best.filter(|x| x.0 >= 20) else { return String::new() };
+    format!("Your people's sites lack {short} {} in all; the most you know of within 8h lies at {} ({d}h away; {}).\n", content.item_name(&item), p.name, left_text(world, n, t))
 }
 
 /// The system text and prompt as a variant has them.
@@ -3320,7 +3330,6 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     if !beyond.is_empty() {
         let _ = writeln!(s, "Master work beyond your hand yet: {}.", beyond.join(", "));
     }
-    if trying(world, content, c, true, "packs_here") { s.push_str(&packs_here(world, content, c, &wanted)); }
     // Rare finds a master of one's gathering turns up: nobody at woodcutting 68 was told the
     // amberheart and stormwood the great works ask for were in the trees (Nov 17 2026).
     let gathers: BTreeMap<&str, &str> = world.places.values().flat_map(|p| &p.resources).map(|r| (r.def.item.as_str(), r.def.skill.as_str())).collect();
@@ -3978,6 +3987,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         if let (Some(f), Some(x)) = (f, dry) {
             let _ = writeln!(s, "Your treasury holds {} coins for what you share: a pay motion to #{} at your council puts coins in its purse, and the purse pays whoever works on it {} an hour and, the fatter it is, the more for what they bring, so whoever fetches its {} earns by it.", f.treasury, x.id, actions::SITE_WAGE, content.bag_text(&x.needed));
         }
+        if trying(world, content, c, true, "rich_lack") { s.push_str(&rich_lack(world, content, c)); }
     }
     let reach = world.distances(&c.place, &c.id);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
