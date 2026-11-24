@@ -3881,6 +3881,13 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
         let whose = s.owner.as_deref().map_or("your people's".to_string(), |o| format!("{}'s", world.char_name(o)));
         return Some(format!("{whose} {} #{} here is still unfinished (wants {}): work on it or bring its goods before laying another", b.name, s.id, content.bag_text(&s.needed)));
     }
+    // A path counts only the highest hall of a kind (path_rank): the Pact stood three crafts guildhalls
+    // at level 1 and laid a second smiths' guildhall, told "yours can go up at another place", while
+    // its craft rank sat at 12 short of the wrights' lodge (session 1863). One hall a people; raise it.
+    if b.path.is_some() && b.max_level >= 999 && b.ranks == 0 && let Some((pid, x)) = world.places.iter()
+        .flat_map(|(pid, p)| p.buildings.iter().map(move |x| (pid, x))).filter(|(_, x)| x.kind == bid && x.faction.as_deref() == Some(fid)).max_by_key(|(_, x)| x.level) {
+        return Some(format!("your people's {} #{} at {} (level {}) is the one your {} rank counts, the highest of its kind; a second adds nothing: raise that one a level (upgrade #{}), anyone of your people may", b.name, x.id, world.place_name(pid), x.level, b.path.as_deref().unwrap_or_default(), x.id));
+    }
     // Ashford stood at Grey Quarry three days unable to start its own pit beside
     // the Wardens' (wild session 42): another people's workings block only walls and halls.
     let mine = |x: &Building| b.resource.is_none() || x.faction.as_deref() == Some(fid);
