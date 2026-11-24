@@ -41,8 +41,15 @@ function realmEconomy(fid, f) {
     return [c, c.coins || 0, home, chest, (c.coins || 0) + home + chest];
   }).sort((a, b) => b[4] - a[4]);
   const purses = folk.length ? `<h4>Your folk's purses</h4><table class="grid"><tr><th></th><th>carrying</th><th>at home</th><th>chest</th><th>all</th></tr>${folk.map(([c, ...n]) => `<tr><td class="left"><a data-act="follow" data-arg="${esc(c.id)}">${esc(c.name)}</a></td>${n.map((v, i) => `<td>${i === 3 ? `<b>${v}</b>` : v || "—"}</td>`).join("")}</tr>`).join("")}${folk.length > 1 ? `<tr><td class="left muted">together</td>${[1, 2, 3, 4].map((i) => `<td>${folk.reduce((t, r) => t + r[i], 0)}</td>`).join("")}</tr>` : ""}</table>` : "";
-  return `<p>💰 Treasury <b>${f.treasury ?? "?"}</b> coins · store holds ${Object.values(f.stockpile || {}).reduce((a, b) => a + b, 0)} goods of ${Object.keys(f.stockpile || {}).length} kinds${state.unrest?.[fid] > state.tick ? ` · <b class="bad">unrest: labourers at half pace until ${clock(state.unrest[fid])}</b>` : ""}</p>${keepLine}${book}
-${purses}
+  // What lies in the store, good by good (the user, Nov 24 2026: players asked Logos what was in it).
+  const kept = Object.entries(f.stockpile || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]), find = (realm.find || "").trim().toLowerCase();
+  // A worn tool keeps its wear after an @ in its key: it is named as the tool.
+  const gn = (k) => gname(k.split("@")[0]), hits = find ? kept.filter(([k]) => gn(k).toLowerCase().includes(find)) : kept, shown = find || realm.storeAll ? hits : hits.slice(0, 16);
+  const store = `<h4>Your store <span class="muted">${kept.reduce((t, [, n]) => t + n, 0)} goods of ${kept.length} kinds</span></h4>
+    ${kept.length > 12 ? `<div class="row"><input name="find" data-input="find" placeholder="Find a good…" value="${esc(realm.find || "")}" autocomplete="off">${find ? ` <span class="muted">${hits.length} of ${kept.length}</span>` : ""}</div>` : ""}
+    <p class="store">${shown.map(([k, n]) => `<span class="chip">${n} ${esc(gn(k))}</span>`).join(" ") || `<span class="muted">${kept.length ? "none of that" : "bare"}</span>`}${hits.length > shown.length ? ` <a data-act="store-all">all ${hits.length} kinds…</a>` : ""}</p>`;
+  return `<p>💰 Treasury <b>${f.treasury ?? "?"}</b> coins${state.unrest?.[fid] > state.tick ? ` · <b class="bad">unrest: labourers at half pace until ${clock(state.unrest[fid])}</b>` : ""}</p>${keepLine}${book}
+${purses}${store}
     <p class="muted">What your hands gather, their keep and who would leave: <a data-act="tab" data-arg="workers">👷 Workers</a></p>
     <h4>Rates <span class="muted">each one changed goes to your council as a motion</span></h4>
     <div class="row rates">${rate("tax", "Tax %", 50, f.tax ?? 0)}${rate("toll", "Toll c", 50, f.toll ?? 0)} <button data-act="levy">Propose</button></div>
@@ -237,15 +244,40 @@ function realmPeople(fid, f) {
   const key = `course:${fid}`, course = shownSet(key, f.course?.text || "");
   const head = `<h4>🧭 Course <span class="muted">the long way your people goes; its nights plan by it</span></h4>
     <div class="row"><textarea name="course" rows="3" maxlength="500" placeholder="Where your people should head: what to build, whom to court or fight, what to become">${esc(course)}</textarea> <button data-act="course">Set course</button>${pendingNote(key)}</div>
-    <h4>Your folk</h4>`;
+    ${fallen(fid, f)}<h4>Your folk</h4>`;
   const rows = Object.values(state.characters).filter((c) => c.alive && c.faction === fid && realmMine(c.id)).map((c) => `<div class="unit row" data-to="${esc(c.id)}">
       <div><a data-act="follow" data-arg="${esc(c.id)}"><b>${esc(c.name)}</b></a> <span class="muted">${esc(c.asleep ? "asleep" : c.activity?.label || "idle")} · ${esc(pname(c.place))}</span></div>
+      ${nowLine(c)}
       ${c.path ? `<div class="muted">🧭 path: “${esc(c.path.text)}”</div>${downWarn(c.id, c.path.text)}` : ""}
       ${c.whisper && !c.whisper.done ? `<div class="muted">🤫 carries: “${esc(c.whisper.text)}”${lineOf(c, "#realm-result").x(-1)}</div>${downWarn(c.id, c.whisper.text)}${lineOf(c, "#realm-result").line}` : ""}
       <textarea name="whisper" maxlength="400" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed), or their long path"></textarea>
       <div class="buttons"><button data-act="whisper">🤫 Whisper</button><button data-act="whisper" data-arg="then" title="after the one they carry, up to four in line">➕ Then</button><button data-act="path" title="their long way: the nights set goals toward it">🧭 ${c.path ? "Change path" : "Set path"}</button>${c.path ? `<button data-act="path" data-arg="drop" title="set their path down">✕ Path</button>` : ""}</div>
       <div class="muted">What they bring home goes to <select name="share" data-change="share" data-to="${esc(c.id)}">${[["", "themselves"], ["half", "half to the people"], ["people", "the people"]].map(([v, t]) => `<option value="${v}"${(c.share || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></div></div>`).join("");
   return head + (rows || `<p class="muted">None of this people's folk are yours to whisper to.</p>`);
+}
+
+// How one of one's folk fares and why they do what they do (the user, Nov 24 2026: players asked
+// Logos again and again what their folk were doing and why): health and need when low, the goal they
+// work toward, and the reason of their last deed in their own words.
+function nowLine(c) {
+  const low = [c.health < 100 && `❤ ${Math.round(c.health)}`, c.hunger >= 50 && `hungry ${Math.round(c.hunger)}`, c.thirst >= 50 && `thirsty ${Math.round(c.thirst)}`].filter(Boolean).join(" · ");
+  const goal = c.mind?.goals?.[0]?.text, last = c.thoughts?.[c.thoughts.length - 1];
+  const cut = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  return [low && `<div class="${c.health < 40 ? "bad" : "muted"}">${low}</div>`,
+    goal && `<div class="muted">🎯 ${esc(cut(goal, 140))}</div>`,
+    last && `<div class="muted">${clock(last.tick)} ${esc(last.action.split(/ \(|: | \{/)[0])}${last.why ? `: “${esc(cut(last.why, 160))}”` : ""}${last.failed ? ` <span class="bad">✗</span>` : ""}</div>`].filter(Boolean).join("");
+}
+
+// One's fallen folk waiting to be raised, with what lies on the altar and when the treasury pays.
+const fallenOf = (fid) => Object.values(state.characters).filter((c) => !c.alive && c.spirit && c.faction === fid && realmMine(c.id));
+function fallen(fid, f) {
+  const price = state.resurrect_cost?.coins || 0;
+  const rows = fallenOf(fid).map((c) => {
+    const own = Object.keys(state.spirit_cost?.[c.species] || {}).length, rest = Math.max(0, price - (c.offered || 0));
+    const pays = !own && c.died != null ? `<div class="muted">From Day ${Math.floor((c.died + 168) / 24) + 1} the treasury pays the ${num(rest)} left at midnight, if it holds that (it holds ${num(f.treasury || 0)}${(f.treasury || 0) < rest ? `: <span class="bad">${num(rest - (f.treasury || 0))} short</span>` : ""}).</div>` : "";
+    return `<div class="unit"><div>☠️ <a data-act="follow" data-arg="${esc(c.id)}"><b>${esc(c.name)}</b></a></div>${riseOf(c)}${pays}</div>`;
+  }).join("");
+  return rows ? `<h4>Fallen</h4>${rows}` : "";
 }
 
 // Motions waiting for the council, the people's aims and laws, and the form to put a motion of any kind.
@@ -288,6 +320,8 @@ function realmAlerts(fid, f) {
   const keep = Object.values(state.places).flatMap((p) => p.buildings).filter((b) => b.faction === fid && !b.owner).reduce((t, b) => t + (b.level || 1), 0);
   if (keep && state.markets?.[f.home] && (f.treasury || 0) < keep * 7) add("💰", `The treasury keeps your buildings ${Math.floor((f.treasury || 0) / keep)} more days`, "economy", null, true);
   if (state.markets?.[f.home] && !(f.wagons || []).length) add("🛒", "No wagon: nothing of your store is sold", "trade");
+  const price = state.resurrect_cost?.coins || 0;
+  for (const c of fallenOf(fid)) add("☠️", Object.keys(state.spirit_cost?.[c.species] || {}).length ? `${c.name}'s spirit waits at home to be called back` : `${c.name} waits at the altar: ${num(c.offered || 0)} of ${num(price)} coins`, "people", Object.keys(state.spirit_cost?.[c.species] || {}).length ? f.home : state.altar, true);
   if ((f.proposals || []).length) add("📜", `${f.proposals.length} motion${f.proposals.length > 1 ? "s" : ""} before your council`, "council");
   return out;
 }
@@ -431,6 +465,7 @@ function realmClick(e) {
   if (act === "toward") return realmSend("stance", `${row.dataset.other}=${val("stance")}`).then(() => realmSend("toward", `${row.dataset.other}=${val("trade")}${val("note").trim() ? ": " + val("note").trim() : ""}`));
   if (act === "motion") { const [motion, faction] = arg.split(" "); if (motion !== "war" || confirm(`Put a declaration of war on ${state.factions[faction]?.name} to your council?`)) realmSend("motion", JSON.stringify({ motion, faction, why: "the voice's wish, set on the map", coins: 0, ask: 0, clauses: {} })); return; }
   if (act === "tab") { realm.tab = arg; return realmSync(true); }
+  if (act === "store-all") { realm.storeAll = true; return realmSync(true); }
   if (act === "spy-claim") return realmSend("spy", `${row.dataset.other}=claim ${val("place")}`);
   if (act === "whisper" || act === "path") {
     const text = arg === "drop" ? "" : val("whisper").trim(), clear = (ok) => ok && text && (row.querySelector("[name=whisper]").value = "");
