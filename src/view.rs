@@ -1110,6 +1110,16 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     if !dear.is_empty() {
         let _ = writeln!(s, "Dearest you carry, each at the going price: {}; ask as much for them.", dear.iter().take(4).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect::<Vec<_>>().join(", "));
     }
+    // Iven carried home rowers' oaths from the Saltglass rescues and sold 2 at 30 coins (session 1859):
+    // no line ever said an oath swears a free oarsman at an inn, so no one swore one in 12 sessions.
+    if all_skills {
+        for (k, _) in c.inventory.iter().filter(|(_, n)| **n > 0) {
+            let Some((rid, r, d)) = content.recipes.iter().find_map(|(rid, r)| r.inputs.contains_key(k).then_some(()).and(r.creature.as_ref()).and_then(|m| world.creature_kinds.get(m)).map(|d| (rid, r, d))) else { continue };
+            if content.recipes.values().any(|o| o.creature.is_none() && o.inputs.contains_key(k)) || content.items.get(k).is_none_or(|i| i.kind != "material") { continue }
+            let gathers = d.gathers.as_ref().map_or("any work".into(), |g| g.join(", "));
+            let _ = writeln!(s, "Your {} swears a {} to your people at {} ({rid}: {}): strength {}, carries {}, gathers {gathers}{}.", content.item_name(k), d.name, r.station.as_ref().map_or("any place".into(), |st| { let b = content.building_name(st); format!("{} {b}", if b.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }) }), content.bag_text(&r.inputs), d.strength, d.carry, actions::keep_text(world, content, r.creature.as_deref().unwrap_or_default()));
+        }
+    }
     let (gear, odds) = crate::combat::sheet(c, content);
     let with = if gear.is_empty() { "bare hands".to_string() } else { gear.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ") };
     if all_skills { let _ = writeln!(s, "You fight with {with} (weapons by your best skills): {odds}."); }
