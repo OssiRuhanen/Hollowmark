@@ -645,8 +645,16 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     // "build a forge ... lay its foundations here now", laid a second forge at Isola
     // Ardente, the first one 18/24 done (session 1419): one forge serves all a place's folk.
     let fhome = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
-    if !def.stacks() && let Some((p, s)) = [&c.place, &fhome].into_iter().filter_map(|p| world.places.get(p)).flat_map(|p| p.sites.iter().map(move |s| (p, s))).find(|(_, s)| &s.kind == b && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction) && !ours(s)) {
-        let _ = writeln!(out, "  - {}: #{} rises at {}, {}'s own; done, it serves all your people, so helping finish it meets this goal (another adds nothing but its owner's name).", def.name, s.id, p.name, world.char_name(s.owner.as_deref().unwrap_or_default()));
+    if !def.stacks() && let Some((p, s)) = [&c.place, &fhome].into_iter().filter_map(|p| world.places.get(p)).flat_map(|p| p.sites.iter().map(move |s| (p, s))).find(|(_, s)| &s.kind == b && s.faction.as_deref() == Some(&c.faction) && !ours(s)) {
+        let owner = world.char_name(s.owner.as_deref().unwrap_or_default());
+        // The Brotherhood's guild upgrade #105527 (Adanneon's own) stood at 23.6 of 24 work wanting 2 plank
+        // for sessions while every brother was told "upgrade #104996 to level 2", called the site a
+        // duplicate and swore off it, their people's aim a guild level unmet (session 1876).
+        let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: bring them and work on it", content.bag_text(&s.needed)) };
+        match s.upgrade {
+            Some(u) => { let _ = writeln!(out, "  - {}: #{} at {} is the upgrade of your people's #{u} ({owner}'s own){wants}; finishing it raises the hall a level and meets this goal (no second upgrade can be laid till it stands).", def.name, s.id, p.name); }
+            None => { let _ = writeln!(out, "  - {}: #{} rises at {}, {owner}'s own{wants}; done, it serves all your people, so helping finish it meets this goal (another adds nothing but its owner's name).", def.name, s.id, p.name); }
+        }
         return true;
     }
     if !theirs.is_empty() {
