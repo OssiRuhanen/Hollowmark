@@ -3257,6 +3257,16 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut other: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut beyond: Vec<String> = vec![];
     let mut by_name: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    // A treasure within one's hand whose rare find one's people hold stands in full: the Pact kept 4
+    // star sapphires in Ted's home, Roadman's chest and the store, Ted, Roadman and Beard at mining
+    // 50-60, a motion asking "another treasure in Pact hands", and the 800-renown diadem was named
+    // by id only and never set in 37 sessions (uptake wake 1871).
+    let mut held = hand.clone();
+    for (k, v) in c.chest.iter().chain(actions::home_of(world, content, &c.id).map(|(_, h)| &h.stash).into_iter().flatten()) {
+        bag_add(&mut held, k, *v);
+    }
+    let prize = |r: &crate::content::RecipeDef| r.min_skill <= skill_level(c, &r.skill) && r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.treasure))
+        && r.inputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.found.is_some()) && held.get(k).is_some_and(|n| *n > 0));
     for (rid, r) in content.recipes.iter().filter(|(_, r)| ours(&r.factions)) {
         let opened = r.path_rank > 0 && content.path_of(&r.skill).is_some_and(|p| world.path_rank(content, &c.faction, p) >= r.path_rank);
         // An opening within one's hand stands in full though its skill is not among one's best: at
@@ -3266,7 +3276,8 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         // A people deep on a path (20+) hears its recipes within hand by name: the sea League (rank 23)
         // has no mariner, so none of its sailors at seafaring 18-24 was shown the drowned-ward (uptake wake 1827).
         let deep = r.min_skill <= crate::actions::skill_level(c, &r.skill) && content.path_of(&r.skill).is_some_and(|p| world.path_rank(content, &c.faction, p) >= 20);
-        if !in_hand && !deep &&!best.contains(&&r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) && !r.outputs.keys().any(|k| wanted.contains(&k)) {
+        let prize = prize(r);
+        if !in_hand && !deep && !prize && !best.contains(&&r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) && !r.outputs.keys().any(|k| wanted.contains(&k)) {
             other.entry(r.skill.as_str()).or_default().push(rid);
             continue;
         }
@@ -3287,7 +3298,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         // 15% less night, Nov 2 2026).
         // A path opening one's people has reached stands in full: by name only, the war lance (wanting
         // steel the valley hardly held) went unshod 54 sessions at the Brotherhood's war 16 (craft wake 1696).
-        let full = opened || targets.iter().any(|t| t.craft.as_deref() == Some(rid)) || r.outputs.keys().any(|k| wanted.contains(&k)) || r.skill == c.mind.study;
+        let full = opened || prize || targets.iter().any(|t| t.craft.as_deref() == Some(rid)) || r.outputs.keys().any(|k| wanted.contains(&k)) || r.skill == c.mind.study;
         if !full {
             by_name.entry(r.skill.as_str()).or_default().push(rid);
             continue;
@@ -3317,7 +3328,10 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let tool = if f.tool.is_empty() { String::new() } else { format!(", a {} carried", content.item_name(&f.tool)) };
         // What it is made into: the one angelica root found in 17 sessions was sold at a market
         // for 35 coins, its finder never told it distils into a poison-turning water (session 1839).
-        let made: BTreeSet<String> = content.recipes.values().filter(|r| r.inputs.contains_key(k)).flat_map(|r| r.outputs.keys()).filter(|o| *o != k).map(|o| content.item_name(o)).take(2).collect();
+        let made: BTreeSet<String> = content.recipes.values().filter(|r| r.inputs.contains_key(k)).flat_map(|r| r.outputs.keys()).filter(|o| *o != k).map(|o| match content.items.get(o).filter(|d| d.treasure) {
+            Some(d) => format!("{} (a treasure, {} renown)", d.name, d.value),
+            None => content.item_name(o),
+        }).take(2).collect();
         let made = if made.is_empty() { String::new() } else { format!("; makes {}", made.into_iter().collect::<Vec<_>>().join(", ")) };
         // Foraging is no profession's, so its finds were told to nobody, at foraging 40-53 or not.
         (best.iter().any(|b| b.as_str() == sk) || (f.min_skill >= 15 && skill_level(c, sk) >= f.min_skill)).then(|| format!("{} ({sk} {}, gathering {}{tool}{made})", d.name, f.min_skill, f.with.join(" or ")))
