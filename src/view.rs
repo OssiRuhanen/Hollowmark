@@ -1093,9 +1093,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         if !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.heal > 0)) {
             let near = help_near(world, content, c, |d| d.heal > 0);
             let _ = writeln!(s, "You carry no healing item.{}", if near.is_empty() { String::new() } else { format!(" Healing: {}.", near.join("; ")) });
-            if near.is_empty() && trying(world, content, c, false, "remedy_ways") { s.push_str(&remedy_ways(world, content, c)); }
         }
     }
+    if trying(world, content, c, false, "stall_wants") { s.push_str(&stall_wants(world, content, c)); }
     if world.has_needs(c) && c.hunger >= 65.0 && !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.hunger > 0)) {
         let near = help_near(world, content, c, |d| d.hunger > 0);
         let _ = writeln!(s, "You carry no food.{}", if near.is_empty() { " None is near: go where food is sold or grows.".to_string() } else { format!(" Food: {}.", near.join("; ")) });
@@ -2765,8 +2765,10 @@ pub fn chain_lines(world: &World, content: &Content, c: &Character) -> String {
     if best >= 40 {
         // What one has to hand at night: pack, home and one's people's store.
         let mut have = actions::own_goods(world, c);
+        // And one's own stall, taken back in one call: Mikey, his 2 damask steel on it, was told to
+        // order them of Nick, bought dearer, and never framed the wright's saw (session 1879).
         if let Some(f) = world.factions.get(&c.faction) {
-            for (k, v) in &f.stockpile {
+            for (k, v) in world.stalls.get(&c.id).into_iter().flat_map(|st| &st.goods).chain(&f.stockpile) {
                 crate::state::bag_add(&mut have, k, *v);
             }
         }
@@ -3101,15 +3103,19 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-/// Day show on trial: a fevered one with no remedy near is told the ways to the humblest one.
-/// Aurelia and Artefici rested out fever 3 times, told only "you carry no healing item", while a
-/// salve brews from 3 herbs that grow 2h off (session 1864).
-fn remedy_ways(world: &World, content: &Content, c: &Character) -> String {
-    let made = |k: &String| content.recipes.values().any(|r| r.outputs.contains_key(k));
-    let Some((k, _)) = content.items.iter().filter(|(k, d)| d.heal > 0 && made(k)).min_by_key(|(_, d)| d.value) else { return String::new() };
-    let ways = actions::where_to_get(world, content, c, k, true);
-    if ways.is_empty() { return String::new() }
-    format!("The humblest remedy, {}.\n", ways.trim_start_matches("; "))
+/// Day show on trial: goods on one's own stall that one's own work takes. Mikey, his saw's 2 damask
+/// steel and bog-oak on his stall, asked to "put" them back and kept selling them (session 1879).
+fn stall_wants(world: &World, content: &Content, c: &Character) -> String {
+    let Some(st) = world.stalls.get(&c.id).filter(|st| !st.goods.is_empty()) else { return String::new() };
+    let mut uses: Vec<(&String, &String)> = content.recipes.iter().filter(|(_, r)| r.min_skill >= 10 && skill_level(c, &r.skill) >= r.min_skill
+        && actions::path_short(world, content, &c.faction, content.path_of(&r.skill), r.path_rank).is_none())
+        .flat_map(|(id, r)| st.goods.keys().filter(|k| r.inputs.contains_key(*k)).map(move |k| (k, id))).collect();
+    uses.sort_by_key(|(_, id)| std::cmp::Reverse(content.recipes[*id].min_skill));
+    let mut seen = std::collections::HashSet::new();
+    uses.retain(|(k, _)| seen.insert(*k));
+    if uses.is_empty() { return String::new() }
+    let said: Vec<String> = uses.iter().take(3).map(|(k, id)| format!("{} ({id})", content.item_name(k))).collect();
+    format!("Your stall at {} sells what your own work takes: {}. Take them back off it (stall, take) to use them.\n", world.place_name(&st.place), said.join(", "))
 }
 
 /// Night show on trial: where one knows most of the good one's people's sites lack most. The Pact's

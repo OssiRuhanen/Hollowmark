@@ -1092,7 +1092,8 @@
     "id": "remedy_ways",
     "born": 1864,
     "show": ["remedy_ways"],
-    "note": "A show (session 1864): a fevered one with no remedy near reads only 'You carry no healing item', and Aurelia and Artefici rested out fever 3 times at Isola Ardente, Aurelia's goal 'get my fever tended', while a healing salve brews from 3 herbs and 1 water and herbs grow 2h off at the Ember Caldera. Under that line, the nearest ways to the humblest remedy (gather, craft, buy, order). foe_drops (beasts that leave what a goal lacks) ended even. Do the fevered go and make or fetch a cure, and lose less health and fewer days?"
+    "note": "A show (session 1864): a fevered one with no remedy near reads only 'You carry no healing item', and Aurelia and Artefici rested out fever 3 times at Isola Ardente, Aurelia's goal 'get my fever tended', while a healing salve brews from 3 herbs and 1 water and herbs grow 2h off at the Ember Caldera. Under that line, the nearest ways to the humblest remedy (gather, craft, buy, order). foe_drops (beasts that leave what a goal lacks) ended even. Do the fevered go and make or fetch a cure, and lose less health and fewer days?",
+    "ended": "even: failed 7.1% vs plain 8.2%, idle 12.8% vs 12.8%, deeds 45.4% vs 44.6%, with others 29.8% vs 30.7% (all within 2), no shorter, 3,191 decisions (session 1879); its code taken out"
   },
   {
     "id": "bare_purse",
@@ -1107,5 +1108,11 @@
     "born": 1873,
     "note": "Free (session 1873): the top failures were buys of what a stall or pack did not hold ('Garrick's Stall has only steel arbalest 70c' x4, 'handcart_for_sale has only handcart 24c' x4, 'Velora Goldsmile's pack has only sword 38c' x3), 11 of 77 failures, while the buy option names each seller's goods and how many are left. many_hands (work shared) ended even. Does a day told that a seller holds only what its option names guess less, buy what is there, and fail less?",
     "system": "A stall, pack or market holds only what its option names, at the price and count it shows: buy from those lines, and what none names, gather, make or order."
+  },
+  {
+    "id": "stall_wants",
+    "born": 1879,
+    "show": ["stall_wants"],
+    "note": "A show (session 1879): Second-hand Mikey, the Pact's carpenter of 86, kept the 2 damask steel and the bog-oak of the wright's saw on his own stall at Bloodbriar, asked to 'put' them back to his chest, which only kept them on sale, and walked 23h for pitch while the saw went unframed; the day names a stall's wares only as goods for sale, never that one's own work takes them. A line under one's state: goods on one's own stall that one's own recipes (10+) take, and that 'stall, take' brings them back. remedy_ways (the way to the humblest remedy) ended even. Do keepers take back and use what their work needs, and craft master goods more?"
   }
 ]
