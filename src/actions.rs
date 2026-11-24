@@ -19499,7 +19499,7 @@ mod tests {
         // Session 1451 offered waylay 0 times: those who lie in wait must be told where wagons pass.
         assert_eq!(crate::economy::road_eta(&w, &w.factions[&foe].wagons[0], &here), Some(0));
         assert_eq!(crate::economy::road_eta(&w, &w.factions[&foe].wagons[0], "mart"), None, "not at the market it makes for");
-        assert_eq!(crate::economy::roads_due(&w, &me).len(), 1);
+        assert_eq!(crate::economy::roads_due(&w, &c, &me).len(), 1);
         w.factions.get_mut(&foe).unwrap().wagons[0].way = vec![here.clone()];
         assert!(wagons_passing(&w, &me).is_empty(), "not at the market it makes for");
         w.factions.get_mut(&foe).unwrap().wagons[0].way = vec![here.clone(), "mart".into()];

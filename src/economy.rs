@@ -1218,14 +1218,20 @@ pub fn road_eta(world: &World, w: &Wagon, place: &str) -> Option<u64> {
 /// Other peoples' wagons (no ally's) `c` can reach on their road before they pass, within a day:
 /// waylay was offered 0 times in session 1451, as the wagons roll Ashford-Athenaeum by Wolf Gully,
 /// Wolfcairn and Greenwood with 600-911 coins and no guard, where no one stood the hour they passed.
-pub fn roads_due(world: &World, c: &Character) -> Vec<String> {
+/// Each with one's own odds alone (session 1887: 25 nights were told of wagons, 515 coins unguarded
+/// 3h off among them, and none lay in wait; the night never said what it was worth or the odds).
+/// Each: hours till it passes, one's own odds alone, where, and its line.
+pub fn roads_due(world: &World, content: &Content, c: &Character) -> Vec<(u64, u32, String, String)> {
     let far = world.distances(&c.place, &c.id);
-    let mut due: Vec<(u64, String)> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w))).filter_map(|(f, w)| {
+    let atk = crate::actions::strength(c, content);
+    let mut due: Vec<(u64, u32, String, String)> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w))).filter_map(|(f, w)| {
         let (eta, p, reach) = w.way.iter().filter_map(|p| Some((road_eta(world, w, p)?, p, if *p == c.place { 0 } else { *far.get(p)? }))).filter(|(eta, _, reach)| reach <= eta && *eta <= 24).min_by_key(|t| t.0)?;
-        Some((eta, format!("{}'s wagon {} passes {} in {eta}h ({reach}h from you; {} coins, {} goods, {} guards)", f.name, w.id, world.place_name(p), w.purse, held(w), w.guards)))
+        let odds = crate::actions::waylay_chance(atk, DRIVERS + GUARD * w.guards as i32);
+        Some((eta, odds, p.clone(), format!("{}'s wagon {} passes {} in {eta}h ({reach}h from you; {} coins, {} goods, {} guards; alone you win {odds} in 100)", f.name, w.id, world.place_name(p), w.purse, held(w), w.guards)))
     }).collect();
     due.sort();
-    due.into_iter().take(3).map(|(_, s)| s).collect()
+    due.truncate(3);
+    due
 }
 
 /// A people's wagons and trade, one line for its folk at night.

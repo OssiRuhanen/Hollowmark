@@ -2658,10 +2658,18 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
             let _ = writeln!(s, "{how} at a harbour you fall on any other people's wagon (not an ally's) that comes in by sea, war or none, and on a fleet lying there, if you beat its guards or sailors; piracy sours your peoples. Ships due: {due}.");
         }
     }
+    let due = crate::economy::roads_due(world, content, c);
     if c.patrol {
-        let due = crate::economy::roads_due(world, c);
-        let due = if due.is_empty() { "none you reach in time within a day".to_string() } else { due.join("; ") };
+        let due = if due.is_empty() { "none you reach in time within a day".to_string() } else { due.into_iter().map(|t| t.3).collect::<Vec<_>>().join("; ") };
         let _ = writeln!(s, "You lie in wait for wagons: standing on their road you fall by yourself on another people's wagon (not an ally's) as it passes, war or none, if you would win 60 in 100, and wait for one due within 3h; it sours your peoples. Wagons on the roads: {due}.");
+    } else if !c.hold && plan != "defend" {
+        // Session 1887: told only in the reply's patrol field, no night of 25 went for a wagon.
+        let prey: Vec<_> = due.into_iter().filter(|t| t.1 as f32 >= actions::PATROL_ODDS * 100.0).collect();
+        if !day && !prey.is_empty() {
+            let _ = writeln!(s, "Wagons you could rob on the road within a day, war or none: {}. Stand where one passes and waylay it (its purse yours and your people's there, its goods left on the road to pick up), or go on patrol to fall on it by yourself; they learn whose people did it.", prey.iter().map(|t| t.3.as_str()).collect::<Vec<_>>().join("; "));
+        } else if let Some(t) = prey.iter().find(|t| day && t.2 == c.place && (1..=3).contains(&t.0)) {
+            let _ = writeln!(s, "Due here, to waylay as it passes (wait for it): {}.", t.3);
+        }
     }
     if !day && war {
         let burnt: Vec<String> = world.places.iter().filter(|(_, p)| p.scorched > world.tick && p.occupier.as_ref().or(p.owner.as_ref()) == Some(&c.faction)).map(|(_, p)| format!("{} (until {})", p.name, clock(p.scorched))).collect();
@@ -4119,7 +4127,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         format!(",\n  \"nature\": \"the one of these that is most truly you by your persona, what you are and do in the open, not your secret aim, faults before virtues (it stays with you): {}\"", content.natures.iter().map(|(k, n)| format!("{k}: {}", n.line)).collect::<Vec<_>>().join(" | "))
     };
     // War was talk: bands raised and broken, no raid in 20 sessions (Nov 8 2026); a patrol fights by itself.
-    let road = crate::economy::roads_due(world, c);
+    let road: Vec<String> = crate::economy::roads_due(world, content, c).into_iter().map(|t| t.3).collect();
     let road = if road.is_empty() { String::new() } else { format!(" (wagons on the roads you reach in time: {})", road.join("; ")) };
     // A player's own folk stay on the patrol the voice set (the Brotherhood's player, Nov 15 2026: "the
     // patrols come off by themselves"; their nights had set 22 of them down in five sessions).
@@ -4127,7 +4135,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         if c.patrol {
             format!(",\n  \"patrol\": \"false only to stop lying in wait for wagons (you are on it){road}; else leave this out\"")
         } else if world.sail_pace(&c.id) > 1.0 || !road.is_empty() {
-            format!(",\n  \"patrol\": \"true to lie in wait for wagons: where you stand on their road, you and your people there fall by yourselves on another people's wagon (not an ally's) as it passes if you would win 60 in 100, at a harbour on ships coming in (no war needed; it sours your peoples){road}; else leave this out\"")
+            format!(",\n  \"patrol\": \"true to lie in wait for wagons: where you stand on their road, you and your people there fall by yourselves on another people's wagon (not an ally's) as it passes if you would win 60 in 100, at a harbour on ships coming in (no war needed; it sours your peoples); else leave this out\"")
         } else { String::new() }
     } else if c.patrol {
         format!(",\n  \"patrol\": \"false only to come off patrol (you are on it){road}; else leave this out\"")
