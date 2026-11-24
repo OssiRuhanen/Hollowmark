@@ -490,7 +490,7 @@ fn keep(world: &mut World, content: &Content, log: &mut Log) {
             bag_add(&mut m.stock, k, *n);
         }
         if !goods.is_empty() {
-            log.push_data(tick, "keep_goods", Some(&home), &[], format!("{}'s townsfolk take {} from its store toward their keep (worth {worth} coins at its market), and {paid} coins from its treasury.", world.factions[&fid].name, content.bag_text(&goods)), serde_json::json!({"news_for": fid, "worth": worth, "coins": paid}));
+            log.push_data(tick, "keep_goods", Some(&home), &[], format!("{}'s townsfolk take {} from its store toward their keep (worth {worth} coins at the dearest market its wagons reach), and {paid} coins from its treasury.", world.factions[&fid].name, content.bag_text(&goods)), serde_json::json!({"news_for": fid, "worth": worth, "coins": paid}));
         }
         // The day's wear (sim's dawn) is made good beforehand.
         for b in world.places.values_mut().flat_map(|p| &mut p.buildings).filter(|b| kept.contains(&b.id)) {
@@ -502,24 +502,28 @@ fn keep(world: &mut World, content: &Content, log: &mut Log) {
     }
 }
 
-/// What a people's store pays toward `due` coins of keep, and its worth: of what its wagons would sell,
-/// dearest at its home market first, at what that market pays for one more, never under half a good's
+/// What a people's store pays toward `due` coins of keep, and its worth: of what its wagons would sell
+/// (raw goods past HAUL_KEEP, not SURPLUS: in session 1851 the Brotherhood held 300 each of sea-silk,
+/// spice and whalebone, which its wagons sell down to exactly 300, with 22 coins in its treasury, and
+/// left 149 building-dawns unkept), dearest first, at what the dearest market its wagons reach pays for
+/// one more (the Library's home market, full of its bones and charcoal, came to take 10 wheat), never under half a good's
 /// worth, or a fifth of it for a good the store holds in thousands. Never a treasure, find, gear, a good
 /// worth 100 or more (the master's bog-oak and deep bloom), what any site still needs, or a great work's
 /// rare part (named in under 10): the judge's watch on the first trial, Nov 23 2026.
 fn keep_goods(world: &World, content: &Content, fid: &str, home: &str, due: u32) -> (Bag, u32) {
-    let (f, m) = (&world.factions[fid], &world.markets[home]);
+    let f = &world.factions[fid];
+    let marts: Vec<&crate::state::Market> = world.factions.iter().filter(|(o, of)| (*o == fid || open_to(world, fid, &of.home)) && of.home != home).filter_map(|(_, of)| world.markets.get(&of.home)).chain(world.markets.get(home)).collect();
     let mut kept: std::collections::BTreeSet<&String> = world.places.values().flat_map(|p| &p.sites).flat_map(|s| s.needed.keys()).collect();
     kept.extend(content.buildings.values().filter(|d| d.ranks > 1).flat_map(|d| d.cost.iter().filter(|(_, n)| **n < 10).map(|(k, _)| k)));
     // (item, spare, market holds, least price, floor)
-    let mut spare: Vec<(String, u32, u32, u32, u32)> = selling(world, content, fid).into_iter().filter(|(k, _)| !kept.contains(k)).filter_map(|(k, keep)| {
+    let mut spare: Vec<(String, u32, u32, u32, u32)> = selling_past(world, content, fid, HAUL_KEEP).into_iter().filter(|(k, _)| !kept.contains(k)).filter_map(|(k, keep)| {
         let d = content.items.get(&k).filter(|d| !d.treasure && d.found.is_none() && d.power == 0 && d.value < 100)?;
         let held = f.stockpile.get(&k).copied().unwrap_or(0);
         let fifth = d.value.div_ceil(5).max(1);
         let least = if held >= 1000 { fifth } else { d.value.div_ceil(2).max(1) };
         let floor = if held >= 1000 { fifth } else { 0 };
         let n = held.saturating_sub(keep);
-        let at = m.stock.get(k.as_str()).copied().unwrap_or(0);
+        let at = marts.iter().map(|m| m.stock.get(k.as_str()).copied().unwrap_or(0)).min().unwrap_or(0);
         (n > 0).then(|| (k, n, at, least, floor))
     }).collect();
     let (mut bag, mut got) = (Bag::new(), 0);
@@ -785,6 +789,11 @@ const ARMS_KEEP: u32 = 10;
 /// 20 tumbler locks, 59 shields, 89 toll tokens, with 1 coin in its treasury, and its wagon carried
 /// flax, the only good past 300 (Day 5683 of w1).
 pub fn selling(world: &World, content: &Content, fid: &str) -> Vec<(String, u32)> {
+    selling_past(world, content, fid, SURPLUS)
+}
+
+/// `selling`, with raw goods past `raw` rather than SURPLUS.
+fn selling_past(world: &World, content: &Content, fid: &str, raw: u32) -> Vec<(String, u32)> {
     let f = &world.factions[fid];
     let (want, today) = (wants(world, fid), world.tick / 24);
     // Raw is what is gathered somewhere, or what no recipe makes: a padlock or a tumbler lock is a
@@ -801,7 +810,7 @@ pub fn selling(world: &World, content: &Content, fid: &str) -> Vec<(String, u32)
         }
         let keep = match d.kind.as_str() {
             "food" | "drink" | "medicine" | "livestock" => return None,
-            _ if gathered.contains(k) || !made.contains(k) => SURPLUS,
+            _ if gathered.contains(k) || !made.contains(k) => raw,
             _ if f.drawn.get(k).is_none_or(|t| today < t + UNUSED_DAYS) => return None,
             "weapon" | "armor" | "shield" | "ammo" => ARMS_KEEP,
             _ => 0,
@@ -1170,7 +1179,7 @@ pub fn keep_line(world: &World, content: &Content, fid: &str) -> Option<String> 
         return None;
     }
     let lodge = content.buildings.values().find(|d| d.keeps > 0).map_or(String::new(), |d| format!(", or raise a {} (craft rank {}), whose wrights keep {} of them a level for nothing", d.name, d.path_rank, d.keeps));
-    Some(format!("Keeping your people's buildings costs {cost} coins a day: your market's townsfolk take it first in the store's surplus at their price (raw goods past {SURPLUS}, made goods {UNUSED_DAYS} days untouched; nothing a site needs), then from the treasury, which holds {} ({} days). What neither pays for wears: tear down what stands idle{lodge}.", f.treasury, f.treasury / cost))
+    Some(format!("Keeping your people's buildings costs {cost} coins a day: your market's townsfolk take it first in the store's surplus at their price (raw goods past {HAUL_KEEP}, made goods {UNUSED_DAYS} days untouched; nothing a site needs), then from the treasury, which holds {} ({} days). What neither pays for wears: tear down what stands idle{lodge}.", f.treasury, f.treasury / cost))
 }
 
 /// Other peoples' wagons sailing into a harbour `c` reaches before they do, within a day: a pirate's quarry.
