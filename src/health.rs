@@ -333,7 +333,7 @@ fn courses(world: &World, content: &Content, decisions: &[Value], events: &[Even
 const PREP: &[&str] = &["pry", "disguise", "poison", "rumor", "spell", "investigate", "persuade", "letter", "meeting", "secret"];
 const STRIKE: &[&str] = &["steal", "raid", "raze", "fetter", "capture", "arrest", "band", "combat"];
 const DECEIT: &[&str] = &["rumor", "disguise", "spell", "pry"];
-const POLITICS: &[&str] = &["council", "oath", "defect", "wed", "blood", "avenge", "avenged", "forgive", "wergild", "feud", "band", "proposal", "debt_broken"];
+const POLITICS: &[&str] = &["council", "oath", "defect", "wed", "blood", "avenge", "avenged", "forgive", "wergild", "feud", "distraint", "band", "proposal", "debt_broken"];
 const COOP: &[&str] = &["trade", "market", "offer", "deal", "meeting", "company", "oath", "persuade", "letter", "teach", "wed"];
 // Too common to be news: a pair of peoples trading or meeting is no surprise.
 const ROUTINE: &[&str] = &["say", "crafted", "gathered", "arrive", "depart", "failed", "talk", "deposit", "perform", "market", "withdraw", "stall", "give", "upkeep", "stash", "order", "work", "supply", "whisper", "notice", "decline", "repair", "caravan", "minion_move", "night", "dawn", "mend", "virtue", "armoury", "pour", "minion_idle", "drink", "tend", "logos_wake", "logos", "herd", "collapse", "fever", "broke", "command", "deliver", "preach", "teach", "rite", "offer", "trade"];
@@ -599,6 +599,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let angers: Vec<&Event> = events.iter().filter(|e| e.kind == "mood" && e.data["kind"] == "anger" && e.data["target"].as_str().is_some_and(|t| world.characters.contains_key(t))).collect();
     let deeds = angers.iter().filter(|a| calls.iter().any(|k| k.tick >= a.tick && k.tick <= a.tick + 48 && k.actors.first() == a.actors.first() && k.data["target"] == a.data["target"])).count();
     let _ = writeln!(s, "- Grudges called out {} (anger at someone → called out within 2 days {deeds} of {})", calls.len(), angers.len());
+    // A refused claim opens the thief's people's store to the robbed (trial of Nov 24 2026).
+    let answers: Vec<String> = ["paid", "given up", "refuse", "leave unanswered", "taken"].iter().map(|a| format!("{a} {}", events.iter().filter(|e| e.kind == "claim" && e.data["answer"] == *a).count())).collect();
+    let distraint: Vec<&Event> = events.iter().filter(|e| e.kind == "distraint").collect();
+    let _ = writeln!(s, "- Claims answered: {}; raids under a grievance {} ({} coins' worth)", answers.join(", "), distraint.len(), distraint.iter().map(|e| e.data["worth"].as_u64().unwrap_or(0)).sum::<u64>());
     let _ = writeln!(s, "\n### Buildings by day\n");
     let mut by_day: BTreeMap<u64, BTreeMap<String, Vec<String>>> = BTreeMap::new();
     for e in events.iter().filter(|e| e.kind == "built" || e.kind == "demolished") {
@@ -610,7 +614,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         let _ = writeln!(s, "- Day {day}: {}", places.iter().map(|(p, b)| format!("{p}: {}", b.join(", "))).collect::<Vec<_>>().join("; "));
     }
     let _ = writeln!(s);
-    for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat", "steal", "poison", "defect", "blood", "avenge", "avenged", "forgive", "wergild", "feud", "wyrm"].contains(&e.kind.as_str())) {
+    for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat", "steal", "poison", "defect", "blood", "avenge", "avenged", "forgive", "wergild", "feud", "distraint", "wyrm"].contains(&e.kind.as_str())) {
         let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
     }
     let (interest_text, interest) = interest(dir, &world, session, &events);

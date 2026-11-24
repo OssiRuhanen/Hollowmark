@@ -1314,7 +1314,9 @@ impl Clue {
 
 /// A theft the robbed people (`from`) proved against one of another people's folk (`against`): a
 /// claim their council answers by paying `coins` or giving the thief up; refused or left
-/// unanswered at its next meeting, a grievance (`until` set): a cause of war, the thief known to all as one. Ashford
+/// unanswered at its next meeting, a grievance (`until` set): a cause of war, the thief known to all as one,
+/// and the robbed people's folk may raid the thief's people's store for it, war or none, till
+/// `taken` reaches `coins` (the Brotherhood refused 1,355, 6,750 and 1,323, sessions 1855-1859). Ashford
 /// named Ted, Mikey, Jaquki, Velora and Bennet for 80,815 coins stolen, and nothing followed
 /// (sessions 1648-1649).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1326,6 +1328,8 @@ pub struct Wrong {
     pub tick: u64,
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub until: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub taken: u32,
 }
 
 /// Goods moved between pack and stockpile lately: when, which way (true: in), how many, and

@@ -1056,7 +1056,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
             } else {
                 let before = world.characters.get(thief).and_then(|c| world.factions.get(&c.faction)).and_then(|f| f.thief_debts.get(thief)).filter(|d| d.claims > 0)
                     .map_or(String::new(), |d| format!("; we paid {} for {t}'s thefts already in {} claims", d.cost, d.claims));
-                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury, which {t} then owes it back, paid from their coins{before} (refused or left unanswered, they hold a grievance: a cause of war on us, and {t} known to all as a thief)")
+                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury, which {t} then owes it back, paid from their coins{before} (refused or left unanswered, they hold a grievance: their folk may raid our store for it, war or none, and {t} known to all as a thief)")
             }
         }
         Motion::Wergild { from, killer: by, victim, coins } => format!("pay {} the wergild for {}, whom {} of ours slew: {coins} coins from the treasury, and the blood ends (unpaid, their kin may raid our store for it, war or none)", people_name(world, from), world.char_name(victim), world.char_name(by)),
@@ -1545,7 +1545,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     if let Some(text) = paid {
                         world.wrongs.remove(i);
                         world.factions.get_mut(fid).unwrap().proposals.retain(|q| !matches!(&q.motion, Motion::Redress { from: x, thief: y, .. } if x == from && y == thief));
-                        log.push_data(tick, "claim", None, &[thief], format!("{text}: the claim is settled."), json!({"news_for": from}));
+                        log.push_data(tick, "claim", None, &[thief], format!("{text}: the claim is settled."), json!({"news_for": from, "answer": if *give_up { "given up" } else { "paid" }}));
                     }
                 }
             },
@@ -1747,7 +1747,7 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
                 w.coins
             }
             None => {
-                world.wrongs.push(crate::state::Wrong { from: from.clone(), against: against.clone(), thief: thief.clone(), coins, tick, until: 0 });
+                world.wrongs.push(crate::state::Wrong { from: from.clone(), against: against.clone(), thief: thief.clone(), coins, tick, until: 0, taken: 0 });
                 coins
             }
         };
@@ -1769,7 +1769,7 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
         let due = day_of(claim_due(world.wrongs.iter().find(|w| w.from == from && w.thief == thief && w.until == 0).map_or(tick, |w| w.tick)));
         let (t, us, them) = (world.true_name(&thief), people_name(world, &from).to_string(), people_name(world, &against).to_string());
         let or = if gaol { format!(" or give {t} up to their gaol") } else { String::new() };
-        log.push_data(tick, "claim", None, &[&solver, &thief], format!("{us} lay a claim before {}: {t} stole {what} from them. Pay them {total} coins back{or}; refused or left unanswered at your council of Day {due}, {us} hold a grievance: a cause of war on you, and {t} known to all as a thief.", council_of(&them)), json!({"news_for": against}));
+        log.push_data(tick, "claim", None, &[&solver, &thief], format!("{us} lay a claim before {}: {t} stole {what} from them. Pay them {total} coins back{or}; refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, and {t} known to all as a thief.", council_of(&them)), json!({"news_for": against}));
         log.push_data(tick, "claim", None, &[&solver], format!("{} lays your people's claim before {} for {t}'s theft of {what}: {total} coins back{or}, answered at their council of Day {due}.", world.true_name(&solver), council_of(&them)), json!({"news_for": from}));
     }
 }
@@ -1829,7 +1829,7 @@ fn grieve(world: &mut World, i: usize, how: &str, log: &mut Log) {
     }
     world.relate(&w.from, &w.against, -10);
     let (us, them, t) = (people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string(), world.true_name(&w.thief));
-    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}, a cause of war, and all will know {t} as a thief for a week.", w.coins, day_of(w.until)), json!({"grievance": w.from}));
+    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for it, war or none, and all will know {t} as a thief for a week.", w.coins, day_of(w.until)), json!({"grievance": w.from, "answer": how}));
 }
 
 /// Goods priced in a pack, sold as from a stall to anyone where its owner stands awake.
@@ -12034,10 +12034,38 @@ pub fn blood_between(world: &World, fid: &str, other: &str) -> Vec<(String, Stri
 /// yet paid nor taken. It opens `fid`'s store to `me`'s raids as at war, up to what is left of the
 /// price, with no war voted: the Pact voted war on the Brotherhood down four times for Bob, set
 /// 3,872 coins on Corvin, and the Brotherhood's council never heard of it (w1, session 1764).
-pub fn feud(world: &World, me: &Character, fid: &str) -> Option<crate::state::Grudge> {
+/// A grievance (a theft claim `fid`'s council refused) opens it the same way, up to what is left of
+/// the claim: the Brotherhood paid the small claims and refused every large one, as a refusal cost
+/// nothing and councils never vote war (sessions 1855-1859).
+pub fn feud(world: &World, me: &Character, fid: &str) -> Option<Feud> {
     let of = |id: &str| world.characters.get(id).map(|o| o.faction.as_str());
     (!me.faction.is_empty() && me.faction != fid).then_some(())?;
-    me.grudges.iter().find(|g| !g.unknown && g.taken < BLOOD_PRICE && of(&g.against) == Some(fid) && of(&g.victim) == Some(&me.faction)).cloned()
+    let blood = me.grudges.iter().find(|g| !g.unknown && g.taken < BLOOD_PRICE && of(&g.against) == Some(fid) && of(&g.victim) == Some(&me.faction)).cloned().map(Feud::Blood);
+    blood.or_else(|| world.wrongs.iter().find(|w| w.until > world.tick && w.from == me.faction && w.against == fid && w.taken < w.coins).cloned().map(Feud::Claim))
+}
+
+/// What opens another people's store to one's raids with no war: blood unpaid, or a claim refused.
+#[derive(Debug, Clone)]
+pub enum Feud {
+    Blood(crate::state::Grudge),
+    Claim(crate::state::Wrong),
+}
+
+impl Feud {
+    /// Coins' worth still to take.
+    pub fn left(&self) -> u32 {
+        match self {
+            Feud::Blood(g) => BLOOD_PRICE.saturating_sub(g.taken),
+            Feud::Claim(w) => w.coins.saturating_sub(w.taken),
+        }
+    }
+    /// What it is taken for: "the wergild for Bob", "the claim for Alban's thefts".
+    pub fn what(&self, world: &World) -> String {
+        match self {
+            Feud::Blood(g) => format!("the wergild for {}", world.char_name(&g.victim)),
+            Feud::Claim(w) => format!("the claim for {}'s thefts", world.true_name(&w.thief)),
+        }
+    }
 }
 
 /// May `me` raid `fid`'s store as an enemy's: at war, or in a feud.
@@ -12052,8 +12080,8 @@ fn wergild_left(world: &World, by: &str, victim: &str) -> u32 {
 }
 
 /// A feud raid's haul cut to what is left of the wergild, the rest left in the store; the worth kept.
-fn feud_cap(world: &mut World, content: &Content, fid: &str, g: &crate::state::Grudge, goods: &mut Bag, share: &mut u32, n: u32) -> u32 {
-    let mut left = BLOOD_PRICE.saturating_sub(g.taken);
+fn feud_cap(world: &mut World, content: &Content, fid: &str, g: &Feud, goods: &mut Bag, share: &mut u32, n: u32) -> u32 {
+    let mut left = g.left();
     *share = (*share).min(left / n.max(1));
     left -= *share * n;
     let mut keep = Bag::new();
@@ -12069,11 +12097,16 @@ fn feud_cap(world: &mut World, content: &Content, fid: &str, g: &crate::state::G
         }
     }
     *goods = keep;
-    BLOOD_PRICE.saturating_sub(g.taken) - left
+    g.left() - left
 }
 
-/// What a feud raid took counts toward the wergild for every holder; the whole taken, the blood ends.
-fn feud_taken(world: &mut World, g: &crate::state::Grudge, us: &str, fid: &str, worth: u32, log: &mut Log) {
+/// What a feud raid took counts toward the wergild for every holder (the whole taken, the blood
+/// ends), or toward the claim (the whole taken, the grievance ends).
+fn feud_taken(world: &mut World, g: &Feud, us: &str, fid: &str, worth: u32, log: &mut Log) {
+    let g = match g {
+        Feud::Blood(g) => g,
+        Feud::Claim(w) => return distrained(world, w, worth, log),
+    };
     let mut taken = 0;
     for o in world.characters.values_mut() {
         for h in o.grudges.iter_mut().filter(|h| h.against == g.against && h.victim == g.victim) {
@@ -12085,6 +12118,19 @@ fn feud_taken(world: &mut World, g: &crate::state::Grudge, us: &str, fid: &str, 
     log.push_data(world.tick, "feud", None, &[], format!("{ours} take {worth} coins' worth from {them} in feud for {v}: {taken} of the {BLOOD_PRICE} wergild."), json!({"news_for": fid, "worth": worth}));
     if taken >= BLOOD_PRICE {
         end_blood(world, &g.against.clone(), Some(&g.victim.clone()), &format!("{ours} take the wergild for {v} from {them} by feud"), log);
+    }
+}
+
+/// A raid under a grievance took `worth` of the claim; the whole taken, the claim is settled.
+fn distrained(world: &mut World, w: &crate::state::Wrong, worth: u32, log: &mut Log) {
+    let Some(i) = world.wrongs.iter().position(|x| x.from == w.from && x.against == w.against && x.thief == w.thief && x.until > 0) else { return };
+    world.wrongs[i].taken = (world.wrongs[i].taken + worth).min(w.coins);
+    let x = world.wrongs[i].clone();
+    let (ours, them, t) = (people_name(world, &x.from).to_string(), people_name(world, &x.against).to_string(), world.true_name(&x.thief));
+    log.push_data(world.tick, "distraint", None, &[], format!("{ours} take {worth} coins' worth from {them}'s store for what {t} stole from them: {} of the {} claimed.", x.taken, x.coins), json!({"news_for": x.against, "worth": worth}));
+    if x.taken >= x.coins {
+        world.wrongs.remove(i);
+        log.push_data(world.tick, "claim", None, &[&x.thief], format!("{ours} take back by force the {} coins {t} stole from them: the claim on {them} is settled.", x.coins), json!({"news_for": x.against, "answer": "taken"}));
     }
 }
 
@@ -17094,7 +17140,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         let feud = feud(world, c, &fid).filter(|_| !world.is_hostile(&fid, &c.faction));
         if let Some(g) = &feud {
-            over += &format!(" (feud for {}: no war needed; it takes at most {} coins' worth, what is left of the wergild)", world.char_name(&g.victim), BLOOD_PRICE - g.taken);
+            over += &format!(" (no war needed: it takes at most {} coins' worth, what is left of {})", g.left(), g.what(world));
         } else if !world.is_hostile(&fid, &c.faction) {
             over += " (masked, no war needed: only your masked people here join; the blame falls on your mask's people unless one awake sees through)";
         }
@@ -17135,7 +17181,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         let prize = match feud(world, c, &fid).filter(|_| !world.is_hostile(&fid, &c.faction)) {
-            Some(g) => format!("you carry off at most {} coins' worth, what is left of the wergild for {} (a feud, no war needed)", BLOOD_PRICE - g.taken, world.char_name(&g.victim)),
+            Some(g) => format!("you carry off at most {} coins' worth, what is left of {} (no war needed)", g.left(), g.what(world)),
             None => raid_prize(world, content, &fid),
         };
         out.push(Choice {
@@ -22609,6 +22655,26 @@ mod tests {
         assert!(w.characters.values().all(|o| o.grudges.is_empty()));
         lay_wergilds(&mut w, &mut log);
         assert!(!w.factions[&fid].proposals.iter().any(|p| matches!(p.motion, Motion::Wergild { .. })));
+    }
+
+    // Rule: a refused theft claim (a grievance) opens the thief's people's store to the robbed folk's
+    // raids, war or none, up to what is left of the claim, and taking it all ends the grievance. The
+    // Brotherhood paid small claims and refused every large one, refusal costing nothing (1855-1859).
+    #[test]
+    fn a_grievance_raid_takes_at_most_the_claim_and_ends_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (us, fid) = (w.characters["brann"].faction.clone(), w.characters["mordekai"].faction.clone());
+        assert!(feud(&w, &w.characters["brann"], &fid).is_none());
+        w.wrongs.push(crate::state::Wrong { from: us.clone(), against: fid.clone(), thief: "mordekai".into(), coins: 300, tick: w.tick, until: w.tick + 100, taken: 0 });
+        let g = feud(&w, &w.characters["brann"], &fid).expect("a grievance opens the thief's people's store");
+        let mut goods = Bag::from([(COINS.to_string(), 900)]);
+        let mut share = 100;
+        let worth = feud_cap(&mut w, &c, &fid, &g, &mut goods, &mut share, 1);
+        assert_eq!((worth, share + goods[COINS]), (300, 300));
+        feud_taken(&mut w, &g, &us, &fid, worth, &mut log);
+        assert!(w.wrongs.is_empty());
+        assert!(feud(&w, &w.characters["brann"], &fid).is_none());
     }
 
     // Bug: a wergild asked again after a feud raid asked the whole price; the Brotherhood got 386 by

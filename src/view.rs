@@ -3649,7 +3649,7 @@ fn blood_lines(world: &World, c: &Character) -> String {
         let fresh = c.grudges.iter().any(|g| !g.unknown && world.tick < g.tick + 3 * 24);
         let answer = if fresh { " Fresh blood wants an answer: make tomorrow's plan go after it (strike them, demand the price face to face, raid their people's store in feud, set a bounty) or forgive it tonight." } else { "" };
         // The Pact voted war down four times for Bob while Corvin sat at the Brotherhood's home (w1, session 1764).
-        let feuds: Vec<String> = world.factions.keys().filter_map(|f| actions::feud(world, c, f).map(|g| format!("{}'s store for {}{}", world.people_name(f), world.true_name(&g.victim), if g.taken > 0 { format!(" ({} of it taken)", g.taken) } else { String::new() }))).collect();
+        let feuds: Vec<String> = world.factions.keys().filter_map(|f| actions::feud(world, c, f).and_then(|g| match g { actions::Feud::Blood(g) => Some(g), _ => None }).map(|g| format!("{}'s store for {}{}", world.people_name(f), world.true_name(&g.victim), if g.taken > 0 { format!(" ({} of it taken)", g.taken) } else { String::new() }))).collect();
         let feud = if feuds.is_empty() { String::new() } else { format!("; until their people pay the wergild ({} from its treasury), you may raid {} in feud, no war needed",crate::state::BLOOD_PRICE, feuds.join(", ")) };
         let _ = writeln!(s, "Blood you hold: {}. It ends when they die by any hand (vengeance, not murder), pay you a blood price of {} coins, or you forgive them (add \"forgive\": [\"<id>\"] to your reply){feud}.{answer}", held.join("; "), crate::state::BLOOD_PRICE);
     }
@@ -4582,7 +4582,7 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         let ours = w.from == fid;
         let g = groups.entry((ours, w.until > 0, if ours { &w.against } else { &w.from })).or_default();
         g.0.push(world.true_name(&w.thief));
-        g.1 += w.coins;
+        g.1 += w.coins - w.taken;
         g.2 = g.2.max(if w.until > 0 { w.until } else { actions::claim_due(w.tick) });
     }
     let mut wrongs = String::new();
@@ -4590,9 +4590,9 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         let (t, day) = (thieves.join(", "), day_of(at));
         wrongs += &match (ours, grieved) {
             (true, false) => format!(" Your claim: {} owe {coins} coins for the thefts of {t} (their council answers on Day {day}).", name(other)),
-            (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t} ({coins} coins); a war on them has cause, and a bounty motion may set coins on a thief's head.", name(other)),
-            (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they hold a grievance (a cause of war on you).", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }),
-            (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: a cause of war.", name(other)),
+            (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none (a war on them has cause too).", name(other)),
+            (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they hold a grievance (their folk may raid your store for it, war or none).", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }),
+            (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none.", name(other)),
         };
     }
     // Claims our council paid for our own thieves: what they cost us, what they owe back.
