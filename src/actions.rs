@@ -13706,7 +13706,12 @@ fn lift_keep(world: &mut World, content: &Content, cid: &str, kind: &str, items:
 /// Unseen, the thief keeps the goods and the victim only learns they are
 /// gone; seen, everyone here learns who tried.
 fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &Bag, log: &mut Log) -> Result<(), String> {
-    bag_parse_check(content, items)?;
+    // A thief who named nothing reaches in blind and takes what is worth most: Alban, Archeon, Will
+    // and five more were told "no items named" with {"from": ..., "items": {}} (sessions 1780-1856).
+    let blind = items.is_empty();
+    if !blind {
+        bag_parse_check(content, items)?;
+    }
     let tick = world.tick;
     let me = world.characters[cid].name.clone();
     let here = world.characters[cid].place.clone();
@@ -13723,7 +13728,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     };
     let reach = items;
     let mut items: Bag = reach.iter().map(|(k, v)| (k.clone(), (*v).min(held(k)))).filter(|(_, v)| *v > 0).collect();
-    if items.is_empty() && reach.values().any(|v| *v > 0) {
+    if items.is_empty() && (blind || reach.values().any(|v| *v > 0)) {
         // Having reached in, the thief grabs what is worth most there instead: told what lay there,
         // thieves still reached for the Wardens' empty treasury 9 times in session 471.
         let mut best: Vec<(&String, &u32)> = open.iter().filter(|(k, n)| **n > 0 && content.items.contains_key(*k)).collect();
@@ -13735,8 +13740,11 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             items.insert(k.clone(), n);
             room -= n;
         }
+        if items.is_empty() && blind && held(COINS) > 0 {
+            items.insert(COINS.to_string(), held(COINS));
+        }
         if items.is_empty() {
-            return Err(format!("you reach for {} but find nothing worth taking there", bag_text_coins(content, reach)));
+            return Err(format!("you reach for {} but find nothing worth taking there", if blind { "what lies there".into() } else { bag_text_coins(content, reach) }));
         }
     }
     let items = &items;
@@ -16945,7 +16953,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // How often and how one is caught is the night's to tell (253 characters a prompt, 0.3% picked, w1 sessions 740-746).
             label,
             template: json!({"verb":"steal","from":"","items":{}}),
-            args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n}",
+            args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n} ({} takes the dearest)",
         });
     }
     // In sessions 440-441 the Brotherhood drugged its own Velora 14 times, then could not rob her.
