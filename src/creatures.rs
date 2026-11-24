@@ -1089,7 +1089,9 @@ fn wander(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng) {
     let Some((hours, _)) = world.route(&m.place, &to, guide(&m)) else { return };
     let tick = world.tick;
     let band: Vec<u64> = if def.roams {
-        world.creatures.iter().filter(|x| x.faction.is_none() && x.place == m.place && x.kind == m.kind && x.busy_until <= tick).map(|x| x.id).collect()
+        // A cache's guards stay by it: a roaming reaver led off the reavers over the Library's map at
+        // Hartsfell Downs and two over the Keep's, and the caches lay undiggable (session 1867).
+        world.creatures.iter().filter(|x| x.faction.is_none() && x.guards == 0 && x.place == m.place && x.kind == m.kind && x.busy_until <= tick).map(|x| x.id).collect()
     } else {
         vec![id]
     };

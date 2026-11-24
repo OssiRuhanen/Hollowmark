@@ -477,8 +477,14 @@ fn guards_text(kinds: &[String]) -> String {
     seen.into_iter().map(|(k, n)| if n == 1 { crate::combat::a(&k) } else { format!("{n} {}", crate::combat::many(&k)) }).collect::<Vec<_>>().join(" and ")
 }
 
+/// A guard holds its cache only while it stands there: one led off elsewhere was still counted, and
+/// the day told folk at Hartsfell Downs to slay a reaver that stood at St. Aud's Tithe Barn (session 1867).
+fn guarding(m: &Creature, t: &Treasure) -> bool {
+    m.guards == t.id && m.place == t.place
+}
+
 fn guards_of(world: &World, content: &Content, t: &Treasure) -> Vec<String> {
-    world.creatures.iter().filter(|m| m.guards == t.id).map(|m| content.wild.get(&m.kind).map_or(m.kind.clone(), |d| d.name.clone())).collect()
+    world.creatures.iter().filter(|m| guarding(m, t)).map(|m| content.wild.get(&m.kind).map_or(m.kind.clone(), |d| d.name.clone())).collect()
 }
 
 /// Each hour: a cache whose guards are slain is dug up by whoever stands there awake, the map's
@@ -488,7 +494,7 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     let mut dug = vec![];
     for (i, t) in world.treasures.iter().enumerate() {
-        if world.creatures.iter().any(|m| m.guards == t.id) {
+        if world.creatures.iter().any(|m| guarding(m, t)) {
             continue;
         }
         let here = || world.characters.values().filter(|c| awake_here(c, &t.place));
@@ -498,6 +504,10 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
     }
     for (i, cid) in dug.into_iter().rev() {
         let t = world.treasures.remove(i);
+        // Guards that strayed from it guard nothing now, and roam again.
+        for m in world.creatures.iter_mut().filter(|m| m.guards == t.id) {
+            m.guards = 0;
+        }
         let c = world.characters.get_mut(&cid).unwrap();
         for (k, v) in &t.loot {
             if k == COINS { c.coins += v } else { bag_add(&mut c.inventory, k, *v) }
@@ -886,9 +896,13 @@ mod tests {
         let coins = c.coins;
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.treasures.len(), 1, "guarded, it is not dug up");
-        w.creatures.retain(|m| m.guards != t.id);
+        // Bug (session 1867): guards led off by a roaming band held their cache from afar for good.
+        for m in w.creatures.iter_mut().filter(|m| m.guards == t.id) {
+            m.place = "nowhere".into();
+        }
         hour(&mut w, &content, &mut Log::default());
         assert!(w.treasures.is_empty());
+        assert!(w.creatures.iter().all(|m| m.guards != t.id), "strays guard nothing once it is dug");
         assert!(w.characters[&cid].coins > coins);
         // Rule: with its guards slain, a passer-by of another people digs it up.
         let other = w.characters.values().find(|o| o.faction != fid).unwrap().id.clone();
