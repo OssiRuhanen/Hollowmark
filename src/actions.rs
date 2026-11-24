@@ -17780,7 +17780,7 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
             .max_by_key(|(_, k)| content.items[*k].loosens).map(|(r, k)| {
             let path = content.path_of(&r.skill).filter(|_| r.path_rank > 0).map_or(String::new(), |p| format!(" of a people {} deep on the {p} path", r.path_rank));
             format!(" A {} slipped into their cup first (steeped at {} {}, at {}{path}) loosens their tongue {}h: prying then hardly fails, is never caught and finds even what is kept in cipher.",
-                content.item_name(k), r.skill, r.min_skill, r.station.as_deref().map_or("any hearth".to_string(), |s| format!("an {s}")), content.items[k].loosens)
+                content.item_name(k), r.skill, r.min_skill, r.station.as_deref().map_or("any hearth".to_string(), |s| format!("a {s}")), content.items[k].loosens)
         }).unwrap_or_default();
         let hushed = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.hushed));
         if o.alive && o.place == c.place && !o.asleep && !loose && !hushed {
