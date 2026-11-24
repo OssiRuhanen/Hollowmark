@@ -4032,7 +4032,9 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
     }
     // Walls guard only a home: the League raised a watch post at Cinder Wood to level 2 while its
     // forge, palisade and inn stood short of stone and planks (w1, session 1473, chat note 271.1).
-    if up.is_some() && at != f.home && b.plots == 0 && !b.stacks() && b.station.is_none() && b.resource.is_none() {
+    // A path's hall rises for its rank wherever it stands: the Pact's crafts guildhall at The Sundered
+    // Hall was barred so, while its aim and goals bade them raise it (w1, session 1868).
+    if up.is_some() && at != f.home && b.plots == 0 && b.path.is_none() && !b.stacks() && b.station.is_none() && b.resource.is_none() {
         return Some(format!("a higher level adds only walls, and walls stand only at your people's home, {}", world.place_name(&f.home)));
     }
     if let Some(r) = up.and_then(|x| world.places[at].resources.iter().find(|r| r.building == Some(x.id))).filter(|r| r.def.stock * 4.0 >= r.def.max) {
