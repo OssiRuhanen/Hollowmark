@@ -343,7 +343,7 @@
   "bake_file_loaf": {"inputs": {"flour": 2, "iron_ingot": 1, "water": 1}, "outputs": {"file_loaf": 1}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 10},
   "knot_bola": {"inputs": {"hide": 3, "bones": 2}, "outputs": {"bola": 2}, "hours": 2, "skill": "hunting", "min_skill": 5},
   "cook_pepperpot": {"inputs": {"fish": 2, "spice": 1, "wood": 1}, "outputs": {"pepperpot": 2}, "hours": 1, "skill": "cooking", "min_skill": 10},
-  "cook_saffron_stew": {"inputs": {"fish": 8, "saffron": 1, "salt": 1, "wood": 2}, "outputs": {"saffron_stew": 8}, "hours": 3, "skill": "cooking", "station": "hearth", "min_skill": 50},
+  "cook_saffron_stew": {"inputs": {"fish": 6, "saffron": 1, "salt": 1, "wood": 2}, "outputs": {"saffron_stew": 6}, "hours": 3, "skill": "cooking", "station": "hearth", "min_skill": 30},
   "ferment_kilju": {"inputs": {"wheat": 2, "water": 5}, "outputs": {"kilju": 6}, "hours": 2, "skill": "brewing", "factions": ["brotherhood_of_thieves"]},
   "doctor_arrack": {"inputs": {"spirit": 2, "spice": 1}, "outputs": {"doctored_arrack": 2}, "hours": 1, "skill": "stealing", "min_skill": 10, "factions": ["brotherhood_of_thieves"]},
   "quilt_wyrm_hauberk": {"inputs": {"silk": 4, "wyrm_scale": 6, "linen": 4, "bones": 2}, "outputs": {"wyrm_silk_hauberk": 1}, "hours": 8, "skill": "weaving", "min_skill": 30},
