@@ -7140,7 +7140,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             hand_over(world, content, cid, &to, &items, log)?;
             start(world, cid, action, "giving".into(), 1, why, Bag::new());
         }
-        Action::Offer { to, mut give, want, pay_later_hours } => {
+        Action::Offer { to, mut give, mut want, pay_later_hours } => {
             // 448 pleas (an empty give) in sessions 338-348 won 6 gifts: Petra, with 776 coins, begged
             // Edda for flour, Hester for plank and Tobias for 4 coins. Point at what can work instead.
             // Still 15 in session 405, Tilda with 1022 coins asking for one waybread: a plea for goods
@@ -7177,6 +7177,19 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Session 234: Cerys asked Hester for 11, 23, 50, 5 and 9 plank blind, and Mordekai for 4, 2, 3;
             // say what they hold, and what their stall here sells.
             let t = &world.characters[&to];
+            // Session 1860: Vittoria asked Iven, shown carrying 1 fish, for 2, Second-hand Mikey asked Beard
+            // (1 bread) for 6, Fuocanti asked Artefici (9 plank) for 10: 4 of 9 failed offers. Goods the
+            // other carries some of are asked as many as they carry, the give cut to match the worth.
+            let partly: Bag = want.iter().filter(|(k, n)| *k != COINS && (1..**n).contains(&t.inventory.get(*k).copied().unwrap_or(0))).map(|(k, _)| (k.clone(), t.inventory[k])).collect();
+            if !partly.is_empty() && want.iter().all(|(k, n)| partly.contains_key(k) || (k != COINS && t.inventory.get(k).copied().unwrap_or(0) >= *n)) {
+                let worth = |b: &Bag| b.iter().map(|(k, n)| *n as u64 * content.items.get(k).map_or(1, |d| d.value.max(1)) as u64).sum::<u64>().max(1);
+                let before = worth(&want);
+                want.extend(partly);
+                let after = worth(&want);
+                for n in give.values_mut() {
+                    *n = ((*n as u64 * after).div_ceil(before) as u32).max(1);
+                }
+            }
             // Session 363: "Nella doesn't carry 3 iron hoops, 3 plank; they carry 2 iron hoops, 9 plank",
             // and sellers asked buyers for more coins than their purse 9 times: name only what falls short.
             if !has_own(world, t, &want) {
