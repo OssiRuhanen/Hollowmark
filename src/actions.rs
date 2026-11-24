@@ -7098,6 +7098,26 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Cerys "gave" grain to herself five times to keep it behind her own doors, homeless,
             // her storehouse only room in Ashford's stockpile (session 360): giving to oneself puts away at home.
             if to == cid {
+                // Rufus, hunger 82, was shown honeycomb and fish as food, eaten by themselves only
+                // past 85, and gave himself honeycomb, wheat and fish eight times in two sessions
+                // (1870-1871): food or drink given to oneself while hungry or thirsty is eaten.
+                let ch = world.characters.get_mut(cid).unwrap();
+                let mut ate = Bag::new();
+                for (k, n) in &items {
+                    let Some(d) = content.items.get(k) else { continue };
+                    for _ in 0..*n {
+                        if !((d.hunger > 0 && ch.hunger >= 50.0) || (d.thirst > 0 && ch.thirst >= 50.0)) || !bag_take(&mut ch.inventory, k, 1) { break; }
+                        ch.hunger = (ch.hunger - d.hunger as f32).max(0.0);
+                        ch.thirst = (ch.thirst - d.thirst as f32).max(0.0);
+                        crate::sim::boon(ch, &d.boons);
+                        bag_add(&mut ate, k, 1);
+                    }
+                }
+                if !ate.is_empty() {
+                    log.push(tick, "eat", Some(&here), &[cid], format!("{me} eats {}.", content.bag_text(&ate)));
+                    start(world, cid, action, "eating".into(), 1, why, Bag::new());
+                    return Ok(());
+                }
                 let home = home_of(world, content, cid).map(|(pid, h)| (pid.to_string(), h.id));
                 return match home {
                     Some((pid, _)) if pid == here => begin(world, content, cid, Action::Stash { put: items, take: Bag::new() }, why, log),
@@ -25491,6 +25511,17 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("bread".to_string(), 1)]);
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("bread".to_string(), 1)]) }, "", &mut log).unwrap();
         assert!(w.characters["brann"].hunger < 100.0 && w.characters["brann"].inventory.is_empty());
+    }
+
+    // Bug (sessions 1870-1871): Rufus, hunger 82, gave himself raw fish and honeycomb eight times, refused.
+    #[test]
+    fn food_given_to_oneself_while_hungry_is_eaten() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.hunger, edda.inventory) = (82.0, Bag::from([("fish".to_string(), 3)]));
+        begin(&mut w, &c, "edda", Action::Give { to: "edda".into(), items: Bag::from([("fish".to_string(), 3)]) }, "", &mut log).unwrap();
+        assert!(w.characters["edda"].hunger < 82.0 && w.characters["edda"].inventory.get("fish").copied().unwrap_or(0) < 3);
     }
 
     // Rule: kilju makes anyone drunk and hungover, and the drunkenness wears off for one with no flaw
