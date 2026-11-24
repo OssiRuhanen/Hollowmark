@@ -843,8 +843,8 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     let away = world.factions.get(&c.faction).is_none_or(|f| f.home != c.place);
                     // Jack, Bob and Beard took from the store a codex, beeswax and leather this line said they
                     // lacked, guessing it among "150 other kinds" (4 of 51 failures, session 1844).
+                    // foe_drops (the nearest fierce beast leaving it) ended even, 3,028 decisions (session 1864).
                     let _ = write!(line, "; you lack {}{}{}", content.bag_text(&lack), if away { "" } else { " even with your store here" }, actions::where_to_get(world, content, c, first, away));
-                    if trying(world, content, c, false, "foe_drops") { line.push_str(&foe_drops(world, content, c, first)); }
                 }
                 // Session 35: 108 of 158 crafts were flour and bread while Ashford's
                 // stockpile sat on 408 loaves; the hint kept sending bakers for wheat.
@@ -1079,6 +1079,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         if !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.heal > 0)) {
             let near = help_near(world, content, c, |d| d.heal > 0);
             let _ = writeln!(s, "You carry no healing item.{}", if near.is_empty() { String::new() } else { format!(" Healing: {}.", near.join("; ")) });
+            if near.is_empty() && trying(world, content, c, false, "remedy_ways") { s.push_str(&remedy_ways(world, content, c)); }
         }
     }
     if world.has_needs(c) && c.hunger >= 65.0 && !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.hunger > 0)) {
@@ -3082,19 +3083,15 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-/// Day show on trial: a good one's goal lacks that only a fierce beast leaves. Adanneon, a third
-/// thorn-spider silk short of their gloves, was told no source and tried to buy a black pearl 4 times,
-/// while Iven slew three thorn spiders for 2 silk each (session 1848): sources name only game.
-fn foe_drops(world: &World, content: &Content, c: &Character, item: &str) -> String {
-    let foes: Vec<&crate::content::WildDef> = content.wild.values().filter(|d| d.aggressive && d.loot.contains_key(item)).collect();
-    if foes.is_empty() { return String::new() }
-    let hours = world.distances(&c.place, &c.id);
-    let near = world.places.iter().filter(|(pid, p)| !p.hidden && world.knows_way(&c.id, pid)).filter_map(|(pid, p)| {
-        let kinds: Vec<&str> = foes.iter().filter(|d| d.haunts.contains(&p.kind)).map(|d| d.name.as_str()).collect();
-        Some((*hours.get(pid)?, &p.name, kinds)).filter(|x| !x.2.is_empty())
-    }).min_by_key(|x| x.0);
-    let Some((h, at, kinds)) = near else { return String::new() };
-    format!("; a slain {} leaves {} ({at}, {h}h)", kinds.join(" or "), content.item_name(item))
+/// Day show on trial: a fevered one with no remedy near is told the ways to the humblest one.
+/// Aurelia and Artefici rested out fever 3 times, told only "you carry no healing item", while a
+/// salve brews from 3 herbs that grow 2h off (session 1864).
+fn remedy_ways(world: &World, content: &Content, c: &Character) -> String {
+    let made = |k: &String| content.recipes.values().any(|r| r.outputs.contains_key(k));
+    let Some((k, _)) = content.items.iter().filter(|(k, d)| d.heal > 0 && made(k)).min_by_key(|(_, d)| d.value) else { return String::new() };
+    let ways = actions::where_to_get(world, content, c, k, true);
+    if ways.is_empty() { return String::new() }
+    format!("The humblest remedy, {}.\n", ways.trim_start_matches("; "))
 }
 
 /// Night show on trial: who beside one carries the goods one's goals want. Second-hand Mikey asked

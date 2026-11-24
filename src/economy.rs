@@ -647,8 +647,13 @@ fn hauling(world: &World, content: &Content, fid: &str, room: u32) -> Option<(u6
         bag
     };
     let far = world.distances(&f.home, &guide(world, fid));
+    // A people's first hall of a kind raises its path rank, whoever laid it: the Brotherhood's first
+    // thieves' guild at Ashford, Adanneon's, wanted 12 plank and 23 stone for 4 nights of plans while
+    // the store held 48 and 138 (session 1864). A second of a kind adds nothing and stays the owner's.
+    let first = |s: &Site| content.buildings[&s.kind].path.is_some()
+        && !world.places.values().flat_map(|p| &p.buildings).any(|b| b.kind == s.kind && b.faction.as_deref() == Some(fid));
     world.places.iter().filter(|(pid, _)| **pid != f.home && far.contains_key(*pid)).flat_map(|(_, p)| &p.sites)
-        .filter(|s| s.faction.as_deref() == Some(fid) && !s.needed.is_empty() && !actions::own_site(content, s))
+        .filter(|s| s.faction.as_deref() == Some(fid) && !s.needed.is_empty() && (!actions::own_site(content, s) || first(s)))
         .filter_map(|s| {
             let bag = load(s, true);
             let completes = s.needed.iter().all(|(k, n)| bag.get(k).copied().unwrap_or(0) >= *n);

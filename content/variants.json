@@ -1037,6 +1037,7 @@
   {
     "id": "foe_drops",
     "born": 1848,
+    "ended": "even: failed 6.6% vs plain 6.9%, idle 13.6% vs 11.9%, deeds 47.5% vs 48.0%, with others 31.0% vs 29.8%, no shorter, 3,028 decisions (session 1864); its code taken out",
     "show": ["foe_drops"],
     "note": "A show (session 1848): a goal's 'you lack' line names where a good is gathered, made, bought or hunted from game, never a fierce beast that leaves it: Adanneon, one thorn-spider silk short of their stealing gloves, was told no source and spent the day at a market they could not afford, while Iven slew three thorn spiders for 2 silk each. After the lack, when a fierce beast's loot holds it: the nearest known place it lurks. full_store (a full store's line) ended even. Do folk go out and fight for what their goals lack, and are such goals finished more?"
   },
@@ -1076,5 +1077,11 @@
     "born": 1857,
     "note": "Free (session 1857): the valley's great works want thousands (the Great Lighthouse 5,421 stone, 2,350 fish, 1,144 plank) and six folk planned a building 2-5 nights that was never finished (Vittoria's apiary 5 nights, alone, fetching stone a few at a time), while hands on one site build up to ten times faster together and only 2 buildings were finished in the session. beside_you (deed with or against whoever stands by) ended even (mixed); top_of_hand ended even. Does a day told that work goes faster shared join others' sites, teach and travel together, and finish more?",
     "system": "Work goes faster shared: hands on one site build many times faster together, a teacher saves days of practice, and company on the road is safer; join another's work where it helps you both, and ask others to join yours."
+  },
+  {
+    "id": "remedy_ways",
+    "born": 1864,
+    "show": ["remedy_ways"],
+    "note": "A show (session 1864): a fevered one with no remedy near reads only 'You carry no healing item', and Aurelia and Artefici rested out fever 3 times at Isola Ardente, Aurelia's goal 'get my fever tended', while a healing salve brews from 3 herbs and 1 water and herbs grow 2h off at the Ember Caldera. Under that line, the nearest ways to the humblest remedy (gather, craft, buy, order). foe_drops (beasts that leave what a goal lacks) ended even. Do the fevered go and make or fetch a cure, and lose less health and fewer days?"
   }
 ]
