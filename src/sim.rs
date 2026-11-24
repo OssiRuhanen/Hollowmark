@@ -73,9 +73,9 @@ fn stirs(e: &crate::events::Event, c: &Character) -> bool {
 }
 
 /// How many of one's goals' "have" targets one now holds.
-/// Awake, alive, idle and not in gaol: one who may choose what to do now.
-fn free_to_act(c: &Character, tick: u64) -> bool {
-    c.alive && !c.asleep && c.activity.is_none() && c.gaoled <= tick
+/// Awake, alive and idle: one who may choose what to do now (the held, only work for their keepers: actions::labour).
+fn free_to_act(c: &Character, _tick: u64) -> bool {
+    c.alive && !c.asleep && c.activity.is_none()
 }
 
 fn goals_met(world: &World, c: &Character) -> usize {
@@ -510,6 +510,11 @@ impl<'a> Sim<'a> {
         for id in ids {
             if self.world.characters[&id].gaoled > tick {
                 actions::file_out(&mut self.world, self.content, &id, &mut self.log);
+                // The whole term once sat as one rest: those held so before labour wake to choose.
+                let c = self.world.characters.get_mut(&id).unwrap();
+                if c.activity.as_ref().is_some_and(|a| matches!(a.action, Action::Rest { .. }) && a.ends >= c.gaoled && a.label.starts_with("held in")) {
+                    c.activity = None;
+                }
             }
             let has_needs = self.world.has_needs(&self.world.characters[&id]);
             let c = self.world.characters.get_mut(&id).unwrap();
@@ -1654,7 +1659,10 @@ impl<'a> Sim<'a> {
             .map(|c| c.id.clone())
             .collect();
         // A patrol first: an enemy come or a building to burn goes before the work one kept at.
-        idle.retain(|id| !self.patrol(id) && !self.hunt(id) && !self.keep_steady(id));
+        idle.retain(|id| {
+            let held = self.world.characters[id].gaoled > self.world.tick;
+            (held || !self.patrol(id) && !self.hunt(id)) && !self.keep_steady(id)
+        });
         idle.shuffle(&mut rand::thread_rng());
         idle
     }

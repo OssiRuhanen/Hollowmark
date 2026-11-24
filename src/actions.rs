@@ -4907,6 +4907,19 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     // At home the home's coins are spent as if carried (see `home_purse`): offer what they buy.
     let c = &Character { coins: world.characters[cid].coins + world.home_coins(&world.characters[cid]), ..world.characters[cid].clone() };
+    // The held work for their keepers there, as one of them: gather, craft, their sites; talk or wait.
+    let keeper = keepers(world, content, c);
+    let held_by = keeper.as_ref().map(|k| Character { faction: k.clone(), chest: if *k == c.faction { c.chest.clone() } else { Bag::new() }, ..c.clone() });
+    let c = held_by.as_ref().unwrap_or(c);
+    let mut out = choices_free(world, content, cid, c);
+    if let Some(k) = keeper {
+        let theirs = |s: u64| world.places[&c.place].sites.iter().any(|x| x.id == s && x.faction.as_deref() == Some(k.as_str()));
+        out.retain(|x| x.template["verb"].as_str().is_some_and(labour_verb) && (x.template["verb"] != "work" || x.template["site"].as_u64().is_some_and(theirs)));
+    }
+    out
+}
+
+fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> Vec<Choice> {
     let mut out = vec![];
     work_choices(world, content, c, &mut out);
     build_choices(world, content, c, &mut out);
@@ -6445,7 +6458,12 @@ fn stored_step(text: &mut String) {
 pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
     let a = action.clone();
     let orderer = match &a { Action::Deliver { order } => world.orders.iter().find(|o| o.id == *order).map(|o| o.by.clone()), _ => None };
-    as_guest(world, cid, &a, |w| begin_here(w, content, cid, action, why, log))?;
+    let c = &world.characters[cid];
+    if c.gaoled > world.tick && !serde_json::to_value(&a).ok().and_then(|v| v["verb"].as_str().map(labour_verb)).unwrap_or(false) {
+        let by = keepers(world, content, c).map_or("its keepers".into(), |k| world.people_name(&k));
+        return Err(format!("you are held in gaol until {}: you may only work here for {by} (gather, craft, work on their sites), talk or wait; each hour worked takes {LABOUR} off your time", clock(c.gaoled)));
+    }
+    as_keeper(world, content, cid, |w| as_guest(w, cid, &a, |w| begin_here(w, content, cid, action, why, log)))?;
     if let Some(by) = orderer {
         world.befriend(cid, &by, 2.0);
     }
@@ -14267,9 +14285,97 @@ fn held_or_slipped(world: &mut World, content: &Content, cid: &str, worth: u32, 
     hold(world, content, cid, worth, log)
 }
 
-/// Put one here in the gaol: they do nothing but wait (fed) until their time is up or someone
-/// frees them. Their own people hear of it, so friends may come with bail or picks. The time
-/// and the bail grow with the worth of what they reached for.
+/// Each hour the held work for their keepers takes this many off their time.
+pub const LABOUR: u64 = 2;
+
+/// The people whose gaol holds `c` now, if they are held: they may work only for it, at its gaol.
+/// One in 33 sat out each session as a blank on bread and water (sessions 1849-1886).
+pub fn keepers(world: &World, content: &Content, c: &Character) -> Option<String> {
+    (c.gaoled > world.tick).then(|| gaol_at(world, content, &c.place).and_then(|(b, _)| b.faction.clone())).flatten()
+}
+
+/// What one held may do: work at the gaol's place for its people, talk, wait or sleep.
+pub fn labour_verb(verb: &str) -> bool {
+    matches!(verb, "gather" | "craft" | "work" | "rest" | "sleep" | "talk")
+}
+
+/// One held by another people works in their name, as a commission's maker does (`as_guest`):
+/// their stations, store and sites, not one's own chest.
+fn as_keeper<T>(world: &mut World, content: &Content, cid: &str, f: impl FnOnce(&mut World) -> T) -> T {
+    let Some(k) = keepers(world, content, &world.characters[cid]).filter(|k| *k != world.characters[cid].faction) else { return f(world) };
+    let x = world.characters.get_mut(cid).unwrap();
+    let (own, chest) = (std::mem::replace(&mut x.faction, k), std::mem::take(&mut x.chest));
+    let out = f(world);
+    let x = world.characters.get_mut(cid).unwrap();
+    (x.faction, x.chest) = (own, chest);
+    out
+}
+
+/// A held one's work done: what they made goes to their keepers' store, each hour takes LABOUR off
+/// their time and the bail falls in step; told as one "labour" event.
+fn labour(world: &mut World, content: &Content, cid: &str, act: &Activity, log: &mut Log) {
+    let tick = world.tick;
+    let c = &world.characters[cid];
+    let Some(k) = (c.gaoled > act.started).then(|| gaol_at(world, content, &c.place).and_then(|(b, _)| b.faction.clone())).flatten() else { return complete_work(world, content, cid, act.clone(), log) };
+    let foreign = k != c.faction;
+    let (inv, store) = (c.inventory.clone(), world.factions.get(&k).map(|f| f.stockpile.clone()).unwrap_or_default());
+    if foreign {
+        let x = world.characters.get_mut(cid).unwrap();
+        let (own, chest) = (std::mem::replace(&mut x.faction, k.clone()), std::mem::take(&mut x.chest));
+        complete_work(world, content, cid, act.clone(), log);
+        let x = world.characters.get_mut(cid).unwrap();
+        (x.faction, x.chest) = (own, chest);
+        // What came into the pack is the keepers'.
+        let gained: Bag = x.inventory.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(inv.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+        char_take(x, &gained);
+        if let Some(f) = world.factions.get_mut(&k) {
+            for (i, n) in &gained {
+                bag_add(&mut f.stockpile, i, *n);
+            }
+        }
+    } else {
+        complete_work(world, content, cid, act.clone(), log);
+    }
+    let c = &world.characters[cid];
+    let after = world.factions.get(&k).map(|f| &f.stockpile);
+    let mut goods: Bag = after.into_iter().flatten().map(|(i, n)| (i.clone(), n.saturating_sub(store.get(i).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+    if !foreign {
+        for (i, n) in c.inventory.iter().filter(|(i, _)| *i != COINS) {
+            let m = n.saturating_sub(inv.get(i).copied().unwrap_or(0));
+            if m > 0 {
+                bag_add(&mut goods, i, m);
+            }
+        }
+    }
+    let hours = act.ends.min(tick).saturating_sub(act.started).max(1);
+    // A drill or a dry source makes nothing for them, and takes nothing off.
+    if c.gaoled <= tick || goods.is_empty() && !matches!(act.action, Action::Work { .. }) {
+        return;
+    }
+    let (left, off) = (c.gaoled - tick, LABOUR * hours);
+    let bail = (c.bail as u64 * left.saturating_sub(off) / left) as u32;
+    let gaol = gaol_at(world, content, &c.place).map_or("gaol".to_string(), |(_, d)| d.name.clone());
+    let (name, place, people) = (c.name.clone(), c.place.clone(), world.people_name(&k));
+    let what = match &act.action {
+        Action::Gather { item, .. } => format!("gathers {}", content.item_name(item)),
+        Action::Craft { recipe, .. } => format!("works at {recipe}"),
+        _ => "builds".to_string(),
+    };
+    let made = if goods.is_empty() { String::new() } else { format!(": {} to their store", content.bag_text(&goods)) };
+    let end = if off >= left {
+        unhold(world, cid);
+        "; their time is worked off and they walk free".to_string()
+    } else {
+        let x = world.characters.get_mut(cid).unwrap();
+        (x.gaoled, x.bail) = (x.gaoled - off, bail);
+        format!(" (-{off}h, free {}, bail {bail})", clock(x.gaoled))
+    };
+    log.push_data(tick, "labour", Some(&place), &[cid], format!("{name}, held in the {gaol} of {people}, {what} for them{made}{end}."), json!({"for": k, "hours": off, "goods": goods, "foreign": foreign}));
+}
+
+/// Put one here in the gaol: they work for its people at its place (`labour`) or wait (fed) until
+/// their time is up or someone frees them. Their own people hear of it, so friends may come with
+/// bail or picks. The time and the bail grow with the worth of what they reached for.
 pub fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &mut Log) -> String {
     let tick = world.tick;
     let place = world.characters[cid].place.clone();
@@ -14283,10 +14389,9 @@ pub fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &m
     let keepers = world.factions.get(b.faction.as_deref().unwrap_or_default()).map_or(String::new(), |f| format!(" of {}", f.name));
     let c = world.characters.get_mut(cid).unwrap();
     c.inventory.retain(|k, _| !content.items.get(k).is_some_and(|d| d.files_bars));
-    (c.gaoled, c.bail, c.steady) = (until, bail, None);
-    c.activity = Some(Activity { action: Action::Rest { hours: hours as u32 }, label: format!("held in the {name} until {}", clock(until)), started: tick, ends: until, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
+    (c.gaoled, c.bail, c.steady, c.activity) = (until, bail, None, None);
     let (who, fid) = (c.name.clone(), c.faction.clone());
-    log.push_data(tick, "gaol", None, &[], format!("Word comes that {who} is held in the {name} at {} until {} (bail {bail} coins).", world.place_name(&place), clock(until)), json!({"news_for": fid}));
+    log.push_data(tick, "gaol", None, &[], format!("Word comes that {who} is held in the {name} at {} until {} (bail {bail} coins).", world.place_name(&place), clock(until)), json!({"news_for": fid, "hours": hours}));
     format!(", and is put in the {name}{keepers} until {} (bail {bail} coins)", clock(until))
 }
 
@@ -15254,6 +15359,15 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
     let Some(c) = world.characters.get_mut(cid) else { return };
     finish_practice(tick, c);
     let Some(act) = c.activity.take() else { return };
+    if matches!(act.action, Action::Gather { .. } | Action::Craft { .. } | Action::Work { .. }) {
+        return labour(world, content, cid, &act, log);
+    }
+    complete_work(world, content, cid, act, log);
+}
+
+/// A finished activity's effects (`complete`, `labour`).
+fn complete_work(world: &mut World, content: &Content, cid: &str, act: Activity, log: &mut Log) {
+    let tick = world.tick;
     let name = world.characters[cid].name.clone();
     let here = world.characters[cid].place.clone();
     match &act.action {
@@ -18513,6 +18627,35 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("file_loaf".to_string(), 1)]) }, "", &mut log).unwrap();
         file_out(&mut w, &c, "brann", &mut log);
         assert_eq!(w.characters["brann"].gaoled, 0);
+    }
+
+    // Rule (trial, Nov 25 2026): one held abroad may only work for their keepers there, from their store
+    // into it, each hour taking LABOUR off the time and the bail in step; their own pack stays theirs.
+    #[test]
+    fn the_held_work_for_their_keepers() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 997, kind: "gaol".into(), faction: Some("ashford".into()), ..Default::default() });
+        let y = w.characters.get_mut("ysolde").unwrap();
+        (y.place, y.asleep, y.activity, y.inventory) = (home.clone(), false, None, Bag::from([("bread".to_string(), 2)]));
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("wood".into(), 20);
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("plank");
+        hold(&mut w, &c, "ysolde", 0, &mut log);
+        let (until, bail) = (w.characters["ysolde"].gaoled, w.characters["ysolde"].bail);
+        assert!(choices(&w, &c, "ysolde").iter().all(|x| labour_verb(x.template["verb"].as_str().unwrap())));
+        assert!(begin(&mut w, &c, "ysolde", Action::Attack { target: "edda".into(), stance: String::new(), mercy: String::new(), spell: String::new() }, "", &mut log).is_err());
+        begin(&mut w, &c, "ysolde", Action::Craft { recipe: "saw_planks".into(), times: 1 }, "", &mut log).unwrap();
+        assert_eq!(w.characters["ysolde"].faction, "vel");
+        let act = w.characters["ysolde"].activity.clone().unwrap();
+        w.tick = act.ends;
+        complete(&mut w, &c, "ysolde", &mut log);
+        let y = &w.characters["ysolde"];
+        assert!(w.factions["ashford"].stockpile.get("plank").copied().unwrap_or(0) > 0 && !y.inventory.contains_key("plank"), "{:?}", y.inventory);
+        assert_eq!(y.inventory.get("bread"), Some(&2));
+        let off = LABOUR * (act.ends - act.started);
+        assert_eq!(y.gaoled, until - off);
+        assert!(y.bail < bail);
     }
 
     // Rule: the caravan visits its route's places in turn.

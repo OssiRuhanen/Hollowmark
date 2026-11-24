@@ -603,6 +603,20 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let answers: Vec<String> = ["paid", "given up", "refuse", "leave unanswered", "taken"].iter().map(|a| format!("{a} {}", events.iter().filter(|e| e.kind == "claim" && e.data["answer"] == *a).count())).collect();
     let distraint: Vec<&Event> = events.iter().filter(|e| e.kind == "distraint").collect();
     let _ = writeln!(s, "- Claims answered: {}; raids under a grievance {} ({} coins' worth)", answers.join(", "), distraint.len(), distraint.iter().map(|e| e.data["worth"].as_u64().unwrap_or(0)).sum::<u64>());
+    // The held work off their time for their keepers (actions::labour, trial of Nov 25 2026).
+    let held: Vec<&Event> = events.iter().filter(|e| e.kind == "gaol" && e.data["hours"].is_u64()).collect();
+    let worked: Vec<&Event> = events.iter().filter(|e| e.kind == "labour").collect();
+    let mut to_keepers = crate::content::Bag::new();
+    for e in &worked {
+        for (k, n) in e.data["goods"].as_object().into_iter().flatten() {
+            *to_keepers.entry(k.clone()).or_default() += n.as_u64().unwrap_or(0) as u32;
+        }
+    }
+    let freed = worked.iter().filter(|e| e.text.contains("walk free")).count();
+    let _ = writeln!(s, "- Gaol: {} held ({}h sentenced), {}h worked off in {} jobs by {} ({} for another people, {freed} worked free), goods to captors: {}",
+        held.len(), held.iter().map(|e| e.data["hours"].as_u64().unwrap_or(0)).sum::<u64>(), worked.iter().map(|e| e.data["hours"].as_u64().unwrap_or(0)).sum::<u64>(), worked.len(),
+        worked.iter().filter_map(|e| e.actors.first()).collect::<std::collections::BTreeSet<_>>().len(), worked.iter().filter(|e| e.data["foreign"] == true).count(),
+        if to_keepers.is_empty() { "none".to_string() } else { to_keepers.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", ") });
     let _ = writeln!(s, "\n### Buildings by day\n");
     let mut by_day: BTreeMap<u64, BTreeMap<String, Vec<String>>> = BTreeMap::new();
     for e in events.iter().filter(|e| e.kind == "built" || e.kind == "demolished") {
