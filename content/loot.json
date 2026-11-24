@@ -26,7 +26,10 @@
       "gone": "The rising of the cottars breaks up: the last rebel cottars melt back into the fields{took}." },
     { "id": "free_company", "kind": "free_lance", "count": [4, 6], "chance": 0.03, "richest": true, "richest_floor": 1000, "roads": true, "stays_days": 3,
       "news": "Banners on the road at dawn: a Free Company out of the wars over the hills, {n} lances unpaid since their last lord fell, has heard whose treasury is fat and whose wagons ride bare. Too few to storm the walls of {home}, they ride its roads instead: they lie in wait wherever its wagons call next, other peoples' markets too, and fall on them for their purses and loads, which only wagon guards beat off, or, where no wagon of theirs rides by road, on its folk out at work beyond the walls, and in {days} days they ride on with what they took. Slain, a lance gives up what he carries, his sword and often his bond, and a bond sworn at an inn buys a lance of one's own; and their muster roll, which one of them may carry, marks where the company buried its pay-chest, with steel and linen for the war, and the lances it left to guard it.",
-      "gone": "The Free Company rides out of the valley under its tattered banners{took}." }
+      "gone": "The Free Company rides out of the valley under its tattered banners{took}." },
+    { "id": "slave_galley", "kind": "slave_taker", "count": [4, 6], "chance": 0.012, "coast": true, "roads": true, "stays_days": 3,
+      "news": "A black galley with no flag drops anchor off {home} at dawn, chained rowers at her oars, and {n} slave-takers come ashore in a longboat with whips, fetters and an empty hold to victual. Too few to storm its walls, they hunt its shores: they fall on its wagons where they call and on its folk out at work beyond the walls, for bread, salt fish and coin, and in {days} days they row back aboard with what they took. Slain, a slave-taker leaves his purse, what he carried off and his fetters, and now and then a rower of his coffle, his chain cut, swears himself to whoever freed him (a freed rower's oath, sworn at an inn).",
+      "gone": "The black galley weighs anchor and rows out over the sea, her chained oars beating{took}." }
   ],
   "tourneys": [
     { "id": "march_tourney", "chance": 0.05, "purse": [200, 600], "prize": "champions_chaplet",
