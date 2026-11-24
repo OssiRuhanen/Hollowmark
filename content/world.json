@@ -332,7 +332,12 @@
     "reevesluice": { "name": "The Reeve's Sluice", "x": 11, "y": 8.5, "kind": "lowwater", "plots": 1, "hidden": true, "seep": true,
                  "description": "At the mere's foot stands the sluice-house that once watered every field in the valley, its gates rusted shut and its reeve drowned at his post with the key to them; below it the reeve's old fields, silted rich, have run to wild wheat. A black stream from under the Old Wyrm's hoard-hall comes out here: while the hoard lies heaped past what the hall holds, each dawn it washes a few hundred of the wyrm's coins into the silt for whoever is there to take them.",
                  "resources": [ { "item": "wheat", "stock": 30, "max": 30, "regen_per_day": 2, "hours_per_unit": 0.5, "skill": "farming", "source": "the reeve's fields run wild in the silt" },
-                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "the sluice's last pool" } ] }
+                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "the sluice's last pool" } ] },
+    "giantsdelf": { "name": "The Giants' Delf", "x": -2.5, "y": 10.5, "kind": "quarry", "plots": 3,
+                 "description": "West of Bloodbriar the autumn rains brought a hillside down and bared a quarry no one remembers cutting: terraces of grey stone each as tall as a man, half-cut blocks still lying in their beds, wedge-holes a giant's fist would fit. The stone comes away clean and quick, and the frost splits the faces anew each night, more than any quarry in the valley gives. Its stone and blocks are the land's own: anyone may quarry them while no people holds it, and once a people's watch post stands here with a road to its land (Bloodbriar and the Black Oak Moss lie a road off, the Thornwold behind), only they and their allies. Bandits and reavers have found it already.",
+                 "resources": [ { "item": "stone", "stock": 400, "max": 400, "regen_per_day": 30, "hours_per_unit": 0.4, "skill": "mining", "held": true, "source": "the giants' terraces (the land's own, 30 a day)" },
+                                { "item": "ashlar", "stock": 20, "max": 20, "regen_per_day": 2, "hours_per_unit": 2, "skill": "mining", "held": true, "source": "half-cut blocks lying in their beds (the land's own)" },
+                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "rain pooled in the lowest terrace" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -378,6 +383,7 @@
     ["kingsbarrow", "lowwater"], ["lowwater", "reevesluice"], ["barrow", "reevesluice"], ["redhand", "reevesluice"],
     ["kingsbarrow", "wyrmlair"],
     ["mirelake", "sunderedhall"], ["wyrmbed", "sunderedhall"], ["splitcrag", "sunderedhall"],
+    ["bloodbriar", "giantsdelf"], ["oakmoss", "giantsdelf"], ["thornwold", "giantsdelf"],
     ["whalefall", "drownedcarrack"], ["pearlshoals", "drownedcarrack"], ["pearlshoals", "princesargosy"], ["drownedcarrack", "princesargosy"]
   ],
   "factions": {
