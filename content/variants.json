@@ -1051,7 +1051,8 @@
     "id": "top_of_hand",
     "born": 1841,
     "note": "Free (session 1841): 323 of 421 recipes went unmade in 14 days, path openings stand unmade at the ranks peoples hold (seal_embassy_patent, set_master_picks, raise_war_standard), while masters of 60-98 saw plain planks, bake bread and gather wood, and goals read as reserves kept and circuits 'without' this or that. answer_wrongs (other answers to a wrong) ended even. Does a day told that its best work is what few can make craft more master goods, and sell them to others?",
-    "system": "Your best work is what few others can make: when you can, work near the top of your hand and sell or give it to those who cannot make it."
+    "system": "Your best work is what few others can make: when you can, work near the top of your hand and sell or give it to those who cannot make it.",
+    "ended": "even: failed 6.6% vs plain 6.2%, idle 12.9% vs 12.0%, deeds 48.5% vs 47.4%, with others 30.7% vs 29.8% (all within 2), -1% shorter (not 5%), 3,026 decisions (session 1857)"
   },
   {
     "id": "bare_mask",
@@ -1059,6 +1060,21 @@
     "note": "A cut (session 1842, day median 14,000 chars): everyone carrying a mummer's mask reads its option glossed 'others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come)', some 230 chars each day, while the steal-in option already says 'masked' and the night's rules tell what a mask is. bare_glut (the glut line's selling advice) ended even; short_steal_in (the steal-in's gloss) ended even. Do the masked steal, raid and deceive as often with the bare offer to go as someone else?",
     "replace": [
       [" and go as someone else for 8h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come)", " and go as someone else for 8h"]
+    ],
+    "ended": "even: failed 6.4% vs plain 6.2%, idle 11.8% vs 12.0%, deeds 49.0% vs 47.4%, with others 30.2% vs 29.8% (all within 2), -1% shorter (not 5%), 3,034 decisions (session 1857)"
+  },
+  {
+    "id": "bare_kin_steal",
+    "born": 1857,
+    "note": "A cut (session 1857, day median 14,027 chars; 'steal up to' the 4th longest option at 241 chars a prompt): everyone at home with kin about reads the steal option glossed '; your own: caught or traced, your people's store shuts to you 14 days', some 70 chars each day, a rule the failure and the night already tell, while betrayals of one's own were 4 this session. bare_mask (the mask's gloss) and top_of_hand (work at the top of one's hand) ended even. Do folk steal, scheme and betray as often, and fail no more, with the bare offer?",
+    "replace": [
+      ["; your own: caught or traced, your people's store shuts to you 14 days", ""]
     ]
+  },
+  {
+    "id": "many_hands",
+    "born": 1857,
+    "note": "Free (session 1857): the valley's great works want thousands (the Great Lighthouse 5,421 stone, 2,350 fish, 1,144 plank) and six folk planned a building 2-5 nights that was never finished (Vittoria's apiary 5 nights, alone, fetching stone a few at a time), while hands on one site build up to ten times faster together and only 2 buildings were finished in the session. beside_you (deed with or against whoever stands by) ended even (mixed); top_of_hand ended even. Does a day told that work goes faster shared join others' sites, teach and travel together, and finish more?",
+    "system": "Work goes faster shared: hands on one site build many times faster together, a teacher saves days of practice, and company on the road is safer; join another's work where it helps you both, and ask others to join yours."
   }
 ]
