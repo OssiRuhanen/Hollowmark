@@ -970,7 +970,8 @@
     "night": true,
     "born": 1855,
     "note": "A cut (session 1855, night median some 74,400 chars): every night's rules carry one line, 'Deeds (the day offers each where it can be done): ...', some 4,000 chars naming every deed of the valley with its terms (stalls, orders, talk, deals, bands, ballads, birds, theft, poison, spying, bribes, bounties, taming, motions, laws...), the same each night for everyone, while the day offers each deed where it can be done with its targets and a failure tells its rule. no_council_gloss (the council's how-to) ended even at 4% shorter, no_far_lists and no_rare_rolls won. A bolder cut: does the night plan as many and as varied deeds without the roll of all of them?",
-    "cut": ["Deeds (the day offers"]
+    "cut": ["Deeds (the day offers"],
+    "ended": "won: deeds 46.5% vs plain 43.6% (+2.9), failed 6.6% vs 8.0%, idle 13.2% vs 13.3%, with others 29.8% vs 31.1% (within 2), 7% shorter (71,306 vs 76,445), 613 nights, 5,442 decisions (session 1880); written into the night prompt at 1880"
   },
   {
     "id": "own_rites",
@@ -1114,5 +1115,12 @@
     "born": 1879,
     "show": ["stall_wants"],
     "note": "A show (session 1879): Second-hand Mikey, the Pact's carpenter of 86, kept the 2 damask steel and the bog-oak of the wright's saw on his own stall at Bloodbriar, asked to 'put' them back to his chest, which only kept them on sale, and walked 23h for pitch while the saw went unframed; the day names a stall's wares only as goods for sale, never that one's own work takes them. A line under one's state: goods on one's own stall that one's own recipes (10+) take, and that 'stall, take' brings them back. remedy_ways (the way to the humblest remedy) ended even. Do keepers take back and use what their work needs, and craft master goods more?"
+  },
+  {
+    "id": "no_food_roll",
+    "night": true,
+    "born": 1880,
+    "note": "A cut (session 1880, night median some 71,000 chars once no_deeds_roll's roll of deeds was written out after it won at 7% shorter): every night carries one line 'Food: ...', some 1,000 chars naming every food and drink of the valley, how folk eat by themselves and how food spoils, the same for everyone, while eating is the engine's and hunger shows in one's state. no_rare_rolls and no_far_lists won by cutting such rolls. Does the night plan as well without the roll of every food?",
+    "cut": ["Food: "]
   }
 ]
