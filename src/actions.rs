@@ -17551,7 +17551,9 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             label: format!("put on {} {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come){}", if from.is_empty() { "your" } else { "a" }, content.item_name(&k) + match from { "store" => " from your people's store", "stall" => " from your stall", _ => "" },
                 if c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.livery)) { "; in your livery, guards and holds of that people and its friends let you be" } else { "" }),
             template: json!({"verb":"disguise","name":"","people":""}),
-            args: "name (who you pass as: any name, even a real one), people (a faction id, or none for a stranger)",
+            // "any name, even a real one" was read as one's own: 15 masks in sessions 1873-1892 went
+            // under the wearer's name (Seraphine Vex as "Lady Vex", Nick as "Nick the Neck") and failed.
+            args: "name (who you pass as, with no word of your own name: a stranger's, or another's to lay the blame on them), people (a faction id, or none for a stranger)",
         }),
         _ => {}
     }
