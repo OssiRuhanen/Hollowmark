@@ -290,6 +290,16 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             out.push(format!("explore the wild country beyond {} ({here}): unknown land may hold some", p.name));
         }
     }
+    // Roadman George tried bind_ruin_annal 11 times a transcript short, told only of his board
+    // order; transcripts are copied at a ruin by lens onto parchment, which nothing named (session 1909).
+    if item == actions::RUIN_COPY {
+        let near = world.places.iter().filter(|(pid, p)| actions::RUIN_KINDS.contains(&p.kind.as_str()) && world.knows_way(&c.id, pid)).filter_map(|(pid, p)| Some((*hours.get(pid)?, &p.name))).min();
+        if let Some((dist, name)) = near {
+            let lenses: Vec<&str> = content.items.values().filter(|d| d.reads_ruins > 0).map(|d| d.name.as_str()).collect();
+            let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
+            out.push(format!("explore at {name} ({at}) carrying parchment and a {}: you copy its old writing", lenses.join(" or ")));
+        }
+    }
     // Alban ordered the same 2 hide four times, told only how to make or steal hide (session 264).
     for o in world.orders.iter().filter(|o| o.by == c.id && o.item == item) {
         // A board order is a wish, not a delivery: Aki crafted 4 times against 2 linen "on its way"

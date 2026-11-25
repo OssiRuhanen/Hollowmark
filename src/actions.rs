@@ -2155,7 +2155,7 @@ pub fn untooled_line(world: &World, content: &Content, c: &Character) -> String 
 /// A ruin-reader's lens adds its levels where old writing lies (Seraphine's idea, session 901).
 /// "ruins" is the Black Library's Ashen Ruins, made a region with that word: its scribes searched
 /// there for old writing session after session and no lens ever read it (session 1063).
-const RUIN_KINDS: [&str; 6] = ["ruin", "ruins", "barrow", "necropolis", "abbey", "strongroom"];
+pub const RUIN_KINDS: [&str; 6] = ["ruin", "ruins", "barrow", "necropolis", "abbey", "strongroom"];
 
 fn explore_level(c: &Character, content: &Content, kind: &str) -> u32 {
     let ruin = RUIN_KINDS.contains(&kind);
@@ -11295,7 +11295,7 @@ pub fn unknown_roads(world: &World, who: &str, place: &str) -> (Vec<String>, Vec
 }
 
 /// Search the wild country around here, eating supplies for the road.
-const RUIN_COPY: &str = "ruin_transcript";
+pub const RUIN_COPY: &str = "ruin_transcript";
 
 /// At a ruin with a ruin-reader's lens and a parchment carried: old writing can be copied.
 fn can_copy_ruin(world: &World, content: &Content, c: &Character) -> bool {
