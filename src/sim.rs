@@ -510,6 +510,11 @@ impl<'a> Sim<'a> {
         for id in ids {
             if self.world.characters[&id].gaoled > tick {
                 actions::file_out(&mut self.world, self.content, &id, &mut self.log);
+                // Held where no gaol stands (fled from it, or it burned) is free: nothing holds them there.
+                if actions::gaol_at(&self.world, self.content, &self.world.characters[&id].place).is_none() {
+                    let c = self.world.characters.get_mut(&id).unwrap();
+                    (c.gaoled, c.bail) = (0, 0);
+                }
                 // The whole term once sat as one rest: those held so before labour wake to choose.
                 let c = self.world.characters.get_mut(&id).unwrap();
                 if c.activity.as_ref().is_some_and(|a| matches!(a.action, Action::Rest { .. }) && a.ends >= c.gaoled && a.label.starts_with("held in")) {

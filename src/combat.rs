@@ -789,6 +789,9 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                     let c = world.characters.get_mut(&f.id).unwrap();
                     actions::finish_practice(tick, c);
                     (c.place, c.activity) = (to, None);
+                    // Seraphine fled Nick's blade out of the Pact's gaol and stood "held" at the gaol-less
+                    // Swarm-Elm, failing 26 deeds (session 1896): one held who runs is out, a gaol-breaker.
+                    let broke = if c.gaoled > tick { (c.gaoled, c.bail, c.caught) = (0, 0, tick); ", out of the gaol" } else { "" };
                     let cloud = match crate::creatures::smoke(c, content) {
                         Some((k, _)) => {
                             bag_take(&mut c.inventory, &k, 1);
@@ -796,7 +799,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                         }
                         None => String::new(),
                     };
-                    fates.push(format!("{} gets away to {name}{cloud}", f.name));
+                    fates.push(format!("{} gets away{broke} to {name}{cloud}", f.name));
                 }
                 continue;
             }
