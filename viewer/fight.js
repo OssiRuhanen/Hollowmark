@@ -7,9 +7,12 @@ const REPLAYS = new Map();
 const fight = { e: null, steps: [], at: 0, timer: 0, who: -1 };
 const fightKey = (e) => `${e.tick}:${e.place}:${e.actors?.[0] || ""}`;
 
-// " ▶ fight" after a combat line that carries its blows.
+// A fight the event can play back: one with no blow (a flight or a yield at once) plays too.
+const watchable = (e) => e?.kind === "combat" && e.data?.fighters?.length && Array.isArray(e.data.blows);
+
+// " ▶ fight" after a combat line that carries its fighters.
 function fightLink(e) {
-  if (!e?.data?.blows?.length || !e.data.fighters) return "";
+  if (!watchable(e)) return "";
   const k = fightKey(e);
   REPLAYS.set(k, e);
   return ` <a class="fight-link" data-fight="${esc(k)}" title="Watch the fight blow by blow">▶ fight</a>`;
@@ -181,17 +184,17 @@ function drawFight() {
 // The fights the site holds, newest first: the line, the sides, how long it went, ▶.
 function openFightList() {
   const p = fightPanel();
-  const all = events.filter((e) => e.kind === "combat" && e.data?.blows?.length && e.data.fighters).reverse();
+  const all = events.filter(watchable).reverse();
   const side = (d, k) => {
     const fs = d.fighters.filter((f) => f.side === k), names = {};
     for (const f of fs) names[f.name] = (names[f.name] || 0) + 1;
     return Object.entries(names).map(([nm, c]) => (c > 1 ? `${c}× ${esc(nm)}` : esc(nm))).join(", ");
   };
   const rows = all.map((e) => {
-    const d = e.data, rounds = Math.max(...d.blows.map((b) => b[0]));
+    const d = e.data, rounds = Math.max(0, ...d.blows.map((b) => b[0]));
     const person = (f) => f.person ?? !f.id.startsWith("creature:"), pvp = [0, 1].every((k) => d.fighters.some((f) => f.side === k && person(f)));
     return `<li><a data-fight="${esc(fightKey(e))}">▶</a> <span class="muted">${clock(e.tick)} · ${esc(state?.places?.[e.place]?.name || "")}</span><br>
-      <b>${side(d, 0)}</b> <span class="muted">vs</span> <b>${side(d, 1)}</b> <span class="muted">· ${rounds} round${rounds === 1 ? "" : "s"}${pvp ? " · people on both sides" : ""}</span></li>`;
+      <b>${side(d, 0)}</b> <span class="muted">vs</span> <b>${side(d, 1)}</b> <span class="muted">· ${d.blows.length ? `${rounds} round${rounds === 1 ? "" : "s"}` : "no blow struck"}${pvp ? " · people on both sides" : ""}</span></li>`;
   });
   p.innerHTML = `<div class="fight-head"><b>🗡️ Fights</b> <span class="muted">${all.length} in the days loaded</span><button data-do="close" title="Close">✕</button></div>
     <ul class="fight-list">${rows.join("") || `<li class="muted">No fights in the days loaded.</li>`}</ul>
