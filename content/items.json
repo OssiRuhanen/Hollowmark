@@ -456,6 +456,7 @@
   "fence_ledger": {"name": "fence's tally-book", "kind": "material", "value": 60, "weight": 0, "chart": "fence_hoard"},
   "sea_chart": {"name": "corsair's sea-chart", "kind": "material", "value": 60, "weight": 0, "chart": "sunken_chest"},
   "barrow_map": {"name": "grave-robber's map", "kind": "material", "value": 50, "weight": 0, "chart": "barrow_hoard"},
+  "delvers_plan": {"name": "delvers' gallery-plan", "kind": "material", "value": 60, "weight": 0, "chart": "delvers_gallery"},
   "muster_roll": {"name": "Free Company muster roll", "kind": "material", "value": 70, "weight": 0, "chart": "war_chest"},
   "resonance_cell": {"name": "saltglass resonance cell", "kind": "material", "value": 140, "weight": 1, "chart": "sunken_chest"},
   "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},

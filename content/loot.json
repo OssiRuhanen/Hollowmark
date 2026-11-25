@@ -19,7 +19,11 @@
     "fence_hoard": { "name": "a dead fence's hidden cellar", "kinds": ["ruin", "ruins", "bog", "marsh", "weir", "mine", "port", "strand"],
                      "guards": ["highwayman", "bandit", "wrecker"], "count": [3, 4], "coins": [120, 300],
                      "goods": { "padlock": [2, 5], "warrant": [1, 3] },
-                     "rolls": { "master_picks": 20, "cutpurse_gloves": 15, "old_relic": 12, "silver_torc": 20, "safe_conduct": 25, "fence_ledger": 10, "brigand_map": 5 } }
+                     "rolls": { "master_picks": 20, "cutpurse_gloves": 15, "old_relic": 12, "silver_torc": 20, "safe_conduct": 25, "fence_ledger": 10, "brigand_map": 5 } },
+    "delvers_gallery": { "name": "a far guild's sealed stone-gallery", "kinds": ["quarry", "mine", "crag"],
+                         "guards": ["troll", "goblin", "goblin"], "count": [2, 3], "coins": [40, 120],
+                         "goods": { "stone": [50, 90], "iron_ore": [10, 25] },
+                         "rolls": { "star_iron": 30, "rough_garnet": 40, "pickaxe": 30, "surveyors_lamp": 10, "delvers_plan": 8 } }
   },
   "raids": [
     { "id": "sea_wolves", "kind": "sea_wolf", "count": [4, 6], "chance": 0.015, "coast": true, "roads": true, "stays_days": 3,
@@ -58,7 +62,11 @@
     { "id": "runaway_rowers", "chance": 0.05, "men": [3, 6], "pay": [10, 25], "gives": "rowers_oath", "days": 3, "foes": ["slaver", [2, 3]],
       "called": "the runaway galley-rowers", "kinds": ["coast", "strand", "reef", "isle", "wreck", "lake", "lowwater"],
       "news": "Chains on the shingle at dawn: the rowers of a far slaver's galley rose in the night, broke their oars and swam for land, and {n} of them lie spent and lashed at {place}, where the {foes} slavers who rowed after them stand over them with whips and fetters to drag them back aboard: no one lifts a rower there while one of them stands. The rowers will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins cut from the overseer's belt and {gives}: sworn at an inn, a free man pulls an oar, a net or a pick for the one who carried him.",
-      "gone": "The last of the runaway rowers at {place} are dragged back to the galley in chains, unborne, and her oars beat out to sea." }
+      "gone": "The last of the runaway rowers at {place} are dragged back to the galley in chains, unborne, and her oars beat out to sea." },
+    { "id": "trapped_delvers", "chance": 0.05, "men": [2, 5], "pay": [20, 45], "gives": "delvers_plan", "days": 3, "foes": ["troll", [1, 2]],
+      "called": "the far guild's delvers", "kinds": ["quarry", "mine", "crag"],
+      "news": "Dust over {place} at dawn: delvers of a far masons' guild, cutting a new face in the night, broke into a cave troll's den, and the roof came down behind them; {n} of them lie crushed and spent at the face, where the {foes} trolls of the den still crouch over them: no one lifts a delver there while one of them stands. The delvers will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the guild's wage-purse and {gives}: each kept his gang's plan of a stone-gallery the guild cut and sealed near a home of this valley, its dressed stone and ore stacked inside, and every builder short of stone will want what lies there.",
+      "gone": "The last of the far guild's delvers at {place} die under the fallen roof, unborne, and the trolls drag them into the dark." }
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
