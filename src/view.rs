@@ -4454,6 +4454,10 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             if let Some(g) = p["great"].as_str() {
                 let _ = writeln!(s, "Your people's great work of {}: the {g}.", p["name"].as_str().unwrap_or(""));
             }
+            if let Some(u) = p["unlaid"].as_array().filter(|u| !u.is_empty()) {
+                let u: Vec<&str> = u.iter().filter_map(|x| x.as_str()).collect();
+                let _ = writeln!(s, "Opened to your people on the {} path and raised nowhere of theirs: {}.", p["name"].as_str().unwrap_or(""), u.join("; "));
+            }
         }
     }
     if let Some(line) = crate::economy::wagons_line(world, content, &c.faction) {

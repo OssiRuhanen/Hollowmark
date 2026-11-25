@@ -3717,9 +3717,21 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
                 let short = builders.first().filter(|b| skill_level(b, "building") < d.min_skill).map_or(String::new(), |b| format!(" (none of yours yet: best {} {})", b.name, skill_level(b, "building")));
                 format!("{} is open to your people and laid nowhere ({}; {}h, laid by a builder of {}{short}, then all may help; laid free, its goods go in as they come{rare}): {what}; its first level counts {} ranks ({} {}{opens}) and {} renown", d.name, content.bag_text(&d.cost), d.work, d.min_skill, d.ranks, p.name, rank + d.ranks, d.renown)
             });
+        // Openings already passed and raised nowhere of theirs: the Library stood at faith 30 for
+        // sessions and never raised the stillroom opened at 20 (all it asks in its store or a smith's
+        // hour away), its night naming only the next opening and a 40-row list cut before what it does
+        // (uptake wake 1927).
+        let unlaid: Vec<String> = content.buildings.iter().filter(|(k, d)| d.ranks == 0 && d.path_rank > 0 && d.path_rank <= rank && d.path.as_deref() == Some(id.as_str()) && **k != p.hall)
+            .filter(|(k, _)| !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid)))
+            .map(|(_, d)| {
+                let what = d.note.split_once("): ").map_or(d.note.as_str(), |(_, w)| w).split("; ").next().unwrap_or("");
+                let what = if what.len() <= 220 { what.to_string() } else { what[..what.floor_char_boundary(220)].rsplit_once(", ").map_or(what, |(a, _)| a).to_string() };
+                let needs = if d.requires.is_empty() { String::new() } else { format!(", needs {}", d.requires.iter().map(|k| content.buildings.get(k).map_or(k.as_str(), |b| b.name.as_str())).collect::<Vec<_>>().join(", ")) };
+                format!("{} ({}; a builder of {}{needs}; each level adds one to the rank): {what}", d.name, content.bag_text(&d.cost), d.min_skill)
+            }).collect();
         let r = rank as f32;
         json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost),
-            "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
+            "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "unlaid": unlaid, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
     }).collect();
     let mut rows: Vec<(i32, serde_json::Value)> = vec![];
     for (bid, d) in &content.buildings {
