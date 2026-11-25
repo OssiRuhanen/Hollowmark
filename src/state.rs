@@ -2345,6 +2345,12 @@ pub struct WorkOrder {
     /// A store order paid from its poster's own purse, not the treasury: pay called off or lapsed goes back to them.
     #[serde(default, skip_serializing_if = "is_false")]
     pub patron: bool,
+    /// A store order's pay in its people's spare goods, set aside from the stockpile, and their worth:
+    /// they go to the filler's people's store, or back to the stockpile if it lapses.
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub goods: Bag,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub worth: u32,
 }
 
 pub fn hour_of(tick: u64) -> u64 {

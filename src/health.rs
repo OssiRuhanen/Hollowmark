@@ -548,7 +548,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let filled: Vec<&Event> = events.iter().filter(|e| e.kind == "store_deliver" && e.data["coins"].is_u64()).collect();
     let across: u64 = filled.iter().filter(|e| e.data["from"] != e.data["store"]).filter_map(|e| e.data["coins"].as_u64()).sum();
     let purse: u64 = posted.iter().filter(|e| e.data["patron"] == true).filter_map(|e| e.data["coins"].as_u64()).sum();
-    let _ = writeln!(s, "- Store orders: {} posted ({} coins held, {purse} of them from patrons' purses), {} filled ({across} coins to other peoples), {} called off or lapsed.", posted.len(), posted.iter().filter_map(|e| e.data["coins"].as_u64()).sum::<u64>(), filled.len(), events.iter().filter(|e| e.kind == "store_order" && e.data["back"].is_u64()).count());
+    // Paid in kind (trial, Nov 25 2026): a store's spare goods past what its treasury or a purse pays.
+    let kp: Vec<u64> = posted.iter().filter_map(|e| e.data["worth"].as_u64()).filter(|w| *w > 0).collect();
+    let kf: u64 = filled.iter().filter(|e| e.data["from"] != e.data["store"]).filter_map(|e| e.data["worth"].as_u64()).sum();
+    let _ = writeln!(s, "- Store orders: {} posted ({} coins held, {purse} of them from patrons' purses; {} paying in kind, worth {}), {} filled ({across} coins and {kf} worth in kind to other peoples), {} called off or lapsed.", posted.len(), posted.iter().filter_map(|e| e.data["coins"].as_u64()).sum::<u64>(), kp.len(), kp.iter().sum::<u64>(), filled.len(), events.iter().filter(|e| e.kind == "store_order" && e.data["back"].is_u64()).count());
     let fleet: u64 = events.iter().filter(|e| e.kind == "fleet").filter_map(|e| e.data["coins"].as_u64()).sum();
     let _ = writeln!(s, "- Loot: {} treasure maps read, {} caches dug up, {} still guarded; {} sales to a merchant fleet ({fleet} coins).", done("treasure"), done("dug"), world.treasures.len(), done("fleet"));
     // A building planned night after night and never finished (crafts recur by nature).

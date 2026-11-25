@@ -1808,7 +1808,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let side: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && !crate::actions::travelling(o) && world.factions.keys().any(|f| crate::creatures::holders(world, f, &c.place).len() > 0 && world.is_hostile(f, &c.faction) && world.is_hostile(f, &o.faction))).map(|o| o.id.clone()).collect();
         let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on one of you a day, who may fight, flee or yield, and anyone here may join in. A band wins far more often than one alone ({} here against them). Bring others and break them, carry a scribe's forged safe-conduct or a toll-token of their own necromancers' mark (either lets its bearer pass once), or go.", held.trim_start_matches(';'), side.len());
     }
-    let board: Vec<String> = world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id && o.store != c.faction).map(|o| format!("#{} {} wants {} {} for {} coins", o.id, orderer(world, o), o.count, content.item_name(&o.item), o.pay)).collect();
+    let board: Vec<String> = world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id && o.store != c.faction).map(|o| format!("#{} {} wants {} {} for {}", o.id, orderer(world, o), o.count, content.item_name(&o.item), actions::order_pay(content, o))).collect();
     if !board.is_empty() {
         let _ = writeln!(s, "Orders on the board (bring the goods here and deliver): {}.", board.join("; "));
         if trying(world, content, c, false, "board_makes") { s.push_str(&board_makes(world, content, c)); }
@@ -1982,13 +1982,15 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     // folk had empty purses; any of them at home may order for the store from the treasury.
     // Below 500 in the treasury, a purse of 100 or more orders for the store (trial, Nov 25 2026).
     let cap = if fid == c.faction { actions::store_cap(world, fid) } else { 0 };
-    let get = if cap > 0 || fid == c.faction && c.coins >= 100 { "gather, make or order them for the store" } else { "gather, make or buy them" };
+    // Or in its spare goods (the store orders trial: four treasuries under 500 posted none in sessions 1878-1880).
+    let kind = cap == 0 && fid == c.faction && !lacks.is_empty() && !crate::economy::keep_goods(world, content, fid, &f.home, 50, Some("")).0.is_empty();
+    let get = if cap > 0 || fid == c.faction && c.coins >= 100 { "gather, make or order them for the store" } else if kind { "gather, make, or order them for the store paid in its spare goods" } else { "gather, make or buy them" };
     let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: {get}.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
     // Corvin asked it for its coins three times in a day, and the Brotherhood 38 times in sessions 1370-1377.
     let whose = match () {
         _ if f.treasury == 0 || (fid == c.faction && world.rules(c)) => String::new(),
         _ if f.governance == "despot" => ", the ruler's to spend".into(),
-        _ if cap > 0 => format!(", which pays for goods any of you at home order for the store (up to {cap} an order)"),
+        _ if cap > 0 => format!(", which pays for goods any of you at home order for the store (up to {cap} an order, its spare goods up to 300 worth more)"),
         _ => ", spent only by a pay motion in council".into(),
     };
     format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins{whose}.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
@@ -2225,7 +2227,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         if o.by == c.id {
             let from = if o.maker.is_empty() { format!("on the board at {}", world.place_name(&o.place)) } else { format!("from {}", world.char_name(&o.maker)) };
             let state = if o.ready && world.tick < o.due { format!("a runner brings it to {} by {}", world.place_name(&o.place), crate::state::clock(o.due)) }
-                else if o.ready { format!("READY: it waits for you at {}", world.place_name(&o.place)) } else if !o.store.is_empty() { format!("{} coins of {} held, the goods to your people's store", o.pay, if o.patron { "your purse" } else { "the treasury" }) } else { format!("{} coins held", o.pay) };
+                else if o.ready { format!("READY: it waits for you at {}", world.place_name(&o.place)) } else if !o.store.is_empty() { format!("its pay of {} held{}, the goods to your people's store", actions::order_pay(content, o), if o.patron { " (the coins from your purse)" } else { "" }) } else { format!("{} coins held", o.pay) };
             // Björn ordered hide of Brenna, a beekeeper with none, four times over two days (session 577).
             let slow = if !o.ready && !o.maker.is_empty() && world.tick >= o.tick + 12 {
                 format!("; {} has not brought it in {}h: post it on the board instead (no maker) for anyone to bring, or ask who has it", world.char_name(&o.maker), world.tick - o.tick)
@@ -2259,7 +2261,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let at = if o.place == c.place { " (here)".to_string() } else { world.distances(&c.place, &c.id).get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)")) };
             let runner = world.factions.get(&o.maker).filter(|f| f.home != o.place).map_or(String::new(), |f| format!(", or from {} by runner", world.place_name(&f.home)));
             let who = if o.store.is_empty() { format!("{} [{}]", world.true_name(&o.by), o.by) } else { orderer(world, o) };
-            let _ = writeln!(s, "ORDER FOR YOU #{}: {who} wants {what} and holds {} coins for it; {how}; deliver it at {}{at}{runner}{}, in parts if you like.", o.id, o.pay, world.place_name(&o.place), if o.store.is_empty() { " or to them in person" } else { "" });
+            let _ = writeln!(s, "ORDER FOR YOU #{}: {who} wants {what} and holds {} for it; {how}; deliver it at {}{at}{runner}{}, in parts if you like.", o.id, actions::order_pay(content, o), world.place_name(&o.place), if o.store.is_empty() { " or to them in person" } else { "" });
         }
     }
     // Corvin's board order for 46 plank at 414 coins stood at Smugglers' Stair, seen only there,
@@ -2856,10 +2858,10 @@ pub fn chain_lines(world: &World, content: &Content, c: &Character) -> String {
     let ours = world.factions.get(&c.faction).map(|f| &f.stockpile);
     let mut stores: Vec<&WorkOrder> = world.orders.iter().filter(|o| !o.store.is_empty() && o.store != c.faction && !o.ready && (o.maker.is_empty() || o.maker == c.id || o.maker == c.faction) && !world.is_hostile(&o.store, &c.faction)
         && (can(&o.item) || ours.and_then(|b| b.get(&o.item)).is_some_and(|n| *n >= o.count))).collect();
-    stores.sort_by_key(|o| std::cmp::Reverse(o.pay));
+    stores.sort_by_key(|o| std::cmp::Reverse(o.pay + o.worth));
     if !stores.is_empty() {
-        let list: Vec<String> = stores.iter().take(3).map(|o| format!("{} {} {} for {}c (#{}; your people's store holds {})", world.factions[&o.store].name, o.count, content.item_name(&o.item), o.pay, o.id, ours.and_then(|b| b.get(&o.item)).copied().unwrap_or(0))).collect();
-        let _ = writeln!(s, "Store orders of other peoples: {}. Whoever of you stands at home fills one from your store by runner, a quarter of its pay to their purse, the rest to your treasury; gather or make what it lacks.", list.join("; "));
+        let list: Vec<String> = stores.iter().take(3).map(|o| format!("{} {} {} for {} (#{}; your people's store holds {})", world.factions[&o.store].name, o.count, content.item_name(&o.item), actions::order_pay(content, o), o.id, ours.and_then(|b| b.get(&o.item)).copied().unwrap_or(0))).collect();
+        let _ = writeln!(s, "Store orders of other peoples: {}. Whoever of you stands at home fills one from your store by runner, a quarter of its coins to their purse, the rest to your treasury and goods paid in kind to your store; gather or make what it lacks.", list.join("; "));
     }
     let mut want: Vec<(u32, String)> = world.orders.iter().filter(|o| o.maker.is_empty() && !o.ready && o.by != c.id && o.store.is_empty() && can(&o.item))
         .map(|o| (o.pay, format!("{} [{}] {} {} for {}c (order #{} at {})", bare(&world.char_name(&o.by)), o.by, o.count, content.item_name(&o.item), o.pay, o.id, world.place_name(&o.place)))).collect();

@@ -490,7 +490,7 @@ fn keep(world: &mut World, content: &Content, log: &mut Log) {
         let mut free: Vec<(u32, u64)> = theirs.iter().map(|&(_, id, cost)| (cost, id)).collect();
         free.sort_by(|a, b| b.cmp(a));
         let mut kept: std::collections::BTreeSet<u64> = free.iter().take(wrights(world, content, &fid)).map(|&(_, id)| id).collect();
-        let (goods, worth) = keep_goods(world, content, &fid, &home, keep_cost(world, content, &fid));
+        let (goods, worth) = keep_goods(world, content, &fid, &home, keep_cost(world, content, &fid), None);
         let treasury = world.factions[&fid].treasury;
         let (mut left, mut unkept) = (treasury + worth, 0);
         for (_, id, cost) in theirs {
@@ -536,14 +536,17 @@ fn keep(world: &mut World, content: &Content, log: &mut Log) {
 /// one more (the Library's home market, full of its bones and charcoal, came to take 10 wheat), never under half a good's
 /// worth, or a fifth of it for a good the store holds in thousands. Never a treasure, find, gear, a good
 /// worth 100 or more (the master's bog-oak and deep bloom), what any site still needs, or a great work's
-/// rare part (named in under 10): the judge's watch on the first trial, Nov 23 2026.
-fn keep_goods(world: &World, content: &Content, fid: &str, home: &str, due: u32) -> (Bag, u32) {
+/// rare part (named in under 10): the judge's watch on the first trial, Nov 23 2026. A store order paid
+/// in kind (`order`, the good it orders) takes the same past ORDER_KEEP, never the good ordered: the
+/// Library's 65 grave gold and the Pact's whalebone stood under HAUL_KEEP (session 1880).
+pub fn keep_goods(world: &World, content: &Content, fid: &str, home: &str, due: u32, order: Option<&str>) -> (Bag, u32) {
+    let (raw, except) = order.map_or((HAUL_KEEP, ""), |k| (ORDER_KEEP, k));
     let f = &world.factions[fid];
     let marts: Vec<&crate::state::Market> = world.factions.iter().filter(|(o, of)| (*o == fid || open_to(world, fid, &of.home)) && of.home != home).filter_map(|(_, of)| world.markets.get(&of.home)).chain(world.markets.get(home)).collect();
     let mut kept: std::collections::BTreeSet<&String> = world.places.values().flat_map(|p| &p.sites).flat_map(|s| s.needed.keys()).collect();
     kept.extend(content.buildings.values().filter(|d| d.ranks > 1).flat_map(|d| d.cost.iter().filter(|(_, n)| **n < 10).map(|(k, _)| k)));
     // (item, spare, market holds, least price, floor)
-    let mut spare: Vec<(String, u32, u32, u32, u32)> = selling_past(world, content, fid, HAUL_KEEP).into_iter().filter(|(k, _)| !kept.contains(k)).filter_map(|(k, keep)| {
+    let mut spare: Vec<(String, u32, u32, u32, u32)> = selling_past(world, content, fid, raw).into_iter().filter(|(k, _)| !kept.contains(k) && k != except).filter_map(|(k, keep)| {
         let d = content.items.get(&k).filter(|d| !d.treasure && d.found.is_none() && d.power == 0 && d.value < 100)?;
         let held = f.stockpile.get(&k).copied().unwrap_or(0);
         let fifth = d.value.div_ceil(5).max(1);
@@ -614,6 +617,8 @@ const SENT_KEEP: u32 = 20;
 const SENT_MIN: u32 = 20;
 /// Of each good, what a haul to a far site it does not complete leaves in the store at least.
 const HAUL_KEEP: u32 = 100;
+/// Of each raw good, what a store order paid in kind leaves in the store at least.
+const ORDER_KEEP: u32 = 40;
 
 /// What a wagon at home takes to the people that wants most of what its store can spare, sold into
 /// their store at its worth from their treasury: on Day 5683 of w1 the Pact held 4,162 wood while
