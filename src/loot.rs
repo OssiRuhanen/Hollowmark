@@ -24,6 +24,19 @@ pub struct Treasure {
     /// its guards slain digs it up (a passer-by fought the guards and walked off with nothing).
     pub faction: String,
     pub loot: Bag,
+    /// When the map was read: a cache left undug for RUMOUR hours is talked of in every people
+    /// (0 for those read before, already long undug).
+    #[serde(default)]
+    pub read: u64,
+}
+
+/// 8 caches lay guarded and none was dug in 20 sessions (1870-1890): each was known only to the
+/// people whose map it was, ~200 coins 5-10h off, and no rival raced them for it.
+const RUMOUR: u64 = 240;
+
+/// One knows of a cache by one's people's map, or once it has lain undug long enough to be talked of.
+fn knows(world: &World, c: &Character, t: &Treasure) -> bool {
+    t.faction == c.faction || world.tick >= t.read + RUMOUR
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -473,7 +486,7 @@ fn read_maps(world: &mut World, content: &Content, log: &mut Log, rng: &mut impl
         let text = format!("A {} in {who} is read at dawn: it shows {} at {}, {} standing over it. The first who stands there with its guards slain digs it up, of whatever people.", content.item_name(&k), def.name, world.place_name(&place), guards_text(&kinds));
         let actors: Vec<&str> = reader.iter().map(|s| s.as_str()).collect();
         log.push_data(world.tick, "treasure", Some(&place), &actors, text, serde_json::json!({"news_for": fid}));
-        world.treasures.push(Treasure { id, cache, place, faction: fid, loot });
+        world.treasures.push(Treasure { id, cache, place, faction: fid, loot, read: world.tick });
     }
 }
 
@@ -723,6 +736,16 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
         let guards = if guards.is_empty() { "its guards slain: the first to stand there digs it up, so others passing may take it first".to_string() } else { format!("guarded by {}: slay them there and the first standing there digs it up, yours or a passer-by", guards_text(&guards)) };
         let _ = writeln!(s, "Your people's treasure map: {name} at {}{far}, marked to hold {}; {guards}.", world.place_name(&t.place), actions::bag_text_coins(content, &t.loot));
     }
+    let mut talk: Vec<(u64, &Treasure)> = world.treasures.iter().filter(|t| t.faction != c.faction && knows(world, c, t))
+        .filter_map(|t| world.route(&c.place, &t.place, &c.id).filter(|(h, _)| *h <= 24).map(|(h, _)| (h, t))).collect();
+    talk.sort_by_key(|(h, _)| *h);
+    for (h, t) in talk.into_iter().take(3) {
+        let name = content.loot.caches.get(&t.cache).map_or("a cache", |d| d.name.as_str());
+        let guards = guards_of(world, content, t);
+        let guards = if guards.is_empty() { "its guards slain".to_string() } else { format!("guarded by {}", guards_text(&guards)) };
+        let owner = world.factions.get(&t.faction).map_or("another people", |f| f.name.as_str());
+        let _ = writeln!(s, "Talk runs of {name} at {} ({h}h): {owner}'s map, left undug, marked it to hold {}; {guards}. Whoever stands there first with its guards slain digs it up, of any people.", world.place_name(&t.place), actions::bag_text_coins(content, &t.loot));
+    }
     for f in &world.fleets {
         let far = world.route(&c.place, &f.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
         let comes = if f.road { "its banners are on the road: it comes to" } else { "its sails are sighted: it puts in at" };
@@ -811,13 +834,14 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
     // guarded by one to three bandits or wreckers (strength 11-17) for sessions while the Pact,
     // four maps to its name, walked recovery circuits (session 1775: 2 maps read, 0 dug).
     if actions::wielded(c, content).0.is_some() {
-        let near = world.treasures.iter().filter(|t| t.faction == c.faction && t.place != c.place)
+        let near = world.treasures.iter().filter(|t| knows(world, c, t) && t.place != c.place)
             .filter_map(|t| world.route(&c.place, &t.place, &c.id).filter(|(h, _)| *h <= 12).map(|(h, _)| (h, t))).min_by_key(|(h, _)| *h);
         if let Some((h, t)) = near {
             let name = content.loot.caches.get(&t.cache).map_or("a cache", |d| d.name.as_str());
             let guards = guards_of(world, content, t);
             let guards = if guards.is_empty() { "its guards slain: the first there digs it up".to_string() } else { format!("guarded by {}: slay them there, with your band if you have one", guards_text(&guards)) };
-            let _ = writeln!(s, "Your people's map marks {name} at {} ({h}h from you), holding {}; {guards}.", world.place_name(&t.place), actions::bag_text_coins(content, &t.loot));
+            let whose = if t.faction == c.faction { "Your people's map marks".to_string() } else { format!("Talk runs of {}'s undug map:", world.factions.get(&t.faction).map_or("another people", |f| f.name.as_str())) };
+            let _ = writeln!(s, "{whose} {name} at {} ({h}h from you), holding {}; {guards}.", world.place_name(&t.place), actions::bag_text_coins(content, &t.loot));
         }
     }
     for f in world.fleets.iter().filter(|f| f.place == c.place && f.comes <= world.tick) {
