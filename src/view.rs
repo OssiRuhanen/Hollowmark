@@ -1953,8 +1953,9 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     lacks.extend(content.items.iter().filter(|(k, d)| !f.stockpile.contains_key(*k) && said.contains(words(&d.name).trim_end()) && !kept.iter().any(|h| h.contains(&words(&d.name)))).map(|(_, d)| d.name.clone()).take(4));
     // Session 1754: the League held 10,515 and "no plank, no stone: gather, make or buy them" while its
     // folk had empty purses; any of them at home may order for the store from the treasury.
+    // Below 500 in the treasury, a purse of 100 or more orders for the store (trial, Nov 25 2026).
     let cap = if fid == c.faction { actions::store_cap(world, fid) } else { 0 };
-    let get = if cap > 0 { "gather, make or order them for the store" } else { "gather, make or buy them" };
+    let get = if cap > 0 || fid == c.faction && c.coins >= 100 { "gather, make or order them for the store" } else { "gather, make or buy them" };
     let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: {get}.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
     // Corvin asked it for its coins three times in a day, and the Brotherhood 38 times in sessions 1370-1377.
     let whose = match () {
@@ -2197,7 +2198,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         if o.by == c.id {
             let from = if o.maker.is_empty() { format!("on the board at {}", world.place_name(&o.place)) } else { format!("from {}", world.char_name(&o.maker)) };
             let state = if o.ready && world.tick < o.due { format!("a runner brings it to {} by {}", world.place_name(&o.place), crate::state::clock(o.due)) }
-                else if o.ready { format!("READY: it waits for you at {}", world.place_name(&o.place)) } else if !o.store.is_empty() { format!("{} coins of the treasury held, the goods to your people's store", o.pay) } else { format!("{} coins held", o.pay) };
+                else if o.ready { format!("READY: it waits for you at {}", world.place_name(&o.place)) } else if !o.store.is_empty() { format!("{} coins of {} held, the goods to your people's store", o.pay, if o.patron { "your purse" } else { "the treasury" }) } else { format!("{} coins held", o.pay) };
             // Björn ordered hide of Brenna, a beekeeper with none, four times over two days (session 577).
             let slow = if !o.ready && !o.maker.is_empty() && world.tick >= o.tick + 12 {
                 format!("; {} has not brought it in {}h: post it on the board instead (no maker) for anyone to bring, or ask who has it", world.char_name(&o.maker), world.tick - o.tick)

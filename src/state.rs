@@ -2342,6 +2342,9 @@ pub struct WorkOrder {
     /// stockpile, and pay called off or lapsed goes back to the treasury.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub store: String,
+    /// A store order paid from its poster's own purse, not the treasury: pay called off or lapsed goes back to them.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub patron: bool,
 }
 
 pub fn hour_of(tick: u64) -> u64 {
