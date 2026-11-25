@@ -143,7 +143,13 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     let kept = actions::kept_back(world, content, c, &own);
     let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k) + actions::worn_kept(content, c, k) as u32 && !actions::last_ride(content, c, k) && !kept.contains(*k)).map(|(k, _)| k).filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
     pays_v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
-    let pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
+    let mut pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
+    // What it holds its fill of is named too: told only what it paid for, Jaquki offered Bloodbriar
+    // his honey 5 times and Aurelia hers fish 9 (42 such failed sales in sessions 1866-1912).
+    let full: Vec<String> = own.iter().filter(|(k, n)| **n > 0 && m.stock.get(*k).is_some_and(|s| *s > 0) && pays(world, content, &c.place, k) == 0).map(|(k, _)| content.item_name(k)).take(3).collect();
+    if !pays_t.is_empty() && !full.is_empty() {
+        pays_t.push(format!("nothing now for your {}, of which it holds its fill", full.join(", ")));
+    }
     // What one's goals lack is named first, then what it holds most of: the list was its glut alone
     // (belladonna, hide), and in 20 days of a copy of w1 folk sold to the markets 243 times and
     // bought 17 (Nov 10 2026).
