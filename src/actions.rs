@@ -71,7 +71,7 @@ pub enum Action {
     /// Raise a band against an enemy, join one, rally it, or leave it.
     Band { #[serde(default)] target: String, #[serde(default)] join: u64, #[serde(default)] rally: bool, #[serde(default)] leave: bool },
     /// Found a faith with its teaching, take one up, or preach one's own.
-    Preach { faith: String, #[serde(default)] teaching: String },
+    Preach { faith: String, #[serde(default)] teaching: String, #[serde(default)] gift: String },
     /// Take sanctuary in a church here: none may seize one there, and who lays hands on one breaks the peace.
     Sanctuary,
     /// An hour's hands against the fire burning here (2 water carried make it count twice).
@@ -5108,7 +5108,9 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
         });
     }
     if done_today(world, c, "preach") < 2 && others.iter().any(|o| !o.asleep) {
-        let other: Vec<String> = world.faiths.keys().filter(|f| **f != c.faith).take(3).map(|f| format!("\"{f}\"")).collect();
+        // Another faith is offered only to one free to take it up: of none, or in doubt.
+        let free = !world.faiths.contains_key(&c.faith) || c.conviction < DOUBT;
+        let other: Vec<String> = world.faiths.keys().filter(|f| free && **f != c.faith).take(3).map(|f| format!("\"{f}\"")).collect();
         let other = if other.is_empty() { String::new() } else { format!("; or take up {}", other.join(", ")) };
         let other = match c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k)).filter(|d| d.incense > 0).max_by_key(|d| d.incense) {
             Some(d) if !c.faith.is_empty() => format!("; burns one {} (+{}% to win each)", d.name, d.incense) + &other,
@@ -5116,8 +5118,8 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
         };
         out.push(Choice {
             label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here (2h; believers give offerings{}){other}", c.faith, if church(world, content, &c.place).is_some() { "; this church may win others over" } else if c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside)) { "; your reliquary may win others over" } else { "" }) },
-            template: json!({"verb":"preach","faith":c.faith,"teaching":""}),
-            args: if !c.faith.is_empty() && crate::state::faith_elder(world, content, &c.faith).as_deref() == Some(c.id.as_str()) { "faith (its name), teaching (as its elder: its believers' common work)" } else if c.faith.is_empty() { "faith (its name), teaching (to found a new one)" } else { "faith (its name), teaching (your sermon's words, or a new faith's)" },
+            template: json!({"verb":"preach","faith":c.faith,"teaching":"","gift":""}),
+            args: if c.faith.is_empty() { "faith (its name), teaching (to found a new one), gift (a new one's: work, sated, vigour, mend or fight)" } else { "faith (its name), teaching (your sermon's words, or a new faith's), gift (a new one's)" },
         });
     }
     // Sanctuary is offered to one in danger: enemies or their minions here, or caught at a theft this week.
@@ -8317,35 +8319,39 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             log.push(tick, "rumor", None, &[cid], format!("{me} sets a rumour going at {}: \"{text}\"", world.place_name(&here)));
             start(world, cid, action, "spreading word".into(), 1, why, Bag::new());
         }
-        Action::Preach { faith, teaching } => {
+        Action::Preach { faith, teaching, gift } => {
             let name: String = faith.trim().trim_matches('"').chars().take(40).collect();
             if name.is_empty() {
                 return Err("name the faith you preach".into());
             }
             let name = same_faith(world, &name).unwrap_or(name);
+            // One leaves a faith only in doubt: Ted took up three faiths in an hour (w1, Nov 25 2026).
+            if c.faith != name && world.faiths.contains_key(&c.faith) && c.conviction >= DOUBT {
+                return Err(format!("you still keep {} (conviction {:.0} of 100): you may leave it once it falls below {DOUBT:.0}, as other faiths' sermons you hear and days without one of your own wear it down", c.faith, c.conviction));
+            }
             let crowd: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
             let text = if !world.faiths.contains_key(&name) {
                 let teaching: String = teaching.trim().chars().take(300).collect();
                 if teaching.is_empty() {
                     return Err(format!("\"{name}\" is a new faith: give its teaching, what its believers hold and do"));
                 }
-                world.faiths.insert(name.clone(), Faith { teaching: teaching.clone(), prophet: cid.to_string(), since: tick, work: String::new() });
+                let gift = if gift.trim().is_empty() { "vigour".to_string() } else { gift.trim().to_lowercase() };
+                if !crate::content::BOONS.contains(&gift.as_str()) {
+                    return Err(format!("a faith's gift is one of {}", crate::content::BOONS.join(", ")));
+                }
+                world.faiths.insert(name.clone(), Faith { teaching: teaching.clone(), prophet: cid.to_string(), since: tick, canon: vec![], legends: vec![], gift });
                 format!("{me} founds a faith, {name}, and preaches it at {}: \"{teaching}\"", world.place_name(&here))
             } else if c.faith != name {
                 format!("{me} takes up the faith of {name} at {}: \"{}\"", world.place_name(&here), world.faiths[&name].teaching)
             } else {
-                // Words from the faith's elder set the work all its believers share, and are a sermon
-                // too: Father Cain, elder, preached 8 times in session 825 and 7 only set the work,
-                // with no offering and no soul won, while his goal was a living from sermons.
+                // Father Cain, elder, preached 8 times in session 825 and 7 only set the work, with
+                // no offering and no soul won: the elder's words are a sermon too, and enter the canon.
                 let elder = !teaching.trim().is_empty() && crate::state::faith_elder(world, content, &name).as_deref() == Some(cid);
-                if elder {
-                    world.faiths.get_mut(&name).unwrap().work = teaching.trim().chars().take(200).collect();
-                }
-                // A sermon: believers here are heartened and give the preacher an offering, as tips to a player.
-                let flock: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith == name).cloned().collect();
                 if crowd.is_empty() {
                     return Err("nobody here is awake to hear you; preach where people gather".into());
                 }
+                let words: String = teaching.trim().chars().take(300).collect();
+                let words = if words.is_empty() { world.faiths[&name].teaching.clone() } else { words };
                 // Incense carried is burned over them: one is spent, and it moves hearers and purses.
                 let incense = c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.incense > 0).map(|d| (k.clone(), d.incense))).max_by_key(|s| s.1);
                 if let Some((k, _)) = &incense {
@@ -8353,20 +8359,34 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
                 let smoke = incense.as_ref().map_or(0, |s| s.1);
                 let gift = 1 + skill_level(&c, "devotion") / 10 + smoke / 5;
-                let mut alms = 0;
-                for o in &flock {
+                let gifts = crate::state::faith_gifts(world, content, &name);
+                let lift = 4.0 + skill_level(&c, "devotion") as f32 / 20.0;
+                let heard = Sermon { by: cid.to_string(), faith: name.clone(), words: words.clone(), tick };
+                // All who hear it keep it a day in mind: believers are heartened and give, others'
+                // faith is worn by it, by the preacher's devotion against their wits and trust.
+                let (mut flock, mut alms) = (0, 0);
+                for o in &crowd {
+                    let odds = conversion_odds(&c, &world.characters[o]);
                     let b = world.characters.get_mut(o).unwrap();
+                    b.sermon = Some(heard.clone());
+                    if b.faith != name {
+                        b.conviction = (b.conviction - odds as f32 * 20.0).max(0.0);
+                        continue;
+                    }
+                    flock += 1;
                     let give = if b.hunger >= 50.0 { 0 } else { gift.min(b.coins / 10) };
                     b.coins -= give;
                     alms += give;
-                    b.boons.insert("vigour".into(), 12);
+                    b.conviction = (b.conviction + lift).min(100.0);
+                    crate::sim::boon(b, &gifts.iter().map(|g| (g.clone(), 12)).collect());
                     b.mind.relations.entry(cid.to_string()).or_default().shift(1);
                 }
                 world.characters.get_mut(cid).unwrap().coins += alms;
-                let heard = if flock.is_empty() { String::new() } else { format!(" {} believers are heartened (tire at half pace for 12h) and give {alms} coins.", flock.len()) };
-                // In a church a sermon wins souls; a faith's own prophet keeps to it. A saints' shrine
-                // carried wins them anywhere at half the odds: Father Cain wanted a saint's knucklebone
-                // carried across the mountain roads (session 907).
+                let gifts = gifts.iter().map(|g| crate::content::boon_text(g)).collect::<Vec<_>>().join(", ");
+                let heard = if flock == 0 { String::new() } else { format!(" {flock} believers are heartened ({gifts} for 12h) and give {alms} coins.") };
+                // In a church a sermon wins souls from those in doubt or of no faith; a faith's own
+                // prophet keeps to it. A saints' shrine carried wins them anywhere at half the odds:
+                // Father Cain wanted a saint's knucklebone carried across the mountain roads (session 907).
                 let mut won = vec![];
                 let kirk = church(world, content, &here);
                 let wayside = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside));
@@ -8376,30 +8396,40 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     let nave = world.factions.values().filter(|f| f.home == here).flat_map(|f| f.stockpile.iter()).filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k)).map(|d| d.nave).fold(0.0, f64::max);
                     let pull = if kirk.is_some() { sway(world, content, &here) * (1.0 + nave) } else { 0.5 };
                     let mut rng = rand::thread_rng();
-                    let open: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith != name && !world.faiths.values().any(|f| f.prophet == **o)).cloned().collect();
+                    let open: Vec<String> = crowd.iter().filter(|o| { let o = &world.characters[*o]; o.faith != name && (o.faith.is_empty() || o.conviction < DOUBT) && !world.faiths.values().any(|f| f.prophet == o.id) }).cloned().collect();
                     for o in &open {
                         if rng.gen_bool(((conversion_odds(&c, &world.characters[o]) + smoke as f64 / 100.0) * pull).min(0.9)) {
-                            world.characters.get_mut(o).unwrap().faith = name.clone();
-                            won.push(world.characters[o].name.clone());
+                            let o = world.characters.get_mut(o).unwrap();
+                            o.faith = name.clone();
+                            o.conviction = 50.0;
+                            won.push(o.name.clone());
                         }
                     }
                     if let Some(b) = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|x| Some(&x.id) == kirk.as_ref()) {
                         b.used = tick;
                     }
                 }
+                // Words that won a soul, or the elder's, enter the canon its believers read.
+                let canon = (elder || !won.is_empty()) && words != world.faiths[&name].teaching;
+                if canon {
+                    let f = world.faiths.get_mut(&name).unwrap();
+                    let line = format!("\"{}\"", crate::view::clip(&words, 160));
+                    f.canon.retain(|l| !l.starts_with(&line));
+                    f.canon.push(format!("{line} ({me})"));
+                    let n = f.canon.len().saturating_sub(crate::state::CANON);
+                    f.canon.drain(..n);
+                }
                 let won = if won.is_empty() { String::new() } else { format!(" Moved, {} take{} up {name}.", won.join(", "), if won.len() == 1 { "s" } else { "" }) };
                 let won = match &incense { Some((k, _)) => format!(" The smoke of a {} hangs over them.{won}", content.item_name(k)), None => won };
-                // Another believer's words are a sermon in their own voice; only the elder's set the common work.
-                let words: String = teaching.trim().chars().take(300).collect();
-                let words = if words.is_empty() { world.faiths[&name].teaching.clone() } else { words };
-                let elder = if elder { " and sets its believers a common work" } else { "" };
-                format!("{me} preaches {name} at {}{elder}: \"{words}\"{heard}{won}", world.place_name(&here))
+                let canon = if canon { " Its words enter the faith's canon." } else { "" };
+                format!("{me} preaches {name} at {}: \"{words}\"{heard}{won}{canon}", world.place_name(&here))
             };
             let me_c = world.characters.get_mut(cid).unwrap();
+            me_c.conviction = if me_c.faith == name { (me_c.conviction + 2.0).min(100.0) } else { 50.0 };
             me_c.faith = name.clone();
             practice(tick, me_c, "devotion", 2.0);
             log.push(tick, "preach", Some(&here), &[cid], text);
-            start(world, cid, Action::Preach { faith: name, teaching: String::new() }, "preaching".into(), 2, why, Bag::new());
+            start(world, cid, Action::Preach { faith: name, teaching: String::new(), gift: String::new() }, "preaching".into(), 2, why, Bag::new());
         }
         Action::Sanctuary => {
             let b = church(world, content, &here).ok_or("there is no church here to take sanctuary in")?;
@@ -11774,6 +11804,8 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance:
                 w.mind.relations.entry(cid.to_string()).or_default().shift(-5);
             }
             log.push(world.tick, "sanctuary", Some(&here), &[cid, target], format!("{me} breaks sanctuary, laying hands on {them} in the church at {}: all who see it hold it against them.", world.place_name(&here)));
+            let faith = world.characters[target].faith.clone();
+            crate::state::legend(world, &faith, format!("{me} broke sanctuary to lay hands on {them} in the church at {} ({})", world.place_name(&here), clock(world.tick)));
         }
         if let Some(t) = world.characters.get_mut(target) {
             t.mind.relations.entry(cid.to_string()).or_default().shift(-3);
@@ -12378,6 +12410,12 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
         if let Some(s) = slayer {
             let own = world.characters[cid].faction.clone();
             crate::war::points(world, &s, &own, crate::war::SLAIN);
+        }
+        // A believer slain is told among their faith (by=name of who struck, if anyone).
+        let faith = world.characters[cid].faith.clone();
+        if !by.is_empty() {
+            let name = world.char_name(cid);
+            crate::state::legend(world, &faith, format!("{name} died keeping the faith at {at}, felled by {by} ({})", clock(tick)));
         }
         let c = world.characters.get_mut(cid).unwrap();
         c.alive = false;
@@ -21893,7 +21931,7 @@ mod tests {
         let place = w.characters["edda"].place.clone();
         w.characters.get_mut("brann").unwrap().place = place;
         w.characters.get_mut("brann").unwrap().coins = 50;
-        let preach = |f: &str, t: &str| Action::Preach { faith: f.into(), teaching: t.into() };
+        let preach = |f: &str, t: &str| Action::Preach { faith: f.into(), teaching: t.into(), gift: String::new() };
         assert!(begin(&mut w, &c, "edda", preach("The Silent One", ""), "", &mut log).is_err());
         begin(&mut w, &c, "edda", preach("The Silent One", "Silence above toil."), "", &mut log).unwrap();
         begin(&mut w, &c, "brann", preach("the silent one", ""), "", &mut log).unwrap();
@@ -21903,15 +21941,23 @@ mod tests {
         // Bug: the elder's sermon with words only set the common work, with no offering (Father Cain, session 825).
         let before = w.characters["edda"].coins;
         begin(&mut w, &c, "edda", preach("The Silent One", "Keep the hush."), "", &mut log).unwrap();
-        assert_eq!(w.faiths["The Silent One"].work, "Keep the hush.");
+        assert_eq!(w.faiths["The Silent One"].canon, vec!["\"Keep the hush.\" (Edda Marrow)".to_string()]);
         assert!(w.characters["brann"].boons.contains_key("vigour") && w.characters["edda"].coins == before + 1);
+        assert_eq!(w.characters["brann"].sermon.as_ref().unwrap().words, "Keep the hush.");
+        // Rule: one leaves a faith only in doubt (Ted took up three faiths in an hour, w1 Nov 25 2026).
+        w.faiths.insert("The Old Ways".into(), Faith { teaching: "Keep the hearth.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "work".into() });
+        w.characters.get_mut("brann").unwrap().activity = None;
+        assert!(begin(&mut w, &c, "brann", preach("The Old Ways", ""), "", &mut log).is_err());
+        w.characters.get_mut("brann").unwrap().conviction = 30.0;
+        begin(&mut w, &c, "brann", preach("The Old Ways", ""), "", &mut log).unwrap();
+        assert_eq!(w.characters["brann"].faith, "The Old Ways");
     }
 
     // Bug: "The Quiet", "The Silent One" and "The Silent One's Quiet" were three faiths of four believers (w1, Oct 26).
     #[test]
     fn a_faith_named_like_one_preached_is_that_one() {
         let (mut w, _) = world();
-        w.faiths.insert("The Silent One's Quiet".into(), Faith { teaching: "Cherish silence.".into(), prophet: "edda".into(), since: 0, work: String::new() });
+        w.faiths.insert("The Silent One's Quiet".into(), Faith { teaching: "Cherish silence.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "vigour".into() });
         // And "the_silent_one's_quiet" and "The Silent One’s Quiet" split it again in three (w1, Oct 29).
         // And "The Quiet of the Silent One" kept 10 of 22 apart, its words turned about (w1, chat note 231.1).
         for name in ["the quiet", "The Silent One", "Silent One's Quiet", "the_silent_one's_quiet", "The Silent One’s Quiet", "The Quiet of the Silent One"] {

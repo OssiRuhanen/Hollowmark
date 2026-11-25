@@ -706,6 +706,19 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let worth: u64 = credit.iter().filter_map(|e| e.data["worth"].as_u64()).sum();
     let by = |kind: &str| events.iter().filter(|e| e.kind == kind && e.data["credit"] == true).count();
     let _ = writeln!(s, "- store credit drawn {} ({worth} coins' worth), repaid {}, broken {}", credit.len(), by("debt_paid"), by("debt_broken"));
+    // Faiths: whether belief moves (won by sermons, left in doubt) and whose words its canon holds.
+    let _ = writeln!(s, "\n## Faiths (believers, mean conviction, in doubt; canon; legends)\n");
+    let preach = |w: &str| events.iter().filter(|e| e.kind == "preach" && e.text.contains(w)).count();
+    let _ = writeln!(s, "- sermons {}, souls won in churches {}, faiths taken up by choice {}, words entering a canon {}", events.iter().filter(|e| e.kind == "preach").count(), preach(" Moved, "), preach(" takes up the faith of "), preach("enter the faith's canon"));
+    for (name, f) in &world.faiths {
+        let flock: Vec<&crate::state::Character> = world.characters.values().filter(|c| c.alive && c.faith == *name).collect();
+        if flock.is_empty() {
+            continue;
+        }
+        let mean = flock.iter().map(|c| c.conviction).sum::<f32>() / flock.len() as f32;
+        let doubt = flock.iter().filter(|c| c.conviction < crate::state::DOUBT).count();
+        let _ = writeln!(s, "- {name}: {} believers, conviction {mean:.0}, {doubt} in doubt; gifts {}; canon {}; legends {}", flock.len(), crate::state::faith_gifts(&world, content, name).join("/"), f.canon.len(), f.legends.len());
+    }
     // What the craft wakes deepen: each people's paths, and whether what a rank opens is made.
     let _ = writeln!(s, "\n## Paths (rank; hall level; * what the folk are made for; open: last made)\n");
     for fid in world.factions.keys() {

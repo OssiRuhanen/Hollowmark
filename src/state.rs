@@ -1053,10 +1053,50 @@ pub struct Faith {
     pub teaching: String,
     pub prophet: String,
     pub since: u64,
-    /// The common work its elder set, which every believer reads ("think not only of
-    /// their own good", a Crimson Pact proposal, w1 session 635).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub work: String,
+    /// Its canon: sermons' words that won a soul or came from its elder, newest last. What its
+    /// believers hold grows from who preached and what moved people, not from the founding line alone
+    /// (its "common work" was "their common work" in all three faiths of w1, Nov 25 2026).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canon: Vec<String>,
+    /// Its legends: what befell its believers, told by the engine (a believer slain, a sanctuary broken).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub legends: Vec<String>,
+    /// What its sermons give the believers who hear them (boon kinds), chosen at its founding.
+    #[serde(default = "first_gift")]
+    pub gift: String,
+}
+
+fn half() -> f32 {
+    50.0
+}
+
+fn first_gift() -> String {
+    "vigour".into()
+}
+
+/// How many canon lines and legends a faith keeps.
+pub const CANON: usize = 4;
+pub const LEGENDS: usize = 3;
+
+/// One keeps one's faith while conviction holds at this or more; below it one may leave it.
+pub const DOUBT: f32 = 40.0;
+
+/// A legend of a faith: what befell its believers, the oldest forgotten.
+pub fn legend(world: &mut World, faith: &str, text: String) {
+    if let Some(f) = world.faiths.get_mut(faith) {
+        f.legends.push(text);
+        let n = f.legends.len().saturating_sub(LEGENDS);
+        f.legends.drain(..n);
+    }
+}
+
+/// The last sermon one heard, kept a day in mind.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Sermon {
+    pub by: String,
+    pub faith: String,
+    pub words: String,
+    pub tick: u64,
 }
 
 /// The believer with the most devotion leads a faith.
@@ -1069,6 +1109,19 @@ pub fn faith_key(s: &str) -> String {
     words.sort();
     words.dedup();
     words.join(" ")
+}
+
+/// What a faith's sermons give its believers: the gift chosen at its founding, and those
+/// content/faiths.json adds as the faith grows (Logos, by where its canon and legends lead).
+pub fn faith_gifts(world: &World, content: &crate::content::Content, faith: &str) -> Vec<String> {
+    let mut v: Vec<String> = world.faiths.get(faith).map(|f| f.gift.clone()).into_iter().collect();
+    let key = faith_key(faith);
+    for d in content.faiths.iter().filter(|(k, _)| faith_key(k) == key).map(|(_, d)| d) {
+        v.extend(d.gifts.iter().filter(|g| crate::content::BOONS.contains(&g.as_str())).cloned());
+    }
+    v.sort();
+    v.dedup();
+    v
 }
 
 /// A believer carrying a voice relic (the Tongueless Bell) leads it before any devotion.
@@ -1673,6 +1726,14 @@ pub struct Character {
     /// The faith one holds, by name; empty for none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub faith: String,
+    /// How firmly one keeps one's faith (0-100): sermons of it raise it, other faiths' sermons and
+    /// days without hearing one's own wear it down; below DOUBT one may leave it. Ted took up three
+    /// faiths in an hour, free and at once (4,199 of w1's 12,706 faith events, Nov 25 2026).
+    #[serde(default = "half")]
+    pub conviction: f32,
+    /// The last sermon one heard, whoever's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sermon: Option<Sermon>,
     /// What one last saw at each place, or was told of, and when: the ground, what was left to
     /// gather and the stalls are known by going there, not seen from afar.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1922,6 +1983,8 @@ impl Character {
             declined: Vec::new(),
             guise: None,
             faith: String::new(),
+            conviction: 50.0,
+            sermon: None,
             seen: BTreeMap::new(),
             sighted: BTreeMap::new(),
             trail: vec![],

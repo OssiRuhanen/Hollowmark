@@ -289,8 +289,8 @@ pub struct ItemDef {
     /// and never wear (Garrick's bookcase, craft wake 862: 15 treatises lay in stores, one carried).
     #[serde(default)]
     pub shelves: bool,
-    /// Carried by a believer, they lead their faith whatever their devotion: their sermon sets the
-    /// common work (the Tongueless Bell, world wake 1139, when one faith held all four peoples).
+    /// Carried by a believer, they lead their faith whatever their devotion: their sermon's words enter its
+    /// canon (the Tongueless Bell, world wake 1139, when one faith held all four peoples).
     #[serde(default)]
     pub voice: bool,
     /// Slipped into someone's drink (poison verb), their tongue runs loose this many hours:
@@ -1371,6 +1371,9 @@ pub struct Content {
     pub loot: LootDef,
     /// A people's creed by faction id, told to each of its members.
     pub creeds: BTreeMap<String, CreedDef>,
+    /// What a faith founded in play has grown into, by its name: more gifts its sermons give.
+    #[serde(default)]
+    pub faiths: BTreeMap<String, FaithDef>,
     /// A people's sign (an emoji) by faction id; founders may pick their own.
     pub sigils: BTreeMap<String, String>,
     /// Trades one takes up two of: their skills grow in full, any other only a little.
@@ -1728,6 +1731,14 @@ pub struct CacheDef {
     pub text: String,
     #[serde(default)]
     pub min_skill: u32,
+}
+
+/// A faith founded in play, as it has grown: Logos adds gifts by where its canon and legends lead.
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub struct FaithDef {
+    /// Boon kinds its sermons give besides the one chosen at its founding.
+    #[serde(default)]
+    pub gifts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -2223,6 +2234,7 @@ impl Content {
             fever: read(&dir.join("fever.json"))?,
             explore: read(&dir.join("explore.json"))?,
             creeds: read(&dir.join("creeds.json"))?,
+            faiths: read(&dir.join("faiths.json"))?,
             sigils: read(&dir.join("sigils.json"))?,
             professions: read(&dir.join("professions.json"))?,
             titles: read(&dir.join("titles.json"))?,
@@ -2432,7 +2444,7 @@ impl Content {
         } else if i.treasure {
             format!(" (a treasure: {} renown in your people's store, half for each more of its kind, or a gift that wins trust)", i.value)
         } else if i.voice {
-            format!(" (x{} at {}; carried, you lead the faith you keep before any elder: your sermon's words set the common work every believer reads)", i.work, i.skills.join("/"))
+            format!(" (x{} at {}; carried, you lead the faith you keep before any elder: your sermon's words enter its canon every believer reads)", i.work, i.skills.join("/"))
         } else if i.wayside {
             format!(" (x{} at {}; carried, your sermons win souls anywhere people gather, not only in a church, at half a church's odds)", i.work, i.skills.join("/"))
         } else if i.incense > 0 {

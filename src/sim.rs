@@ -603,6 +603,11 @@ impl<'a> Sim<'a> {
             }
             actions::indulge(&mut self.world, self.content, &id, &mut self.log);
             crate::mood::hour(&mut self.world, self.content, &id, &mut self.log);
+            // A faith fades unheard, some 2 a day down to 25: one far from its sermons comes to doubt in five days.
+            let c = self.world.characters.get_mut(&id).unwrap();
+            if !c.faith.is_empty() && c.conviction > 25.0 {
+                c.conviction -= 0.08;
+            }
             // A sleep broken off (a fight, a flight) leaves one awake: Enna fled an orc in her sleep
             // and slept on with nothing to wake her (lab).
             let c = self.world.characters.get_mut(&id).unwrap();

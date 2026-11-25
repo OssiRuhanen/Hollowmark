@@ -282,6 +282,11 @@ another way to harm it: its lair is the only place it falls. A riddle no one
 solves grows plainer by itself (the engine asks for plainer readings).
 A people's creed is now theirs to write in council (`creed` on the faction
 in state.json); creeds.json is only the one a people began with.
+Faiths are founded in play (`.faiths` in state.json: teaching, canon, legends,
+gift). When a faith's canon and legends lead somewhere (a creed of healing,
+of war, of toil), you may give its sermons another gift in
+content/faiths.json (`{"<faith name>": {"gifts": ["mend"]}}`, boon kinds:
+work, sated, vigour, mend, fight), or take one back when it turns away.
 
 You may change:
 - `content/*.json`: items, recipes, buildings, places, species, what exploring finds (explore.json), a people's starting creed (creeds.json; a people's own, written in council, stands before it), a people's sigil emoji (sigils.json)

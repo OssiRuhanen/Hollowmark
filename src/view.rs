@@ -2619,29 +2619,43 @@ pub fn creed_line(world: &World, content: &Content, c: &Character, day: bool) ->
     faith_line(world, content, c, day) + &people_creed(world, content, c, day)
 }
 
-/// The faith one holds, or, at night, the faiths preached in the valley one might take up.
+/// The faith one holds, or, at night, the faiths preached in the valley one might take up, and
+/// the last sermon one heard: what priests say reaches those who stood there, and only them.
 fn faith_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
     let flock = |f: &str| world.characters.values().filter(|o| o.alive && o.faith == f).count();
-    match world.faiths.get(&c.faith) {
-        Some(f) if day && !f.work.is_empty() => format!("Your faith: {}; its common work: {}\n", c.faith, f.work),
-        Some(_) if day => format!("Your faith: {}.\n", c.faith),
+    let gifts = |f: &str| crate::state::faith_gifts(world, content, f).iter().map(|g| crate::content::boon_text(g)).collect::<Vec<_>>().join(", ");
+    let doubt = c.conviction < crate::state::DOUBT;
+    let heard = match c.sermon.as_ref().filter(|h| h.by != c.id && world.tick < h.tick + 24) {
+        Some(h) => format!("The last sermon you heard, {} preaching {}{} ({}): \"{}\"\n", world.char_name(&h.by), h.faith, if h.faith == c.faith { "" } else { ", not your faith" }, clock(h.tick), clip(&h.words, 200)),
+        None => String::new(),
+    };
+    let mine = match world.faiths.get(&c.faith) {
+        Some(_) if day && doubt => format!("Your faith: {} (in doubt, conviction {:.0}: you may leave it for another).\n", c.faith, c.conviction),
+        Some(_) if day && !heard.is_empty() => format!("Your faith: {}.\n", c.faith),
+        Some(_) if day => String::new(),
         Some(f) => {
             // No roll of fellow believers: the night plans as well without it (variant no_far_lists
             // won with "Farther" and "Trades", 7% shorter, 614 nights, session 1463).
-            let elder = crate::state::faith_elder(world, content, &c.faith).unwrap_or_default();
-            let work = match (f.work.is_empty(), elder == c.id) {
-                (false, _) => format!("Its common work, set by its elder{}: {}. Advance it together, not each for their own good.\n", if elder == c.id { " (you; preach with words to change it)" } else { "" }, f.work),
-                (true, true) => "As its elder (most devotion), you may set its believers a common work by preaching it with words (teaching).\n".into(),
-                (true, false) => String::new(),
-            };
-            format!("Your faith: {} (first preached by {}; {} believers): {}\n{work}", c.faith, world.char_name(&f.prophet), flock(&c.faith), f.teaching)
+            let held = if doubt { format!("your conviction {:.0} of 100: in doubt, you may leave it for another", c.conviction) } else { format!("your conviction {:.0} of 100; below {:.0} you could leave it", c.conviction, crate::state::DOUBT) };
+            let mut s = format!("Your faith: {} (first preached by {}; {} believers; {held}): {}\nIts sermons give believers who hear them: {}.\n", c.faith, world.char_name(&f.prophet), flock(&c.faith), f.teaching, gifts(&c.faith));
+            if !f.canon.is_empty() {
+                let _ = writeln!(s, "Its canon, words that moved its believers: {}", f.canon.join(" | "));
+            }
+            if !f.legends.is_empty() {
+                let _ = writeln!(s, "Its legends: {}", f.legends.join(" | "));
+            }
+            if crate::state::faith_elder(world, content, &c.faith).as_deref() == Some(c.id.as_str()) {
+                s.push_str("As its elder (most devotion), the words you preach enter its canon.\n");
+            }
+            s
         }
         None if day => String::new(),
         None => {
-            let known: Vec<String> = world.faiths.iter().filter(|(k, _)| flock(k) > 0).take(3).map(|(k, f)| format!("{k} ({} believers): {}", flock(k), f.teaching)).collect();
+            let known: Vec<String> = world.faiths.iter().filter(|(k, _)| flock(k) > 0).take(3).map(|(k, f)| format!("{k} ({} believers; its sermons give: {}): {}", flock(k), gifts(k), f.teaching)).collect();
             if known.is_empty() { String::new() } else { format!("Faiths preached in the valley, which you may take up by preaching: {}\n", known.join(" | ")) }
         }
-    }
+    };
+    mine + &heard
 }
 
 fn people_creed(world: &World, content: &Content, c: &Character, day: bool) -> String {
@@ -3093,6 +3107,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
     s.push_str(&danger_lines(world, content, c));
     s.push_str(&debts_due(world, content, c));
+    // A sermon heard today, or a faith in doubt: the day sees its faith only then (the night holds it all).
+    s.push_str(&faith_line(world, content, c, true));
     // The flaw and virtue are the night's and talk's; by day only how they hold one now (variant
     // no_flaw_text won, with others 26.6% vs 24.1%, failed 7.7% vs 8.7%, 5% shorter, session 1457).
     let you: String = status_block(world, content, c, false).lines().filter(|l| !l.starts_with("Your virtue (") && !l.starts_with("Your flaw: ")).map(|l| format!("{l}\n")).collect();
@@ -3502,7 +3518,7 @@ pub fn rules(content: &Content) -> String {
     // nights); the day offers each deed where it can be done and a failure tells its rule.
     // Rumours, seals and masks went unused for a lab session while only the day offered them.
     let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask (sew_mummers_masks, performing 0: a hide and a candle make 2) lets you go 8h under any name and people, your deeds told under it (a master weaver's turncoat's livery, weave_turncoat_livery, also passes the guards and holds of that people and its friends); caught stealing or poisoning, it is torn off. A thief carrying sea-silk calling birds (fold_calling_birds, stealing 10) leaves one after each unseen theft, and word goes round of it under their mask's name, or as the thief of the bird. A smith's branding iron (forge_brand_iron, smithing 10) pressed on someone asleep or senseless marks them a caught thief for a week, guilty or not. Counterfeit crowns (gild_false_crowns at a thieves' den) pay as coins in a buy before real ones; the seller is left holding them. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
-    let _ = writeln!(s, "Faith: anyone may found a faith (preach, naming it and its teaching), take up one preached in the valley, or preach their own where people are awake: all hear its teaching, and its believers there are heartened (tire at half pace for 12h) and give the preacher an offering. A faith's elder, its believer of most devotion, sets the common work all its believers read by preaching it with words; another believer's words are a sermon in their own voice.Believers are won by preaching and in talk; a sermon in a church may win over those of other faiths or none who hear it (the preacher's devotion against their wits and trust). A church also gives sanctuary: none may seize one sheltering in it, guards and holds pass them by, and whoever attacks them breaks the peace before everyone there. A faith is held across peoples, and its teaching binds only those who keep it.");
+    let _ = writeln!(s, "Faith: anyone may found a faith (preach, naming it, its teaching and its gift: what its sermons give believers who hear them for 12h, one of work, sated, vigour, mend or fight), take up one preached in the valley, or preach their own where people are awake. All who hear a sermon keep its words a day in mind; its believers there are heartened by its gifts, hold it firmer and give the preacher an offering, while others' faith is worn by it (the preacher's devotion against their wits and trust). One keeps a faith while one's conviction holds; worn below {:.0} by other faiths' sermons, or by days without hearing one's own, one may leave it or take up another. A sermon in a church may win over those of no faith or in doubt. Words that win a soul, or its elder's (its believer of most devotion), enter the faith's canon, which all its believers read at night; what befalls its believers becomes its legends. A church also gives sanctuary: none may seize one sheltering in it, guards and holds pass them by, and whoever attacks them breaks the peace before everyone there. A faith is held across peoples, and its teaching binds only those who keep it.", crate::state::DOUBT);
     s
 }
 
