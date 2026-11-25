@@ -1165,7 +1165,14 @@
     "id": "owed_here",
     "born": 1894,
     "show": ["owed_here"],
-    "note": "A show (session 1894): 9 debts broke in the session and 7 offers failed asking folk beside one for goods they carried none of (Ted asked Father Cain, 'indebted to me, so he'll agree', for 2 wax candles he lacked); the day says who owes one what, never whether that debtor stands here or what of it they carry. A line under one's state for each debtor here: what of the debt they carry. stall_wants (one's own stall's goods one's work takes) ended lost. Do creditors collect, call out or seize from debtors at hand, and ask less of empty packs?"
+    "note": "A show (session 1894): 9 debts broke in the session and 7 offers failed asking folk beside one for goods they carried none of (Ted asked Father Cain, 'indebted to me, so he'll agree', for 2 wax candles he lacked); the day says who owes one what, never whether that debtor stands here or what of it they carry. A line under one's state for each debtor here: what of the debt they carry. stall_wants (one's own stall's goods one's work takes) ended lost. Do creditors collect, call out or seize from debtors at hand, and ask less of empty packs?",
+    "ended": "even: failed 8.4% vs plain 7.7%, idle 12.7% vs 13.2%, deeds 44.2% vs 46.5%, with others 32.2% vs 29.9% (deeds -2.3 and with others +2.3, neither clearly better), longer (+4%), 3,132 decisions (session 1908); code taken out"
+  },
+  {
+    "id": "board_makes",
+    "born": 1908,
+    "show": ["board_makes"],
+    "note": "A show (session 1908): Mara invented a 'deliver_order' recipe twice for the Pact's board order of ore, Aki and Vittoria tried to give bread they lacked toward board orders 5 times, and two 17-candle orders stood at Ashford unfilled; the day lists the board's orders but never that one's own trade could make one, nor by what recipe. One line under the board: up to 3 of its orders here one's skill can make, each with its cheapest recipe. owed_here (debtors here and what they carry) ended even. Do folk make and deliver for the board, and fail less on board goods they lack?"
   },
   {
     "id": "board_waits",

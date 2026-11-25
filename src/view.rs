@@ -1112,7 +1112,6 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
             let _ = writeln!(s, "You carry no healing item.{}", if near.is_empty() { String::new() } else { format!(" Healing: {}.", near.join("; ")) });
         }
     }
-    if trying(world, content, c, false, "owed_here") { s.push_str(&owed_here(world, content, c)); }
     if world.has_needs(c) && c.hunger >= 65.0 && !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.hunger > 0)) {
         let near = help_near(world, content, c, |d| d.hunger > 0);
         let _ = writeln!(s, "You carry no food.{}", if near.is_empty() { " None is near: go where food is sold or grows.".to_string() } else { format!(" Food: {}.", near.join("; ")) });
@@ -1653,14 +1652,25 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));
         // "or the stockpile's at home" sent Corvin, Velora, Adanneon and Seraphine to take stone from a store
         // that held none 7 times, while watch post #83516 waited 5 nights on 21 stone (session 1602).
-        let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| &f.stockpile);
-        let lack: Vec<String> = site.needed.keys().filter(|k| store.is_some_and(|s| s.get(*k).copied().unwrap_or(0) == 0)).map(|k| {
+        // Away from home the line named no way at all: the Brotherhood's guild at Ashford waited on 20 wax
+        // candles while Seraphine and Adanneon gave candles and honeycomb they did not carry 5 times (session 1908).
+        let at_home = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+        let ours = site.faction.as_deref() == Some(c.faction.as_str()) || site.owner.as_deref() == Some(c.id.as_str());
+        let usable = if at_home || ours { actions::usable_bag(world, c) } else { Bag::new() };
+        let lack: Vec<String> = site.needed.keys().filter(|k| (at_home || ours) && usable.get(*k).copied().unwrap_or(0) == 0).map(|k| {
             let mut src = missing_sources(world, content, c, k);
             rank_sources(c, &mut src);
+            let mut order = false;
+            src.retain(|x| !x.starts_with("your order") || !std::mem::replace(&mut order, true));
             format!("no {}{}", content.item_name(k), if src.is_empty() { String::new() } else { format!(" ({})", src.into_iter().take(2).collect::<Vec<_>>().join(", ")) })
         }).collect();
-        let store_has = if lack.is_empty() { String::new() } else { format!(", which holds {}", lack.join(", ")) };
-        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry, or the stockpile's at home{store_has}", content.bag_text(&site.needed)) };
+        let store_has = match (lack.is_empty(), at_home) {
+            (true, _) => String::new(),
+            (false, true) => format!(", which holds {}", lack.join(", ")),
+            (false, false) => format!("; you have {}", lack.join(", ")),
+        };
+        let from = if at_home { ", or the stockpile's at home" } else { "" };
+        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry{from}{store_has}", content.bag_text(&site.needed)) };
         // The purse showed only on the work option, gone while materials lacked: the Stair's quarter
         // held 11,109 coins paying ~5 a plank or stone brought, unseen by its penniless builders (session 1131).
         let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{}{wants}{}).", site.kind, site.id, site.work_done, site.work_needed, actions::site_whose(world, c, site), actions::purse_text(world, content, site));
@@ -1785,6 +1795,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let board: Vec<String> = world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id && o.store != c.faction).map(|o| format!("#{} {} wants {} {} for {} coins", o.id, orderer(world, o), o.count, content.item_name(&o.item), o.pay)).collect();
     if !board.is_empty() {
         let _ = writeln!(s, "Orders on the board (bring the goods here and deliver): {}.", board.join("; "));
+        if trying(world, content, c, false, "board_makes") { s.push_str(&board_makes(world, content, c)); }
     }
     // Old notices fade from the board after a day (they stay in the archive).
     let attests = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
@@ -3129,21 +3140,19 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-/// Day show on trial: one's debtors standing here and what of the debt they carry. 9 debts broke in
-/// session 1894, and 7 offers failed asking folk here for goods they carried none of (Ted asked Father
-/// Cain, "indebted to me, so he'll agree", for 2 wax candles he lacked).
-fn owed_here(world: &World, content: &Content, c: &Character) -> String {
-    let lines: Vec<String> = world.contracts.iter().filter(|k| k.creditor == c.id && matches!(k.status, Deal::Open | Deal::Broken))
-        .filter_map(|k| {
-            let d = world.characters.get(&k.debtor).filter(|d| d.alive && d.place == c.place)?;
-            let has: Vec<String> = k.owed.iter().map(|(i, n)| {
-                let held = if i == COINS { d.coins } else { d.inventory.get(i).copied().unwrap_or(0) };
-                format!("{} of {n} {}", held.min(*n), content.item_name(i))
-            }).collect();
-            Some(format!("{} stands here owing you, and carries {}", world.true_name(&d.id), has.join(", ")))
-        }).collect();
+/// Day show on trial: board orders here that one's own skill could make, and by what recipe. Mara
+/// invented a "deliver_order" recipe twice for the Pact's ore order, and Aki and Vittoria gave bread they
+/// lacked toward board orders 5 times, while 17-candle orders stood at Ashford unfilled (session 1908).
+fn board_makes(world: &World, content: &Content, c: &Character) -> String {
+    let lines: Vec<String> = world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id && o.store != c.faction)
+        .filter_map(|o| {
+            let (rid, r) = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(&o.item) && actions::skill_level(c, &r.skill) >= r.min_skill
+                && (r.species.is_empty() || r.species.contains(&c.species)) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
+                .min_by_key(|(_, r)| r.inputs.values().sum::<u32>())?;
+            Some(format!("#{} ({} {}): craft {rid} from {}", o.id, o.count, content.item_name(&o.item), content.bag_text(&r.inputs)))
+        }).take(3).collect();
     if lines.is_empty() { return String::new() }
-    format!("{}.\n", lines.join("; "))
+    format!("Board orders here your trade can make: {}.\n", lines.join("; "))
 }
 
 /// Night show on trial: one's orders on the board a day or more with no maker, and the valley's best
