@@ -1166,7 +1166,14 @@
     "id": "aim_new_treasure",
     "born": 1904,
     "note": "Free (session 1904): 9 of 84 failures were folk of the Pact and the League taking a builder's treatise out of their store and putting it back (Velori, Nick, Archeon, Jack), or giving one already stored (Father Cain, 4 times), toward the Pact's aim of 'one more treasure or relic', which counts only what comes new into the store; the day names the aim but never how it fills. Does a day told so make, find or buy treasures, and stop moving the stored ones?",
-    "system": "A people's aim of one more treasure or relic fills only with one new to its store (made, found, won or bought); taking a stored one out and back counts nothing."
+    "system": "A people's aim of one more treasure or relic fills only with one new to its store (made, found, won or bought); taking a stored one out and back counts nothing.",
+    "ended": "even (mixed): with others 34.8% vs plain 31.5%, idle 11.8% vs 12.5%, but deeds 44.9% vs 46.9%, failed 10.2% vs 8.6%, 1% longer, 3,200 decisions (session 1917)"
+  },
+  {
+    "id": "road_has_a_deed",
+    "born": 1917,
+    "note": "Free (session 1917): 75 travel bounces (A->B->A) in 1,014 decisions and 144 moves against 104 gathers, while 'Velori Albavento is not here' failed 3 times: folk walk out and turn back before the deed they went for. Does a day told that the road costs work go out less, do the deed where it lies, and bounce less?",
+    "system": "Every hour on the road is an hour not worked: set out only toward a deed that waits there, and do it there before you turn back."
   },
   {
     "id": "owed_here",
