@@ -15871,7 +15871,7 @@ fn finds<'a>(content: &'a Content, c: &Character, item: &str, skill: &str) -> im
 
 /// Why `c` may not gather a source the land holds (the King's Saw-Mill's race): only the people
 /// whose land the place is, and their allies, work it; anyone while no people holds the land.
-fn held_from(world: &World, c: &Character, place: &str, r: &Resource) -> Option<String> {
+pub fn held_from(world: &World, c: &Character, place: &str, r: &Resource) -> Option<String> {
     let rulers = if r.def.held { world.rulers(place) } else { vec![] };
     if rulers.is_empty() || rulers.iter().any(|f| **f == c.faction || world.factions[*f].allies.contains(&c.faction)) {
         return None;

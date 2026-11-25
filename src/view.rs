@@ -222,9 +222,17 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // Severine's own stone pit, and tried gather_stone and mine_stone as recipes (session 476).
         // Nor the deep water a ship works, to one with none: "Smugglers' Stair (here, 120 left)" sent the
         // shipless after the cove's fish there, and they tried gather_fish as a recipe (session 1484).
-        let open = |r: &&crate::state::Resource| r.building.is_none_or(|id| p.buildings.iter().any(|b| b.id == id && b.open_to(c) && b.fee_for(c) <= c.coins)) && actions::untooled(content, c, r).is_none();
+        // Nor another people's held land: Iven, told "gather at The Black Oak Moss (here, 8 left)" of the
+        // League's oak, tried rig_gin_pole 11 times short of a bole he could not gather (session 1920).
+        let open = |r: &&crate::state::Resource| r.building.is_none_or(|id| p.buildings.iter().any(|b| b.id == id && b.open_to(c) && b.fee_for(c) <= c.coins)) && actions::untooled(content, c, r).is_none() && actions::held_from(world, c, pid, r).is_none();
         let left: f32 = p.resources.iter().filter(|r| r.def.item == item).filter(open).map(|r| r.def.stock.floor()).sum();
         let grows = p.resources.iter().filter(|r| r.def.item == item).any(|r| open(&r));
+        if !grows && dist <= 12 {
+            if let Some(why) = p.resources.iter().filter(|r| r.def.item == item && r.def.stock >= 1.0).find_map(|r| actions::held_from(world, c, pid, r)) {
+                let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
+                gather.push((dist + 1, format!("{} at {} ({at}) is {why}", content.item_name(item), p.name)));
+            }
+        }
         // Mordekai sent skeletons to "gather at Ashford (0 left)" five times in a session.
         // Elsewhere only what one saw is counted; a place never looked at is named as unknown.
         if *pid == c.place && left >= 1.0 {
@@ -1811,8 +1819,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let board: Vec<String> = world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id && o.store != c.faction).map(|o| format!("#{} {} wants {} {} for {}", o.id, orderer(world, o), o.count, content.item_name(&o.item), actions::order_pay(content, o))).collect();
     if !board.is_empty() {
         let _ = writeln!(s, "Orders on the board (bring the goods here and deliver): {}.", board.join("; "));
-        if trying(world, content, c, false, "board_makes") { s.push_str(&board_makes(world, content, c)); }
     }
+    if trying(world, content, c, false, "held_here") { s.push_str(&held_here(world, content, c)); }
     // Old notices fade from the board after a day (they stay in the archive).
     let attests = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(1) {
@@ -3196,19 +3204,23 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-/// Day show on trial: board orders here that one's own skill could make, and by what recipe. Mara
-/// invented a "deliver_order" recipe twice for the Pact's ore order, and Aki and Vittoria gave bread they
-/// lacked toward board orders 5 times, while 17-candle orders stood at Ashford unfilled (session 1908).
-fn board_makes(world: &World, content: &Content, c: &Character) -> String {
-    let lines: Vec<String> = world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id && o.store != c.faction)
-        .filter_map(|o| {
-            let (rid, r) = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(&o.item) && actions::skill_level(c, &r.skill) >= r.min_skill
-                && (r.species.is_empty() || r.species.contains(&c.species)) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
-                .min_by_key(|(_, r)| r.inputs.values().sum::<u32>())?;
-            Some(format!("#{} ({} {}): craft {rid} from {}", o.id, o.count, content.item_name(&o.item), content.bag_text(&r.inputs)))
-        }).take(3).collect();
-    if lines.is_empty() { return String::new() }
-    format!("Board orders here your trade can make: {}.\n", lines.join("; "))
+// board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs
+// 46.7%, 3,050 decisions (session 1920); code taken out.
+
+/// Day show on trial: what grows here that the people whose land it is keep to themselves, and who
+/// of them stands here to buy it of. Iven walked to the League's Black Oak Moss for a bole and tried
+/// rig_gin_pole 11 times there, never offered the oak nor told it was theirs (session 1920).
+fn held_here(world: &World, content: &Content, c: &Character) -> String {
+    let Some(p) = world.places.get(&c.place) else { return String::new() };
+    let mut goods: Vec<String> = p.resources.iter().filter(|r| r.def.stock >= 1.0 && r.building.is_none() && actions::held_from(world, c, &c.place, r).is_some())
+        .map(|r| format!("{} ({})", content.item_name(&r.def.item), r.def.stock.floor())).collect();
+    goods.dedup();
+    if goods.is_empty() { return String::new() }
+    let rulers = world.rulers(&c.place);
+    let folk: Vec<&str> = world.characters.values().filter(|o| o.alive && o.place == c.place && o.id != c.id && rulers.iter().any(|f| **f == o.faction)).map(|o| o.name.as_str()).take(3).collect();
+    let names: Vec<&str> = rulers.iter().map(|f| world.factions[*f].name.as_str()).collect();
+    let buy = if folk.is_empty() { "none of them is here: buy at their home or stall".to_string() } else { format!("buy of {} here", folk.join(", ")) };
+    format!("Not yours to gather here: {}, {}'s land; {buy}.\n", goods.join(", "), names.join(" and "))
 }
 
 /// Night show on trial: one's orders on the board a day or more with no maker, and the valley's best
