@@ -1102,13 +1102,15 @@
     "note": "A cut (session 1873, day median 12,867 chars; 'put coins in' the 5th longest option at 190 chars a prompt): everyone beside a site under way reads the purse option glossed 'it pays whoever works on it 5 an hour and, the fatter it is, the more for what they bring, the rest to whose it will be', some 120 chars, while the site's own line already says what its purse pays. bare_kin_steal (the steal option's kin gloss) and many_hands ended even. Do folk fund and work sites as often with the bare offer?",
     "replace": [
       ["): it pays whoever works on it 5 an hour and, the fatter it is, the more for what they bring, the rest to whose it will be", ")"]
-    ]
+    ],
+    "ended": "even: failed 6.6% vs plain 7.7%, idle 11.9% vs 11.6%, deeds 42.5% vs 43.9%, with others 32.5% vs 31.8% (all within 2), no shorter (-0%), 3,244 decisions (session 1889)"
   },
   {
     "id": "named_wares",
     "born": 1873,
     "note": "Free (session 1873): the top failures were buys of what a stall or pack did not hold ('Garrick's Stall has only steel arbalest 70c' x4, 'handcart_for_sale has only handcart 24c' x4, 'Velora Goldsmile's pack has only sword 38c' x3), 11 of 77 failures, while the buy option names each seller's goods and how many are left. many_hands (work shared) ended even. Does a day told that a seller holds only what its option names guess less, buy what is there, and fail less?",
-    "system": "A stall, pack or market holds only what its option names, at the price and count it shows: buy from those lines, and what none names, gather, make or order."
+    "system": "A stall, pack or market holds only what its option names, at the price and count it shows: buy from those lines, and what none names, gather, make or order.",
+    "ended": "even: failed 6.2% vs plain 7.7%, idle 12.4% vs 11.6%, deeds 44.7% vs 43.9%, with others 32.5% vs 31.8% (all within 2), no shorter (-0%), 3,174 decisions (session 1889); buys of what a seller lacked still failed (Garrick, Raivo this session)"
   },
   {
     "id": "stall_wants",
@@ -1122,5 +1124,17 @@
     "born": 1880,
     "note": "A cut (session 1880, night median some 71,000 chars once no_deeds_roll's roll of deeds was written out after it won at 7% shorter): every night carries one line 'Food: ...', some 1,000 chars naming every food and drink of the valley, how folk eat by themselves and how food spoils, the same for everyone, while eating is the engine's and hunger shows in one's state. no_rare_rolls and no_far_lists won by cutting such rolls. Does the night plan as well without the roll of every food?",
     "cut": ["Food: "]
+  },
+  {
+    "id": "bare_awake",
+    "born": 1889,
+    "note": "A cut (session 1889, day median 14,306 chars, near the gate's 15,000): everyone awake 14h or more reads 'Awake 17h: past 18h you will work slower. Sleep mends it; at 72h you drop asleep wherever you are.', the last clause the same for all, while 86 sleeps were chosen in the session and the night's rules tell the 72h fall. bare_purse and named_wares ended even. Do folk sleep and work as well without the 72h clause?",
+    "replace": [["; at 72h you drop asleep wherever you are", ""]]
+  },
+  {
+    "id": "pack_room",
+    "born": 1889,
+    "note": "Free (session 1889): 3 of 41 failures were a full pack (Bob 118 of 100 crafting, Second-hand Mikey 100 of 100 crafting, Ilyra 100 of 100 taking a plank with 38 wood and 36 sea salt on her back), each an hour lost, while the day shows one's weight beside what one carries. named_wares (sellers hold only what their option names) ended even. Does a day told that a full pack stops making and taking store or sell first, and fail less?",
+    "system": "A pack at its weight limit stops crafting, gathering and taking: store, sell or give what your next deeds do not use before you begin them."
   }
 ]
