@@ -1939,7 +1939,7 @@ impl<'a> Sim<'a> {
         let company: Vec<(String, usize, String)> = world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id)).filter_map(|c| fighters.iter().find(|f| f.person && f.id == c.follows).or_else(|| band_side(c)).map(|f| (c.id.clone(), f.side, f.mercy.clone()))).collect();
         let asks: Vec<String> = victim.map(|_| a.victim.clone()).into_iter().chain(world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id) && !company.iter().any(|k| k.0 == c.id)).map(|c| c.id.clone())).collect();
         let answers = par_map(&asks, self.parallel, |id| ask_fight(world, content, brain, a, &fighters, &opening, id));
-        let (mut joined, mut first) = (vec![], String::new());
+        let (mut joined, mut first, mut words) = (vec![], String::new(), vec![]);
         for (id, side, mercy) in &company {
             let c = &world.characters[id];
             joined.push((*side, c.name.clone()));
@@ -1979,12 +1979,22 @@ impl<'a> Sim<'a> {
             }
             if !said.is_empty() {
                 self.log.push(tick, "say", Some(&a.place), &[id], format!("{}: \"{said}\"", c.name));
+                words.push((id.clone(), said));
             }
         }
         let mut rng = rand::thread_rng();
         combat::hold_seats(&self.world, &mut fighters);
         crate::mood::steel(&self.world, content, &mut fighters);
         let mut fight = combat::Fight::new(fighters);
+        for i in 0..fight.fighters.len() {
+            let name = fight.fighters[i].name.clone();
+            if joined.iter().any(|(_, n)| *n == name) {
+                fight.mark(i, format!("{name} joins in"));
+            }
+            if let Some((_, said)) = words.iter().find(|(id, _)| *id == fight.fighters[i].id) {
+                fight.mark(i, format!("{name}: \"{said}\""));
+            }
+        }
         cast_in_fight(&mut self.world, content, &mut fight, &casts, &a.place, &mut self.log);
         // Struck from hiding, the one attacked takes a blow before they can fight, run or yield.
         let at = |id: &str| fight.fighters.iter().position(|f| f.id == id);
@@ -2001,7 +2011,9 @@ impl<'a> Sim<'a> {
             let said: String = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
             if !said.is_empty() {
                 let f = &fight.fighters[i];
-                self.log.push(tick, "say", Some(&a.place), &[&f.id], format!("{}, hurt: \"{said}\"", f.name));
+                let text = format!("{}, hurt: \"{said}\"", f.name);
+                self.log.push(tick, "say", Some(&a.place), &[&f.id], text.clone());
+                fight.mark(i, text);
             }
             self.trace.push(json!({"tick": tick, "fight": a.victim, "at": a.place, "who": fight.fighters[i].id, "turn": v}));
             fight.choose(i, &answer, &mut rng);
@@ -3232,11 +3244,11 @@ fn cast_in_fight(world: &mut World, content: &Content, fight: &mut combat::Fight
         actions::practice(tick, me, &d.skill, 1.0);
         let foe = fight.fighters[t].name.clone();
         let turned = world.characters.get(&fight.fighters[t].id).is_some_and(|o| actions::resists(content, &c, o, d));
-        let text = if turned {
-            format!("{} casts {} at {foe}, who stands firm against it.", c.name, d.name)
+        let (text, then) = if turned {
+            (format!("{} casts {} at {foe}, who stands firm against it.", c.name, d.name), json!({"at": t}))
         } else if d.effect == "terror" {
             fight.fighters[t].out = combat::Out::Fled;
-            format!("{} casts {} at {foe}, who breaks and flees in terror.", c.name, d.name)
+            (format!("{} casts {} at {foe}, who breaks and flees in terror.", c.name, d.name), json!({"at": t, "out": "fled"}))
         } else {
             let harm = (rand::Rng::gen_range(&mut rng, 1..=d.power.max(1)) + actions::skill_level(&c, &d.skill) / 2) as f32;
             let dealt = harm.min(fight.fighters[t].hp);
@@ -3246,9 +3258,10 @@ fn cast_in_fight(world: &mut World, content: &Content, fight: &mut combat::Fight
             }
             let me = &mut fight.fighters[i];
             me.hp = (me.hp + dealt).min(me.max);
-            format!("{} casts {} at {foe}, tearing {dealt:.0} life from them into themselves.", c.name, d.name)
+            (format!("{} casts {} at {foe}, tearing {dealt:.0} life from them into themselves.", c.name, d.name), json!({"at": t, "harm": dealt.round(), "heal": dealt.round()}))
         };
         fight.notes.push(text.clone());
+        fight.mark_then(i, text.trim_end_matches('.'), then);
         log.push(tick, "spell", Some(place), &[cid], text);
     }
 }

@@ -377,22 +377,54 @@ table.diplo tr th:first-child { text-align: left; }
 
 /* A fight played back blow by blow (fight.js), over whatever is open. */
 .fight-link { color: var(--gold); cursor: pointer; white-space: nowrap; font-size: .92em; }
-.fight { position: fixed; z-index: 50; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 24px)); max-height: min(80vh, 640px); display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--gold); border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.6); font-size: 13px; }
+.fight { position: fixed; z-index: 50; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 24px)); max-height: min(90vh, 760px); display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--gold); border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.6); font-size: 13px; }
 .fight[hidden] { display: none; }
-.fight-head { display: flex; gap: 8px; align-items: baseline; }
+.fight-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .fight-head button { margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; }
-.fight-sides { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start; }
-.fight-sides > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.fight-sides .vs { align-self: center; color: var(--muted); font-style: italic; }
-.fighter { padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); overflow-wrap: anywhere; }
-.fighter .bar { height: 8px; margin: 3px 0 1px; }
-.fighter .bar i { display: block; height: 100%; transition: width .5s; }
-.fighter .small { font-size: 11px; }
-.fighter.striking { border-color: var(--gold); }
-.fighter.struck { animation: fight-hit .45s; border-color: var(--red); }
-.fighter.out { opacity: .55; }
-@keyframes fight-hit { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); background: #4a2620; } 60% { transform: translateX(3px); } }
-@media (prefers-reduced-motion: reduce) { .fighter.struck { animation: none; } .fighter .bar i { transition: none; } }
+.fight-head .round { color: var(--gold); font-size: 12px; }
+.fight-head button + button { margin-left: 0; }
+.field { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: center; padding: 44px 6px 8px; border-radius: 8px; background: radial-gradient(ellipse at center, #3a3424 0%, #24211a 75%); min-height: 120px; }
+.field .vs { color: var(--muted); font-size: 18px; }
+.field .side { display: flex; gap: 10px; justify-content: center; }
+.field .rank { display: flex; flex-direction: column; gap: 10px; justify-content: center; }
+.field .rank:empty { display: none; }
+.tok { position: relative; width: 78px; display: flex; flex-direction: column; align-items: center; text-align: center; transition: transform .25s, opacity .4s; }
+.tok .face { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 3px solid; overflow: visible; background: var(--panel2); display: grid; place-items: center; font-weight: 700; font-size: 18px; }
+.tok .face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.tok .flag { position: absolute; right: -8px; bottom: -6px; font-size: 16px; }
+.tok .nm { font-size: 11px; line-height: 1.15; margin-top: 3px; max-width: 78px; overflow-wrap: anywhere; }
+.tok .bar { width: 60px; height: 6px; margin: 2px 0 0; background: #0006; border-radius: 3px; overflow: hidden; }
+.tok .bar i { display: block; height: 100%; transition: width .5s; }
+.tok .small { font-size: 10px; }
+.side.s0 .tok.striking { transform: translateX(14px) scale(1.06); }
+.side.s1 .tok.striking { transform: translateX(-14px) scale(1.06); }
+.tok.striking .face { box-shadow: 0 0 0 3px var(--gold); }
+.tok.struck .face { animation: fight-hit .45s; box-shadow: 0 0 12px 2px #c9573f; }
+.tok.dodged { animation: fight-dodge .4s; }
+.tok.out { opacity: .5; }
+.tok.out.down .face { filter: grayscale(1); transform: rotate(80deg); }
+.tok.out.fled { opacity: .3; }
+.tok .pop { position: absolute; top: -6px; left: 50%; transform: translateX(-50%); font-style: normal; font-weight: 800; color: #ff6a4d; text-shadow: 0 1px 2px #000; animation: fight-pop .9s forwards; pointer-events: none; z-index: 2; }
+.tok .pop.miss { color: #ccc; font-weight: 600; }
+.tok .pop.crit { color: var(--gold); font-size: 1.3em; }
+.tok .bubble { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 200px; padding: 4px 7px; border-radius: 8px; background: #f3ead2; color: #222; font-size: 11px; quotes: "“" "”"; z-index: 3; box-shadow: 0 2px 8px #0008; }
+.tok .bubble.deed { background: #2c2a24; color: var(--gold); border: 1px solid var(--gold); quotes: none; font-style: italic; }
+.side.s0 .tok .bubble { left: 0; transform: none; }
+.side.s1 .tok .bubble { left: auto; right: 0; transform: none; }
+.field.crowd .tok { width: 58px; }
+.field.crowd .tok .face { width: 32px; height: 32px; font-size: 14px; }
+.field.crowd .tok .nm, .field.crowd .tok .small { display: none; }
+.field.crowd .tok .bar { width: 44px; }
+.tok[data-i] { cursor: pointer; }
+.fight-who { font-size: 12px; padding: 4px 8px; border-left: 3px solid var(--gold); background: var(--panel2); }
+.fight-log .mark { color: var(--gold); }
+.fight-list { margin: 0; padding: 0; list-style: none; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.fight-list a { color: var(--gold); cursor: pointer; font-weight: 700; }
+@keyframes fight-hit { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 60% { transform: translateX(3px); } }
+@keyframes fight-pop { 0% { opacity: 0; transform: translate(-50%, 6px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -22px); } }
+@keyframes fight-dodge { 50% { transform: translateY(-6px); } }
+@media (max-width: 520px) { .tok { width: 60px; } .tok .face { width: 34px; height: 34px; } .field .side { gap: 4px; } .tok .bubble { max-width: 140px; } }
+@media (prefers-reduced-motion: reduce) { .tok, .tok .bar i { transition: none; } .tok.struck .face, .tok.dodged, .tok .pop { animation: none; } }
 .fight-log { margin: 0; padding: 0 0 0 4px; list-style: none; overflow: auto; min-height: 60px; max-height: 30vh; display: flex; flex-direction: column; gap: 3px; }
 .fight-log li { color: var(--muted); }
 .fight-log li.now { color: var(--ink); }

@@ -85,6 +85,9 @@ pub struct Fighter {
     pub other: Option<Arm>,
     /// Carries a bola, thrown as a fight with people opens.
     pub bola: bool,
+    /// What the site's replay shows one carrying, and how one came to fight (bold, careful).
+    pub gear: Vec<String>,
+    pub stance: String,
 }
 
 /// A weapon in hand, as it strikes.
@@ -205,6 +208,8 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         shield,
         other: other.map(|k| arm(Some(k))),
         bola: c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.tangles)),
+        gear: main.into_iter().chain(other).chain(gear.iter().map(|g| g.0).filter(|k| ["armor", "shield", "ward"].contains(&content.items[*k].kind.as_str()))).map(|k| content.item_name(k).to_string()).collect(),
+        stance: if ["bold", "careful"].contains(&stance) { stance.into() } else { String::new() },
     }
 }
 
@@ -332,6 +337,8 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         shield: 0,
         other: None,
         bola: false,
+        gear: vec![],
+        stance: String::new(),
     }
 }
 
@@ -358,6 +365,9 @@ pub struct Fight {
     pub blows: Vec<serde_json::Value>,
     /// What happened besides blows: runs, yields, refused mercy.
     pub notes: Vec<String>,
+    /// The same and more for the site's replay (see `mark`): who joined, spells,
+    /// what was said and chosen at the turning point (only the end's sentence told it before).
+    pub marks: Vec<serde_json::Value>,
     /// Bolas fly once, before the one attacked chooses to run.
     thrown: bool,
     /// Rounds before it ends unsettled: the Old Wyrm stays only for a rush at the treasury.
@@ -375,7 +385,21 @@ impl Fight {
             f.hallowed = true;
         }
         let start = fighters.iter().map(|f| f.hp).collect();
-        Fight { fighters, round: 0, blows: vec![], notes: vec![], thrown: false, rounds: ROUNDS, start }
+        Fight { fighters, round: 0, blows: vec![], notes: vec![], marks: vec![], thrown: false, rounds: ROUNDS, start }
+    }
+
+    /// A line for the replay, placed before the next blow: [blow, fighter, text, then?], `then`
+    /// holding what it changed besides ({"out": "fled"}, a spell's {"at": t, "harm": n}).
+    pub fn mark(&mut self, who: usize, text: impl Into<String>) {
+        self.mark_then(who, text, serde_json::Value::Null);
+    }
+
+    pub fn mark_then(&mut self, who: usize, text: impl Into<String>, then: serde_json::Value) {
+        let mut m = json!([self.blows.len(), who, text.into()]);
+        if !then.is_null() {
+            m.as_array_mut().unwrap().push(then);
+        }
+        self.marks.push(m);
     }
 
     fn standing(&self, side: usize) -> Vec<usize> {
@@ -474,7 +498,9 @@ impl Fight {
             let roll = rng.gen_range(1..=20);
             if roll == 20 || (roll > 1 && roll + hit >= self.fighters[t].ac) {
                 self.fighters[t].flee /= 3.0;
-                self.notes.push(format!("{name}'s bola tangles {}'s legs", self.fighters[t].name));
+                let text = format!("{name}'s bola tangles {}'s legs", self.fighters[t].name);
+                self.mark(i, &text);
+                self.notes.push(text);
             }
         }
     }
@@ -502,13 +528,15 @@ impl Fight {
         if blade > 0 {
             self.fighters[i].dice = dice(blade);
         }
-        let a = &self.fighters[i];
+        let a = self.fighters[i].clone();
         let roll = rng.gen_range(1..=20).max(rng.gen_range(1..=20));
         let lands = sure || roll == 20 || (roll > 1 && roll + a.hit >= self.fighters[t].ac);
         let strikes_true = lands && roll >= 20 - fatal(extra) as i32;
         if strikes_true {
             let (who, whom) = (a.name.clone(), self.fighters[t].name.clone());
-            self.notes.push(format!("{who}'s blow from hiding strikes true and {whom} falls at once"));
+            let text = format!("{who}'s blow from hiding strikes true and {whom} falls at once");
+            self.mark(i, &text);
+            self.notes.push(text);
         }
         let dmg = if strikes_true {
             self.fighters[t].hp.ceil() as i32
@@ -536,20 +564,26 @@ impl Fight {
         if self.fighters[i].stands {
             return;
         }
-        match answer {
+        let note = match answer {
             "flee" if rng.gen_bool(self.fighters[i].flee.clamp(0.0, 1.0)) => {
                 self.fighters[i].out = Out::Fled;
+                return self.mark_then(i, format!("{name} runs and gets away"), json!({"out": "fled"}));
             }
-            "flee" => self.notes.push(format!("{name} tries to run but is cut off")),
+            "flee" => format!("{name} tries to run but is cut off"),
             "yield" => {
                 let side = self.fighters[i].side;
                 match self.standing(1 - side).into_iter().find(|f| self.fighters[*f].person && self.fighters[*f].mercy == "kill") {
-                    Some(k) => self.notes.push(format!("{name} yields but {} will not hear of it", self.fighters[k].name)),
-                    None => self.fighters[i].out = Out::Yielded,
+                    Some(k) => format!("{name} yields but {} will not hear of it", self.fighters[k].name),
+                    None => {
+                        self.fighters[i].out = Out::Yielded;
+                        return self.mark_then(i, format!("{name} yields"), json!({"out": "yielded"}));
+                    }
                 }
             }
-            _ => {}
-        }
+            _ => return self.mark(i, format!("{name} {}", if self.round == 0 { "stands to fight" } else { "fights on" })),
+        };
+        self.mark(i, &note);
+        self.notes.push(note);
     }
 }
 
@@ -889,8 +923,10 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     let data = json!({
         "news_for": news,
         "fighters": fight.fighters.iter().zip(&fight.start).map(|(f, h0)| json!({"id": f.id, "name": f.name, "side": f.side, "hp0": h0, "hp": f.hp, "max": f.max, "out": format!("{:?}", f.out),
-            "hit": f.hit, "ac": f.ac, "dice": format!("{}d{}{}", f.dice.0, f.dice.1, if f.bonus == 0 { String::new() } else { format!("{:+}", f.bonus) })})).collect::<Vec<_>>(),
+            "hit": f.hit, "ac": f.ac, "dice": format!("{}d{}{}", f.dice.0, f.dice.1, if f.bonus == 0 { String::new() } else { format!("{:+}", f.bonus) }),
+            "gear": f.gear, "stance": f.stance, "mercy": if f.person { f.mercy.as_str() } else { "" }, "back": f.ranged, "person": f.person})).collect::<Vec<_>>(),
         "blows": fight.blows,
+        "marks": fight.marks,
     });
     log.push_data(tick, "combat", Some(place), &people, text, data);
 }
@@ -998,7 +1034,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, crit: 0, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, stands: false, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, crit: 0, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, stands: false, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false, gear: vec![], stance: String::new() }
     }
 
     #[test]
