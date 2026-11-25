@@ -2994,15 +2994,23 @@ fn repeats(world: &World, c: &Character) -> String {
 /// Goods one moved today, with the amounts. The day's account keeps four of one's own lines, so
 /// Beard's store of 41 ore fell out of it and he stored it again 52 times in sessions 800-806, and
 /// 350 of 978 failed choices there were goods stored, taken, given or put away a second time.
-fn moved_today(world: &World, c: &Character) -> String {
+/// Vaelith stored 4 charters by a queued "then" and stored them again at once, shown only
+/// `01:00 stored {"items":{"charter":4}}` among the board lines while her goal still read "place my
+/// four charters in the store"; 30 such failures in sessions 1907-1916: by name, beside the plan.
+fn moved_today(world: &World, content: &Content, c: &Character) -> String {
     let day_start = world.tick - crate::state::hour_of(world.tick);
     let kinds = [("deposit items", "stored"), ("take items from", "took from the store"), ("give items or coins", "gave"), ("put goods or coins", "home or chest")];
     let moved: Vec<String> = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_none()).filter_map(|t| {
         let (_, word) = kinds.iter().find(|(k, _)| t.action.starts_with(k))?;
         let args = t.action.rfind(" {").map(|i| &t.action[i + 1..])?;
-        Some(format!("{:02}:00 {word} {}", crate::state::hour_of(t.tick), clip(args, 120)))
+        let v: serde_json::Value = serde_json::from_str(args).unwrap_or_default();
+        let bag = |k: &str| serde_json::from_value::<Bag>(v[k].clone()).ok().filter(|b| !b.is_empty()).map(|b| bag_text_coins(content, &actions::norm_bag(content, &b)));
+        let to = v["to"].as_str().map(|to| format!(" to {}", world.char_name(to))).unwrap_or_default();
+        let parts: Vec<String> = [bag("items").map(|b| b + &to), bag("put").map(|p| format!("put away {p}")), bag("take").map(|t| format!("took out {t}")), bag("take from your chest").map(|t| format!("from your chest {t}"))].into_iter().flatten().collect();
+        let what = if parts.is_empty() { clip(args, 120) } else { parts.join(", ") };
+        Some(format!("{:02}:00 {word} {what}", crate::state::hour_of(t.tick)))
     }).collect();
-    if moved.is_empty() { String::new() } else { format!("Goods you moved today (done already): {}\n", moved.join("; ")) }
+    if moved.is_empty() { String::new() } else { format!("Done already today, so those steps of your plan are done: {}\n", moved.join("; ")) }
 }
 
 /// A debt by day only while one carries what it owes or the creditor stands here: Beard sold the
@@ -3069,8 +3077,6 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
     s.push_str(&danger_lines(world, content, c));
-    // Goods moved today stay: one line, and withdraw is the most failed store verb.
-    s.push_str(&moved_today(world, c));
     s.push_str(&debts_due(world, content, c));
     // The flaw and virtue are the night's and talk's; by day only how they hold one now (variant
     // no_flaw_text won, with others 26.6% vs 24.1%, failed 7.7% vs 8.7%, 5% shorter, session 1457).
@@ -3087,6 +3093,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let woke = if world.has_needs(c) && c.tired < 4.0 && c.health >= 100.0 { " (you have slept and are fresh: any sleep or rest it begins with is done; start on what follows)" } else { "" };
         let _ = writeln!(s, "Your plan for today{woke}: {}{}", clip(&c.mind.plan, 400), plan_hour(world, &c.mind.plan));
     }
+    // Goods moved today stay: one line, and withdraw is the most failed store verb.
+    s.push_str(&moved_today(world, content, c));
     s.push_str(&named_away(world, c));
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.

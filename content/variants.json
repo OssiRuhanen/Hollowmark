@@ -1153,7 +1153,14 @@
     "id": "quiet_masks",
     "born": 1904,
     "note": "A cut (session 1904, day median 15,976 chars, past the gate's 15,000): 'set out now' was the longest option (1,121 chars a prompt), each masked target repeating 'seen, the masks come off, you take nothing and are known as thieves a week, held where a gaol stands' and every target 'your minions stay on guard at home', while 2 raids were made in the session. bare_awake (the 72h clause) and pack_room ended even. Do folk raid as often when told less of what follows a failed one?",
-    "replace": [["seen, the masks come off, you take nothing and are known as thieves a week, held where a gaol stands", "seen, you take nothing and are known as thieves a week"], ["; your minions stay on guard at home", ""]]
+    "replace": [["seen, the masks come off, you take nothing and are known as thieves a week, held where a gaol stands", "seen, you take nothing and are known as thieves a week"], ["; your minions stay on guard at home", ""]],
+    "ended": "even: failed 9.8% vs plain 8.7%, idle 11.2% vs 12.4%, deeds 45.7% vs 46.4%, with others 34.2% vs 32.0%, +1% longer, 3,089 decisions (session 1916); 1 raid in the session either way: what follows a seen steal-in neither holds folk back nor drives them"
+  },
+  {
+    "id": "bare_upgrade",
+    "born": 1916,
+    "note": "A cut (session 1916, day median 13,985): a leader at home reads 'upgrade one of your buildings here:' and every kind they hold (Vaelith 28 kinds, some 400 chars), then '(no plot; level n yields, holds plots, costs and takes n times)', while 4 upgrades were made in 1,024 decisions and the night's goals already name the one to raise and its cost (Vaelith's 'whispering gallery: upgrade it to level 2 (costs ...)'). Do folk upgrade as often, and fail no more, without the gloss?",
+    "replace": [["upgrade one of your buildings here: ", "upgrade here: "], [" (no plot; level n yields, holds plots, costs and takes n times)", ""]]
   },
   {
     "id": "aim_new_treasure",
