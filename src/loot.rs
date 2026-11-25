@@ -329,7 +329,15 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         // One want at least is a good the valley holds (3 or more in packs and stores): the
         // book-galley drew an astrolabe, codices and a black grimoire while the valley held 1, 1 and
         // none, and its 30 cipher wheels inland, and bought nothing (session 1754).
-        let held = |k: &String| world.characters.values().filter_map(|c| c.inventory.get(k)).chain(world.factions.values().filter_map(|f| f.stockpile.get(k))).sum::<u32>() >= 3;
+        let held = |k: &String| world.characters.values().filter_map(|c| c.inventory.get(k)).chain(world.factions.values().filter_map(|f| f.stockpile.get(k))).sum::<u32>() >= if d.held { 1 } else { 3 };
+        // A fence asks after treasures the valley holds: Adanneon cried 4 stolen ones at his Ashford
+        // stall for 320-900 coins and carried 15 more, and no market or buyer took one (session 1914).
+        if d.held {
+            pool.retain(|k| held(k));
+            if pool.is_empty() {
+                continue;
+            }
+        }
         if let Some(i) = pool.iter().position(|k| held(k)) {
             pool.swap(0, i);
         }
