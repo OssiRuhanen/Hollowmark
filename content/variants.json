@@ -1125,7 +1125,15 @@
     "night": true,
     "born": 1880,
     "note": "A cut (session 1880, night median some 71,000 chars once no_deeds_roll's roll of deeds was written out after it won at 7% shorter): every night carries one line 'Food: ...', some 1,000 chars naming every food and drink of the valley, how folk eat by themselves and how food spoils, the same for everyone, while eating is the engine's and hunger shows in one's state. no_rare_rolls and no_far_lists won by cutting such rolls. Does the night plan as well without the roll of every food?",
-    "cut": ["Food: "]
+    "cut": ["Food: "],
+    "ended": "even: failed 6.9% vs plain 6.6%, idle 12.1% vs 12.3%, deeds 43.6% vs 43.0%, with others 34.1% vs 33.8% (all within 2), 1% shorter (71,828 vs 72,607, not 5%), 623 nights, 5,731 decisions (session 1900)"
+  },
+  {
+    "id": "no_pack_rule",
+    "night": true,
+    "born": 1900,
+    "note": "A cut (session 1900, night median some 72,600 chars): every night carries one line 'A pack carries weight 100 (stone, ore ... weigh 2 ...; the best one carried of: handcart adds 200, ...)', some 930 chars for Bob, the same for all, while the day shows one's own weight against one's limit beside what one carries and the failure message names a full pack. no_food_roll (the roll of every food) ended even at 1% shorter. Does the night plan as well without the pack rule?",
+    "cut": ["A pack carries weight"]
   },
   {
     "id": "bare_awake",

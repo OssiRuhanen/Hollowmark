@@ -357,8 +357,13 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 own(k, need - usable.get(k).copied().unwrap_or(0)).or_else(|| world.characters.values()
                     .filter(|o| o.alive && o.id != c.id && o.faction == c.faction)
                     .filter_map(|o| o.inventory.get(k).filter(|n| **n >= *need).map(|n| (*n, o)))
-                    .max_by_key(|x| x.0)
-                    .map(|(n, o)| format!("{} [{}] carries {n} {}", o.name, o.id, content.item_name(k))))
+                    // Corvin, starving at the Saw-Mill, read "Ilyra carries 4 wood" as wood within reach and
+                    // twice failed griddle_bread; she was 17h off at the Athenaeum (session 1900): the nearest, and where.
+                    .min_by_key(|(n, o)| (hours.get(&o.place).copied().unwrap_or(u64::MAX), std::cmp::Reverse(*n)))
+                    .map(|(n, o)| {
+                        let at = match hours.get(&o.place) { Some(0) => "here".to_string(), Some(h) => format!("at {}, {h}h away", world.place_name(&o.place)), None => "far off".to_string() };
+                        format!("{} [{}] ({at}) carries {n} {}", o.name, o.id, content.item_name(k))
+                    }))
             }).collect();
             // Brann went to the Redscar for a 24-ingot keep and dug stone there, its 80 iron ore
             // untouched, told only "craft smelt_iron from 2 iron ore" (session 113): name the richest seam.
