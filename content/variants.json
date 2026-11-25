@@ -1055,7 +1055,8 @@
     "night": true,
     "born": 1874,
     "show": ["rich_lack"],
-    "note": "A show (session 1874): the Pact's sites lacked some 1,700 stone and its nights planned stone from the Split Crag's 14 (2h), while the Giants' Delf held 400 untouched 3h off; the night lists places by distance with their stock, and the sites' wants apart, never which known place holds most of the sites' greatest lack. One line after the people's works: that lack in all and the place within 8h one knows holds most of it. packs_here (who beside one carries what one's goals want) ended even. Do nights send folk to the rich source, and do sites get their goods and finish more?"
+    "note": "A show (session 1874): the Pact's sites lacked some 1,700 stone and its nights planned stone from the Split Crag's 14 (2h), while the Giants' Delf held 400 untouched 3h off; the night lists places by distance with their stock, and the sites' wants apart, never which known place holds most of the sites' greatest lack. One line after the people's works: that lack in all and the place within 8h one knows holds most of it. packs_here (who beside one carries what one's goals want) ended even. Do nights send folk to the rich source, and do sites get their goods and finish more?",
+    "ended": "even: failed 6.9% vs plain 6.5%, idle 12.3% vs 11.7%, deeds 45.0% vs 43.2%, with others 32.4% vs 34.1% (all within 2), +1% length, 608 nights, 5,408 decisions (session 1895); its code taken out"
   },
   {
     "id": "top_of_hand",
@@ -1143,5 +1144,12 @@
     "born": 1894,
     "show": ["owed_here"],
     "note": "A show (session 1894): 9 debts broke in the session and 7 offers failed asking folk beside one for goods they carried none of (Ted asked Father Cain, 'indebted to me, so he'll agree', for 2 wax candles he lacked); the day says who owes one what, never whether that debtor stands here or what of it they carry. A line under one's state for each debtor here: what of the debt they carry. stall_wants (one's own stall's goods one's work takes) ended lost. Do creditors collect, call out or seize from debtors at hand, and ask less of empty packs?"
+  },
+  {
+    "id": "board_waits",
+    "night": true,
+    "born": 1895,
+    "show": ["board_waits"],
+    "note": "A show (session 1895): Ilyra's 6 flax, Vaelith's 19 parchment and Velora's 2 bread stood on the board 'taken by nobody', and 5 day failures came of waiting on them (crafts missing the flax and parchment, bread re-ordered twice), while the night never said an order stood unclaimed nor who could fill it. One line after the people's works: one's orders a day or more on the board with no maker, and the valley's two best hands at each. rich_lack (where the sites' greatest lack lies) ended even. Do nights name makers, raise pay or make it themselves, and do fewer days fail on goods that never came?"
   }
 ]

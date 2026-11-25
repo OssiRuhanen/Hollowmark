@@ -3140,23 +3140,23 @@ fn owed_here(world: &World, content: &Content, c: &Character) -> String {
     format!("{}.\n", lines.join("; "))
 }
 
-/// Night show on trial: where one knows most of the good one's people's sites lack most. The Pact's
-/// nights sent its folk 2h to the Split Crag's 14 stone while its sites wanted 1,700 and the Giants'
-/// Delf held 400 untouched 3h off (sessions 1870-1874).
-fn rich_lack(world: &World, content: &Content, c: &Character) -> String {
-    let mut lack = Bag::new();
-    for x in world.places.values().flat_map(|p| &p.sites).filter(|x| x.faction.as_deref() == Some(&c.faction)) {
-        for (k, n) in &x.needed { *lack.entry(k.clone()).or_default() += n; }
-    }
-    let Some((item, short)) = lack.into_iter().filter(|(k, _)| k != COINS).max_by_key(|x| x.1) else { return String::new() };
-    let hours = world.distances(&c.place, &c.id);
-    let best = world.places.iter().filter_map(|(pid, p)| {
-        let d = *hours.get(pid).filter(|d| **d <= 8)?;
-        p.resources.iter().any(|r| r.def.item == item && r.building.is_none()).then_some(())?;
-        known_left(world, c, pid, &item).map(|(n, t)| (n, d, p, t))
-    }).max_by_key(|x| (x.0, std::cmp::Reverse(x.1)));
-    let Some((n, d, p, t)) = best.filter(|x| x.0 >= 20) else { return String::new() };
-    format!("Your people's sites lack {short} {} in all; the most you know of within 8h lies at {} ({d}h away; {}).\n", content.item_name(&item), p.name, left_text(world, n, t))
+/// Night show on trial: one's orders on the board a day or more with no maker, and the valley's best
+/// hands at them. Ilyra's flax, Vaelith's parchment and Velora's bread stood "taken by nobody" and
+/// their days failed on them, waiting (session 1895); the night never said they stood unclaimed.
+fn board_waits(world: &World, content: &Content, c: &Character) -> String {
+    let os: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.maker.is_empty() && !o.ready && world.tick >= o.tick + 24).take(3).map(|o| {
+        let mut hands: Vec<(u32, &Character)> = content.recipes.values().filter(|r| r.outputs.contains_key(&o.item))
+            .flat_map(|r| world.characters.values().filter(|m| m.alive && m.id != c.id).filter(|m| actions::skill_level(m, &r.skill) >= r.min_skill).map(|m| (actions::skill_level(m, &r.skill), m)))
+            .collect();
+        hands.sort_by_key(|h| std::cmp::Reverse(h.0));
+        let mut seen = std::collections::BTreeSet::new();
+        hands.retain(|h| seen.insert(h.1.id.clone()));
+        let by: Vec<&str> = hands.iter().take(2).map(|h| h.1.name.as_str()).collect();
+        let ask = if by.is_empty() { "; no one you know makes it: gather or buy it".to_string() } else { format!("; its best makers are {}: name one as maker, raise the pay, or ask them in talk", by.join(" and ")) };
+        format!("{} {} at {}c on the board at {} since Day {}, taken by nobody{ask}", o.count, content.item_name(&o.item), o.pay, world.place_name(&o.place), crate::state::day_of(o.tick))
+    }).collect();
+    if os.is_empty() { return String::new() }
+    format!("Your orders unclaimed: {}.\n", os.join("; "))
 }
 
 /// The system text and prompt as a variant has them.
@@ -4023,7 +4023,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         if let (Some(f), Some(x)) = (f, dry) {
             let _ = writeln!(s, "Your treasury holds {} coins for what you share: a pay motion to #{} at your council puts coins in its purse, and the purse pays whoever works on it {} an hour and, the fatter it is, the more for what they bring, so whoever fetches its {} earns by it.", f.treasury, x.id, actions::SITE_WAGE, content.bag_text(&x.needed));
         }
-        if trying(world, content, c, true, "rich_lack") { s.push_str(&rich_lack(world, content, c)); }
+        if trying(world, content, c, true, "board_waits") { s.push_str(&board_waits(world, content, c)); }
     }
     let reach = world.distances(&c.place, &c.id);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
