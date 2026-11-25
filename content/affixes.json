@@ -1,0 +1,55 @@
+{
+  "affixes": {
+    "sharp":      {"slots": ["weapon"], "fix": "prefix", "names": ["Sharp", "Keen", "Cruel", "Merciless"], "stat": "power_pct", "tiers": [10, 25, 45, 70], "needs": "power"},
+    "heavy":      {"slots": ["weapon"], "fix": "prefix", "names": ["Heavy", "Brutal", "Massive"], "stat": "dmg", "tiers": [1, 3, 5, 8]},
+    "true":       {"slots": ["weapon"], "fix": "prefix", "names": ["True", "Accurate", "Unerring"], "stat": "hit", "tiers": [1, 2, 3, 5]},
+    "fiery":      {"slots": ["weapon"], "fix": "prefix", "names": ["Burning", "Fiery", "Blazing", "Infernal"], "stat": "fire", "tiers": [4, 8, 14, 20]},
+    "chilling":   {"slots": ["weapon"], "fix": "prefix", "names": ["Chilling", "Frozen", "Glacial"], "stat": "cold", "tiers": [3, 6, 10, 15]},
+    "sparking":   {"slots": ["weapon"], "fix": "prefix", "names": ["Sparking", "Storm-touched", "Thundering"], "stat": "lightning", "tiers": [6, 12, 20, 30]},
+    "venomous":   {"slots": ["weapon"], "fix": "prefix", "names": ["Venomous", "Toxic", "Virulent"], "stat": "poison", "tiers": [1, 2, 3, 5]},
+    "holy":       {"slots": ["weapon"], "fix": "prefix", "names": ["Holy", "Sanctified"], "stat": "holy", "tiers": [6, 12, 20, 30]},
+    "piercing":   {"slots": ["weapon"], "fix": "prefix", "names": ["Piercing", "Rending"], "stat": "pierce", "tiers": [1, 2, 4, 6]},
+    "vampiric":   {"slots": ["weapon"], "fix": "prefix", "names": ["Leeching", "Vampiric"], "stat": "drains_pct", "tiers": [3, 6, 10, 15]},
+
+    "precision":  {"slots": ["weapon"], "fix": "suffix", "names": ["of Precision", "of Deadliness"], "stat": "crit", "tiers": [1, 1, 2, 3]},
+    "slaughter":  {"slots": ["weapon"], "fix": "suffix", "names": ["of Slaughter"], "stat": "crit_pct", "tiers": [25, 50, 75, 100]},
+    "swiftness":  {"slots": ["weapon"], "fix": "suffix", "names": ["of Swiftness"], "stat": "double", "tiers": [5, 10, 15, 25]},
+    "beastslayer":{"slots": ["weapon"], "fix": "suffix", "names": ["of the Beastslayer"], "stat": "slay_beast", "tiers": [25, 50, 80, 120]},
+    "undeadbane": {"slots": ["weapon"], "fix": "suffix", "names": ["of the Undying's Bane"], "stat": "slay_undead", "tiers": [25, 50, 80, 120]},
+    "headsman":   {"slots": ["weapon"], "fix": "suffix", "names": ["of the Headsman"], "stat": "slay_man", "tiers": [10, 20, 35, 50]},
+    "wounding":   {"slots": ["weapon"], "fix": "suffix", "names": ["of Wounding"], "stat": "bleed", "tiers": [1, 2, 3, 4]},
+    "reach":      {"slots": ["weapon"], "fix": "suffix", "names": ["of Reach"], "stat": "reach", "tiers": [0, 1, 1, 1]},
+    "thief":      {"slots": ["weapon", "ward"], "fix": "suffix", "names": ["of the Thief"], "stat": "deft", "tiers": [3, 6, 10, 15]},
+    "endurance":  {"slots": ["weapon", "armor", "tool"], "fix": "suffix", "names": ["of Endurance"], "stat": "wear_pct", "tiers": [25, 50, 75, 100], "needs": "wear"},
+
+    "sturdy":     {"slots": ["armor"], "fix": "prefix", "names": ["Sturdy", "Strong", "Fortified", "Impregnable"], "stat": "power_pct", "tiers": [15, 30, 50, 80], "needs": "power"},
+    "studded":    {"slots": ["armor"], "fix": "prefix", "names": ["Studded", "Plated"], "stat": "power", "tiers": [1, 2, 3, 4]},
+    "flamewarding":{"slots": ["armor"], "fix": "prefix", "names": ["Ember-warded", "Flamewarding"], "stat": "resist_fire", "tiers": [10, 20, 35, 50]},
+    "frostward":  {"slots": ["armor"], "fix": "prefix", "names": ["Frost-warded", "Wintersward"], "stat": "resist_cold", "tiers": [10, 20, 35, 50]},
+    "stormward":  {"slots": ["armor"], "fix": "prefix", "names": ["Grounded", "Stormward"], "stat": "resist_lightning", "tiers": [10, 20, 35, 50]},
+    "antidotal":  {"slots": ["armor"], "fix": "prefix", "names": ["Antidotal", "Cleansing"], "stat": "resist_poison", "tiers": [15, 30, 50, 75]},
+    "prismatic":  {"slots": ["armor"], "fix": "prefix", "names": ["Warded", "Prismatic"], "stat": "resist_all", "tiers": [5, 10, 15, 25]},
+    "light":      {"slots": ["armor"], "fix": "prefix", "names": ["Light", "Supple"], "stat": "bulk", "tiers": [0, 1, 1, 2], "needs": "bulk"},
+
+    "bear":       {"slots": ["armor"], "fix": "suffix", "names": ["of the Bear", "of the Giant"], "stat": "hp", "tiers": [5, 10, 18, 30]},
+    "regeneration":{"slots": ["armor"], "fix": "suffix", "names": ["of Regeneration"], "stat": "regen", "tiers": [1, 2, 3, 5]},
+    "thorns":     {"slots": ["armor"], "fix": "suffix", "names": ["of Thorns"], "stat": "thorns", "tiers": [3, 6, 10, 15]},
+    "deflection": {"slots": ["armor"], "fix": "suffix", "names": ["of Deflection"], "stat": "deflect", "tiers": [1, 2, 3, 5]},
+    "evasion":    {"slots": ["armor"], "fix": "suffix", "names": ["of Evasion"], "stat": "evade", "tiers": [3, 6, 10, 15]},
+    "hearth":     {"slots": ["armor"], "fix": "suffix", "names": ["of the Hearth"], "stat": "heal_h", "tiers": [1, 2, 3, 5]},
+    "shadow":     {"slots": ["armor"], "fix": "suffix", "names": ["of the Shadow"], "stat": "stealth", "tiers": [3, 6, 10, 15]},
+    "silvertongue":{"slots": ["ward"], "fix": "suffix", "names": ["of the Silver Tongue"], "stat": "charm", "tiers": [1, 2, 3, 5]},
+    "merchant":   {"slots": ["ward", "tool"], "fix": "suffix", "names": ["of the Merchant"], "stat": "haggle", "tiers": [2, 4, 7, 10]},
+    "mule":       {"slots": ["armor", "tool"], "fix": "suffix", "names": ["of the Mule"], "stat": "carry", "tiers": [5, 10, 20, 30]},
+
+    "swift":      {"slots": ["tool"], "fix": "prefix", "names": ["Handy", "Swift", "Tireless", "Masterful"], "stat": "work_pct", "tiers": [10, 20, 35, 50], "needs": "work"}
+  },
+  "rare_names": {
+    "first": ["Grim", "Doom", "Storm", "Blood", "Raven", "Ash", "Dread", "Iron", "Wolf", "Gloom", "Bone", "Ember", "Frost", "Night", "Thorn", "Hollow", "Grave", "Rune", "Shadow", "Wyrm"],
+    "second": {
+      "weapon": ["Bite", "Fang", "Song", "Reaver", "Edge", "Thirst", "Tooth", "Mark", "Wail", "Spike"],
+      "armor": ["Shell", "Ward", "Hide", "Mantle", "Coat", "Guard", "Skin", "Veil", "Wall", "Keep"],
+      "tool": ["Hand", "Friend", "Craft", "Gift", "Toil", "Wit", "Root", "Grip", "Way", "Work"]
+    }
+  }
+}

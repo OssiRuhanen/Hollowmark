@@ -15619,19 +15619,19 @@ pub fn makes_named(content: &Content, skill: &str) -> bool {
     content.recipes.values().any(|r| r.skill == skill && r.outputs.keys().any(|k| content.items.get(k).is_some_and(durable)))
 }
 
-/// A grandmaster's (skill 100) gear, weapons, tools and treasures come out as their own works, each
-/// by its maker's name and rolled: a masterwork, one in ten exceptional, one in fifty legendary (the
-/// user, Nov 15 2026: rare successes, real specialisation, a maker seen in the world). From 60 a
-/// master's hand shows in some pieces, (skill-60)/40 of them, always as a plain masterwork: nobody
-/// stood at 100 and 0 works were made, while Mikey at carpentry 83 made what a novice makes (trial,
-/// Nov 19 2026). Goods that are eaten or spent stay plain.
+/// Made gear rolls (the user, Nov 16 and 25 2026: Diablo-style itemisation): a weapon, armour,
+/// ward or tool with an affix pool comes out magic now and then for anyone past the recipe's
+/// skill ((skill - its least)/2 in a hundred, 30 at most), rare from skill 80 (10 in a hundred,
+/// 25 at 99), and a grandmaster's (100) always at least magic, rare 4 in 10, its tiers rolled
+/// twice, now and then one of the world's uniques; the maker's skill caps the tiers (0, 40, 70,
+/// 100). Other durables a grandmaster makes are works of the old kind: a masterwork, one in ten
+/// exceptional, one in fifty legendary; from 60 a master's hand shows in (skill-60)/40 of them,
+/// as a plain masterwork: Mikey at carpentry 83 made what a novice makes (trial, Nov 19 2026).
+/// Goods that are eaten or spent stay plain.
 fn masterworks(world: &mut World, content: &Content, cid: &str, recipe: &str, made: Bag, log: &mut Log) -> Bag {
     let Some(r) = content.recipes.get(recipe) else { return made };
     let c = &world.characters[cid];
     let lvl = skill_level(c, &r.skill);
-    if lvl < NAMED_FROM {
-        return made;
-    }
     let (maker, place) = (c.name.clone(), c.place.clone());
     let mut out = Bag::new();
     for (k, n) in made {
@@ -15639,29 +15639,119 @@ fn masterworks(world: &mut World, content: &Content, cid: &str, recipe: &str, ma
             bag_add(&mut out, &k, n);
             continue;
         }
+        let pooled = !affixes_for(content, &content.items[&k]).is_empty();
         for _ in 0..n {
-            if lvl < GRANDMASTER && rand::random::<u32>() % 100 >= named_in_100(lvl) {
+            let w = if pooled {
+                roll_gear(world, content, &k, lvl, r.min_skill, &maker)
+            } else if lvl < NAMED_FROM || (lvl < GRANDMASTER && rand::random::<u32>() % 100 >= named_in_100(lvl)) {
+                None
+            } else {
+                let roll = rand::random::<f64>();
+                let tier = if lvl < GRANDMASTER { 1 } else if roll < 0.02 { 3 } else if roll < 0.12 { 2 } else { 1 };
+                Some(crate::content::Work { item: k.clone(), maker: maker.clone(), tier, tick: world.tick, ..Default::default() })
+            };
+            let Some(mut w) = w else {
                 bag_add(&mut out, &k, 1);
                 continue;
-            }
-            let roll = rand::random::<f64>();
-            let tier = if lvl < GRANDMASTER { 1 } else if roll < 0.02 { 3 } else if roll < 0.12 { 2 } else { 1 };
+            };
+            w.tick = world.tick;
+            let (rarity, tier, unique) = (w.rarity, w.tier, w.unique.clone());
             // Past the highest number: spent goods' works folded back to plain leave gaps.
-            let id = format!("{k}@{}", world.works.keys().filter_map(|w| w.rsplit_once('@')?.1.parse::<usize>().ok()).max().unwrap_or(0) + 1);
-            let w = crate::content::Work { item: k.clone(), maker: maker.clone(), tier, tick: world.tick };
+            let id = format!("{}@{}", w.item, world.works.keys().filter_map(|w| w.rsplit_once('@')?.1.parse::<usize>().ok()).max().unwrap_or(0) + 1);
             world.works.insert(id.clone(), w);
             crate::content::know_works(&world.works);
             bag_add(&mut out, &id, 1);
-            let what = match tier {
-                3 => ": a legendary work, such as the valley sees once in an age",
-                2 => ": an exceptional work, finer than a master's",
-                _ => "",
+            let what = match (rarity, tier) {
+                (3, _) => format!(": one of a kind, {}", content.uniques[&unique].about),
+                (2, _) => ": a rare work".into(),
+                (1, _) => String::new(),
+                (_, 3) => ": a legendary work, such as the valley sees once in an age".into(),
+                (_, 2) => ": an exceptional work, finer than a master's".into(),
+                _ => String::new(),
             };
             log.push(world.tick, "masterwork", Some(&place), &[cid], format!("{maker} makes {}{what}.", content.item_name(&id)));
-            crate::mood::feel(world, content, cid, "pride", 40.0 + 15.0 * tier as f32, "", format!("made {}", content.item_name(&id)), log);
+            if rarity != 1 {
+                let pride = 40.0 + 15.0 * tier.max(rarity) as f32;
+                crate::mood::feel(world, content, cid, "pride", pride, "", format!("made {}", content.item_name(&id)), log);
+            }
         }
     }
     out
+}
+
+/// The affixes an item may roll, by its kind and the powers it has.
+fn affixes_for<'a>(content: &'a Content, d: &crate::content::ItemDef) -> Vec<(&'a String, &'a crate::content::AffixDef)> {
+    let Some(slot) = crate::content::slot(d) else { return vec![] };
+    content.affixes.affixes.iter()
+        .filter(|(_, a)| a.slots.iter().any(|s| s == slot || (s == "ward" && d.kind == "ward")) && crate::content::has_power(d, &a.needs))
+        .collect()
+}
+
+/// A made piece's roll: None stays plain; else its rarity, affixes and name (masterworks).
+fn roll_gear(world: &World, content: &Content, item: &str, lvl: u32, least: u32, maker: &str) -> Option<crate::content::Work> {
+    use rand::seq::SliceRandom;
+    let mut rng = rand::thread_rng();
+    let d = &content.items[item];
+    let grand = lvl >= GRANDMASTER;
+    let pct = rand::random::<u32>() % 100;
+    let rarity = if grand {
+        let free: Vec<&String> = content.uniques.iter()
+            .filter(|(id, u)| !world.works.values().any(|w| &w.unique == *id)
+                && content.items.get(&u.base).is_some_and(|b| b.kind == d.kind && b.arm == d.arm))
+            .map(|(id, _)| id).collect();
+        if pct < 2 && !free.is_empty() {
+            let id = free.choose(&mut rng)?;
+            let u = &content.uniques[*id];
+            let mut mods = u.mods.clone();
+            if !u.gift.is_empty() {
+                mods.insert(format!("gift_{}", u.gift), 1);
+            }
+            return Some(crate::content::Work { item: u.base.clone(), maker: maker.into(), rarity: 3, name: u.name.clone(), mods, grand, unique: (*id).clone(), ..Default::default() });
+        }
+        if pct < 42 { 2 } else { 1 }
+    } else if lvl >= 80 && pct < 10 + (lvl - 80) * 15 / 19 {
+        2
+    } else if pct < (lvl.saturating_sub(least) / 2).min(30) {
+        1
+    } else {
+        return None;
+    };
+    let top = [0, 40, 70, 100].iter().filter(|t| lvl >= **t).count() - 1;
+    let (n, each) = if rarity == 2 { (3 + rand::random::<usize>() % 3, 3) } else { (1 + rand::random::<usize>() % 2, 1) };
+    let mut pool = affixes_for(content, d);
+    pool.shuffle(&mut rng);
+    let (mut fixes, mut mods, mut names) = ((0, 0), std::collections::BTreeMap::new(), (String::new(), String::new()));
+    let mut taken = 0;
+    for (_, a) in pool {
+        let open: Vec<usize> = (0..=top).filter(|t| a.tiers[*t] > 0).collect();
+        let side = if a.fix == "prefix" { &mut fixes.0 } else { &mut fixes.1 };
+        if taken == n || open.is_empty() || *side == each {
+            continue;
+        }
+        *side += 1;
+        taken += 1;
+        let mut t = *open.choose(&mut rng)?;
+        if grand {
+            t = t.max(*open.choose(&mut rng)?);
+        }
+        let hi = a.tiers[t];
+        let lo = if t == 0 { (hi + 1) / 2 } else { (a.tiers[t - 1] + 1).min(hi) };
+        *mods.entry(a.stat.clone()).or_insert(0) += lo + rand::random::<i32>().rem_euclid(hi - lo + 1);
+        let word = a.names[t.min(a.names.len() - 1)].clone();
+        if a.fix == "prefix" { names.0 = word } else { names.1 = word }
+    }
+    if mods.is_empty() {
+        return None;
+    }
+    let mine = if grand || rarity == 2 { format!("{maker}'s ") } else { String::new() };
+    let name = if rarity == 2 {
+        let r = &content.affixes.rare_names;
+        let second = r.second.get(crate::content::slot(d).unwrap_or("")).and_then(|s| s.choose(&mut rng)).cloned().unwrap_or_default();
+        format!("{mine}{} {second} {}", r.first.choose(&mut rng).cloned().unwrap_or_default(), d.name)
+    } else {
+        [mine + &names.0, d.name.clone(), names.1].iter().map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ")
+    };
+    Some(crate::content::Work { item: item.into(), maker: maker.into(), rarity, name, mods, grand, ..Default::default() })
 }
 
 /// The best tamer's gear carried (a rope halter).
@@ -27846,43 +27936,45 @@ mod tests {
         assert_eq!(w.factions[&hf].stockpile.get(k).copied().unwrap_or(0) + n, before[k], "its materials came from the giver's store");
     }
 
-    // Rule: a grandmaster's (skill 100) weapons come out as works of their own, by their maker's
-    // name and better than the plain kind, and stay goods the engine knows everywhere (by "<item>@<n>");
-    // what is eaten stays plain (the user, Nov 15 2026).
+    // Rule: made gear rolls (the user, Nov 16 and 25 2026): plain at the recipe's least skill, magic
+    // now and then past it, rare from 80, and a grandmaster's always rolled and bearing their name;
+    // each a good the engine knows everywhere (by "<item>@<n>"); what is eaten stays plain.
     #[test]
-    fn a_grandmasters_weapon_is_a_named_work_and_food_stays_plain() {
+    fn made_gear_rolls_by_its_makers_skill_and_food_stays_plain() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        let (rid, r) = c.recipes.iter().find(|(_, r)| r.outputs.keys().any(|k| c.items[k].power > 0 && durable(&c.items[k]))).unwrap();
+        let (rid, r) = c.recipes.iter().find(|(_, r)| r.min_skill == 0 && r.outputs.keys().any(|k| c.items[k].power > 0 && c.items[k].kind == "weapon" && durable(&c.items[k]))).unwrap();
         let weapon = r.outputs.keys().find(|k| c.items[*k].power > 0 && durable(&c.items[k])).unwrap().clone();
         let food = c.items.iter().find(|(_, d)| d.hunger > 0).unwrap().0.clone();
         let made = Bag::from([(weapon.clone(), 20), (food.clone(), 3)]);
+        w.characters.get_mut("edda").unwrap().skills.remove(&r.skill);
         assert_eq!(masterworks(&mut w, &c, "edda", rid, made.clone(), &mut log), made, "a novice's work is plain");
-        // Rule: below 60 nothing bears a name; from 60 to 99 some pieces do, and only as tier 1
-        // (exceptional and legendary stay a grandmaster's, so treasures and renown do not swell).
-        w.characters.get_mut("edda").unwrap().skills.insert(r.skill.clone(), 3500.0);
-        assert_eq!(skill_level(&w.characters["edda"], &r.skill), 59);
-        assert_eq!(masterworks(&mut w, &c, "edda", rid, made.clone(), &mut log), made, "below 60 nothing changes");
         w.characters.get_mut("edda").unwrap().skills.insert(r.skill.clone(), 6400.0);
-        let big = Bag::from([(weapon.clone(), 400)]);
-        let out = masterworks(&mut w, &c, "edda", rid, big, &mut log);
-        let named = w.works.len();
-        assert!(named > 100 && named < 300 && out[&weapon] as usize == 400 - named, "at 80 about half bear a name: {named}");
-        assert!(w.works.values().all(|x| x.tier == 1), "below 100 only masterworks");
+        assert_eq!(skill_level(&w.characters["edda"], &r.skill), 80);
+        let out = masterworks(&mut w, &c, "edda", rid, Bag::from([(weapon.clone(), 400)]), &mut log);
+        let count = |x: u8| w.works.values().filter(|v| v.rarity == x).count();
+        assert!(count(1) > 50 && count(2) > 15 && count(3) == 0 && out[&weapon] as usize == 400 - w.works.len(), "at 80: {} magic, {} rare", count(1), count(2));
+        assert!(w.works.values().all(|x| !x.grand && !x.mods.is_empty()), "below 100 no grandmaster's work");
         w.works.clear();
         w.characters.get_mut("edda").unwrap().skills.insert(r.skill.clone(), 10000.0);
         let out = masterworks(&mut w, &c, "edda", rid, made, &mut log);
         assert_eq!(out[&food], 3);
         let works: Vec<&String> = out.keys().filter(|k| k.contains('@')).collect();
-        assert_eq!((works.len(), w.works.len()), (20, 20));
-        let d = &c.items[works[0]];
-        assert!(d.name.starts_with(&format!("{}'s ", w.characters["edda"].name)) && d.power > c.items[&weapon].power, "{}", d.name);
-        assert_eq!(c.items.get_key_value(works[0]).unwrap().0, works[0]);
-        assert_eq!(find_item(&c, works[0]), *works[0], "named by its id");
+        assert_eq!((works.len(), w.works.len()), (20, 20), "a grandmaster's gear always rolls");
+        let mine = works.iter().find(|k| w.works[k.as_str()].rarity < 3).unwrap();
+        let d = &c.items[mine.as_str()];
+        assert!(d.name.starts_with(&format!("{}'s ", w.characters["edda"].name)) && d.value > c.items[&weapon].value, "{}", d.name);
+        assert_eq!(c.items.get_key_value(mine.as_str()).unwrap().0, *mine);
+        assert_eq!(find_item(&c, mine), **mine, "named by its id");
         assert!(find_item(&c, &d.name).contains('@'), "or by its name");
+        // Works of one name (the old masterworks: a grandmaster's goods with no affix pool).
+        for i in 0..4 {
+            w.works.insert(format!("{weapon}@{}", 900 + i), crate::content::Work { item: weapon.clone(), maker: "Nick".into(), tier: 1, ..Default::default() });
+        }
+        crate::content::know_works(&w.works);
         // Bug (the bug hunt, Nov 20 2026): every masterwork edge wax of Nick's read as edge_wax@1, which
         // he had given away, so his sales by name failed while he held 23; a name means what one holds.
-        let name = c.items[w.works.iter().find(|(_, x)| x.tier == 1).unwrap().0].name.clone();
+        let name = c.items[&format!("{weapon}@900")].name.clone();
         let twins: Vec<String> = w.works.keys().filter(|k| c.items[k.as_str()].name == name).cloned().collect();
         assert!(twins.len() > 2);
         w.characters.get_mut("edda").unwrap().inventory = twins[1..].iter().map(|k| (k.clone(), 1)).collect();

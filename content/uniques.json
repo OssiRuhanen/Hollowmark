@@ -1,0 +1,12 @@
+{
+  "emberwake":     {"base": "longsword", "name": "Emberwake", "mods": {"power_pct": 60, "fire": 20}, "gift": "ignite", "about": "every telling blow sets its foe burning for three rounds"},
+  "widows_kiss":   {"base": "stiletto", "name": "the Widow's Kiss", "mods": {"poison": 5, "pierce": 3}, "gift": "no_flight", "about": "one struck from hiding cannot flee the fight"},
+  "rimeheart":     {"base": "lamellar", "name": "Rimeheart", "mods": {"resist_cold": 50, "hp": 30}, "gift": "freeze_on_hit", "about": "whoever strikes its wearer close is numbed (-2 to hit)"},
+  "gravecaller":   {"base": "knell_bell", "name": "the Gravecaller's Bell", "mods": {"resist_all": 15}, "gift": "raise_fallen", "about": "foes who fall rise for its bearer while the fight lasts"},
+  "the_unbroken":  {"base": "tower_shield", "name": "the Unbroken", "mods": {"power_pct": 50, "wear_pct": 100}, "gift": "block_once", "about": "turns one blow a fight wholly, and never wears"},
+  "saltwind":      {"base": "harpoon", "name": "Saltwind", "mods": {"power_pct": 40, "lightning": 12}, "gift": "double_open", "about": "thrown, it comes back to the hand and strikes twice in the opening round"},
+  "hand_of_hearth":{"base": "fine_tools", "name": "the Hand of the Hearth", "mods": {"work_pct": 80, "wear_pct": 100}, "gift": "teach", "about": "a crew working beside its bearer learns as fast as the bearer"},
+  "golden_reed":   {"base": "lute", "name": "the Golden Reed", "mods": {"work_pct": 60, "charm": 5}, "gift": "draw_crowd", "about": "where it plays, a market's buyers come from a day's walk"},
+  "wanderers_wain":{"base": "cart", "name": "the Wanderer's Wain", "mods": {"carry": 40, "work_pct": 40}, "gift": "no_toll", "about": "goes through any people's lands untaxed and unsearched"},
+  "the_quiet_eye": {"base": "dark_lantern", "name": "the Quiet Eye", "mods": {"deft": 15, "stealth": 15}, "gift": "unseen", "about": "a thief who carries it is never named by those who catch sight of them"}
+}

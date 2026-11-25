@@ -8,6 +8,10 @@ taistelu käyttää niitä. Taistelun tyyli (D&D vs. hack and slash) haetaan rep
 
 Tämä on luonnos, ja **Ehdotus** tarkoittaa, että asia odottaa Ossin kantaa.
 
+**Ossin päätökset 25.11.2026:** (1) magic jo varhain: kyllä; (2) saaliit lordeilta, lohikäärmeeltä
+ja vahvoilta pedoilta: kyllä; (3) taitomodifierit (+stealth, +stealing, +haggle): kyllä;
+(4) hp:n skaalaus 4–6 kierroksen taisteluihin: kyllä. Kohdan 8 askeleet 1–2 tehty samana päivänä.
+
 ## 1. Mitä on nyt
 
 - **Tavalliset esineet** (`content/items.json`): 40 asetta, 14 panssaria, 2 kilpeä,
@@ -183,16 +187,24 @@ koskematta koodiin.
 
 ## 8. Toteutusjärjestys branchissa
 
-1. Data: `content/affixes.json` (poolit kohdan 4 mukaan) ja `content/uniques.json`; `Work`
+1. **(tehty 25.11.)** Data: `content/affixes.json` (poolit kohdan 4 mukaan) ja `content/uniques.json`; `Work`
    saa `rarity`, `affixes` (id, tier, arvo) ja `unique`, ja `work_def` laskee ItemDefin
    modifiereista. GM-tasot (masterwork/exceptional/legendary) korvataan.
-2. Rollit valmistuksessa (`actions::masterworks` → yleinen `roll_item`) kaikille
+2. **(tehty 25.11.)** Rollit valmistuksessa (`actions::masterworks` → yleinen `roll_item`) kaikille
    kestotavaroille kohdan 2 todennäköisyyksillä.
 3. Combat: vahinkolajit, resistanssit, uudet Fighter-kentät, olentojen elementit ja hp-skaalaus.
 4. Replay ja tapahtumadata objekteiksi, sivuston esinekortti väreineen.
 5. Saaliit lordeilta, lohikäärmeeltä ja vahvoilta pedoilta.
 6. Labi: w1:n kopio uudella koodilla. Mitataan taistelujen kesto, aseiden ja panssarien kauppa,
    seppien tilaukset ja raidit.
+
+Tila 25.11.: rollit ovat `actions::masterworks`/`roll_gear`. Tehot, joille esineellä on jo kenttä
+(power, parry ei, pierce, drains, reach, deft, charm, haggle, carry, work, wear, bulk), toimivat heti.
+Muut (dmg, hit, elementit, resistit, hp, regen, thorns, deflect, evade, crit, double, bleed, slay_*,
+stealth, heal_h ja uniquejen `gift_*`) ovat `ItemDef.mods`:ssa ja odottavat combatia (kohta 3).
+Vanhat masterwork-tierit jäävät vain kestotavaroille, joilla ei ole affix-poolia (aarteet).
+Uniqueihin lisättiin kolme käsityö- ja kauppapolun esinettä (Hand of the Hearth, Golden Reed,
+Wanderer's Wain) ja yksi varkaan (Quiet Eye); niiden lahjat ovat vielä vain nimiä.
 
 Kohdat 1–2 ja 4 ovat matalan riskin töitä ja onnistuvat agenteilla. Kohta 3 on suunnittelun ydin,
 ja se kannattaa tehdä yhdessä replay auki.

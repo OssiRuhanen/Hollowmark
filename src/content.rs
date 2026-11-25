@@ -54,6 +54,10 @@ pub struct ItemDef {
     /// A grandmaster's work's tier (1-3): the site lets it glow. Never in content.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub glow: u8,
+    /// A rolled item's powers no other field holds yet (fire, resists, hp...): combat reads them.
+    /// Never in content.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mods: BTreeMap<String, i32>,
     /// Has a use beyond being goods (a lamp, a litter, a bird, picks): kept in the pack when the
     /// engine unpacks it at home. Worked out on load.
     #[serde(skip)]
@@ -1282,7 +1286,8 @@ pub struct Winter {
 #[serde(transparent)]
 pub struct Items(BTreeMap<String, ItemDef>);
 
-/// A grandmaster's work as the world keeps it (World.works): its kind, its maker's name and its tier.
+/// A work as the world keeps it (World.works): its kind, its maker's name and its tier, or for a
+/// rolled item (rarity 1 magic, 2 rare, 3 unique) its name and the powers its affixes give.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Work {
     pub item: String,
@@ -1291,6 +1296,87 @@ pub struct Work {
     pub tier: u8,
     #[serde(default)]
     pub tick: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub rarity: u8,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Its affixes' powers by stat, summed (content/affixes.json `stat`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mods: BTreeMap<String, i32>,
+    /// Made by a grandmaster: a treasure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub grand: bool,
+    /// The unique (content/uniques.json) it is.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub unique: String,
+}
+
+/// A prefix or suffix a made item may roll (the user, Nov 16 2026: Diablo-style itemisation).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct AffixDef {
+    /// weapon, armor (armor, shields and wards), ward, tool.
+    pub slots: Vec<String>,
+    /// prefix or suffix.
+    pub fix: String,
+    /// Its name at each tier; past the last, the last.
+    pub names: Vec<String>,
+    /// What it gives: a power items have (power, power_pct, pierce, drains_pct, deft, charm, haggle,
+    /// carry, work_pct, wear_pct, bulk, reach) or one only combat reads (Item.mods).
+    pub stat: String,
+    /// Its most at tiers I-IV (maker's skill 0, 40, 70, 100); 0 where it does not roll.
+    pub tiers: Vec<i32>,
+    /// Rolls only on a kind that has this power already (a tool's work, armor's bulk).
+    #[serde(default)]
+    pub needs: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct RareNames {
+    pub first: Vec<String>,
+    /// By slot (weapon, armor, tool).
+    pub second: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct AffixesDef {
+    pub affixes: BTreeMap<String, AffixDef>,
+    pub rare_names: RareNames,
+}
+
+/// A one-of-a-kind item a grandmaster's work may turn out as, once in a world: its kind, powers and
+/// gift (a power no roll gives, by a generic name combat knows).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct UniqueDef {
+    pub base: String,
+    pub name: String,
+    #[serde(default)]
+    pub mods: BTreeMap<String, i32>,
+    #[serde(default)]
+    pub gift: String,
+    #[serde(default)]
+    pub about: String,
+}
+
+/// The affix slot an item's kind rolls from.
+pub fn slot(d: &ItemDef) -> Option<&'static str> {
+    match d.kind.as_str() {
+        "weapon" => Some("weapon"),
+        "armor" | "shield" | "ward" => Some("armor"),
+        "tool" => Some("tool"),
+        _ => None,
+    }
+}
+
+/// Whether an item of this kind has the power an affix needs.
+pub fn has_power(d: &ItemDef, stat: &str) -> bool {
+    match stat {
+        "" => true,
+        "power" => d.power > 0,
+        "work" => d.work > 0.0,
+        "wear" => d.wear > 0.0,
+        "bulk" => d.bulk > 0,
+        _ => false,
+    }
 }
 
 pub const TIERS: [&str; 4] = ["", "masterwork", "exceptional", "legendary"];
@@ -1318,6 +1404,9 @@ pub fn work_ids() -> Vec<String> {
 /// A work's powers from its kind's: a masterwork a third better and twice as hard-wearing, an
 /// exceptional one 60% and a treasure, a legendary one twice and never breaking.
 pub fn work_def(base: &ItemDef, w: &Work) -> ItemDef {
+    if w.rarity > 0 {
+        return rolled_def(base, w);
+    }
     let mut d = base.clone();
     let t = w.tier.clamp(1, 3) as usize;
     let (more, value, wear) = [(0.0, 1, 1.0), (0.3, 3, 0.5), (0.6, 6, 0.25), (1.0, 15, 0.0)][t];
@@ -1336,6 +1425,38 @@ pub fn work_def(base: &ItemDef, w: &Work) -> ItemDef {
     d.wear = base.wear * wear;
     d.treasure = base.treasure || t >= 2;
     d.glow = t as u8;
+    d
+}
+
+/// A rolled item's powers: its kind's with its affixes' (or its unique's) added; what no field
+/// holds yet goes to `mods` for combat.
+pub fn rolled_def(base: &ItemDef, w: &Work) -> ItemDef {
+    let mut d = base.clone();
+    d.name = w.name.clone();
+    let pct = |x: f32, p: i32| x * (1.0 + p as f32 / 100.0);
+    for (stat, &v) in &w.mods {
+        match stat.as_str() {
+            "power_pct" => d.power = base.power + ((base.power * v) as f32 / 100.0).round().max(1.0) as i32,
+            "power" => d.power += v,
+            "pierce" => d.pierce += v,
+            "drains_pct" => d.drains += v as f32 / 100.0,
+            "deft" => d.deft += v as u32,
+            "charm" => d.charm += v,
+            "haggle" => d.haggle += v as u32,
+            "carry" => d.carry += v as u32,
+            "work_pct" => d.work = pct(base.work, v),
+            "wear_pct" => d.wear = base.wear * (1.0 - v.min(100) as f32 / 100.0),
+            "bulk" => d.bulk = base.bulk.saturating_sub(v as u32),
+            "reach" => d.reach = true,
+            _ => {
+                d.mods.insert(stat.clone(), v);
+            }
+        }
+    }
+    let worth = w.mods.len() as u32 + [0, 1, 3, 15][w.rarity.min(3) as usize];
+    d.value = base.value.max(5) * (1 + worth);
+    d.treasure = base.treasure || w.rarity == 3 || w.grand;
+    d.glow = w.rarity.min(3);
     d
 }
 
@@ -1432,6 +1553,11 @@ pub struct Content {
     /// What one may feel, raised by what befalls one (mood.rs): each kind's words and fixed effects.
     #[serde(default)]
     pub moods: BTreeMap<String, MoodDef>,
+    /// Prefixes and suffixes made gear may roll, and names for rares.
+    #[serde(default)]
+    pub affixes: AffixesDef,
+    #[serde(default)]
+    pub uniques: BTreeMap<String, UniqueDef>,
 }
 
 /// A feeling one may be ruled by. Effects bound to a target (might, raid) hold against it, its
@@ -2282,6 +2408,8 @@ impl Content {
             variants: if dir.join("variants.json").exists() { read(&dir.join("variants.json"))? } else { vec![] },
             paths: if dir.join("paths.json").exists() { read(&dir.join("paths.json"))? } else { BTreeMap::new() },
             moods: if dir.join("moods.json").exists() { read(&dir.join("moods.json"))? } else { BTreeMap::new() },
+            affixes: if dir.join("affixes.json").exists() { read(&dir.join("affixes.json"))? } else { AffixesDef::default() },
+            uniques: if dir.join("uniques.json").exists() { read(&dir.join("uniques.json"))? } else { BTreeMap::new() },
         };
         // Gear: any field set beyond what plain goods have.
         let plain = ["name", "kind", "value", "weight", "treasure", "spoils", "found", "renown", "stands_for", "teaches", "skills", "note", "drawn"];
@@ -2340,6 +2468,17 @@ impl Content {
 
     /// Catch typos in content once at load time.
     fn check(&self) -> anyhow::Result<()> {
+        for (id, a) in &self.affixes.affixes {
+            if a.tiers.len() != 4 || a.names.is_empty() || !["prefix", "suffix"].contains(&a.fix.as_str())
+                || a.slots.iter().any(|s| !["weapon", "armor", "ward", "tool"].contains(&s.as_str())) {
+                anyhow::bail!("affix {id}: needs 4 tiers, a name, prefix or suffix, and slots of weapon, armor, ward, tool");
+            }
+        }
+        for (id, u) in &self.uniques {
+            if self.items.get(&u.base).is_none_or(|d| slot(d).is_none()) {
+                anyhow::bail!("unique {id}: its base '{}' is no weapon, armor, ward or tool", u.base);
+            }
+        }
         for (id, p) in &self.paths {
             if self.buildings.get(&p.hall).is_none_or(|b| b.path.as_ref() != Some(id)) {
                 anyhow::bail!("path {id}: its hall '{}' is no building on it", p.hall);
