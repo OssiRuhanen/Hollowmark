@@ -528,13 +528,22 @@ function awayStory(since, mine, snap) {
     const aims = (p.aims || []).map((a) => `<li>${a.since > since ? "🆕 " : ""}${esc(a.text)}</li>`).join("");
     const plans = mine.filter((c) => c.faction === f && c.alive && c.mind?.plan).map((c) => `<li><b>${esc(c.name.split(" ")[0])}</b>: ${clip(c.mind.plan, 220)}</li>`).join("");
     const words = mine.filter((c) => c.faction === f).flatMap((c) => (c.mind?.memories || []).filter((m) => m.tick > since).slice(-2).map((m) => `<li><b>${esc(c.name.split(" ")[0])}</b>: <i>${esc(m.text)}</i></li>`)).join("");
+    // Fights among people come first, as cards to watch (the user, Nov 25 2026).
+    const fights = pvpFights(since, f).sort((a, b) => fightWeight(b) - fightWeight(a)).slice(0, 4);
     return `<h3>${esc(p.name)}</h3>
+      ${fights.length ? `<h3>⚔ Your folk fought</h3>${fights.map(fightCard).join("")}` : ""}
       ${lines.length ? `<ul class="plain">${lines.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${EVENT_ICONS[e.kind] || "•"} ${clip(e.text, 200, linkText)}</li>`).join("")}</ul>` : "<div class='muted'>No great turns for the people.</div>"}
       ${councilLine}${trust}
       ${aims ? `<h3>🎯 Aims now</h3><ul class="plain">${aims}</ul>` : ""}
       ${plans ? `<h3>🗺 What they mean to do</h3><ul class="plain">${plans}</ul>` : ""}
       ${words ? `<h3>💭 In their own words</h3><ul class="plain">${words}</ul>` : ""}`;
-  }).join("");
+  }).join("") + awayBattles(since, peoples);
+}
+
+// The greatest fights among others while one was away.
+function awayBattles(since, peoples) {
+  const big = pvpFights(since).filter((e) => !peoples.some((f) => fightPeoples(e).has(f))).sort((a, b) => fightWeight(b) - fightWeight(a)).slice(0, 2);
+  return big.length ? `<h3>⚔ Elsewhere in the valley</h3>${big.map(fightCard).join("")}` : "";
 }
 
 function awayFolk(since, mine) {

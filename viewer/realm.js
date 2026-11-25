@@ -216,7 +216,13 @@ function realmWar(fid, f) {
   }).join(" ");
   const plan = f.war_plan || "off";
   const planRow = `<div class="row">All your folk at war: <select data-change="war_plan">${[["off", "each as set below"], ["defend", "🛡 defend"], ["attack", "⚔ attack"]].map(([v, t]) => `<option value="${v}"${v === plan ? " selected" : ""}>${t}</option>`).join("")}</select> <span class="muted">defend: they fall on enemies only on your land and strike, raid and band with no one off it; attack: all on patrol. Free folk follow it, Defend and Patrol below outweigh it.</span></div>`;
+  // Fights among people in the days loaded: one's own first, then the greatest of others' (the user, Nov 25 2026).
+  const ours = pvpFights(0, fid).slice(0, 5), others = pvpFights(0).filter((e) => !fightPeoples(e).has(fid)).sort((a, b) => fightWeight(b) - fightWeight(a)).slice(0, 3);
+  const fights = `<h4>Fights <span class="muted">between people, in the days loaded</span> <a class="fight-link" data-fight="list">all 🗡️</a></h4>
+    ${ours.length ? ours.map(fightCard).join("") : `<p class="muted">None of your folk has fought another lately.</p>`}
+    ${others.length ? `<details><summary class="muted">Others' fights (${others.length})</summary>${others.map(fightCard).join("")}</details>` : ""}`;
   return `${wars || `<p class="muted">Your people is at peace.${f.besieged ? "" : ""}</p>`}${f.besieged ? '<p class="bad">Your home is besieged: no other people trades at your market, your tax brings half, and every hand\'s keep is doubled.</p>' : ""}
+${fights}
     <h4>Troops <span class="muted">your people's hands, by where they stand</span></h4><p>${posts || "none"}</p>
     <h4>How your folk fight</h4>${planRow}<p class="muted">🛡 Defend: off your land they strike no one, and raid, waylay, burn and band with no one, until you send them out; at home they fight whoever comes. ⚖ Free: they choose. ⚔ Patrol: at war they fight and burn by themselves where they stand, and go out together: they gather first where most of your patrol is; with a ship they can sail, at a harbour they fall on other peoples\' wagons coming in by sea (piracy).</p><p class="checks">${folk || '<span class="muted">none of your own folk</span>'}</p>`;
 }
@@ -322,6 +328,9 @@ function realmAlerts(fid, f) {
   if (state.markets?.[f.home] && !(f.wagons || []).length) add("🛒", "No wagon: nothing of your store is sold", "trade");
   const price = state.resurrect_cost?.coins || 0;
   for (const c of fallenOf(fid)) add("☠️", Object.keys(state.spirit_cost?.[c.species] || {}).length ? `${c.name}'s spirit waits at home to be called back` : `${c.name} waits at the altar: ${num(c.offered || 0)} of ${num(price)} coins`, "people", Object.keys(state.spirit_cost?.[c.species] || {}).length ? f.home : state.altar, true);
+  // A fight one's folk fought with others in the last day.
+  const fought = pvpFights(state.tick - 24, fid)[0];
+  if (fought) add("⚔️", fought.text.length > 70 ? `${fought.text.slice(0, 68)}…` : fought.text, "war", fought.place, /\bkills\b|\bslain\b/.test(fought.text));
   if ((f.proposals || []).length) add("📜", `${f.proposals.length} motion${f.proposals.length > 1 ? "s" : ""} before your council`, "council");
   return out;
 }

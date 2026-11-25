@@ -34,7 +34,7 @@ function fightPanel() {
     p.id = "fight"; p.className = "fight";
     document.body.append(p);
     p.addEventListener("click", (ev) => {
-      const b = ev.target.closest("button[data-do]"), t = ev.target.closest(".tok[data-i]");
+      const b = ev.target.closest("button[data-do], input[data-do]"), t = ev.target.closest(".tok[data-i]");
       if (b) fightDo(b.dataset.do);
       // A tap on a fighter tells their gear and ways (a phone has no hover).
       else if (t) { fight.who = fight.who === +t.dataset.i ? -1 : +t.dataset.i; drawFight(); }
@@ -72,6 +72,7 @@ function fightDo(what) {
     return;
   }
   if (what === "list") { stop(); return openFightList(); }
+  if (what === "beasts") { fight.beasts = !fight.beasts; return openFightList(); }
   if (what === "link") {
     navigator.clipboard?.writeText(location.href).then(() => { const b = document.querySelector('#fight [data-do="link"]'); if (b) b.textContent = "✓ Copied"; });
     return;
@@ -184,7 +185,8 @@ function drawFight() {
 // The fights the site holds, newest first: the line, the sides, how long it went, ▶.
 function openFightList() {
   const p = fightPanel();
-  const all = events.filter(watchable).reverse();
+  const every = events.filter(watchable).reverse();
+  const all = fight.beasts ? every : every.filter(fightPvp);
   const side = (d, k) => {
     const fs = d.fighters.filter((f) => f.side === k), names = {};
     for (const f of fs) names[f.name] = (names[f.name] || 0) + 1;
@@ -192,12 +194,13 @@ function openFightList() {
   };
   const rows = all.map((e) => {
     const d = e.data, rounds = Math.max(0, ...d.blows.map((b) => b[0]));
-    const person = (f) => f.person ?? !f.id.startsWith("creature:"), pvp = [0, 1].every((k) => d.fighters.some((f) => f.side === k && person(f)));
+    const pvp = fightPvp(e);
     return `<li><a data-fight="${esc(fightKey(e))}">▶</a> <span class="muted">${clock(e.tick)} · ${esc(state?.places?.[e.place]?.name || "")}</span><br>
       <b>${side(d, 0)}</b> <span class="muted">vs</span> <b>${side(d, 1)}</b> <span class="muted">· ${d.blows.length ? `${rounds} round${rounds === 1 ? "" : "s"}` : "no blow struck"}${pvp ? " · people on both sides" : ""}</span></li>`;
   });
-  p.innerHTML = `<div class="fight-head"><b>🗡️ Fights</b> <span class="muted">${all.length} in the days loaded</span><button data-do="close" title="Close">✕</button></div>
-    <ul class="fight-list">${rows.join("") || `<li class="muted">No fights in the days loaded.</li>`}</ul>
+  p.innerHTML = `<div class="fight-head"><b>🗡️ Fights</b> <span class="muted">${all.length} in the days loaded</span>
+      <label class="small"><input type="checkbox" data-do="beasts"${fight.beasts ? " checked" : ""}> with beasts and hired hands too</label><button data-do="close" title="Close">✕</button></div>
+    <ul class="fight-list">${rows.join("") || `<li class="muted">No fights ${fight.beasts ? "" : "between people "}in the days loaded.</li>`}</ul>
     ${eventStart > 0 ? `<div class="fight-go"><button onclick="loadOlder().then(openFightList)">Load older days</button></div>` : ""}`;
 }
 
@@ -215,3 +218,28 @@ async function fightFromHash() {
   }
 }
 setTimeout(fightFromHash, 1500);
+
+// ---------- fights between people, lifted above the rest ----------
+// The user (Nov 25 2026): fights against beasts may stay in the Chronicle; people against people
+// should stand out, in "While you were away" and the War panel.
+const fightPerson = (f) => f.person ?? !f.id.startsWith("creature:");
+const fightPvp = (e) => watchable(e) && [0, 1].every((k) => e.data.fighters.some((f) => f.side === k && fightPerson(f)));
+// Which peoples fought in it, by the characters the site knows (a mask's alias is known to none).
+const fightPeoples = (e) => new Set(e.data.fighters.map((f) => state.characters[f.id]?.faction).filter(Boolean));
+// How big a fight is: people in it, rounds, and a death or a kill.
+const fightWeight = (e) => e.data.fighters.filter(fightPerson).length * 2 + e.data.fighters.length + Math.max(0, ...e.data.blows.map((b) => b[0])) / 2 + (/\bkills\b|\bslain\b|\bdies\b/.test(e.text) ? 6 : 0);
+// The people fights in the log after `since`, newest first; `fid` keeps those its folk fought in.
+const pvpFights = (since, fid) => events.filter((e) => e.tick > since && fightPvp(e) && (!fid || fightPeoples(e).has(fid))).reverse();
+
+// A fight as a card: both sides with faces, where and when, how it ended, and a button to watch.
+function fightCard(e) {
+  const d = e.data, rounds = Math.max(0, ...d.blows.map((b) => b[0]));
+  const side = (k) => d.fighters.filter((f) => f.side === k).map((f) => {
+    const { col, face } = fighterLook(f), down = f.out === "Down" ? " down" : f.out === "Fled" || f.out === "Yielded" ? " gone" : "";
+    return `<span class="fc-f${down}" title="${esc(fighterTitle(f))}"><span class="face" style="border-color:${col}">${face}</span>${fightPerson(f) ? esc(f.name.split(" ")[0]) : ""}</span>`;
+  }).join("");
+  return `<div class="fight-card"><div class="fc-sides"><div>${side(0)}</div><b class="fc-vs">⚔</b><div>${side(1)}</div></div>
+    <div class="muted small">${clock(e.tick)} · ${esc(state?.places?.[e.place]?.name || "")} · ${rounds ? `${rounds} round${rounds === 1 ? "" : "s"}` : "no blow struck"}</div>
+    <div>${clip(e.text, 240, linkText)}</div>
+    <button class="fc-watch" data-fight="${esc(fightKey(e))}">▶ Watch the fight</button></div>`;
+}
