@@ -2056,6 +2056,7 @@ impl<'a> Sim<'a> {
         combat::hold_seats(&self.world, &mut fighters);
         crate::mood::steel(&self.world, content, &mut fighters);
         let mut fight = combat::Fight::new(fighters);
+        fight.ground(&self.world, &a.place);
         for i in 0..fight.fighters.len() {
             let name = fight.fighters[i].name.clone();
             if joined.iter().any(|(_, n)| *n == name) {

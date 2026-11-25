@@ -6,6 +6,7 @@
 use crate::actions;
 use crate::content::{Bag, Content};
 use crate::events::Log;
+use crate::field::{dist, Field, Pos};
 use crate::state::*;
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
@@ -88,6 +89,8 @@ pub struct Fighter {
     /// What the site's replay shows one carrying, and how one came to fight (bold, careful).
     pub gear: Vec<String>,
     pub stance: String,
+    /// Squares one moves in a round (5; armour too heavy for one's might slows).
+    pub speed: u32,
 }
 
 /// A weapon in hand, as it strikes.
@@ -112,8 +115,15 @@ impl Fighter {
         }
     }
 
-    fn opens(&self) -> bool {
-        self.ranged || self.reach || self.other.as_ref().is_some_and(|o| o.ranged)
+    /// The weapon one strikes with near and the one one shoots or throws with, of those carried.
+    fn arms(&self) -> (Option<Arm>, Option<Arm>) {
+        let main = self.blow(false, false);
+        let (near, far) = if main.ranged { (None, Some(main)) } else { (Some(main), None) };
+        match &self.other {
+            Some(o) if o.ranged => (near, far.or(Some(o.clone()))),
+            Some(o) => (near.or(Some(o.clone())), far),
+            None => (near, far),
+        }
     }
 }
 
@@ -210,6 +220,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         bola: c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.tangles)),
         gear: main.into_iter().chain(other).chain(gear.iter().map(|g| g.0).filter(|k| ["armor", "shield", "ward"].contains(&content.items[*k].kind.as_str()))).map(|k| content.item_name(k).to_string()).collect(),
         stance: if ["bold", "careful"].contains(&stance) { stance.into() } else { String::new() },
+        speed: 5u32.saturating_sub(burden as u32).max(3),
     }
 }
 
@@ -339,6 +350,7 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         bola: false,
         gear: vec![],
         stance: String::new(),
+        speed: if undead { 4 } else if beast { 6 } else { 5 },
     }
 }
 
@@ -374,6 +386,16 @@ pub struct Fight {
     pub rounds: u32,
     /// Each fighter's health as it began, for the site's replay of the blows.
     start: Vec<f32>,
+    /// The ground, where each stands now and stood as it began, and every move for the replay:
+    /// [blow, fighter, [[x, y]...]], made before that blow.
+    pub field: Field,
+    pub pos: Vec<Pos>,
+    start_pos: Vec<Pos>,
+    pub moves: Vec<serde_json::Value>,
+    /// Who has struck a free blow this round at one leaving their side.
+    reacted: Vec<bool>,
+    /// Moves are kept for a replay; odds played out keep none.
+    keep_moves: bool,
 }
 
 impl Fight {
@@ -385,7 +407,45 @@ impl Fight {
             f.hallowed = true;
         }
         let start = fighters.iter().map(|f| f.hp).collect();
-        Fight { fighters, round: 0, blows: vec![], notes: vec![], marks: vec![], thrown: false, rounds: ROUNDS, start }
+        let per_side = (0..2).map(|k| fighters.iter().filter(|f| f.side == k).count()).max().unwrap_or(1);
+        let mut fight = Fight { fighters, round: 0, blows: vec![], notes: vec![], marks: vec![], thrown: false, rounds: ROUNDS, start,
+            field: Field::open(per_side), pos: vec![], start_pos: vec![], moves: vec![], reacted: vec![], keep_moves: true };
+        fight.place_all();
+        fight
+    }
+
+    /// The ground of the place fought at (the sides' edges stay open, so nobody moves).
+    pub fn ground(&mut self, world: &World, place: &str) {
+        if let Some(p) = world.places.get(place) {
+            self.field.lay(&p.kind, &p.name, p.buildings.len());
+        }
+    }
+
+    /// Each one not yet on the field takes a square at their side's edge: bows and pots in the
+    /// back two columns, the rest in front, from the middle out.
+    fn place_all(&mut self) {
+        while self.pos.len() < self.fighters.len() {
+            let i = self.pos.len();
+            let f = &self.fighters[i];
+            let w = self.field.w;
+            let back = f.ranged && !f.reach;
+            let cols = match (f.side, back) {
+                (0, true) => [0, 1, 2, 3],
+                (0, false) => [2, 3, 1, 0],
+                (_, true) => [w - 1, w - 2, w - 3, w - 4],
+                (_, false) => [w - 3, w - 4, w - 2, w - 1],
+            };
+            let mid = self.field.h / 2;
+            let rows = (0..self.field.h).map(|k| mid + if k % 2 == 0 { k / 2 } else { -(k + 1) / 2 });
+            let spot = cols.iter().flat_map(|x| rows.clone().map(move |y| (*x, y))).find(|p| !self.pos.contains(p)).unwrap_or((cols[0], mid));
+            self.pos.push(spot);
+            self.start_pos.push(spot);
+        }
+    }
+
+    /// Whether a square is free to stand in for `i`: nobody standing holds it.
+    fn free(&self, i: usize, p: Pos) -> bool {
+        !self.pos.iter().enumerate().any(|(j, q)| j != i && *q == p && self.fighters[j].out == Out::Standing)
     }
 
     /// A line for the replay, placed before the next blow: [blow, fighter, text, then?], `then`
@@ -439,46 +499,131 @@ impl Fight {
             if self.round == 1 {
                 self.bolas(rng);
             }
+            self.place_all();
+            self.reacted = vec![false; self.fighters.len()];
             let mut order = [self.standing(0), self.standing(1)].concat();
             order.shuffle(rng);
-            // Bows, pots and spears open the fight; the rest close in after.
-            let volley = self.round == 1 && order.iter().any(|i| self.fighters[*i].opens());
             for i in order {
-                if self.fighters[i].out != Out::Standing || volley && !self.fighters[i].opens() {
-                    continue;
+                if self.fighters[i].out == Out::Standing && !self.over() {
+                    self.turn(i, rng);
                 }
-                let side = self.fighters[i].side;
-                let reached = self.standing(side).iter().all(|f| self.fighters[*f].ranged);
-                let a = self.fighters[i].blow(volley, reached);
-                // Blades reach the archers only through the line in front of them.
-                let foes = self.standing(1 - side);
-                let front: Vec<usize> = foes.iter().copied().filter(|t| !self.fighters[*t].ranged).collect();
-                let within = if a.ranged || front.is_empty() { foes } else { front };
-                let Some(&t) = within.choose(rng) else { break };
-                let (f, d, roll) = (&self.fighters[i], &self.fighters[t], rng.gen_range(1..=20));
-                let warded = if f.undead && d.hallowed || f.beast && d.baned || f.troll && d.steeled { HALLOW } else { 0 };
-                let bites = if f.hallowed && d.undead || f.baned && d.beast || f.steeled && d.troll { HALLOW } else { 0 };
-                // A bolt goes through armor, an axe through a shield.
-                let guard = d.ac + warded - a.pierce.min(d.armor) - if a.hews { d.shield } else { 0 };
-                let telling = roll + a.crit as i32 >= 20;
-                let dmg = if telling || (roll > 1 && roll + a.hit >= guard) {
-                    let n = a.dice.0 * if telling { 2 } else { 1 };
-                    ((0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus + bites).max(1)
-                } else {
-                    0
-                };
-                let dmg = dmg + self.venom(i, t, dmg, rng);
-                let d = &mut self.fighters[t];
-                let dealt = (dmg as f32).min(d.hp);
-                d.hp = (d.hp - dmg as f32).max(0.0);
-                if d.hp <= 0.0 {
-                    d.out = Out::Down;
-                }
-                let a = &mut self.fighters[i];
-                a.hp = (a.hp + dealt * a.drain).min(a.max);
-                self.blows.push(json!([self.round, i, t, roll, dmg]));
             }
         }
+    }
+
+    /// One's turn: strike a foe within reach; else shoot; else move toward one's foe (losing a
+    /// free blow to each foe one leaves the side of) and strike or throw if one can then. Stance
+    /// steers it: the careful hold the line before their bows until a foe comes near, the bold
+    /// go for the weakest foe, the rest for the nearest; beasts for the nearest.
+    fn turn(&mut self, i: usize, rng: &mut impl Rng) {
+        let foes = self.standing(1 - self.fighters[i].side);
+        let (near, far) = self.fighters[i].arms();
+        let reach = if self.fighters[i].reach { 2 } else { 1 };
+        let bold = self.fighters[i].stance == "bold";
+        let pick = |s: &Self, within: &[usize]| -> Option<usize> {
+            within.iter().copied().min_by_key(|t| if bold { (s.fighters[*t].hp as i32, dist(s.pos[i], s.pos[*t])) } else { (dist(s.pos[i], s.pos[*t]), s.fighters[*t].hp as i32) })
+        };
+        let within = |s: &Self, r: i32| -> Vec<usize> { foes.iter().copied().filter(|t| dist(s.pos[i], s.pos[*t]) <= r).collect() };
+        if let (Some(arm), Some(t)) = (&near, pick(self, &within(self, reach))) {
+            return self.strike(i, t, arm.clone(), false, rng);
+        }
+        if let Some(arm) = &far {
+            // A bow loosed at one at one's side goes wide (-4); one with no blade has no better.
+            if let Some(t) = pick(self, &foes) {
+                return self.strike(i, t, arm.clone(), false, rng);
+            }
+        }
+        let Some(t) = pick(self, &foes) else { return };
+        let holds = self.fighters[i].stance == "careful" && within(self, 3).is_empty()
+            && self.standing(self.fighters[i].side).iter().any(|a| *a != i && self.fighters[*a].ranged);
+        if !holds {
+            let speed = self.fighters[i].speed;
+            let w = self.field.w;
+            let mut held = vec![false; (w * self.field.h) as usize];
+            for (_, q) in self.pos.iter().enumerate().filter(|(j, _)| *j != i && self.fighters[*j].out == Out::Standing) {
+                held[(q.1 * w + q.0) as usize] = true;
+            }
+            let way: Vec<Pos> = self.field.way(self.pos[i], self.pos[t], reach, |p| !held[(p.1 * w + p.0) as usize]).into_iter().take_while(|(_, c)| *c <= speed).map(|(p, _)| p).collect();
+            self.walk(i, way, rng);
+        }
+        if self.fighters[i].out != Out::Standing || self.fighters[t].out != Out::Standing {
+            return;
+        }
+        if let Some(arm) = near.filter(|_| dist(self.pos[i], self.pos[t]) <= reach) {
+            self.strike(i, t, arm, false, rng);
+        }
+    }
+
+    /// Steps along a way; a foe standing at one's side whom a step leaves strikes a free blow
+    /// (once a round), which may fell one where one stands.
+    fn walk(&mut self, i: usize, way: Vec<Pos>, rng: &mut impl Rng) {
+        self.place_all();
+        self.reacted.resize(self.fighters.len(), false);
+        let mut went = vec![];
+        for p in way {
+            let from = self.pos[i];
+            let foes = self.standing(1 - self.fighters[i].side);
+            for f in foes {
+                if self.reacted[f] || dist(self.pos[f], from) != 1 || dist(self.pos[f], p) <= 1 {
+                    continue;
+                }
+                let Some(arm) = self.fighters[f].arms().0 else { continue };
+                self.reacted[f] = true;
+                if !went.is_empty() && self.keep_moves {
+                    self.moves.push(json!([self.blows.len(), i, std::mem::take(&mut went)]));
+                }
+                self.strike(f, i, arm, true, rng);
+                if self.fighters[i].out != Out::Standing {
+                    return;
+                }
+            }
+            self.pos[i] = p;
+            if self.keep_moves {
+                went.push(json!([p.0, p.1]));
+            }
+        }
+        if !went.is_empty() {
+            self.moves.push(json!([self.blows.len(), i, went]));
+        }
+    }
+
+    /// A blow: a d20 and the arm's to-hit against the foe's guard, the dice on a hit. A friend at
+    /// the foe's other side flanks them (+2), trees cover from shots (+2 guard), and a shot at
+    /// one at one's side goes wide (-4). `free`: struck at one leaving one's side.
+    fn strike(&mut self, i: usize, t: usize, a: Arm, free: bool, rng: &mut impl Rng) {
+        let (pi, pt) = (self.pos[i], self.pos[t]);
+        let side = self.fighters[i].side;
+        let up = |o: usize, s: usize| self.fighters[o].side == s && self.fighters[o].out == Out::Standing;
+        let flank = !a.ranged && (0..self.fighters.len()).any(|o| o != i && up(o, side) && self.pos[o] == (2 * pt.0 - pi.0, 2 * pt.1 - pi.1));
+        let cover = a.ranged && self.field.at(pt) == crate::field::TREE;
+        let pressed = a.ranged && (0..self.fighters.len()).any(|o| up(o, 1 - side) && dist(self.pos[o], pi) == 1);
+        let (f, d, roll) = (&self.fighters[i], &self.fighters[t], rng.gen_range(1..=20));
+        let warded = if f.undead && d.hallowed || f.beast && d.baned || f.troll && d.steeled { HALLOW } else { 0 };
+        let bites = if f.hallowed && d.undead || f.baned && d.beast || f.steeled && d.troll { HALLOW } else { 0 };
+        // A bolt goes through armor, an axe through a shield.
+        let guard = d.ac + warded + 2 * cover as i32 - a.pierce.min(d.armor) - if a.hews { d.shield } else { 0 };
+        let hit = a.hit + 2 * flank as i32 - 4 * pressed as i32;
+        let telling = roll + a.crit as i32 >= 20;
+        let dmg = if telling || (roll > 1 && roll + hit >= guard) {
+            let n = a.dice.0 * if telling { 2 } else { 1 };
+            ((0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus + bites).max(1)
+        } else {
+            0
+        };
+        let dmg = dmg + self.venom(i, t, dmg, rng);
+        let d = &mut self.fighters[t];
+        let dealt = (dmg as f32).min(d.hp);
+        d.hp = (d.hp - dmg as f32).max(0.0);
+        if d.hp <= 0.0 {
+            d.out = Out::Down;
+        }
+        let a = &mut self.fighters[i];
+        a.hp = (a.hp + dealt * a.drain).min(a.max);
+        let mut b = json!([self.round, i, t, roll, dmg]);
+        if free {
+            b.as_array_mut().unwrap().push(json!(1));
+        }
+        self.blows.push(b);
     }
 
     /// Bolas thrown as the fight opens, each at the standing foe likeliest to run: one struck
@@ -528,6 +673,15 @@ impl Fight {
         if blade > 0 {
             self.fighters[i].dice = dice(blade);
         }
+        // One comes out of hiding at the victim's side.
+        self.place_all();
+        let pt = self.pos[t];
+        let beside = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (pt.0 + dx, pt.1 + dy))).filter(|p| *p != pt && self.field.cost(*p).is_some() && self.free(i, *p))
+            .min_by_key(|p| dist(*p, self.pos[i]));
+        if let Some(p) = beside {
+            self.pos[i] = p;
+            self.moves.push(json!([self.blows.len(), i, [[p.0, p.1]]]));
+        }
         let a = self.fighters[i].clone();
         let roll = rng.gen_range(1..=20).max(rng.gen_range(1..=20));
         let lands = sure || roll == 20 || (roll > 1 && roll + a.hit >= self.fighters[t].ac);
@@ -564,8 +718,26 @@ impl Fight {
         if self.fighters[i].stands {
             return;
         }
+        // Each foe at one's side past the first cuts off a fifth of one's way out.
+        self.place_all();
+        let side = self.fighters[i].side;
+        let pressing = self.standing(1 - side).into_iter().filter(|f| dist(self.pos[*f], self.pos[i]) == 1).count() as i32;
+        let chance = self.fighters[i].flee * 0.8f64.powi((pressing - 1).max(0));
         let note = match answer {
-            "flee" if rng.gen_bool(self.fighters[i].flee.clamp(0.0, 1.0)) => {
+            "flee" if rng.gen_bool(chance.clamp(0.0, 1.0)) => {
+                // Those at one's side strike as one turns to run, and one runs for one's own edge.
+                let edge = if side == 0 { 0 } else { self.field.w - 1 };
+                let y = self.pos[i].1;
+                let step = (self.pos[i].0 + if side == 0 { -1 } else { 1 }, y);
+                self.walk(i, vec![step], rng);
+                if self.fighters[i].out != Out::Standing {
+                    return self.mark(i, format!("{name} turns to run and is cut down"));
+                }
+                let run: Vec<serde_json::Value> = if side == 0 { (edge..self.pos[i].0).rev().collect::<Vec<_>>() } else { (self.pos[i].0 + 1..=edge).collect() }
+                    .into_iter().map(|x| json!([x, y])).collect();
+                if !run.is_empty() {
+                    self.moves.push(json!([self.blows.len(), i, run]));
+                }
                 self.fighters[i].out = Out::Fled;
                 return self.mark_then(i, format!("{name} runs and gets away"), json!({"out": "fled"}));
             }
@@ -597,6 +769,7 @@ pub fn chance(fighters: &[Fighter]) -> f32 {
     }).collect();
     let wins = (0..200).filter(|_| {
         let mut f = Fight::new(quiet.clone());
+        f.keep_moves = false;
         f.run(&mut rng);
         f.winner() == Some(0)
     }).count();
@@ -934,6 +1107,9 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             "gear": f.gear, "stance": f.stance, "mercy": if f.person { f.mercy.as_str() } else { "" }, "back": f.ranged, "person": f.person})).collect::<Vec<_>>(),
         "blows": fight.blows,
         "marks": fight.marks,
+        "field": {"w": fight.field.w, "h": fight.field.h, "ground": fight.field.rows()},
+        "pos": fight.start_pos.iter().map(|p| json!([p.0, p.1])).collect::<Vec<_>>(),
+        "moves": fight.moves,
     });
     log.push_data(tick, "combat", Some(place), &people, text, data);
 }
@@ -1042,7 +1218,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, crit: 0, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, stands: false, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false, gear: vec![], stance: String::new() }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, crit: 0, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, stands: false, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false, gear: vec![], stance: String::new(), speed: 5 }
     }
 
     #[test]

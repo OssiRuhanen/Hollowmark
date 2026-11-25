@@ -8,6 +8,7 @@ mod economy;
 mod war;
 mod spy;
 mod events;
+mod field;
 mod fog;
 mod health;
 mod lives;

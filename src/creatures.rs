@@ -477,6 +477,7 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
     combat::hold_seats(world, &mut fighters);
     crate::mood::steel(world, content, &mut fighters);
     let mut fight = combat::Fight::new(fighters);
+    fight.ground(world, &m.place);
     fight.run(&mut rand::thread_rng());
     let (me, name, here) = (world.char_name(cid), fight.fighters.last().unwrap().name.clone(), world.place_name(&m.place));
     // A living waylayer's fall names the mantle that would have turned it aside: some 200 such falls in
