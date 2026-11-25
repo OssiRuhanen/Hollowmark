@@ -31,7 +31,7 @@
   "forge_mail":    {"inputs": {"iron_ingot": 4}, "outputs": {"mail": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 15},
   "lend_dead_hands": {"inputs": {"bones": 10, "lime_mortar": 4, "cerecloth": 2}, "outputs": {}, "rite": {"renew": 20}, "hours": 4, "skill": "devotion", "min_skill": 40, "species": ["undead"]},
   "carve_rod":     {"inputs": {"plank": 1, "hide": 1}, "outputs": {"fishing_rod": 1}, "hours": 2, "skill": "carpentry"},
-  "brew_ale":      {"inputs": {"wheat": 3, "water": 3}, "outputs": {"ale": 4}, "hours": 3, "skill": "farming", "station": "inn"},
+  "brew_ale":      {"inputs": {"wheat": 3, "water": 3}, "outputs": {"ale": 4}, "hours": 3, "skill": "farming", "station": "hearth"},
   "bake_pie":      {"inputs": {"flour": 2, "raw_meat": 1}, "outputs": {"meat_pie": 2}, "hours": 2, "skill": "baking", "station": "oven"},
   "boil_broth":    {"inputs": {"bones": 2, "water": 2}, "outputs": {"broth": 3}, "hours": 1, "skill": "cooking", "station": "hearth"},
   "pit_saw":       {"inputs": {"wood": 2}, "outputs": {"plank": 3}, "hours": 2, "skill": "carpentry", "station": "sawpit"},
