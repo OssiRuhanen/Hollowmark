@@ -1153,12 +1153,18 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     }
     // Iven carried home rowers' oaths from the Saltglass rescues and sold 2 at 30 coins (session 1859):
     // no line ever said an oath swears a free oarsman at an inn, so no one swore one in 12 sessions.
+    // The Pact's store held 54 lance's bonds and 2 rowers' oaths, put away by those who bore the
+    // wounded home, and none was sworn in 20 sessions (session 1911): the line named only the pack's.
     if all_skills {
-        for (k, _) in c.inventory.iter().filter(|(_, n)| **n > 0) {
+        let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
+        let mut held: Vec<(&String, bool)> = c.inventory.iter().filter(|(_, n)| **n > 0).map(|(k, _)| (k, false)).collect();
+        held.extend(store.into_iter().flatten().filter(|(k, n)| **n > 0 && c.inventory.get(*k).is_none_or(|m| *m == 0)).map(|(k, _)| (k, true)));
+        for (k, stored) in held {
             let Some((rid, r, d)) = content.recipes.iter().find_map(|(rid, r)| r.inputs.contains_key(k).then_some(()).and(r.creature.as_ref()).and_then(|m| world.creature_kinds.get(m)).map(|d| (rid, r, d))) else { continue };
             if content.recipes.values().any(|o| o.creature.is_none() && o.inputs.contains_key(k)) || content.items.get(k).is_none_or(|i| i.kind != "material") { continue }
             let gathers = d.gathers.as_ref().map_or("any work".into(), |g| g.join(", "));
-            let _ = writeln!(s, "Your {} swears a {} to your people at {} ({rid}: {}): strength {}, carries {}, gathers {gathers}{}.", content.item_name(k), d.name, r.station.as_ref().map_or("any place".into(), |st| { let b = content.building_name(st); format!("{} {b}", if b.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }) }), content.bag_text(&r.inputs), d.strength, d.carry, actions::keep_text(world, content, r.creature.as_deref().unwrap_or_default()));
+            let your = if stored { format!("Your people's store holds {} {}: each", store.and_then(|b| b.get(k)).copied().unwrap_or(0), content.item_name(k)) } else { format!("Your {}", content.item_name(k)) };
+            let _ = writeln!(s, "{your} swears a {} to your people at {} ({rid}: {}): strength {}, carries {}, gathers {gathers}{}.", d.name, r.station.as_ref().map_or("any place".into(), |st| { let b = content.building_name(st); format!("{} {b}", if b.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }) }), content.bag_text(&r.inputs), d.strength, d.carry, actions::keep_text(world, content, r.creature.as_deref().unwrap_or_default()));
         }
     }
     let (gear, odds) = crate::combat::sheet(c, content);
