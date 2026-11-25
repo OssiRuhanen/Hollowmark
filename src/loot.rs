@@ -313,8 +313,13 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     // physicians', pilgrims' and scholars' ships (the last three) never once came (sessions 1726-1750).
     let mut kinds: Vec<_> = content.loot.fleets.iter().collect();
     kinds.shuffle(&mut rng);
+    // One at a time on each way in (the road, a cove, a harbour), not one in the whole valley: the
+    // sea's kinds took nearly every free dawn, and in sessions 1882-1922 the wayfarers' fair came
+    // once, the far lord's marshal (1906) and the fence's galley (1914) never.
+    let way = |road: bool, cove: bool| (road, cove && !road);
     for d in kinds {
-        if !world.fleets.is_empty() || !rng.gen_bool((d.chance * (1 + gates) as f64).clamp(0.0, 1.0)) {
+        let busy = world.fleets.iter().any(|f| way(f.road, coves.contains(&f.place)) == way(d.road, d.cove));
+        if busy || !rng.gen_bool((d.chance * (1 + gates) as f64).clamp(0.0, 1.0)) {
             continue;
         }
         let stands = |p: &String| world.places[p].buildings.iter().any(|b| b.level > 0 && d.seeks.contains(&b.kind));
