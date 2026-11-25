@@ -753,9 +753,12 @@ fn board(world: &mut World, content: &Content, fi: usize, log: &mut Log) -> bool
 }
 
 /// Fleets a pirate reaches before they sail, not yet boarded: where, when, their crew and hold.
+/// One with no ship is reckoned at a skiff's pace (the ship they would sail out in).
 pub fn fleets_due(world: &World, content: &Content, c: &Character) -> Vec<String> {
+    let pace = world.sail_pace(&c.id);
+    let pace = if pace > 1.0 { pace } else { 1.5 };
     world.fleets.iter().filter(|f| !f.boarded && !f.road).filter_map(|f| {
-        let (h, _) = world.route(&c.place, &f.place, &c.id)?;
+        let (h, _) = world.route_at(&c.place, &f.place, &c.id, pace)?;
         (world.tick + h < f.until).then(|| {
             let mut hold = f.hold.clone();
             bag_add(&mut hold, COINS, f.ashore);

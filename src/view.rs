@@ -2720,6 +2720,13 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
             let how = if c.patrol { "You lie in wait for ships: standing" } else { "On patrol with your ship (the patrol field), you would lie in wait: standing" };
             let _ = writeln!(s, "{how} at a harbour you fall on any other people's wagon (not an ally's) that comes in by sea, war or none, and on a fleet lying there, if you beat its guards or sailors; piracy sours your peoples. Ships due: {due}.");
         }
+    } else if !day && !c.hold && (c.professions.iter().any(|p| p == "mariner") || actions::skill_level(c, "seafaring") >= 15) {
+        // No fleet's hold was ever boarded (sessions to 1918): only four folk carried a ship, and
+        // Adanneon, the Brotherhood's mariner, sold every skiff and cog he built for 12-145 coins.
+        let due = crate::loot::fleets_due(world, content, c);
+        if !due.is_empty() {
+            let _ = writeln!(s, "Fleets lying in harbour, their holds there for a pirate who carries a ship and stands there on patrol (the patrol field), if they beat its sailors (a fishing skiff: 12 plank, 2 flax rope, 2 pine pitch, any seafaring); piracy sours your peoples: {}.", due.join("; "));
+        }
     }
     let due = crate::economy::roads_due(world, content, c);
     if c.patrol {
