@@ -272,7 +272,7 @@ pub const RESERVE_DAYS: u32 = 30;
 
 /// The coins a people's minions take a day, all told.
 pub fn coin_keep(world: &World, fid: &str) -> u32 {
-    world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).map(|m| world.upkeep_of(fid, &m.kind).get(COINS).copied().unwrap_or(0)).sum()
+    world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.post == 0).map(|m| world.upkeep_of(fid, &m.kind).get(COINS).copied().unwrap_or(0)).sum()
 }
 
 /// The coins a people's treasury and its minions' masters (and `hirer`) hold toward their keep.
@@ -284,7 +284,7 @@ pub fn keep_purse(world: &World, fid: &str, hirer: &str) -> u32 {
 /// The coins a people must hold to pay out `spend` and keep a month of its minions' coins with one more of `kind`.
 pub fn one_more_needs(world: &World, fid: &str, kind: &str, spend: u32) -> u32 {
     let base = world.creature_kinds.get(kind).and_then(|d| d.upkeep.get(COINS)).copied().unwrap_or(0);
-    let n = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.kind == kind).count() as u32;
+    let n = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.kind == kind && m.post == 0).count() as u32;
     let keep = coin_keep(world, fid) - n * keep_each(base, n) + (n + 1) * keep_each(base, n + 1);
     spend + RESERVE_DAYS * keep
 }
@@ -292,6 +292,32 @@ pub fn one_more_needs(world: &World, fid: &str, kind: &str, spend: u32) -> u32 {
 /// Whether a people could keep a month of its minions' coins with one more of `kind`, `spend` paid out first.
 pub fn keeps_one_more(world: &World, fid: &str, kind: &str, hirer: &str, spend: u32) -> bool {
     keep_purse(world, fid, hirer) >= one_more_needs(world, fid, kind, spend)
+}
+
+/// At dawn each building with a `garrison` musters one more of each kind it lacks at its place, on
+/// no wage; one whose building has fallen or changed hands goes home to its own fields.
+pub fn garrisons(world: &mut World, content: &Content, log: &mut Log) {
+    let tick = world.tick;
+    // One of a kind a place: a full keep may have a second laid beside it (as eight pyramids stood at
+    // the Necropolis), and walls do not muster twice.
+    let mut seen = std::collections::BTreeSet::new();
+    let posts: BTreeMap<u64, (String, String, String, Bag)> = world.places.iter().flat_map(|(pid, p)| p.buildings.iter().map(move |b| (pid, b)))
+        .filter(|(pid, b)| seen.insert(((*pid).clone(), b.kind.clone())))
+        .filter_map(|(pid, b)| { let d = content.buildings.get(&b.kind).filter(|d| !d.garrison.is_empty())?; Some((b.id, (b.faction.clone()?, pid.clone(), d.name.clone(), d.garrison.iter().map(|(k, n)| (k.clone(), n * b.level.max(1))).collect()))) })
+        .collect();
+    world.creatures.retain(|m| m.post == 0 || posts.get(&m.post).is_some_and(|p| m.faction.as_deref() == Some(p.0.as_str())));
+    for (id, (fid, place, name, want)) in posts {
+        for (kind, n) in want {
+            if world.creatures.iter().filter(|m| m.post == id && m.kind == kind).count() as u32 >= n {
+                continue;
+            }
+            let nid = world.new_id();
+            let order = if world.factions[&fid].home == place { Order::Guard } else { Order::Hold { place: place.clone() } };
+            world.creatures.push(Creature { order, post: id, ..Creature::new(nid, &kind, Some(&fid), &place) });
+            let text = format!("A {} takes up its post in the {} of {} at {}, kept by its walls.", world.kind_name(&kind), name, world.factions[&fid].name, world.place_name(&place));
+            log.push_data(tick, "garrison", Some(&place), &[], text, serde_json::json!({"news_for": fid}));
+        }
+    }
 }
 
 /// At dawn hired and sworn minions take their keep from whoever commands them,
@@ -304,7 +330,7 @@ pub fn keeps_one_more(world: &World, fid: &str, kind: &str, hirer: &str, spend: 
 pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
-        let mine: Vec<&Creature> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&fid)).collect();
+        let mine: Vec<&Creature> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&fid) && m.post == 0).collect();
         let coins = coin_keep(world, &fid);
         let purse = keep_purse(world, &fid, "");
         let newest = mine.iter().filter(|m| world.upkeep_of(&fid, &m.kind).contains_key(COINS)).map(|m| m.id).max();
@@ -318,7 +344,7 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
     let costs: BTreeMap<(String, String), Vec<Bag>> = world.creatures.iter().filter_map(|m| m.faction.clone().map(|f| (f, m.kind.clone()))).map(|(f, k)| { let b = world.upkeeps_of(&f, &k); ((f, k), b) }).collect();
     let mut kept: BTreeMap<(String, String, Option<String>), (u32, Bag)> = BTreeMap::new();
     let mut unpaid: BTreeMap<String, (u64, Option<String>, String, Bag)> = BTreeMap::new();
-    for m in world.creatures.clone() {
+    for m in world.creatures.clone().into_iter().filter(|m| m.post == 0) {
         let Some(fid) = m.faction.clone() else { continue };
         let options = costs.get(&(fid.clone(), m.kind.clone())).cloned().unwrap_or_default();
         if options.first().is_none_or(|b| b.is_empty()) {
@@ -466,7 +492,8 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
 pub fn fall(world: &mut World, mid: u64) {
     let Some(i) = world.creatures.iter().position(|m| m.id == mid) else { return };
     let m = world.creatures.remove(i);
-    let remains = world.creature_kinds.get(&m.kind).map(|k| k.remains.clone()).unwrap_or_default();
+    // A garrison's arms are its walls': one free each dawn must not leave a sword each death.
+    let remains = world.creature_kinds.get(&m.kind).filter(|_| m.post == 0).map(|k| k.remains.clone()).unwrap_or_default();
     let ground = &mut world.places.get_mut(&m.place).unwrap().ground;
     for (k, v) in m.carrying.iter().chain(remains.iter()) {
         bag_add(ground, k, *v);

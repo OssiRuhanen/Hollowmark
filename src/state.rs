@@ -2253,12 +2253,15 @@ pub struct Creature {
     /// The people whose wagons a raid of the roads (loot.json `roads`) lies in wait for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preys: Option<String>,
+    /// The building whose garrison it is (`garrison`): kept free and not counted with the hired.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub post: u64,
 }
 
 impl Creature {
     /// A new one, idle and unhurt as creatures start.
     pub fn new(id: u64, kind: &str, faction: Option<&str>, place: &str) -> Creature {
-        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, burning: None, empower: 0, empowered_until: 0, sickened_until: 0, guards: 0, leaves: 0, preys: None }
+        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, burning: None, empower: 0, empowered_until: 0, sickened_until: 0, guards: 0, leaves: 0, preys: None, post: 0 }
     }
 }
 
@@ -3394,7 +3397,7 @@ impl World {
     /// What a minion of a kind takes each dawn: its kind's keep, a fifth more for each other one
     /// of the kind its people keep (`keep_each`).
     pub fn upkeep_of(&self, faction: &str, kind: &str) -> Bag {
-        let n = self.creatures.iter().filter(|m| m.faction.as_deref() == Some(faction) && m.kind == kind).count().max(1) as u32;
+        let n = self.creatures.iter().filter(|m| m.faction.as_deref() == Some(faction) && m.kind == kind && m.post == 0).count().max(1) as u32;
         let x = self.siege_keep(faction);
         self.creature_kinds.get(kind).map_or(Bag::new(), |d| d.upkeep.iter().map(|(k, v)| (k.clone(), keep_each(*v, n) * x)).collect())
     }
@@ -3424,7 +3427,7 @@ impl World {
     }
 
     pub fn minion_count(&self, faction: &str) -> u32 {
-        self.creatures.iter().filter(|c| c.faction.as_deref() == Some(faction)).count() as u32
+        self.creatures.iter().filter(|c| c.faction.as_deref() == Some(faction) && c.post == 0).count() as u32
     }
 
     /// Minions the faction may still raise, counting those being raised now.

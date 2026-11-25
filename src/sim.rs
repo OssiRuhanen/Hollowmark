@@ -479,6 +479,7 @@ impl<'a> Sim<'a> {
         }
         if hour_of(tick) == DAWN_HOUR {
             self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
+            crate::creatures::garrisons(&mut self.world, self.content, &mut self.log);
             crate::creatures::upkeep(&mut self.world, self.content, &mut self.log);
             crate::economy::dawn(&mut self.world, self.content, &mut self.log);
             actions::armoury(&mut self.world, self.content, &mut self.log);

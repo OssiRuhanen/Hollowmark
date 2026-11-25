@@ -46,6 +46,10 @@ repaired:
   docs/walk-2026-11-16.md), and let it need goods another path makes (steel
   from the forge, linen from craft) so deep peoples need each other. A building
   may use any generic field (hides, sight, storage, station, gaol, anchor...).
+  Every path should have openings past its great work, at 20 and 30 as the
+  sea has (the user, Nov 25 2026: only the sea had any past 20 while the Pact
+  stood at forge 27 and the Library at faith 30 with nothing ahead): until each
+  has, a craft wake with no fold worth doing deepens first a path with none.
   An opening never made in 10 sessions while a people stands at its rank is
   fixed (why is it not made?) before more are added to that path.
   **Sinks and finds** (the user, Nov 17 2026: big piles want big sinks; masters

@@ -21629,6 +21629,29 @@ mod tests {
         assert_eq!(w.characters["edda"].coins, 343);
     }
 
+    // Rule (the user, Nov 25 2026): a keep's garrison takes no wage, one fallen is replaced at dawn,
+    // it leaves no arms behind (a free sword a day), and a second keep beside it musters none.
+    #[test]
+    fn a_keeps_garrison_is_free_replaced_at_dawn_and_drops_no_arms() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.creatures.retain(|m| m.faction.as_deref() != Some("ashford"));
+        for id in [995, 996] {
+            w.places.get_mut("ashford").unwrap().buildings.push(Building { id, kind: "keep".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        }
+        w.factions.get_mut("ashford").unwrap().treasury = 0;
+        crate::creatures::garrisons(&mut w, &c, &mut log);
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        crate::creatures::garrisons(&mut w, &c, &mut log);
+        let posted: Vec<u64> = w.creatures.iter().filter(|m| m.post != 0).map(|m| m.id).collect();
+        assert_eq!(posted.len(), 1);
+        let ground = w.places["ashford"].ground.clone();
+        crate::creatures::fall(&mut w, posted[0]);
+        assert_eq!(w.places["ashford"].ground, ground);
+        crate::creatures::garrisons(&mut w, &c, &mut log);
+        assert_eq!(w.creatures.iter().filter(|m| m.post != 0).count(), 1);
+    }
+
     // Bug: Petra could not let her idle sellswords go and paid them every dawn (session 201).
     #[test]
     fn a_hired_sellsword_can_be_dismissed() {

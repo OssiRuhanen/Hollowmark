@@ -854,6 +854,11 @@ pub struct BuildingDef {
     pub defense: i32,
     #[serde(default)]
     pub minion_capacity: u32,
+    /// Troops of a kind it keeps at its place, per level, on no wage: one fallen is replaced each
+    /// dawn (the user, Nov 25 2026: the Citadel's minion room was worth nothing, rooms stood 10-20
+    /// times past the troops kept, while its walls should lodge defenders of their own).
+    #[serde(default)]
+    pub garrison: Bag,
     #[serde(default)]
     pub resource: Option<ResourceDef>,
     /// Buildings that must already stand at the place (a replacing building counts).
