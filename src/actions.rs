@@ -15285,13 +15285,25 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     wards.sort();
     // One dose leaves anyone above half health at 10, so the warning can be heeded: all 19 poison
     // deaths since tick 82000 were one unseen dose of 96-171 against 100 health (session 1017).
+    // One lying senseless retches awake and lives through the dose: Garrick, needled asleep and
+    // beaten senseless, took nightshade for -217 at Ashford and died with no hour to heed the warning
+    // (tick 177887). Whatever one was doing breaks off, so the warning is heeded at once: Mara Quill
+    // went on making candles two hours at 10 health and died of the second dose (tick 176896).
     let health = world.characters[target].health;
-    let harm = if health > 50.0 { harm.min(health as i32 - 10) } else { harm };
-    log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating: someone here slipped poison into it (-{harm} health), and more may follow while they stay: leave this place, or carry {} to turn the next dose.", wards.join(" or ")));
-    log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen: they fall to {} health, too weak to win a fight or to outlast a backstab till they heal.", (health as i32 - harm).max(0)));
+    let lying = senseless(&world.characters[target]);
+    let harm = if health > 50.0 { harm.min(health as i32 - 10) } else if lying { harm.min(health as i32 - 1).max(0) } else { harm };
+    let woke = if lying { format!("{victim} retches and comes to: ") } else { String::new() };
+    log.push(tick, "poison", None, &[target], format!("{woke}{victim} turns pale and sick after eating: someone here slipped poison into it (-{harm} health), and more may follow while they stay: leave this place, or carry {} to turn the next dose.", wards.join(" or ")));
+    let after = (health as i32 - harm).max(0);
+    log.push(tick, "poison", None, &[cid], if lying { format!("{me} slips {what} into {victim}'s mouth as they lie senseless, unseen: they retch awake at {after} health; a second dose, while they stay, kills.") } else { format!("{me} slips {what} into {victim}'s food, unseen: they fall to {after} health, too weak to win a fight or to outlast a backstab till they heal.") });
     hurt(world, content, target, harm as f32, "poison", log);
     if !world.characters[target].alive {
         blood(world, content, target, cid, true, log);
+        return Ok(());
+    }
+    interrupt(world, content, target, log);
+    if let Some(t) = world.characters.get_mut(target) {
+        t.steady = None;
     }
     Ok(())
 }
@@ -17183,7 +17195,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.harm > 0)).filter(|_| eaters) {
         let harm = (content.items[k].harm as f64 * (1.0 + 0.05 * skill_level(c, "poisoning") as f64)).round();
         out.push(Choice {
-            label: format!("slip {} into the food of someone here ({marks}) (unseen: -{harm} health, down to 10 at worst from above half; so weak, they lose a fight or a backstab to you after; each onlooker awake may catch you)", content.item_name(k)),
+            label: format!("slip {} into the food of someone here ({marks}) (unseen: -{harm} health, down to 10 at worst from above half, 1 if senseless; so weak, they lose a fight or a backstab to you after; each onlooker awake may catch you)", content.item_name(k)),
             template: json!({"verb":"poison","target":"","item":k}),
             args: "target (character id), item",
         });
@@ -22035,6 +22047,15 @@ mod tests {
         assert_eq!(w.characters[&victim].health, 10.0);
         slip_poison(&mut w, &c, "edda", &victim, "widows_kiss", &mut log).unwrap();
         assert!(!w.characters[&victim].alive);
+        // Bug: Garrick, beaten senseless at 30 health, died of one dose he could not answer (tick 177887):
+        // one lying senseless wakes at 1 at worst, free to act.
+        let v = w.characters.get_mut(&victim).unwrap();
+        (v.alive, v.health) = (true, 30.0);
+        v.activity = Some(Activity { action: Action::Rest { hours: 4 }, label: crate::combat::SENSELESS_LABEL.into(), started: w.tick, ends: w.tick + 4, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
+        w.characters.get_mut("edda").unwrap().inventory.insert("widows_kiss".into(), 1);
+        slip_poison(&mut w, &c, "edda", &victim, "widows_kiss", &mut log).unwrap();
+        let v = &w.characters[&victim];
+        assert!(v.alive && v.health >= 1.0 && v.activity.is_none());
     }
 
     // Bug: nobody investigated in 20 w1 sessions; the robbed, no sleuths, were never offered it.
