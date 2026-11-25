@@ -4430,10 +4430,19 @@ pub fn next_sowing(world: &World, content: &Content, c: &Character, r: &RecipeDe
     sown_field(world, content, c, r, true).map(|i| world.places[&c.place].resources[i].sown + SOW_GAP)
 }
 
-/// Whether `n` batches' output fits the pack once their inputs are out of it, or the home one crafts at.
+/// Whether `n` batches' output fits the pack once their inputs are out of it, or the home one crafts at,
+/// or one's people's store when crafting at its home.
 fn craft_fits(world: &World, content: &Content, c: &Character, r: &RecipeDef, n: u32) -> bool {
     let used: Bag = r.inputs.iter().map(|(k, v)| (k.clone(), (v * n).min(c.inventory.get(k).copied().unwrap_or(0)))).collect();
-    content.weight(&r.outputs) * n <= content.room(&c.inventory) + content.weight(&used) + home_room(world, content, c).map_or(0, |h| h.1)
+    let fits = content.weight(&r.outputs) * n <= content.room(&c.inventory) + content.weight(&used) + home_room(world, content, c).map_or(0, |h| h.1);
+    fits || r.outputs.values().sum::<u32>() * n <= store_room(world, content, c)
+}
+
+/// Pieces one's people's store can still take, if one stands at its home. Will the Farmer, pack full
+/// of bread and his chest full, failed to bake at Bloodbriar beside its store (session 1904).
+fn store_room(world: &World, content: &Content, c: &Character) -> u32 {
+    let at_store = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+    if at_store { world.stock_capacity(&c.faction, content).saturating_sub(world.stock_held(&c.faction, content)) } else { 0 }
 }
 
 /// One's home standing here and the room left in it. Lord Mordekai, pack full of toll-tokens,
@@ -15656,6 +15665,7 @@ fn complete_work(world: &mut World, content: &Content, cid: &str, act: Activity,
                     let fit = content.cut(content.room(&c.inventory), &made);
                     let rest: Bag = made.iter().map(|(k, v)| (k.clone(), v - fit.get(k).copied().unwrap_or(0))).filter(|(_, v)| *v > 0).collect();
                     let (mut stored, home, all) = (Bag::new(), home_room(world, content, c), content.bag_text(&made));
+                    let (sroom, fid) = (store_room(world, content, c), c.faction.clone());
                     if let Some((id, room)) = home {
                         stored = content.cut(room, &rest);
                         let h = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == id).unwrap();
@@ -15664,8 +15674,17 @@ fn complete_work(world: &mut World, content: &Content, cid: &str, act: Activity,
                             bag_take(&mut made, k, *v);
                         }
                     }
+                    let over: Bag = rest.iter().map(|(k, v)| (k.clone(), v - stored.get(k).copied().unwrap_or(0))).filter(|(_, v)| *v > 0).collect();
+                    let to_store = if over.values().sum::<u32>() <= sroom { over } else { Bag::new() };
+                    for (k, v) in &to_store {
+                        bag_add(&mut world.factions.get_mut(&fid).unwrap().stockpile, k, *v);
+                        bag_take(&mut made, k, *v);
+                    }
                     char_give(world.characters.get_mut(cid).unwrap(), &made);
-                    let home = if stored.is_empty() { String::new() } else { format!("; {} go into their home, the pack being full", content.bag_text(&stored)) };
+                    let mut home = if stored.is_empty() { String::new() } else { format!("; {} go into their home, the pack being full", content.bag_text(&stored)) };
+                    if !to_store.is_empty() {
+                        home += &format!("; {} go into their people's store, the pack being full", content.bag_text(&to_store));
+                    }
                     let beside = if act.crew { " beside others at the same work" } else { "" };
                     log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {all}{home}{beside}."));
                 }
@@ -24684,6 +24703,14 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(home_of(&w, &c, "edda").unwrap().1.stash["ashlar"], 1);
         assert!(!w.characters["edda"].inventory.contains_key("ashlar"));
+        // Session 1904: with no home of one's own, Will failed to bake beside Bloodbriar's store; it goes there.
+        w.places.get_mut(&home).unwrap().buildings.retain(|b| b.id != 995);
+        bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "stone", 10);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "dress_ashlar".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.factions["ashford"].stockpile["ashlar"], 1);
     }
 
     #[test]

@@ -1139,13 +1139,27 @@
     "id": "bare_awake",
     "born": 1889,
     "note": "A cut (session 1889, day median 14,306 chars, near the gate's 15,000): everyone awake 14h or more reads 'Awake 17h: past 18h you will work slower. Sleep mends it; at 72h you drop asleep wherever you are.', the last clause the same for all, while 86 sleeps were chosen in the session and the night's rules tell the 72h fall. bare_purse and named_wares ended even. Do folk sleep and work as well without the 72h clause?",
-    "replace": [["; at 72h you drop asleep wherever you are", ""]]
+    "replace": [["; at 72h you drop asleep wherever you are", ""]],
+    "ended": "even: failed 6.9% vs plain 7.3%, idle 12.5% vs 12.5%, deeds 46.6% vs 45.3%, with others 31.6% vs 31.1% (all within 2), no shorter (+0%), 3,144 decisions (session 1904)"
   },
   {
     "id": "pack_room",
     "born": 1889,
     "note": "Free (session 1889): 3 of 41 failures were a full pack (Bob 118 of 100 crafting, Second-hand Mikey 100 of 100 crafting, Ilyra 100 of 100 taking a plank with 38 wood and 36 sea salt on her back), each an hour lost, while the day shows one's weight beside what one carries. named_wares (sellers hold only what their option names) ended even. Does a day told that a full pack stops making and taking store or sell first, and fail less?",
-    "system": "A pack at its weight limit stops crafting, gathering and taking: store, sell or give what your next deeds do not use before you begin them."
+    "system": "A pack at its weight limit stops crafting, gathering and taking: store, sell or give what your next deeds do not use before you begin them.",
+    "ended": "even: failed 7.9% vs plain 7.3%, idle 13.0% vs 12.5%, deeds 44.9% vs 45.3%, with others 31.7% vs 31.1% (all within 2), no shorter (+0%), 3,211 decisions (session 1904); full packs still failed 6 crafts this session, and the engine now crafts the overflow into the store at home"
+  },
+  {
+    "id": "quiet_masks",
+    "born": 1904,
+    "note": "A cut (session 1904, day median 15,976 chars, past the gate's 15,000): 'set out now' was the longest option (1,121 chars a prompt), each masked target repeating 'seen, the masks come off, you take nothing and are known as thieves a week, held where a gaol stands' and every target 'your minions stay on guard at home', while 2 raids were made in the session. bare_awake (the 72h clause) and pack_room ended even. Do folk raid as often when told less of what follows a failed one?",
+    "replace": [["seen, the masks come off, you take nothing and are known as thieves a week, held where a gaol stands", "seen, you take nothing and are known as thieves a week"], ["; your minions stay on guard at home", ""]]
+  },
+  {
+    "id": "aim_new_treasure",
+    "born": 1904,
+    "note": "Free (session 1904): 9 of 84 failures were folk of the Pact and the League taking a builder's treatise out of their store and putting it back (Velori, Nick, Archeon, Jack), or giving one already stored (Father Cain, 4 times), toward the Pact's aim of 'one more treasure or relic', which counts only what comes new into the store; the day names the aim but never how it fills. Does a day told so make, find or buy treasures, and stop moving the stored ones?",
+    "system": "A people's aim of one more treasure or relic fills only with one new to its store (made, found, won or bought); taking a stored one out and back counts nothing."
   },
   {
     "id": "owed_here",
