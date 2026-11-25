@@ -2451,7 +2451,7 @@ pub fn weapons<'a>(c: &Character, content: &'a Content) -> [Option<&'a str>; 2] 
     [false, true].map(|far| {
         c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
             .filter(|(_, i)| i.kind == "weapon" && i.power > 0 && i.ranged == far && serves(i, c))
-            .max_by_key(|(_, i)| (skill_level(c, &i.arm), i.power)).map(|(id, _)| id.as_str())
+            .max_by_key(|(_, i)| (skill_level(c, &i.arm), i.power, i.value)).map(|(id, _)| id.as_str())
     })
 }
 
@@ -2534,8 +2534,8 @@ pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
                 .filter(|(_, n)| **n > 0)
                 .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
                 .filter(|(_, i)| i.kind == *kind && i.power > 0 && fits(i) && serves(i, c))
+                .max_by_key(|(_, i)| (i.power, i.value))
                 .map(|(id, i)| (id.as_str(), i.power))
-                .max_by_key(|g| g.1)
         })
         .collect();
     [arms, rest].concat()

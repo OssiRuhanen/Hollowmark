@@ -206,5 +206,17 @@ Vanhat masterwork-tierit jäävät vain kestotavaroille, joilla ei ole affix-poo
 Uniqueihin lisättiin kolme käsityö- ja kauppapolun esinettä (Hand of the Hearth, Golden Reed,
 Wanderer's Wain) ja yksi varkaan (Quiet Eye); niiden lahjat ovat vielä vain nimiä.
 
+Tila 26.11.: kohta 3 tehty ruutukentän kanssa (commitit `Fights on a field of squares` ja tämä).
+Taistelu on nyt ruudukolla ja maastolla (src/field.rs). Combat lukee aseen `Arm.mods`:n ja
+puettujen `Fighter.mods`:n: elementit ja resistit, holy, poison ja bleed kolmen kierroksen
+vaurioina, slay_*, crit_pct, double, hp, regen, thorns, deflect ja evade; hit, dmg ja crit
+menevät aseen lukuihin. Uniquejen lahjoista toimivat ignite, no_flight, freeze_on_hit,
+block_once ja double_open. Olennoilla on `mods` content/creatures.json:ssa (drakit ja wyrmit
+tulta, wightit ja Rime-Jarl kylmää, basiliski ja ruttolaiset myrkkyä, noita ja varikset
+salamaa, peikot regen). Kalibrointi: voittotodennäköisyydet ihmisten kesken ennallaan,
+tasaväkinen taistelu 6–9 kierrosta (hp:tä ei tarvinnut vielä nostaa), peikko ja forge-wight
+hieman vaikeampia. Auki: `stealth`- ja `heal_h`-modit, lahjat raise_fallen, teach, draw_crowd,
+no_toll ja unseen, gear():n kunnon pisteytys (nyt tasatilanteessa arvokkaampi), saaliit (kohta 5).
+
 Kohdat 1–2 ja 4 ovat matalan riskin töitä ja onnistuvat agenteilla. Kohta 3 on suunnittelun ydin,
 ja se kannattaa tehdä yhdessä replay auki.

@@ -127,7 +127,11 @@ const fightStart = (fs, blows) => fs.map((f, i) => f.hp0 ?? Math.min(f.max, f.hp
 function fightAt(d, steps, at) {
   const fs = d.fighters, hp = fightStart(fs, d.blows), out = fs.map(() => ""), pos = fight.ground.pos.map((p) => [...p]);
   for (const s of steps.slice(0, at)) {
-    if (s.blow) { const t = s.blow[2]; hp[t] = Math.max(0, hp[t] - s.blow[4]); if (hp[t] <= 0) out[t] = "down"; }
+    if (s.blow) {
+      const [, a, t, , harm, , thorns] = s.blow;
+      hp[t] = Math.max(0, hp[t] - harm); if (hp[t] <= 0) out[t] = "down";
+      if (thorns) { hp[a] = Math.max(0, hp[a] - thorns); if (hp[a] <= 0) out[a] = "down"; }
+    }
     if (s.move?.[2].length) pos[s.move[1]] = [...s.move[2].at(-1)];
     const then = s.mark?.[3];
     if (then) {
@@ -142,13 +146,14 @@ function fightAt(d, steps, at) {
 }
 
 function blowLine(fs, b, hp) {
-  const [r, s, t, roll, harm, free] = b, A = esc(fs[s].name), T = esc(fs[t].name);
+  const [r, s, t, roll, harm, free, thorns] = b, A = esc(fs[s].name), T = esc(fs[t].name);
   const d20 = `<span class="muted">d20 ${roll}${fs[s].hit ? ` ${fs[s].hit > 0 ? "+" : "−"}${Math.abs(fs[s].hit)}` : ""}</span>`;
   const when = r === 0 ? "From hiding" : `Round ${r}`;
   const how = free ? ` as ${T} breaks away` : "";
   if (!harm) return `<b>${when}</b> · ${A} swings at ${T}${how} ${d20}, and misses`;
   const telling = roll === 20 ? " — a telling blow!" : "";
-  return `<b>${when}</b> · ${A} strikes ${T}${how} ${d20}${telling} <span class="harm">−${harm}</span>${hp <= 0 ? ` · <b>${T} falls</b>` : ""}`;
+  const thorn = thorns ? ` · ${T}'s thorns bite ${A} <span class="harm">−${thorns}</span>` : "";
+  return `<b>${when}</b> · ${A} strikes ${T}${how} ${d20}${telling} <span class="harm">−${harm}</span>${hp <= 0 ? ` · <b>${T} falls</b>` : ""}${thorn}`;
 }
 
 // A fighter's colour and face: a person's people and portrait, a creature's owners, else grey.

@@ -2046,6 +2046,10 @@ impl CaravanDef {
 pub struct WildDef {
     pub name: String,
     pub strength: i32,
+    /// Powers its blows and hide have, as rolled gear's (combat::Fighter.mods): an ember drake's
+    /// fire, a barrow wight's cold, a wyrm's resists. What makes a resist worth wearing.
+    #[serde(default)]
+    pub mods: BTreeMap<String, i32>,
     /// Attacks people nearby; otherwise shy game.
     #[serde(default)]
     pub aggressive: bool,

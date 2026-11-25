@@ -91,6 +91,22 @@ pub struct Fighter {
     pub stance: String,
     /// Squares one moves in a round (5; armour too heavy for one's might slows).
     pub speed: u32,
+    /// The main weapon's rolled powers (Arm.mods).
+    pub weapon: Mods,
+    /// Powers of rolled gear worn (armour, shield, ward) or a creature's own: resists, health,
+    /// thorns, evade... (content/affixes.json); the weapon's go with its Arm.
+    pub mods: Mods,
+    /// What harms one each round as it begins: (bleed, poison or fire, harm, rounds left).
+    pub dots: Vec<(&'static str, i32, u32)>,
+    /// Numbed by a frost-hearted foe (-2 to hit), and whether one's shield has turned its one blow.
+    pub numbed: bool,
+    pub blocked: bool,
+}
+
+pub type Mods = std::collections::BTreeMap<String, i32>;
+
+fn mod_of(m: &Mods, k: &str) -> i32 {
+    m.get(k).copied().unwrap_or(0)
 }
 
 /// A weapon in hand, as it strikes.
@@ -103,6 +119,9 @@ pub struct Arm {
     pub pierce: i32,
     pub hews: bool,
     pub ranged: bool,
+    /// The weapon's rolled powers that bite as it lands: fire, cold, lightning, holy, poison,
+    /// bleed, slaying, telling-blow harm, a second blow.
+    pub mods: Mods,
 }
 
 impl Fighter {
@@ -111,7 +130,7 @@ impl Fighter {
     fn blow(&self, opening: bool, reached: bool) -> Arm {
         match &self.other {
             Some(o) if (opening && o.ranged && !self.ranged) || (reached && self.ranged && !o.ranged) => o.clone(),
-            _ => Arm { hit: self.hit, dice: self.dice, bonus: self.bonus, crit: self.crit, pierce: self.pierce, hews: self.hews, ranged: self.ranged },
+            _ => Arm { hit: self.hit, dice: self.dice, bonus: self.bonus, crit: self.crit, pierce: self.pierce, hews: self.hews, ranged: self.ranged, mods: self.weapon.clone() },
         }
     }
 
@@ -157,14 +176,16 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         // w1's fighters at levels 50-77 struck for 37 and fights ended in 2 rounds (Nov 2026).
         let root = (lvl as f32).sqrt();
         let style = d.map(|d| content.style(&d.arm)).unwrap_or_default();
+        let m = d.map(|d| d.mods.clone()).unwrap_or_default();
         Arm {
-            hit: (root - 1.0).round() as i32 + style.aim + sh + heart - tired - burden * if ranged { 3 } else { 2 },
+            hit: (root - 1.0).round() as i32 + style.aim + sh + heart - tired - burden * if ranged { 3 } else { 2 } + mod_of(&m, "hit"),
             dice: d.map_or((1, 8), |d| spread(dice(d.power as u32), style.dice)),
-            crit: style.crit,
-            bonus: (1.5 * root - 1.0).round().max(0.0) as i32 + ammo + heart,
+            crit: style.crit + mod_of(&m, "crit") as u32,
+            bonus: (1.5 * root - 1.0).round().max(0.0) as i32 + ammo + heart + mod_of(&m, "dmg"),
             pierce: d.map_or(0, |d| d.pierce),
             hews: d.is_some_and(|d| d.hews),
             ranged,
+            mods: m,
         }
     };
     let (main, other) = actions::wielded(c, content);
@@ -180,12 +201,19 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
     let piercable = if worn.is_some_and(|(id, _)| content.items[*id].tight) { 0 } else { armor };
     // Hardened by heavy work and arms, one takes more blows: health stays 0-100 outside a fight.
     let tough = toughness(c, content);
+    let mut worn = Mods::new();
+    for (k, _) in gear.iter().filter(|(k, _)| ["armor", "shield", "ward"].contains(&content.items[*k].kind.as_str())) {
+        for (s, v) in &content.items[*k].mods {
+            *worn.entry(s.clone()).or_insert(0) += v;
+        }
+    }
+    let more = mod_of(&worn, "hp") as f32;
     Fighter {
         id: c.id.clone(),
         name: c.name.clone(),
         side,
-        hp: c.health * tough,
-        max: 100.0 * tough,
+        hp: c.health * tough + more,
+        max: 100.0 * tough + more,
         hit: m.hit,
         ac: 10 + armor + shield + of("ward") / 2 + held.map_or(0, |d| d.parry) + sa + c.guarded.map_or(0, |g| g.1),
         dice: m.dice,
@@ -221,6 +249,11 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         gear: main.into_iter().chain(other).chain(gear.iter().map(|g| g.0).filter(|k| ["armor", "shield", "ward"].contains(&content.items[*k].kind.as_str()))).map(|k| content.item_name(k).to_string()).collect(),
         stance: if ["bold", "careful"].contains(&stance) { stance.into() } else { String::new() },
         speed: 5u32.saturating_sub(burden as u32).max(3),
+        weapon: m.mods.clone(),
+        mods: worn,
+        dots: vec![],
+        numbed: false,
+        blocked: false,
     }
 }
 
@@ -351,6 +384,11 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         gear: vec![],
         stance: String::new(),
         speed: if undead { 4 } else if beast { 6 } else { 5 },
+        weapon: Mods::new(),
+        mods: content.wild.get(&m.kind).map(|d| d.mods.clone()).unwrap_or_default(),
+        dots: vec![],
+        numbed: false,
+        blocked: false,
     }
 }
 
@@ -500,6 +538,10 @@ impl Fight {
                 self.bolas(rng);
             }
             self.place_all();
+            self.tend(rng);
+            if self.over() {
+                return None;
+            }
             self.reacted = vec![false; self.fighters.len()];
             let mut order = [self.standing(0), self.standing(1)].concat();
             order.shuffle(rng);
@@ -525,12 +567,12 @@ impl Fight {
         };
         let within = |s: &Self, r: i32| -> Vec<usize> { foes.iter().copied().filter(|t| dist(s.pos[i], s.pos[*t]) <= r).collect() };
         if let (Some(arm), Some(t)) = (&near, pick(self, &within(self, reach))) {
-            return self.strike(i, t, arm.clone(), false, rng);
+            return self.attack(i, t, arm.clone(), rng);
         }
         if let Some(arm) = &far {
             // A bow loosed at one at one's side goes wide (-4); one with no blade has no better.
             if let Some(t) = pick(self, &foes) {
-                return self.strike(i, t, arm.clone(), false, rng);
+                return self.attack(i, t, arm.clone(), rng);
             }
         }
         let Some(t) = pick(self, &foes) else { return };
@@ -550,7 +592,7 @@ impl Fight {
             return;
         }
         if let Some(arm) = near.filter(|_| dist(self.pos[i], self.pos[t]) <= reach) {
-            self.strike(i, t, arm, false, rng);
+            self.attack(i, t, arm, rng);
         }
     }
 
@@ -602,16 +644,56 @@ impl Fight {
         let bites = if f.hallowed && d.undead || f.baned && d.beast || f.steeled && d.troll { HALLOW } else { 0 };
         // A bolt goes through armor, an axe through a shield.
         let guard = d.ac + warded + 2 * cover as i32 - a.pierce.min(d.armor) - if a.hews { d.shield } else { 0 };
-        let hit = a.hit + 2 * flank as i32 - 4 * pressed as i32;
+        let hit = a.hit + 2 * flank as i32 - 4 * pressed as i32 - 2 * f.numbed as i32;
         let telling = roll + a.crit as i32 >= 20;
-        let dmg = if telling || (roll > 1 && roll + hit >= guard) {
+        // Powers of the striker's weapon (and a creature's own), and of the foe's worn gear.
+        let get = |k: &str| mod_of(&a.mods, k) + mod_of(&f.mods, k);
+        let def = |k: &str| mod_of(&d.mods, k);
+        let resist = |k: &str| 100 - (def(&format!("resist_{k}")) + def("resist_all")).clamp(0, 90);
+        let landed = (telling || (roll > 1 && roll + hit >= guard)) && !(def("evade") > 0 && rng.gen_range(0..100) < def("evade"));
+        let turned = landed && def("gift_block_once") > 0 && !d.blocked;
+        let mut dmg = 0;
+        let mut dots: Vec<(&'static str, i32, u32)> = vec![];
+        let (mut thorns, mut numbs) = (0, false);
+        if landed && !turned {
             let n = a.dice.0 * if telling { 2 } else { 1 };
-            ((0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus + bites).max(1)
-        } else {
-            0
-        };
+            let blow = (0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus + bites - def("deflect");
+            let slay = get("slay_beast") * d.beast as i32 + get("slay_undead") * d.undead as i32 + get("slay_man") * d.person as i32;
+            let mut harm = blow.max(0) * (100 + slay + if telling { get("crit_pct") } else { 0 }) / 100;
+            for k in ["fire", "cold", "lightning"] {
+                if get(k) > 0 {
+                    harm += rng.gen_range(1..=get(k)) * resist(k) / 100;
+                }
+            }
+            if d.undead && get("holy") > 0 {
+                harm += rng.gen_range(1..=get("holy"));
+            }
+            dmg = harm.max(1);
+            if get("bleed") > 0 {
+                dots.push(("bleed", get("bleed"), 3));
+            }
+            if get("poison") > 0 {
+                dots.push(("poison", get("poison"), 3));
+            }
+            if telling && get("gift_ignite") > 0 {
+                dots.push(("fire", 4, 3));
+            }
+            if !a.ranged {
+                thorns = if def("thorns") > 0 { rng.gen_range(1..=def("thorns")) } else { 0 };
+                numbs = def("gift_freeze_on_hit") > 0;
+            }
+        }
         let dmg = dmg + self.venom(i, t, dmg, rng);
+        if turned {
+            self.fighters[t].blocked = true;
+            let text = format!("{}'s shield turns {}'s blow wholly", self.fighters[t].name, self.fighters[i].name);
+            self.mark(t, text);
+        }
+        if numbs {
+            self.fighters[i].numbed = true;
+        }
         let d = &mut self.fighters[t];
+        d.dots.extend(dots);
         let dealt = (dmg as f32).min(d.hp);
         d.hp = (d.hp - dmg as f32).max(0.0);
         if d.hp <= 0.0 {
@@ -619,11 +701,65 @@ impl Fight {
         }
         let a = &mut self.fighters[i];
         a.hp = (a.hp + dealt * a.drain).min(a.max);
+        if thorns > 0 {
+            a.hp = (a.hp - thorns as f32).max(0.0);
+            if a.hp <= 0.0 {
+                a.out = Out::Down;
+            }
+        }
         let mut b = json!([self.round, i, t, roll, dmg]);
-        if free {
-            b.as_array_mut().unwrap().push(json!(1));
+        if free || thorns > 0 {
+            b.as_array_mut().unwrap().push(json!(free as u8));
+        }
+        if thorns > 0 {
+            b.as_array_mut().unwrap().push(json!(thorns));
         }
         self.blows.push(b);
+    }
+
+    /// A blow struck on one's turn: a swift weapon strikes again now and then (`double` in a
+    /// hundred), a weapon gifted so twice in the opening round.
+    fn attack(&mut self, i: usize, t: usize, a: Arm, rng: &mut impl Rng) {
+        let again = mod_of(&a.mods, "double") + if self.round == 1 && mod_of(&a.mods, "gift_double_open") > 0 { 100 } else { 0 };
+        self.strike(i, t, a.clone(), false, rng);
+        if again > 0 && rng.gen_range(0..100) < again && self.fighters[t].out == Out::Standing && self.fighters[i].out == Out::Standing {
+            self.strike(i, t, a, false, rng);
+        }
+    }
+
+    /// As a round begins: bleeding, poison and fire bite (poison and fire as one resists them),
+    /// and gear that heals in a fight heals; each shown in the replay.
+    fn tend(&mut self, rng: &mut impl Rng) {
+        for i in 0..self.fighters.len() {
+            if self.fighters[i].out != Out::Standing {
+                continue;
+            }
+            let f = &mut self.fighters[i];
+            let (mut harm, mut how) = (0, vec![]);
+            for (k, v, _) in &f.dots {
+                let r = if *k == "bleed" { 0 } else { (mod_of(&f.mods, &format!("resist_{k}")) + mod_of(&f.mods, "resist_all")).clamp(0, 90) };
+                harm += rng.gen_range(1..=*v) * (100 - r) / 100;
+                how.push(match *k { "bleed" => "bleeds", "poison" => "is sick with poison", _ => "burns" });
+            }
+            f.dots.iter_mut().for_each(|d| d.2 -= 1);
+            f.dots.retain(|d| d.2 > 0);
+            how.dedup();
+            let name = f.name.clone();
+            if harm > 0 {
+                f.hp = (f.hp - harm as f32).max(0.0);
+                if f.hp <= 0.0 {
+                    f.out = Out::Down;
+                }
+                self.mark_then(i, format!("{name} {} (−{harm})", how.join(" and ")), json!({"harm": harm}));
+                continue;
+            }
+            let f = &mut self.fighters[i];
+            let heal = mod_of(&f.mods, "regen").min((f.max - f.hp) as i32);
+            if heal > 0 && self.round > 1 {
+                f.hp += heal as f32;
+                self.mark_then(i, format!("{name}'s wounds close (+{heal})"), json!({"heal": heal}));
+            }
+        }
     }
 
     /// Bolas thrown as the fight opens, each at the standing foe likeliest to run: one struck
@@ -706,6 +842,10 @@ impl Fight {
         d.hp = (d.hp - dmg as f32).max(0.0);
         if d.hp <= 0.0 {
             d.out = Out::Down;
+        }
+        // The Widow's Kiss: one struck from hiding by it cannot get away.
+        if lands && mod_of(&a.weapon, "gift_no_flight") > 0 {
+            d.flee = 0.0;
         }
         self.blows.push(json!([0, i, t, roll, dmg]));
         self.fighters[i].dice = held;
@@ -1218,7 +1358,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, crit: 0, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, stands: false, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false, gear: vec![], stance: String::new(), speed: 5 }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, crit: 0, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, stands: false, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false, gear: vec![], stance: String::new(), speed: 5, weapon: Mods::new(), mods: Mods::new(), dots: vec![], numbed: false, blocked: false }
     }
 
     #[test]
@@ -1524,6 +1664,38 @@ mod tests {
             kept[(v.coins == 250) as usize] += 1;
         }
         assert!(kept[0] > 0 && kept[1] > kept[0], "{kept:?}");
+    }
+
+    // Rule: rolled gear's powers reach the fight (they live in ItemDef.mods, which nothing else
+    // reads): worn armour's health and fire resist, the weapon's fire; a drake's fire is halved
+    // and more by a flamewarding coat (the user, Nov 25 2026: items and combat together).
+    #[test]
+    fn rolled_gear_and_creature_fire_reach_the_fight() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut c = world.characters.values().next().unwrap().clone();
+        let mods = |kv: &[(&str, i32)]| kv.iter().map(|(k, v)| (k.to_string(), *v)).collect::<Mods>();
+        let mut works = world.works.clone();
+        works.insert("mail@901".into(), crate::content::Work { item: "mail".into(), maker: "x".into(), rarity: 1, name: "warded mail".into(), mods: mods(&[("resist_fire", 50), ("hp", 20)]), ..Default::default() });
+        works.insert("sword@902".into(), crate::content::Work { item: "sword".into(), maker: "x".into(), rarity: 1, name: "fiery sword".into(), mods: mods(&[("fire", 8)]), ..Default::default() });
+        crate::content::know_works(&works);
+        c.inventory = Bag::from([("mail@901".to_string(), 1), ("sword@902".to_string(), 1)]);
+        c.health = 100.0;
+        let f = person(&c, &content, 0, "steady", "");
+        let plain = { c.inventory = Bag::from([("mail".to_string(), 1), ("sword".to_string(), 1)]); person(&c, &content, 0, "steady", "") };
+        assert_eq!((f.max - plain.max, mod_of(&f.mods, "resist_fire"), mod_of(&f.weapon, "fire")), (20.0, 50, 8));
+        let drake = || Fighter { mods: mods(&[("fire", 20)]), ..fighter(1, 100.0, 30, 10, (1, 1), 0) };
+        let harm = |me: &Fighter| {
+            let mut rng = rand::rngs::StdRng::seed_from_u64(4);
+            (0..400).map(|_| {
+                let mut x = Fight::new(vec![Fighter { hp: 1000.0, max: 1000.0, ..me.clone() }, drake()]);
+                x.strike(1, 0, x.fighters[1].blow(false, false), false, &mut rng);
+                1000.0 - x.fighters[0].hp
+            }).sum::<f32>()
+        };
+        let (bare, warded) = (harm(&Fighter { mods: Mods::new(), ..f.clone() }), harm(&f));
+        assert!(warded < bare * 0.7, "warded {warded} vs bare {bare}");
     }
 
     // Rule: a weaker fighter keeps a real chance (the old single roll gave none past a gap of 20),
