@@ -4647,7 +4647,7 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         let ours = w.from == fid;
         let g = groups.entry((ours, w.until > 0, if ours { &w.against } else { &w.from })).or_default();
         g.0.push(world.true_name(&w.thief));
-        g.1 += w.coins - w.taken;
+        g.1 += if w.until > 0 { w.by_force().saturating_sub(w.taken) } else { w.coins };
         g.2 = g.2.max(if w.until > 0 { w.until } else { actions::claim_due(w.tick) });
     }
     let mut wrongs = String::new();
@@ -4656,7 +4656,7 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         wrongs += &match (ours, grieved) {
             (true, false) => format!(" Your claim: {} owe {coins} coins for the thefts of {t} (their council answers on Day {day}).", name(other)),
             (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none (a war on them has cause too).", name(other)),
-            (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they hold a grievance (their folk may raid your store for it, war or none).", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }),
+            (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they may take up to {} by force (their folk may raid your store for it, war or none).", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }, coins + coins / 2),
             (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none.", name(other)),
         };
     }

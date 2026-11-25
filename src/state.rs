@@ -1316,7 +1316,7 @@ impl Clue {
 /// claim their council answers by paying `coins` or giving the thief up; refused or left
 /// unanswered at its next meeting, a grievance (`until` set): a cause of war, the thief known to all as one,
 /// and the robbed people's folk may raid the thief's people's store for it, war or none, till
-/// `taken` reaches `coins` (the Brotherhood refused 1,355, 6,750 and 1,323, sessions 1855-1859). Ashford
+/// `taken` reaches `by_force()` (the Brotherhood refused 1,355, 6,750 and 1,323, sessions 1855-1859). Ashford
 /// named Ted, Mikey, Jaquki, Velora and Bennet for 80,815 coins stolen, and nothing followed
 /// (sessions 1648-1649).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1330,6 +1330,14 @@ pub struct Wrong {
     pub until: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub taken: u32,
+}
+
+impl Wrong {
+    /// What a grievance lets the robbed take by force: the claim and half again for the raid's
+    /// costs, so refusing costs more than paying (sessions 1880-1892: some 45 claims refused, 4 paid).
+    pub fn by_force(&self) -> u32 {
+        self.coins + self.coins / 2
+    }
 }
 
 /// Goods moved between pack and stockpile lately: when, which way (true: in), how many, and

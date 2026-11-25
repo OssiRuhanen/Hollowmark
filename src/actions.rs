@@ -1056,7 +1056,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
             } else {
                 let before = world.characters.get(thief).and_then(|c| world.factions.get(&c.faction)).and_then(|f| f.thief_debts.get(thief)).filter(|d| d.claims > 0)
                     .map_or(String::new(), |d| format!("; we paid {} for {t}'s thefts already in {} claims", d.cost, d.claims));
-                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury, which {t} then owes it back, paid from their coins{before} (refused or left unanswered, they hold a grievance: their folk may raid our store for it, war or none, and {t} known to all as a thief)")
+                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury, which {t} then owes it back, paid from their coins{before} (refused or left unanswered, they may take up to {} by force: their folk may raid our store for it, war or none, and {t} known to all as a thief)", coins + coins / 2)
             }
         }
         Motion::Wergild { from, killer: by, victim, coins } => format!("pay {} the wergild for {}, whom {} of ours slew: {coins} coins from the treasury, and the blood ends (unpaid, their kin may raid our store for it, war or none)", people_name(world, from), world.char_name(victim), world.char_name(by)),
@@ -1769,7 +1769,7 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
         let due = day_of(claim_due(world.wrongs.iter().find(|w| w.from == from && w.thief == thief && w.until == 0).map_or(tick, |w| w.tick)));
         let (t, us, them) = (world.true_name(&thief), people_name(world, &from).to_string(), people_name(world, &against).to_string());
         let or = if gaol { format!(" or give {t} up to their gaol") } else { String::new() };
-        log.push_data(tick, "claim", None, &[&solver, &thief], format!("{us} lay a claim before {}: {t} stole {what} from them. Pay them {total} coins back{or}; refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, and {t} known to all as a thief.", council_of(&them)), json!({"news_for": against}));
+        log.push_data(tick, "claim", None, &[&solver, &thief], format!("{us} lay a claim before {}: {t} stole {what} from them. Pay them {total} coins now{or}, or they may take up to {} by force: refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, and {t} known to all as a thief.", council_of(&them), total + total / 2), json!({"news_for": against}));
         log.push_data(tick, "claim", None, &[&solver], format!("{} lays your people's claim before {} for {t}'s theft of {what}: {total} coins back{or}, answered at their council of Day {due}.", world.true_name(&solver), council_of(&them)), json!({"news_for": from}));
     }
 }
@@ -1829,7 +1829,7 @@ fn grieve(world: &mut World, i: usize, how: &str, log: &mut Log) {
     }
     world.relate(&w.from, &w.against, -10);
     let (us, them, t) = (people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string(), world.true_name(&w.thief));
-    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for it, war or none, and all will know {t} as a thief for a week.", w.coins, day_of(w.until)), json!({"grievance": w.from, "answer": how}));
+    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for up to {} coins' worth, war or none, and all will know {t} as a thief for a week.", w.coins, day_of(w.until), w.by_force()), json!({"grievance": w.from, "answer": how}));
 }
 
 /// Goods priced in a pack, sold as from a stall to anyone where its owner stands awake.
@@ -12092,7 +12092,7 @@ pub fn feud(world: &World, me: &Character, fid: &str) -> Option<Feud> {
     let of = |id: &str| world.characters.get(id).map(|o| o.faction.as_str());
     (!me.faction.is_empty() && me.faction != fid).then_some(())?;
     let blood = me.grudges.iter().find(|g| !g.unknown && g.taken < BLOOD_PRICE && of(&g.against) == Some(fid) && of(&g.victim) == Some(&me.faction)).cloned().map(Feud::Blood);
-    blood.or_else(|| world.wrongs.iter().find(|w| w.until > world.tick && w.from == me.faction && w.against == fid && w.taken < w.coins).cloned().map(Feud::Claim))
+    blood.or_else(|| world.wrongs.iter().find(|w| w.until > world.tick && w.from == me.faction && w.against == fid && w.taken < w.by_force()).cloned().map(Feud::Claim))
 }
 
 /// What opens another people's store to one's raids with no war: blood unpaid, or a claim refused.
@@ -12107,7 +12107,7 @@ impl Feud {
     pub fn left(&self) -> u32 {
         match self {
             Feud::Blood(g) => BLOOD_PRICE.saturating_sub(g.taken),
-            Feud::Claim(w) => w.coins.saturating_sub(w.taken),
+            Feud::Claim(w) => w.by_force().saturating_sub(w.taken),
         }
     }
     /// What it is taken for: "the wergild for Bob", "the claim for Alban's thefts".
@@ -12137,7 +12137,7 @@ fn feud_cap(world: &mut World, content: &Content, fid: &str, g: &Feud, goods: &m
     left -= *share * n;
     let mut keep = Bag::new();
     for (k, v) in std::mem::take(goods) {
-        let each = if k == COINS { 1 } else { content.items.get(&k).map_or(0, |d| d.value).max(1) };
+        let each = theft_worth(content, &Bag::from([(k.clone(), 1)])).max(1);
         let t = v.min(left / each);
         left -= t * each;
         if t > 0 {
@@ -12172,16 +12172,18 @@ fn feud_taken(world: &mut World, g: &Feud, us: &str, fid: &str, worth: u32, log:
     }
 }
 
-/// A raid under a grievance took `worth` of the claim; the whole taken, the claim is settled.
+/// A raid under a grievance took `worth` of the claim, booked to that very claim (two on one thief
+/// once read "580 of the 25 claimed"); the whole taken, the claim is settled. It is the law, not a
+/// theft: the raid leaves no trail to investigate (each distraint bred a counter-claim, 1880-1892).
 fn distrained(world: &mut World, w: &crate::state::Wrong, worth: u32, log: &mut Log) {
-    let Some(i) = world.wrongs.iter().position(|x| x.from == w.from && x.against == w.against && x.thief == w.thief && x.until > 0) else { return };
-    world.wrongs[i].taken = (world.wrongs[i].taken + worth).min(w.coins);
+    let Some(i) = world.wrongs.iter().position(|x| x.from == w.from && x.against == w.against && x.thief == w.thief && x.tick == w.tick && x.until > 0) else { return };
+    world.wrongs[i].taken = (world.wrongs[i].taken + worth).min(world.wrongs[i].by_force());
     let x = world.wrongs[i].clone();
     let (ours, them, t) = (people_name(world, &x.from).to_string(), people_name(world, &x.against).to_string(), world.true_name(&x.thief));
-    log.push_data(world.tick, "distraint", None, &[], format!("{ours} take {worth} coins' worth from {them}'s store for what {t} stole from them: {} of the {} claimed.", x.taken, x.coins), json!({"news_for": x.against, "worth": worth}));
-    if x.taken >= x.coins {
+    log.push_data(world.tick, "distraint", None, &[], format!("{ours} lawfully take {worth} coins' worth from {them}'s store under their grievance for what {t} stole ({} coins claimed, refused): {} of the {} they may take by force. No theft: there is nothing to claim back.", x.coins, x.taken, x.by_force()), json!({"news_for": x.against, "worth": worth}));
+    if x.taken >= x.by_force() {
         world.wrongs.remove(i);
-        log.push_data(world.tick, "claim", None, &[&x.thief], format!("{ours} take back by force the {} coins {t} stole from them: the claim on {them} is settled.", x.coins), json!({"news_for": x.against, "answer": "taken"}));
+        log.push_data(world.tick, "claim", None, &[&x.thief], format!("{ours} take by force the {} coins {t} stole from them and half again: the claim on {them} is settled.", x.coins), json!({"news_for": x.against, "answer": "taken"}));
     }
 }
 
@@ -12728,7 +12730,9 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     if let (Some(g), Some(w)) = (&feud, worth) {
         feud_taken(world, g, &me.faction, &fid, w, log);
     }
-    log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}."), json!({"news_for": fid}));
+    if feud.is_none() {
+        log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}."), json!({"news_for": fid}));
+    }
     // Arson was chosen 0 times in 20 sessions (to 1747): offered only to one already masked at a
     // foe's home with a fire-pot, while the masked come by the steal-in, which strikes at once. Who
     // creeps in unseen with a fire-pot now sets it to the roofs going out.
@@ -12739,8 +12743,9 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     }
     // Unseen is not untraceable here either: masked companies emptied Ashford's store 46 times
     // (sessions 1600-1643, 7,462 coins in 1643 alone) and its folk had nothing to investigate.
+    // A raid by right (a grievance, a wergild) is the law, not a theft: no clue, no counter-claim.
     world.clues.retain(|k| tick < k.until());
-    if !world.places[&here].lawless && !all.is_empty() {
+    if !world.places[&here].lawless && !all.is_empty() && feud.is_none() {
         let the = if fname.starts_with("The ") { "" } else { "the " };
         let hot = stolen_back(world, Some(&fid), "", &all);
         let k = Clue { tick, place: here, thief: cid.to_string(), victim: format!("{the}{fname} stockpile"), items: all, poison: false, solved_by: vec![], people: fid.clone(), hot, ..Default::default() };
@@ -22844,7 +22849,7 @@ mod tests {
     }
 
     // Rule: a refused theft claim (a grievance) opens the thief's people's store to the robbed folk's
-    // raids, war or none, up to what is left of the claim, and taking it all ends the grievance. The
+    // raids, war or none, up to what is left of the claim and half again, and taking it all ends the grievance. The
     // Brotherhood paid small claims and refused every large one, refusal costing nothing (1855-1859).
     #[test]
     fn a_grievance_raid_takes_at_most_the_claim_and_ends_it() {
@@ -22857,10 +22862,41 @@ mod tests {
         let mut goods = Bag::from([(COINS.to_string(), 900)]);
         let mut share = 100;
         let worth = feud_cap(&mut w, &c, &fid, &g, &mut goods, &mut share, 1);
-        assert_eq!((worth, share + goods[COINS]), (300, 300));
+        assert_eq!((worth, share + goods[COINS]), (450, 450), "the claim and half again");
         feud_taken(&mut w, &g, &us, &fid, worth, &mut log);
         assert!(w.wrongs.is_empty());
         assert!(feud(&w, &w.characters["brann"], &fid).is_none());
+    }
+
+    // Bug (w1, sessions 1880-1892): a raid under a grievance by dark left a theft trail, and every
+    // distraint bred a counter-claim against its raiders (Rufus, Alban after the Pact's). Rule: it is
+    // the law, not a theft: no clue, no claim, booked to its own claim, and it may take 1.5× the claim.
+    #[test]
+    fn a_grievance_raid_lays_no_new_claim_against_its_raiders() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for f in w.factions.values_mut() {
+            f.hostile.clear();
+        }
+        let fid = w.factions.iter().find(|(_, f)| f.home == "ashford").unwrap().0.clone();
+        let us = w.characters["grist"].faction.clone();
+        w.wrongs.push(crate::state::Wrong { from: us.clone(), against: fid.clone(), thief: "x".into(), coins: 400, tick: w.tick, until: w.tick + 100, taken: 0 });
+        w.factions.get_mut(&fid).unwrap().treasury = 50_000;
+        let mut quiet = false;
+        for _ in 0..200 {
+            let g = w.characters.get_mut("grist").unwrap();
+            (g.place, g.activity, g.stole, g.guise) = ("ashford".into(), None, 0, None);
+            if slip_in(&mut w, &c, "grist", &Bag::new(), &mut log) {
+                quiet = true;
+                break;
+            }
+        }
+        assert!(quiet, "the company slips in unseen at last");
+        assert!(!w.clues.iter().any(|k| k.thief == "grist"), "a lawful raid leaves no trail");
+        lay_claims(&mut w, &c, &mut log);
+        assert!(!w.wrongs.iter().any(|x| x.from == fid), "no counter-claim");
+        assert!(w.wrongs.is_empty(), "a full treasury pays the claim and half again: {:?}", w.wrongs);
+        assert!(log.events.iter().any(|e| e.kind == "distraint" && e.text.contains("600 of the 600")));
     }
 
     // Bug: a wergild asked again after a feud raid asked the whole price; the Brotherhood got 386 by
