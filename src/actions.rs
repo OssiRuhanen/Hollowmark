@@ -7945,8 +7945,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             // 33 orders failed in sessions 1484-1503 on "pay":0 (Adanneon three times for 8 planks, Vaelith
             // for 2 cows): a pay left at 0 is the going price of what is ordered.
-            let going = pay == 0;
-            let pay = if going { (going_price(world, content, &item) * count).max(count) } else { pay };
+            let worth = (going_price(world, content, &item) * count).max(count);
+            // Live 1914-1921, store orders named token pay (Bennet 50 plank for 10 coins), so the store's
+            // spare goods never paid: a store order under a third of the going worth pays that worth.
+            let going = pay == 0 || store && pay * 3 < worth;
+            let pay = if going { worth } else { pay };
             // Corvin and Velora named "none" and themselves as maker (sessions 1530-1536): that is the board.
             let maker = if maker == cid || matches!(maker.as_str(), "none" | "any" | "anyone" | "board" | "nobody") { String::new() } else { maker };
             if let Some(why) = unmakeable(world, content, &item) {
@@ -18239,8 +18242,16 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if at_home && (cap > 0 || !spare.is_empty()) {
         let f = &world.factions[&c.faction];
         let mut lack: Vec<(u32, String)> = crate::economy::wants(world, &c.faction).into_iter().filter_map(|(k, n)| Some((n.checked_sub(f.stockpile.get(&k).copied().unwrap_or(0)).filter(|n| *n > 0)?, k))).collect();
-        lack.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
-        let lack = if lack.is_empty() { String::new() } else { format!("; it lacks {}", lack.iter().take(3).map(|(n, k)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", ")) };
+        // Live 1914-1921, the big in-kind orders were for one codex that only one rival held one of, and
+        // were called off unfilled: goods no other store holds more than 2 of go last, marked.
+        let rare = |k: &str| !world.factions.iter().any(|(id, o)| *id != c.faction && o.stockpile.get(k).is_some_and(|n| *n > 2));
+        lack.sort_by_key(|(n, k)| (rare(k), std::cmp::Reverse(*n)));
+        // Each with what an order of it (50 at most) is worth at the going price, the pay a pay under a third of it becomes.
+        let lack = if lack.is_empty() { String::new() } else { format!("; it lacks {}", lack.iter().take(3).map(|(n, k)| {
+            let m = (*n).min(50);
+            let tag = if rare(k) { ", rare: few can fill" } else { "" };
+            format!("{n} {} ({m} ≈{}c{tag})", content.item_name(k), (going_price(world, content, k) * m).max(m))
+        }).collect::<Vec<_>>().join(", ")) };
         let mut kinds: Vec<(&String, &u32)> = spare.iter().collect();
         kinds.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
         let kinds: Vec<String> = kinds.iter().take(3).map(|(k, _)| content.item_name(k)).collect();
@@ -18429,7 +18440,8 @@ fn store_order(world: &mut World, content: &Content, cid: &str, action: Action, 
     let paid = format!("{} from {from}", order_pay(content, &o));
     let kind = json!(o.goods);
     world.orders.push(o);
-    let what = format!("{count} {}", content.item_name(&item));
+    let rare = !world.factions.iter().any(|(id, o)| *id != fid && o.stockpile.get(&item).is_some_and(|n| *n > 2));
+    let what = format!("{count} {}{}", content.item_name(&item), if rare { " (rare: few can fill)" } else { "" });
     let whose = people_name(world, &fid).to_string();
     let from = if maker.is_empty() { format!("on the board at {}", world.place_name(&here)) } else { format!("of {}", world.characters.get(&maker).map_or_else(|| people_name(world, &maker).to_string(), |m| m.name.clone())) };
     let actors: &[&str] = if world.characters.contains_key(&maker) { &[cid, &maker] } else { &[cid] };
@@ -20515,6 +20527,23 @@ mod tests {
         w.tick += 7 * 24;
         settle_orders(&mut w, &c, &mut log);
         assert_eq!((w.orders.len(), w.characters["edda"].coins, w.factions[&fid].treasury), (0, 1000, 100));
+    }
+
+    // Bug (live 1914-1921): store orders named token pay (Bennet 50 plank for 10 coins) and the store's spare
+    // goods never paid; a store order under a third of the going worth pays that worth, here all in kind.
+    #[test]
+    fn a_token_store_order_pays_the_going_worth() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.characters["edda"].faction.clone();
+        let home = w.factions[&fid].home.clone();
+        let f = w.factions.get_mut(&fid).unwrap();
+        (f.treasury, f.stockpile) = (0, Bag::from([("wood".into(), 300)]));
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.coins) = (home, 0);
+        begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 20, pay: 1, maker: String::new(), store: true }, "", &mut log).unwrap();
+        let o = &w.orders[0];
+        assert!(o.count == 20 && o.worth * 3 >= (going_price(&w, &c, "stone") * 20).max(20), "{o:?}");
     }
 
     // Rule (trial, Nov 24 2026): a store order past the treasury and purse pays in the store's spare goods,
