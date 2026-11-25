@@ -3320,8 +3320,14 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     for (k, v) in c.chest.iter().chain(actions::home_of(world, content, &c.id).map(|(_, h)| &h.stash).into_iter().flatten()) {
         bag_add(&mut held, k, *v);
     }
-    let prize = |r: &crate::content::RecipeDef| r.min_skill <= skill_level(c, &r.skill) && r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.treasure))
-        && r.inputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.found.is_some()) && held.get(k).is_some_and(|n| *n > 0));
+    // So does one's own trade's recipe whose rare find (worth 30+) one holds: Bob, the valley's best
+    // cook, kept saffron in his chest beside the Pact's fish and salt, read cook_saffron_stew by id
+    // only, and never stewed it in 40 sessions (uptake wake 1903).
+    let prize = |r: &crate::content::RecipeDef| {
+        let treasure = r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.treasure));
+        r.min_skill <= skill_level(c, &r.skill) && (treasure || best.contains(&&r.skill))
+            && r.inputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.found.is_some() && (treasure || d.value >= 30)) && held.get(k).is_some_and(|n| *n > 0))
+    };
     for (rid, r) in content.recipes.iter().filter(|(_, r)| ours(&r.factions)) {
         let opened = r.path_rank > 0 && content.path_of(&r.skill).is_some_and(|p| world.path_rank(content, &c.faction, p) >= r.path_rank);
         // An opening within one's hand stands in full though its skill is not among one's best: at
