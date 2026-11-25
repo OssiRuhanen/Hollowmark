@@ -901,7 +901,11 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
             let (sick, stored) = sicken_home(world, content, &fid, here, log);
             let names = if sick.is_empty() { "it finds no one unwarded".to_string() } else { format!("it takes {}", sick.iter().map(|id| world.char_name(id)).collect::<Vec<_>>().join(", ")) };
             let stored = if stored > 0 { format!(" ({stored} kept off by wards from the store)") } else { String::new() };
-            format!("{} breaks out at {}: {names}{stored}. It passes to anyone beside the sick, awake or asleep, wherever no infirmary keeps them apart; a healing item tended by a herbalist breaks it, surer in an infirmary, and a fever ward carried keeps it off.", what, world.place_name(&home))
+            // Session 1907: angelica water and theriac ward fevers too, but the news named only "a fever
+            // ward", and in 85 sessions angelica water was distilled once while 44 outbreaks came.
+            let mut wards: Vec<&str> = content.items.values().filter(|d| d.wards_fever).map(|d| d.name.as_str()).collect();
+            wards.sort();
+            format!("{} breaks out at {}: {names}{stored}. It passes to anyone beside the sick, awake or asleep, wherever no infirmary keeps them apart; a healing item tended by a herbalist breaks it, surer in an infirmary, and a ward carried, or one each in the store at home, keeps it off: {}.", what, world.place_name(&home), wards.join(", "))
         };
         log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }

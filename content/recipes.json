@@ -122,7 +122,7 @@
   "raise_siege_tower": {"inputs": {"oak_bole": 2, "plank": 30, "hoops": 6, "hide": 12, "rope": 4}, "outputs": {"siege_tower": 1}, "hours": 10, "skill": "carpentry", "station": "cart_shed", "min_skill": 65},
   "brew_elixir": {"inputs": {"troll_blood": 1, "mirewort": 2, "belladonna": 2}, "outputs": {"elixir": 2}, "hours": 2, "skill": "herbalism", "min_skill": 25},
   "distil_hartshorn": {"inputs": {"bones": 3, "spirit": 1, "salt": 1}, "outputs": {"hartshorn": 3}, "hours": 2, "skill": "herbalism", "min_skill": 15},
-  "distil_angelica_water": {"inputs": {"angelica": 1, "wheat": 6, "glass": 1}, "outputs": {"angelica_water": 3}, "hours": 2, "skill": "herbalism", "min_skill": 35},
+  "distil_angelica_water": {"inputs": {"angelica": 1, "wheat": 6, "glass": 1}, "outputs": {"angelica_water": 3}, "hours": 2, "skill": "herbalism", "min_skill": 25},
   "bake_waybread": {"inputs": {"flour": 3, "honey": 1}, "outputs": {"waybread": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 30},
   "bake_muster_hardtack": {"inputs": {"flour": 6, "salt": 2, "honey": 2, "linen": 1}, "outputs": {"muster_hardtack": 12}, "hours": 4, "skill": "baking", "station": "oven", "min_skill": 50},
   "bake_truce_cake": {"inputs": {"white_flour": 4, "honey": 3, "spice": 1, "ale": 2}, "outputs": {}, "hours": 3, "skill": "baking", "station": "inn", "min_skill": 35, "feast": true, "boons": {"sated": 24}, "rite": {"solace": 5}},

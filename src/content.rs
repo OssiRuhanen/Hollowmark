@@ -2539,6 +2539,8 @@ impl Content {
             " (carried, turns one poison, draught or fever slipped into your food; held under the nose of someone asleep here (tend), wakes them; used up)".into()
         } else if i.stops_ears {
             " (carried, a lullaby sung where you stand does not put you to sleep; that song spends one)".into()
+        } else if i.wards_poison && i.wards_fever {
+            format!(" (heals {}; carried, or one each in the store at home, keeps off one fever caught from the sick; carried, turns one poison, draught or fever slipped into your food)", i.heal)
         } else if i.wards_poison {
             " (carried, turns one poison, draught or fever slipped into your food)".into()
         } else if i.steadies {
