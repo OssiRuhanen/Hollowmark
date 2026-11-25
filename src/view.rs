@@ -247,11 +247,17 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
         // A kiln burns charcoal from woodland, so the land need not be the item it gives.
         for (bid, d) in content.buildings.iter().filter(|(_, d)| d.resource.as_ref().is_some_and(|r| r.item == item)) {
-            let Some(land) = &d.needs_land else { continue };
-            if !p.resources.iter().any(|r| r.building.is_none() && &r.def.item == land) { continue }
+            // A path's opening that needs no land goes where none grows: the bedrock gallery went unlaid
+            // 19 sessions while the Pact stood at forge 20, its sites 2,000 stone short (session 1893).
+            let land_ok = match &d.needs_land {
+                Some(land) => p.resources.iter().any(|r| r.building.is_none() && &r.def.item == land),
+                None => d.path_rank > 0 && !p.resources.iter().any(|r| r.def.item == item),
+            };
+            if !land_ok { continue }
             if actions::build_blocker(world, content, c, pid, bid).is_none() {
                 let regen = d.resource.as_ref().map(|r| r.regen_per_day).unwrap_or_default();
-                pits.push((dist, format!("build a {} at {} ({}; +{regen} {item} a day)", d.name, p.name, content.bag_text(&d.cost))));
+                let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
+                pits.push((dist, format!("build a {} at {} ({at}; {}; +{regen} {item} a day)", d.name, p.name, content.bag_text(&d.cost))));
             }
         }
     }
@@ -572,7 +578,7 @@ fn source_rank(x: &str) -> u8 {
         // order "may never come"; the Pact chased salves by order and plea all session 1800.
         _ if x.starts_with("your order") && !x.contains("READY") && !x.contains("on its way") => 2,
         _ if x.starts_with("your order") || x.starts_with("your own") || x.starts_with("your home") || x.starts_with("take it") => 0,
-        _ if here && (x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("pick up") || x.starts_with("buy at")) => 1,
+        _ if here && (x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("pick up") || x.starts_with("buy at") || x.starts_with("build a ")) => 1,
         _ if x.starts_with("craft") && (x.ends_with("all at hand here)") || x.contains("your trade, the ") && farthest <= 4) => 1,
         // Alban, Corvin and Adanneon asked the empty store for stone 7 times, told first to fire bricks
         // of clay 12h off since the oven was theirs, Gullcliff Mine's 87 stone 2h off cut (session 1482).
@@ -584,7 +590,7 @@ fn source_rank(x: &str) -> u8 {
         _ if here && x.contains("stockpile") => 2,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
         _ if x.starts_with("pick up") && x.contains(" lying there") => 3,
-        _ if x.starts_with("gather at") || x.starts_with("hunt ") => 4,
+        _ if x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("build a ") => 4,
         _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains("stockpile at") || x.contains(" in store at ") => 5,
         _ if x.starts_with("offer ") => 7,
         _ if x.starts_with("your enemy") => 9,
