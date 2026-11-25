@@ -280,6 +280,24 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     // The levy on the sale is counted before buying with it: Jack, with no coin, sold for 24, bought
     // for 24 and paid 2 to the treasury, and his purse wrapped to 4294967294 (session 1392).
     let tax = actions::market_levy(world, &here, cid, got);
+    // Works of one name are many pieces: two of Aki's masterwork mummer's masks stood for sale at
+    // Ashford, and Corvin's 6 buys of them by name failed "holds no" in session 1894, the name read as
+    // another piece of hers elsewhere. A work not here means the pieces of its name that are.
+    let stock = &world.markets[&here].stock;
+    let mut want = Bag::new();
+    for (k, n) in buy {
+        let mut left = *n;
+        if k.contains('@') && stock.get(k).copied().unwrap_or(0) == 0 {
+            let name = content.item_name(k);
+            for (s, v) in stock.iter().filter(|(s, v)| **v > 0 && s.contains('@') && content.item_name(s) == name) {
+                let t = left.min(*v);
+                bag_add(&mut want, s, t);
+                left -= t;
+            }
+        }
+        bag_add(&mut want, k, left);
+    }
+    let buy = &want;
     let (mut bought, mut paid) = (Bag::new(), 0u32);
     for (k, n) in buy {
         for _ in 0..*n {

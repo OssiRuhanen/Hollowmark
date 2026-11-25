@@ -1107,7 +1107,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
             let _ = writeln!(s, "You carry no healing item.{}", if near.is_empty() { String::new() } else { format!(" Healing: {}.", near.join("; ")) });
         }
     }
-    if trying(world, content, c, false, "stall_wants") { s.push_str(&stall_wants(world, content, c)); }
+    if trying(world, content, c, false, "owed_here") { s.push_str(&owed_here(world, content, c)); }
     if world.has_needs(c) && c.hunger >= 65.0 && !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.hunger > 0)) {
         let near = help_near(world, content, c, |d| d.hunger > 0);
         let _ = writeln!(s, "You carry no food.{}", if near.is_empty() { " None is near: go where food is sold or grows.".to_string() } else { format!(" Food: {}.", near.join("; ")) });
@@ -3123,19 +3123,21 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-/// Day show on trial: goods on one's own stall that one's own work takes. Mikey, his saw's 2 damask
-/// steel and bog-oak on his stall, asked to "put" them back and kept selling them (session 1879).
-fn stall_wants(world: &World, content: &Content, c: &Character) -> String {
-    let Some(st) = world.stalls.get(&c.id).filter(|st| !st.goods.is_empty()) else { return String::new() };
-    let mut uses: Vec<(&String, &String)> = content.recipes.iter().filter(|(_, r)| r.min_skill >= 10 && skill_level(c, &r.skill) >= r.min_skill
-        && actions::path_short(world, content, &c.faction, content.path_of(&r.skill), r.path_rank).is_none())
-        .flat_map(|(id, r)| st.goods.keys().filter(|k| r.inputs.contains_key(*k)).map(move |k| (k, id))).collect();
-    uses.sort_by_key(|(_, id)| std::cmp::Reverse(content.recipes[*id].min_skill));
-    let mut seen = std::collections::HashSet::new();
-    uses.retain(|(k, _)| seen.insert(*k));
-    if uses.is_empty() { return String::new() }
-    let said: Vec<String> = uses.iter().take(3).map(|(k, id)| format!("{} ({id})", content.item_name(k))).collect();
-    format!("Your stall at {} sells what your own work takes: {}. Take them back off it (stall, take) to use them.\n", world.place_name(&st.place), said.join(", "))
+/// Day show on trial: one's debtors standing here and what of the debt they carry. 9 debts broke in
+/// session 1894, and 7 offers failed asking folk here for goods they carried none of (Ted asked Father
+/// Cain, "indebted to me, so he'll agree", for 2 wax candles he lacked).
+fn owed_here(world: &World, content: &Content, c: &Character) -> String {
+    let lines: Vec<String> = world.contracts.iter().filter(|k| k.creditor == c.id && matches!(k.status, Deal::Open | Deal::Broken))
+        .filter_map(|k| {
+            let d = world.characters.get(&k.debtor).filter(|d| d.alive && d.place == c.place)?;
+            let has: Vec<String> = k.owed.iter().map(|(i, n)| {
+                let held = if i == COINS { d.coins } else { d.inventory.get(i).copied().unwrap_or(0) };
+                format!("{} of {n} {}", held.min(*n), content.item_name(i))
+            }).collect();
+            Some(format!("{} stands here owing you, and carries {}", world.true_name(&d.id), has.join(", ")))
+        }).collect();
+    if lines.is_empty() { return String::new() }
+    format!("{}.\n", lines.join("; "))
 }
 
 /// Night show on trial: where one knows most of the good one's people's sites lack most. The Pact's
