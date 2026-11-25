@@ -414,6 +414,7 @@
   "smelt_deep_bloom": {"inputs": {"iron_ore": 8, "star_iron": 1, "charcoal": 4}, "outputs": {"deep_bloom": 1}, "hours": 6, "skill": "mining", "station": "forge", "min_skill": 55},
   "boil_sturgeon_glue": {"inputs": {"isinglass": 1, "fish": 4, "water": 2}, "outputs": {"sturgeon_glue": 3}, "hours": 4, "skill": "fishing", "min_skill": 55},
   "string_heartwood_psaltery": {"inputs": {"bog_oak": 1, "silk_cord": 2, "amber_varnish": 2, "sturgeon_glue": 2, "damask_steel": 1}, "outputs": {"heartwood_psaltery": 1}, "hours": 10, "skill": "performing", "min_skill": 90},
+  "forge_rock_drill": {"inputs": {"damask_steel": 2, "whalebone": 6, "rope": 4}, "outputs": {"rock_drill": 1}, "hours": 10, "skill": "smithing", "station": "forge", "min_skill": 55, "path_rank": 25},
   "frame_wrights_saw": {"inputs": {"damask_steel": 2, "bog_oak": 1, "linseed_oil": 2, "pitch": 3}, "outputs": {"wrights_saw": 1}, "hours": 10, "skill": "carpentry", "station": "sawpit", "min_skill": 70, "path_rank": 5},
   "frame_heartwood_plough": {"inputs": {"damask_steel": 2, "bog_oak": 1, "deep_bloom": 1, "linseed_oil": 2, "sturgeon_glue": 1}, "outputs": {"heartwood_plough": 1}, "hours": 10, "skill": "farming", "min_skill": 90},
   "lace_silk_lamellar": {"inputs": {"damask_steel": 3, "silk_cord": 5, "linseed_oil": 2}, "outputs": {"silk_lamellar": 1}, "hours": 12, "skill": "weaving", "station": "loom", "min_skill": 85},

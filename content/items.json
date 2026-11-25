@@ -468,6 +468,7 @@
   "sturgeon_glue": {"name": "sturgeon glue", "kind": "material", "value": 50},
   "heartwood_psaltery": {"name": "heartwood psaltery", "kind": "tool", "value": 1800, "work": 5.5, "skills": ["performing"], "drovers": 16, "wear": 0.003, "look": "#3a2414"},
   "wrights_saw": {"weight": 2, "name": "wright's damask bow saw", "kind": "tool", "value": 1500, "work": 5.0, "skills": ["carpentry", "woodcutting", "building"], "wear": 0.003},
+  "rock_drill": {"weight": 3, "name": "damask rock-drill", "kind": "tool", "value": 1400, "work": 5.0, "skills": ["mining", "digging"], "wear": 0.003},
   "heartwood_plough": {"weight": 4, "name": "heartwood plough", "kind": "tool", "value": 1500, "work": 5.0, "skills": ["farming", "milling"], "wear": 0.003},
   "silk_lamellar": {"look": "scale #46525e", "bulk": 1, "weight": 2, "name": "silk-laced damask lamellar", "kind": "armor", "value": 2000, "power": 15, "tight": true, "wear": 0.006},
   "damask_blade": {"look": "#a9bccf", "name": "damask war-blade", "kind": "weapon", "arm": "blades", "value": 2400, "power": 20, "parry": 4, "pierce": 2, "wear": 0.004},
