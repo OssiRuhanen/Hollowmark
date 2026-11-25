@@ -1985,7 +1985,18 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     // Or in its spare goods (the store orders trial: four treasuries under 500 posted none in sessions 1878-1880).
     let kind = cap == 0 && fid == c.faction && !lacks.is_empty() && !crate::economy::keep_goods(world, content, fid, &f.home, 50, Some("")).0.is_empty();
     let get = if cap > 0 || fid == c.faction && c.coins >= 100 { "gather, make or order them for the store" } else if kind { "gather, make, or order them for the store paid in its spare goods" } else { "gather, make or buy them" };
-    let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: {get}.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
+    // A building one's path opened that yields what the works lack at home: the Pact's works wanted
+    // some 2,000 stone, its store held none, and the bedrock gallery it could raise since forge 20
+    // stood nowhere for 16 sessions while its hands walked stone in from quarries (session 1915).
+    let yields = if fid != c.faction { String::new() } else {
+        let short: BTreeSet<&String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid)).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).collect();
+        let standing = |kind: &str| world.places.values().flat_map(|q| &q.buildings).any(|b| b.kind == kind && b.faction.as_deref() == Some(fid));
+        content.buildings.iter().filter(|(kind, d)| d.path_rank > 0 && d.needs_land.is_none() && !standing(kind)
+            && d.path.as_deref().is_some_and(|path| world.path_rank(content, fid, path) >= d.path_rank))
+            .find_map(|(_, d)| d.resource.as_ref().filter(|r| short.contains(&r.item)).map(|r| format!(" A {} your path opened would give {} {} a day at your home (builder {}): {}.", d.name, r.regen_per_day, content.item_name(&r.item), d.min_skill, content.bag_text(&d.cost))))
+            .unwrap_or_default()
+    };
+    let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: {get}.{yields}", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
     // Corvin asked it for its coins three times in a day, and the Brotherhood 38 times in sessions 1370-1377.
     let whose = match () {
         _ if f.treasury == 0 || (fid == c.faction && world.rules(c)) => String::new(),
