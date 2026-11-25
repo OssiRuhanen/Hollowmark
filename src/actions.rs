@@ -71,7 +71,7 @@ pub enum Action {
     /// Raise a band against an enemy, join one, rally it, or leave it.
     Band { #[serde(default)] target: String, #[serde(default)] join: u64, #[serde(default)] rally: bool, #[serde(default)] leave: bool },
     /// Found a faith with its teaching, take one up, or preach one's own.
-    Preach { faith: String, #[serde(default)] teaching: String, #[serde(default)] gift: String },
+    Preach { faith: String, #[serde(default)] teaching: String, #[serde(default, deserialize_with = "boon_name")] gift: String },
     /// Take sanctuary in a church here: none may seize one there, and who lays hands on one breaks the peace.
     Sanctuary,
     /// An hour's hands against the fire burning here (2 water carried make it count twice).
@@ -172,6 +172,12 @@ pub enum Action {
     Tribute { #[serde(default)] coins: u32, #[serde(default)] items: Bag },
     /// Fall on the Old Wyrm in its lair with all who bear what wounds it (wyrm.rs).
     Assail,
+}
+
+/// A sermon's gift read loosely: only a new faith takes one, so `false` or goods offered as alms
+/// stand for none (Father Cain and Bob sent "gift": false, Ted {"wheat": 4}; 5 sermons failed so in session 1924).
+fn boon_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(match Value::deserialize(d)? { Value::String(s) => s, _ => String::new() })
 }
 
 /// One numbered option shown to the model. `template` is the action JSON; the
@@ -5118,8 +5124,8 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
         };
         out.push(Choice {
             label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here (2h; believers give offerings{}){other}", c.faith, if church(world, content, &c.place).is_some() { "; this church may win others over" } else if c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside)) { "; your reliquary may win others over" } else { "" }) },
-            template: json!({"verb":"preach","faith":c.faith,"teaching":"","gift":""}),
-            args: if c.faith.is_empty() { "faith (its name), teaching (to found a new one), gift (a new one's: work, sated, vigour, mend or fight)" } else { "faith (its name), teaching (your sermon's words, or a new faith's), gift (a new one's)" },
+            template: if c.faith.is_empty() { json!({"verb":"preach","faith":"","teaching":"","gift":""}) } else { json!({"verb":"preach","faith":c.faith,"teaching":""}) },
+            args: if c.faith.is_empty() { "faith (its name), teaching (to found a new one), gift (a new one's: work, sated, vigour, mend or fight)" } else { "faith (its name), teaching (your sermon's words, or a new faith's), gift (a new one's: work, sated, vigour, mend or fight)" },
         });
     }
     // Sanctuary is offered to one in danger: enemies or their minions here, or caught at a theft this week.
@@ -22029,6 +22035,15 @@ mod tests {
             assert_eq!(same_faith(&w, name).as_deref(), Some("The Silent One's Quiet"), "{name}");
         }
         assert_eq!(same_faith(&w, "The Old Ways"), None);
+    }
+
+    // Bug: sermons with "gift": false or {"wheat": 4} failed as arguments not understood (session 1924).
+    #[test]
+    fn a_sermons_stray_gift_is_no_gift() {
+        for gift in [json!(false), json!({"wheat": 4})] {
+            let a = serde_json::from_value::<Action>(json!({"verb": "preach", "faith": "The Quiet", "gift": gift})).unwrap();
+            assert!(matches!(a, Action::Preach { gift, .. } if gift.is_empty()));
+        }
     }
 
     // Rule: one in sanctuary cannot be arrested and guards pass them by; who attacks them breaks it before all.
