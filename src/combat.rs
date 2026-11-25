@@ -157,6 +157,10 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
     let (main, other) = actions::wielded(c, content);
     let held = main.map(|k| &content.items[k]);
     let m = arm(main);
+    // Poisoned shafts carry a coat of their own, from the bow they fit (Brotherhood, session 1898).
+    let shafts = [main, other].into_iter().flatten().filter(|k| content.items[*k].ranged)
+        .flat_map(|k| c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(a, _)| content.items.get(a)).filter(move |a| a.kind == "ammo" && a.with.iter().any(|w| w == k)))
+        .map(|a| a.venom).max().unwrap_or(0);
     let (armor, shield) = (of("armor") / 2, if held.is_some_and(|d| d.two_hands) { 0 } else { of("shield") / 2 });
     // A bolt finds no gap in sea-silk: what of the guard a pierce may go through.
     let worn = gear.iter().filter(|(id, _)| content.items[*id].kind == "armor").max_by_key(|g| g.1);
@@ -181,7 +185,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         flee: crate::creatures::flee_chance(c, content),
         stands: false,
         mercy: if ["spare", "rob", "kill", "capture"].contains(&mercy) { mercy.into() } else { "rob".into() },
-        venom: c.coated.as_ref().map_or(0, |k| k.hits),
+        venom: c.coated.as_ref().map_or(shafts, |k| k.hits),
         // Wyrm-gall bit no harder than grave-rot powder (session 793): harm 50 or more doubles it.
         venom_power: (1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32) * c.coated.as_ref().and_then(|k| content.items.get(&k.item)).map_or(1.0, |d| 1.0 + (d.harm / 50) as f32),
         grave: c.coated.as_ref().is_some_and(|k| content.items.get(&k.item).is_some_and(|d| d.unbinds)),

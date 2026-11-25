@@ -1113,7 +1113,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let _ = writeln!(s, "You carry no food.{}", if near.is_empty() { " None is near: go where food is sold or grows.".to_string() } else { format!(" Food: {}.", near.join("; ")) });
     }
     // Corvin coated his dagger, never saw it, and kept inventing the coating (session 295).
-    let coat = c.coated.as_ref().map_or(String::new(), |k| format!(" Your blade is coated with {}: the next {} blows that land carry it.", content.item_name(&k.item), k.hits));
+    let coat = c.coated.as_ref().map_or(String::new(), |k| format!(" Your weapon is coated with {}: the next {} blows that land carry it.", content.item_name(&k.item), k.hits));
     // Session 580: Björn, told "0 coins" here and "you carry 291 coins" by his chest, put away coins he did not carry 5 times.
     let home = match world.home_coins(c) { 0 => String::new(), n => format!(" (+{n} at home here, spent as if carried)") };
     // Raivo, told to wear Morikhane, gave it to Corvin and bought it back for 1000 coins looking for a way

@@ -264,6 +264,7 @@
   "fletch_wyrm_quarrels": {"inputs": {"steel": 1, "wyrm_scale": 1, "plank": 1}, "outputs": {"wyrm_quarrels": 3}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 35},
   "fletch_bodkins": {"inputs": {"iron_ingot": 1, "wood": 1, "linen": 1}, "outputs": {"bodkins": 4}, "hours": 2, "skill": "archery", "station": "forge", "min_skill": 5},
   "dip_fire_arrows": {"inputs": {"arrows": 2, "candle": 2, "linen": 1}, "outputs": {"fire_arrows": 3}, "hours": 1, "skill": "archery", "min_skill": 10},
+  "dip_venom_arrows": {"inputs": {"arrows": 2, "belladonna": 2}, "outputs": {"venom_arrows": 2}, "hours": 1, "skill": "poisoning", "min_skill": 15},
   "press_cheese": {"inputs": {"milk": 4, "salt": 1}, "outputs": {"cheese": 3}, "hours": 2, "skill": "husbandry", "min_skill": 5},
   "weave_wool_blanket": {"inputs": {"fleece": 6}, "outputs": {"wool_blanket": 1}, "hours": 4, "skill": "weaving", "min_skill": 5},
   "braid_halter": {"inputs": {"rope": 1, "hide": 1}, "outputs": {"rope_halter": 1}, "hours": 1, "skill": "husbandry"},

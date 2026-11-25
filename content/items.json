@@ -273,6 +273,7 @@
   "francisca": {"arm": "throwing", "ranged": true, "name": "francisca throwing axe", "kind": "weapon", "value": 42, "power": 10, "work": 1.6, "skills": ["woodcutting"], "wear": 0.05},
   "bodkins": {"name": "sheaf of bodkin arrows", "kind": "ammo", "value": 9, "power": 5, "wear": 0.3, "with": ["longbow"]},
   "fire_arrows": {"name": "sheaf of fire arrows", "kind": "ammo", "value": 8, "power": 4, "wear": 0.5, "burns": true, "with": ["longbow"]},
+  "venom_arrows": {"name": "sheaf of venomed shafts", "kind": "ammo", "value": 12, "power": 3, "wear": 0.5, "venom": 3, "with": ["longbow", "crossbow", "arbalest"]},
   "goat_milk": {"name": "goat's milk", "kind": "drink", "thirst": 30, "value": 2, "spoils": 0.3},
   "milk": {"name": "milk", "kind": "drink", "thirst": 30, "hunger": 5, "value": 2, "spoils": 0.3},
   "egg": {"name": "egg", "kind": "food", "hunger": 8, "value": 1, "spoils": 0.05},  "hen": {"name": "hen", "kind": "livestock", "value": 6, "herd": {"pen": "coop", "eats": {"wheat": 0.25}, "gives": 0.7, "breed": 0.3}},

@@ -123,6 +123,11 @@ pub struct ItemDef {
     /// one time fewer (with a ladder, not at all). The raid uses one up.
     #[serde(default)]
     pub burns: bool,
+    /// Ammo with poisoned heads: shot from the bow it fits, the first this many
+    /// blows that land in a fight bite as a coated blade does (1d6 more, by the
+    /// shooter's poisoning), with no coat spent (Brotherhood's proposal, session 1898).
+    #[serde(default)]
+    pub venom: u32,
     /// Carried by a thief, a faction's stockpile gives this many handfuls at
     /// once. Lost if the thief is caught.
     #[serde(default)]
@@ -2416,6 +2421,8 @@ impl Content {
             format!(" (burned as you preach: in a church each hearer +{}% likelier won, each believer gives {} coin more; one is spent)", i.incense, i.incense / 5)
         } else if i.burns {
             format!(" (+{} strength, breaks half the fights; a raid with it counts the walls once fewer)", i.power)
+        } else if i.venom > 0 {
+            format!(" (+{} strength; shot from a {}, the first {} that land each fight carry poison, 1d6 more each, harder by your poisoning; breaks half the fights)", i.power, i.with.join("/"), i.venom)
         } else if i.hallows && i.power > 0 {
             // Never said it guards a crossing, so the League spent salt and coral each voyage (session 1827).
             format!(" (+{} strength; silver, carried, turns back the drowned under your ship on every crossing, and skeletons and the other dead hit you less often and you hit them harder, spending nothing; a fight may wear it out)", i.power)

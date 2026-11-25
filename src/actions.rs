@@ -8555,13 +8555,13 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 return Err("you carry no weapon to coat".into());
             }
             let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect();
-            let dose = doses.iter().find(|k| **k == &item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison to coat a blade with")?;
+            let dose = doses.iter().find(|k| **k == &item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison to coat a weapon with")?;
             let me_c = world.characters.get_mut(cid).unwrap();
             bag_take(&mut me_c.inventory, &dose, 1);
             let hits = 3 + skill_level(me_c, "poisoning") / 5 + content.items[&dose].clings;
             me_c.coated = Some(Coat { item: dose.clone(), hits });
             practice(tick, me_c, "poisoning", 1.0);
-            log.push(tick, "poison", None, &[cid], format!("{me} smears {} on their blade: the next {hits} blows that land carry it.", content.item_name(&dose)));
+            log.push(tick, "poison", None, &[cid], format!("{me} smears {} on their weapon: the next {hits} blows that land carry it.", content.item_name(&dose)));
             start(world, cid, action, "coating a blade".into(), 1, why, Bag::new());
         }
         Action::Raid { want, on } => {
