@@ -8458,6 +8458,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let (them, at, pot) = (world.people_name(&fid), world.place_name(&here), content.item_name(&pot));
             if rand::thread_rng().gen_range(0..100) < p {
                 log.push(tick, "arson", Some(&here), &[cid], format!("{me} slips a lit {pot} into {them}'s roofs at {at} and is gone before the flames rise, unseen."));
+                honour_blow(world, content, &[cid.to_string()], &fid, false, "set fire to the roofs of", log);
                 crate::sim::kindle(world, &fid, &here, log);
             } else {
                 let off = unmask(world, cid);
@@ -12593,6 +12594,26 @@ fn crew(world: &World, me: &Character, here: &str) -> Vec<String> {
 /// in 20 sessions none was declared (votes 0-12), the Pact and the Brotherhood bound by truce to
 /// Day 5672 at -97, Bob carrying four mummer's masks "for covert work", Jaquki wanting an answer
 /// for Bob "but I will not break our truce" (w1, session 1424): no raid in 20 sessions.
+/// A blow struck at a people one's own is at war with or calls enemy: the doers are proud of it and,
+/// where it is known for theirs, their own folk trust them more. A defender who drove off a raid was
+/// proud and a raider never; raids fell 107 times on the rich ally Ashford against 56 between the
+/// sworn enemies, the Brotherhood and the Pact (w1, Nov 2026).
+pub fn honour_blow(world: &mut World, content: &Content, doers: &[String], foe: &str, known: bool, what: &str, log: &mut Log) {
+    for d in doers {
+        let Some(own) = world.characters.get(d).map(|c| c.faction.clone()).filter(|f| !f.is_empty() && f != foe) else { continue };
+        if !world.is_hostile(&own, foe) && world.stance(&own, foe) != "enemy" {
+            continue;
+        }
+        feel(world, content, d, "pride", 55.0, "", format!("{what} {}", world.people_name(foe)), log);
+        if known {
+            let kin: Vec<String> = world.characters.values().filter(|o| o.alive && o.faction == own && o.id != *d).map(|o| o.id.clone()).collect();
+            for k in kin {
+                world.characters.get_mut(&k).unwrap().mind.relations.entry(d.clone()).or_default().shift(1);
+            }
+        }
+    }
+}
+
 pub fn masked_raid(world: &World, me: &Character, fid: &str) -> bool {
     fid != me.faction && world.guise(me).is_some()
 }
@@ -12822,12 +12843,14 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     if feud.is_none() {
         log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}."), json!({"news_for": fid}));
     }
+    honour_blow(world, content, &raiders, &fid, false, "robbed the store of", log);
     // Arson was chosen 0 times in 20 sessions (to 1747): offered only to one already masked at a
     // foe's home with a fire-pot, while the masked come by the steal-in, which strikes at once. Who
     // creeps in unseen with a fire-pot now sets it to the roofs going out.
     if let Some(pot) = firepot(&world.characters[cid], content).filter(|_| !world.fires.iter().any(|b| b.place == here)) {
         bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &pot, 1);
         log.push(tick, "arson", Some(&here), &[cid], format!("{name} slips a lit {} into {fname}'s roofs at {at} going out, and is gone before the flames rise.", content.item_name(&pot)));
+        honour_blow(world, content, &[cid.to_string()], &fid, false, "set fire to the roofs of", log);
         crate::sim::kindle(world, &fid, &here, log);
     }
     // Unseen is not untraceable here either: masked companies emptied Ashford's store 46 times
@@ -13033,6 +13056,7 @@ fn waylay(world: &mut World, content: &Content, cid: &str, fid: &str, log: &mut 
     }
     let goods = if loot.is_empty() { String::new() } else { format!("; {} lie on the road there", content.bag_text(&loot)) };
     let ids: Vec<&str> = company.iter().map(String::as_str).collect();
+    honour_blow(world, content, &company, fid, world.characters.get(cid).is_some_and(|c| c.faction == blamed), "robbed a wagon of", log);
     log.push_data(tick, "wagon_robbed", Some(&here), &ids, format!("{name}{with} fall on {them}'s wagon {wid} on the road at {} and share its purse of {coins} coins{goods}.", world.place_name(&here)), json!({"news_for": fid}));
     Ok(())
 }
@@ -13117,6 +13141,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         if let (Some(g), Some(w)) = (&feud, worth) {
             feud_taken(world, g, &me.faction, &fid, w, log);
         }
+        honour_blow(world, content, &raiders, &fid, blamed.as_deref() == Some(me.faction.as_str()), "raided", log);
         // Those at home are afraid of whom they blame; those away, furious.
         let by = blamed.clone().unwrap_or_default();
         let folk: Vec<(String, bool)> = world.characters.values().filter(|o| o.alive && o.faction == fid).map(|o| (o.id.clone(), o.place == here)).collect();
@@ -17727,7 +17752,8 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let hunted: Vec<String> = world.characters.values()
         .filter(|t| t.alive && t.id != c.id && t.place != c.place && fresh_track(world, t, &c.place).is_some())
         .filter(|t| c.grudges.iter().any(|g| g.against == t.id) || world.is_hostile(&c.faction, &t.faction)
-            || t.faction != c.faction && t.name.split_whitespace().next().is_some_and(|n| n.len() > 2 && will.contains(&n.to_lowercase())))
+            // Named only in the plan, a stranger is tracked by one who can: Second-hand Mikey, tracking 0, lost Mara 16 times (Nov 2026).
+            || t.faction != c.faction && skill_level(c, "tracking") >= 5 && t.name.split_whitespace().next().is_some_and(|n| n.len() > 2 && will.contains(&n.to_lowercase())))
         .take(4).map(|t| world.char_name(&t.id)).collect();
     if !hunted.is_empty() {
         out.push(Choice {
@@ -17767,6 +17793,9 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         world.factions.iter().filter(|(id, _)| **id != c.faction).filter_map(|(_, f)| dist.get(&f.home).map(|h| (h, &f.home))).min()
             .map_or(String::new(), |(h, home)| format!("; no stranger here, nearest other home {}, {h}h", world.place_name(home)))
     };
+    // Strangers here named first: most pries went at one's own folk and learnt stall prices (Ilyra of Vaelith, Nov 2026).
+    let strangers: Vec<String> = others.iter().filter(|o| o.faction != c.faction && world.guise(o).is_none()).take(3).map(|o| format!("{} [{}]", o.name, o.id)).collect();
+    let kin_only = if strangers.is_empty() { kin_only } else { format!("; strangers here: {}", strangers.join(", ")) };
     out.push(Choice {
         label: format!("pry into the affairs of someone here, their home, or the dead (2h; investigation {}{}{kin_only})", skill_level(c, "investigation"),
             ear(c, content).map_or(String::new(), |e| format!(", your {} +{:.0}%", content.item_name(e.0), e.1 * 100.0))),
@@ -17786,7 +17815,8 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         && o.in_pay.as_ref().is_none_or(|(by, u)| *by != c.id || world.tick + 72 >= *u)).map(|o| o.id.as_str()).collect();
     if c.coins > 0 && !marks.is_empty() && world.guise(c).is_none() {
         out.push(Choice {
-            label: format!("bribe one of another people here to be your inside hand for {} days: their store opens to your steal-ins and thefts (+{INSIDE} unseen), your spying hears their inner circle; found out, they answer for it: {}", crate::state::PAID_HOURS / 24, whom(&marks, others.len())),
+            // 228 bribes offered and 6 taken (w1, Nov 2026), most for 15-50 coins to folk carrying hundreds.
+            label: format!("bribe one of another people here to be your inside hand for {} days: their store opens to your steal-ins and thefts (+{INSIDE} unseen), your spying hears their inner circle; found out, they answer for it; they weigh your coins against their own purse: {}", crate::state::PAID_HOURS / 24, marks.iter().take(4).map(|m| { let o = &world.characters[*m]; format!("{} [{}] carries {}", o.name, o.id, o.coins) }).collect::<Vec<_>>().join(", ")),
             template: json!({"verb":"bribe","to":"","coins":0}),
             args: "to, coins",
         });
@@ -18097,9 +18127,15 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
         let at = if o.place == f.home { String::new() } else { format!(" (at {})", world.place_name(&o.place)) };
         format!("{}{at}: {}", o.name, if o.mind.plan.is_empty() { "no plan".into() } else { short(&o.mind.plan, 90) })
     }).collect();
-    let mut purses: Vec<(String, u32)> = folk.iter().filter_map(|o| home_of(world, content, &o.id).map(|(_, h)| (o.name.clone(), h.stash.get(COINS).copied().unwrap_or(0)))).filter(|p| p.1 > 0).collect();
-    purses.sort_by_key(|p| std::cmp::Reverse(p.1));
-    let purses: Vec<String> = purses.iter().take(3).map(|(n, k)| format!("{n}'s home {k}")).collect();
+    // Coin is carried now, not stashed (32k in packs, 2 homes with any, w1 Nov 2026): every report
+    // read "coins in homes: none". The fattest purses, packs and homes, and where they walk.
+    let mut purses: Vec<(u32, String)> = folk.iter().map(|o| {
+        let home = home_of(world, content, &o.id).map_or(0, |(_, h)| h.stash.get(COINS).copied().unwrap_or(0));
+        let home_text = if home > 0 { format!(", {home} at home") } else { String::new() };
+        (o.coins + home, format!("{} carries {} at {}{home_text}", o.name, o.coins, world.place_name(&o.place)))
+    }).filter(|p| p.0 > 0).collect();
+    purses.sort_by_key(|p| std::cmp::Reverse(p.0));
+    let purses: Vec<String> = purses.into_iter().take(3).map(|p| p.1).collect();
     let aims: Vec<&str> = f.aims.iter().map(|a| a.text.as_str()).collect();
     // Their secret alliances and the offers before their council first: a told report is cut short.
     let shut = sealed(world, content, &fid, &Bag::new(), &c);
@@ -18116,7 +18152,7 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
         if offers.is_empty() { String::new() } else { format!("before their council: {}; ", offers.join("; ")) },
         guard.defense, guard.walls);
     if trust >= KNOWN {
-        text += &format!("; coins in homes: {}", if purses.is_empty() { "none".into() } else { purses.join(", ") });
+        text += &format!("; fattest purses (a pickpocket's or a steal-in's): {}", if purses.is_empty() { "none".into() } else { purses.join(", ") });
     }
     if trust >= TRUSTED {
         text += &format!("; aims: {}; their plans: {}", if aims.is_empty() { "none".into() } else { short(&aims.join("; "), 160) }, plans.join("; "));
@@ -18602,10 +18638,10 @@ mod tests {
         let mut log = Log::default();
         let mut unseen = |w: &mut World| (0..500).map(|_| spy(w, &c, "edda", &mut log).unwrap()).find(|t| t.contains("spies unseen")).unwrap();
         let t = unseen(&mut w);
-        assert!(!t.contains("coins in homes") && !t.contains("their plans") && t.contains("a stranger to them"), "{t}");
+        assert!(!t.contains("fattest purses") && !t.contains("their plans") && t.contains("a stranger to them"), "{t}");
         w.characters.get_mut("edda").unwrap().trust.insert(host.clone(), TRUSTED);
         let t = unseen(&mut w);
-        assert!(t.contains("coins in homes") && t.contains("their plans") && !t.contains("a stranger"), "{t}");
+        assert!(t.contains("fattest purses") && t.contains("their plans") && !t.contains("a stranger"), "{t}");
         w.burn("edda", &host);
         assert_eq!(w.trust("edda", &host), 0.0);
         let kin = w.characters.values().find(|o| o.faction == host).unwrap().clone();

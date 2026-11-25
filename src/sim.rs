@@ -2887,7 +2887,7 @@ fn strike(world: &mut World, content: &Content, log: &mut Log, by: &str, to: &st
             }
             if let Some((name, terms)) = oath.as_ref().filter(|_| full.is_none()) {
                 let id = world.new_id();
-                world.oaths.push(Oath { id, name: name.clone(), terms: terms.clone(), members: vec![to.to_string(), by.to_string()], since: tick });
+                world.oaths.push(Oath { id, name: name.clone(), terms: terms.clone(), members: vec![to.to_string(), by.to_string()], since: tick, kept: false });
                 log.push(tick, "oath", None, &[to, by], format!("{names} swear an oath, #{id} \"{name}\": {terms}"));
             }
             // What each owes the other is held as a debt: shown to both each day, paid by giving it,
@@ -3097,7 +3097,7 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
     s += &match said {
         None if o.bribe => {
             let people = world.factions.get(&c.faction).map_or("your people".into(), |f| format!("the {}", f.name));
-            format!("{from} quietly offers you {} to be their inside hand among your own people, {people}, for {} days: while you are in their pay, their spying learns your people's aims, plans, orders and secret pacts, and their thieves come at your people's store past you. Your people would call it treason: a theft from the store leaves a trail to you, and found out, they may seize you. Only the two of you hear this.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}", actions::bag_text_coins(content, &o.give), crate::state::PAID_HOURS / 24)
+            format!("{from} quietly offers you {} to be their inside hand among your own people, {people}, for {} days: while you are in their pay, their spying learns your people's aims, plans, orders and secret pacts, and their thieves come at your people's store past you. It asks nothing of you but to stand aside: you go on with your own work, and the coins are yours now (your purse holds {}). Your people would call it treason: a theft from the store leaves a trail to you, and found out, they may seize you. Only the two of you hear this.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}", actions::bag_text_coins(content, &o.give), crate::state::PAID_HOURS / 24, c.coins)
         }
         None if o.loan => format!("{from} offers you a loan: you get {} now and owe them {} within {}h (a debt: give it to them to repay; broken, your name and their trust fall).\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}", actions::bag_text_coins(content, &o.give), actions::bag_text_coins(content, &o.want), o.pay_later_hours),
         Some(line) => format!("You offered {from} a trade. They turned it down and said: \"{line}\"\nThey ask instead: you get {get}, you give {give}.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}"),
@@ -3415,7 +3415,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     }
     // Nobody told anyone in three sessions while it was offered only beside the piles (sessions 490-492).
     s += "What lies where, what stalls sell and how much is left to gather is known only by going there or being told. With \"tell\": \"<place>\" you tell them all you saw at a place you have been (ground, stalls, what is left to gather); they learn it. Ask them where something you need is to be had, or sell what you know for a price.\n";
-    s += "Agree on concrete things (who brings what, where, by when, for what price) and strike them as a deal, which the valley holds you both to: \"deal\": {\"i_give\": {\"<item>\": n, \"coins\": n}, \"you_give\": {...}, \"within\": hours (24 if not said)}; they take it with \"deal\": true, or put back their own. Add a part only when you mean it: \"meet\": {\"place\": \"<place>\" or \"here\", \"for\": \"what you will do\", \"then\": \"<place>\" (optional)} to do something together, not to trade; \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} only for what binds you over many days, never for a single trade. Goods and coins promised in a deal are owed as debts, shown to both every day and paid by giving them; one unpaid by its hour is broken before all, and costs the breaker trust and name. A meeting has each set out as soon as free; who comes first waits working, and once met the other goes with its maker for 4 hours, or with \"then\" all set off there together. An oath binds you for many days (a split of every take, an alliance against someone, a circle with a hidden aim): its words stand before you both every night, only its members know it, and nothing but your word holds you to it. {\"join\": <id>} brings them into an oath or meeting of yours, and \"deal\": true with nothing put forward is to go together from here, now. What you carry you may hand over at once with \"give\"; alone it is a gift, so if it pays for something, put a deal with it in the same reply (what you hand over in the talk pays your part). To ask someone to marry you, say \"wed\": true (or \"secret\": only your two peoples know); asked back, you are wed for life: a spouse beside you when you fall keeps your pack, and once none of either's people lives, the other's inherits all it held, its fallen to rise as theirs. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"deal\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price) and strike them as a deal, which the valley holds you both to: \"deal\": {\"i_give\": {\"<item>\": n, \"coins\": n}, \"you_give\": {...}, \"within\": hours (24 if not said)}; they take it with \"deal\": true, or put back their own. Add a part only when you mean it: \"meet\": {\"place\": \"<place>\" or \"here\", \"for\": \"what you will do\", \"then\": \"<place>\" (optional)} to do something together, not to trade; \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} only for what binds you over many days, never for a single trade: kept 14 days, it raises each one's name and their trust in each other; broken before then, the breaker loses name and the others' trust, and word of it goes round. Goods and coins promised in a deal are owed as debts, shown to both every day and paid by giving them; one unpaid by its hour is broken before all, and costs the breaker trust and name. A meeting has each set out as soon as free; who comes first waits working, and once met the other goes with its maker for 4 hours, or with \"then\" all set off there together. An oath binds you for many days (a split of every take, an alliance against someone, a circle with a hidden aim): its words stand before you both every night, only its members know it, and nothing but your word holds you to it. {\"join\": <id>} brings them into an oath or meeting of yours, and \"deal\": true with nothing put forward is to go together from here, now. What you carry you may hand over at once with \"give\"; alone it is a gift, so if it pays for something, put a deal with it in the same reply (what you hand over in the talk pays your part). To ask someone to marry you, say \"wed\": true (or \"secret\": only your two peoples know); asked back, you are wed for life: a spouse beside you when you fall keeps your pack, and once none of either's people lives, the other's inherits all it held, its fallen to rise as theirs. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"deal\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
     if let Some(o) = open {
         s += &format!("\n{o}");
     }
@@ -3460,9 +3460,15 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     // and three people held three oaths each, done receipts).
     let (name, hour) = (world.char_name(id), hour_of(world.tick));
     let mut told: Vec<(String, String)> = vec![];
+    let mut broke: Vec<(String, Vec<String>)> = vec![];
     for p in world.oaths.iter_mut() {
         if forsake.contains(&p.id) && p.members.iter().any(|m| m == id) {
-            told.extend(p.members.iter().filter(|m| *m != id).map(|m| (m.clone(), format!("{hour:02}:00 {name} lets go of your oath #{} \"{}\".", p.id, p.name))));
+            // Let go before its term, an oath is broken, and the valley hears of it as of a broken debt.
+            let how = if p.kept { "lets go of" } else { "BREAKS" };
+            told.extend(p.members.iter().filter(|m| *m != id).map(|m| (m.clone(), format!("{hour:02}:00 {name} {how} your oath #{} \"{}\".", p.id, p.name))));
+            if !p.kept {
+                broke.push((p.name.clone(), p.members.iter().filter(|m| *m != id).cloned().collect()));
+            }
         }
         p.members.retain(|m| !(m == id && forsake.contains(&p.id)) && others.contains(m));
     }
@@ -3470,6 +3476,36 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
         if let Some(o) = world.characters.get_mut(&m) {
             o.mind.today.push_back(line);
         }
+    }
+    for (oath, with) in broke {
+        for m in &with {
+            if let Some(o) = world.characters.get_mut(m) {
+                let r = o.mind.relations.entry(id.to_string()).or_default();
+                r.shift(-3);
+                r.note = format!("broke our oath \"{oath}\"");
+            }
+        }
+        let place = world.characters[id].place.clone();
+        world.characters.get_mut(id).unwrap().reputation -= 5;
+        let with: Vec<String> = with.iter().map(|m| world.char_name(m)).collect();
+        world.news.push(News { tick, place: Some(place), text: format!("{name} broke the oath \"{oath}\" sworn with {}.", with.join(", ")) });
+    }
+    // An oath kept its term honours all who kept it: their name grows and they trust each other more.
+    let kept: Vec<(String, Vec<String>)> = world.oaths.iter_mut().filter(|p| !p.kept && tick >= p.since + OATH_KEPT && p.members.len() >= 2).map(|p| {
+        p.kept = true;
+        (p.name.clone(), p.members.clone())
+    }).collect();
+    for (oath, members) in kept {
+        for m in &members {
+            let Some(c) = world.characters.get_mut(m) else { continue };
+            c.reputation += 3;
+            for o in members.iter().filter(|o| *o != m) {
+                c.mind.relations.entry(o.clone()).or_default().shift(1);
+            }
+            c.mind.today.push_back(format!("{hour:02}:00 Your oath \"{oath}\" has been kept {} days: your name grows for it (+3), and you trust those who kept it with you more.", OATH_KEPT / 24));
+        }
+        let names: Vec<String> = members.iter().map(|m| world.char_name(m)).collect();
+        world.news.push(News { tick, place: world.characters.get(&members[0]).map(|c| c.place.clone()), text: format!("{} have kept their oath \"{oath}\" {} days.", names.join(", "), OATH_KEPT / 24) });
     }
     world.oaths.retain(|p| p.members.len() >= 2);
     crate::mood::night(world, content, id, v);
@@ -4789,8 +4825,11 @@ mod tests {
         strike(&mut w, &content, &mut log, "grist", "brann", &Vow::Join(id));
         strike(&mut w, &content, &mut log, "brann", "wren", &vow(&json!({"deal": {"join": format!("#{id}")}})).unwrap());
         assert_eq!(w.oaths[0].members, ["edda", "wren", "brann"]);
+        // Rule: forsaken before its term, an oath is broken: the breaker's name falls and the valley hears.
+        let name = w.characters["brann"].reputation;
         apply_reflection(&mut w, &content, "brann", &json!({"forsake": [id]}));
-        assert!(w.characters["edda"].mind.today.back().is_some_and(|l| l.contains("lets go of your oath")));
+        assert!(w.characters["edda"].mind.today.back().is_some_and(|l| l.contains("BREAKS your oath")));
+        assert!(w.characters["brann"].reputation < name && w.news.iter().any(|n| n.text.contains("broke the oath")));
         apply_reflection(&mut w, &content, "wren", &json!({"forsake": [id]}));
         assert!(w.oaths.is_empty());
     }

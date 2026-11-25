@@ -3599,7 +3599,8 @@ pub fn bonds(world: &World, c: &Character, here: Option<&str>) -> String {
     let days = |t: u64| match world.tick.saturating_sub(t) / 24 { 0 => "today".to_string(), 1 => "a day ago".to_string(), n => format!("{n} days ago") };
     for p in world.oaths.iter().filter(|p| p.members.contains(&c.id) && p.members.iter().any(|m| m != &c.id && near(m))) {
         let others: Vec<String> = p.members.iter().filter(|m| **m != c.id && near(m)).map(|m| format!("{} [{m}]", world.true_name(m))).collect();
-        let _ = writeln!(s, "Your oath #{} \"{}\" with {} (sworn {}): {}", p.id, p.name, others.join(", "), days(p.since), if here.is_some() { clip(&p.terms, 120) } else { p.terms.clone() });
+        let kept = if p.kept { ", kept: you may let it go with honour".to_string() } else { format!(", {} days until kept; forsaken before, it is broken", (p.since + OATH_KEPT).saturating_sub(world.tick).div_ceil(24)) };
+        let _ = writeln!(s, "Your oath #{} \"{}\" with {} (sworn {}{kept}): {}", p.id, p.name, others.join(", "), days(p.since), if here.is_some() { clip(&p.terms, 120) } else { p.terms.clone() });
     }
     // Schemes only at night: the day's plan carries their next step. The no_schemes variant,
     // without them by day, dealt with others 41.1% vs 36.0% at 6% shorter (3,097 decisions, session 1368).
@@ -4591,6 +4592,13 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let since = if world.tick.saturating_sub(t) < 72 { "Fresh: little can have changed since" } else { "What they have added since, you cannot see" };
         let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}{by}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. {since}.{siege}{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
     }
+    // Spying and prying were 0.5% of the day's choices (20 sessions to 1922) while the night never said
+    // what they lead to: one with the eye or the step for it hears where it pays.
+    if actions::skill_level(c, "investigation") >= 30 || actions::skill_level(c, "stealth") >= 30 {
+        let dist = world.distances(&c.place, &c.id);
+        let near: Vec<String> = world.factions.iter().filter(|(id, _)| **id != c.faction && !actions::sworn(content, c, id)).filter_map(|(_, f)| dist.get(&f.home).map(|h| (*h, f))).collect::<Vec<_>>().into_iter().min_by_key(|x| x.0).map(|(h, f)| if h == 0 { format!(" You stand at {}'s home.", f.name) } else { format!(" {}'s home, {}, is {h}h away.", f.name, world.place_name(&f.home)) }).into_iter().collect();
+        let _ = writeln!(s, "Your eye and step are a spy's: at another people's home, spy on them (their guards, and as they trust you their fattest purses, aims, plans and secret pacts); pry into a stranger's affairs; buy an inside hand. What you learn is worth coin and favour: a purse for a steal-in, a plan or a pact told in talk to their rivals, a council's offer before it is voted.{}", near.join(""));
+    }
     // The Brotherhood's course asked for heists, at peace with all, and no mask in its store: no night
     // named a steal-in and none was made after tick 157k, though Alban masked would have come on
     // Ashford's store unseen 78 times in 100 (w1, session 1721). A taker hears what a mask would open.
@@ -4738,7 +4746,11 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
     }).collect();
     let word: Vec<String> = world.factions.iter().filter(|(_, o)| o.broken > 0).map(|(h, o)| format!("{} {}", if h == fid { "you".to_string() } else { o.name.clone() }, o.broken)).collect();
     let word = if word.is_empty() { String::new() } else { format!(" Treaties broken: {}.", word.join(", ")) };
-    let stance: Vec<String> = f.stance.iter().map(|(h, s)| format!("{} as {}", name(h), if s == "friend" { "friends (seek their trade and treaties, stand by them)" } else if s == "rival" { "rivals (outdo them, spy on them, drive hard bargains)" } else { "enemies (weaken them: raid, steal, war)" })).collect();
+    let stance: Vec<String> = f.stance.iter().filter(|(h, _)| world.factions.contains_key(h.as_str())).map(|(h, s)| format!("{} as {}", name(h), if s == "friend" { "friends (seek their trade and treaties, stand by them)".to_string() } else if s == "rival" { "rivals (outdo them, spy on them, drive hard bargains)".to_string() } else {
+        // Nick, a Pact soldier who wants war, saw nothing of the Brotherhood but this word (Nov 2026): what they stand on.
+        let e = &world.factions[h.as_str()];
+        format!("enemies (weaken them: raid, steal, war; their might {} to yours {}, {} coins in their treasury, home {})", crate::war::power(world, content, h), crate::war::power(world, content, fid), e.treasury, world.place_name(&e.home))
+    })).collect();
     let stance = if stance.is_empty() { String::new() } else { format!(" Your people hold {}; the rest neutral.", stance.join(", ")) };
     // Deaths one's folk hold against another people's: a cause of war, or a blood price asked in a treaty.
     let owed: Vec<String> = world.factions.keys().filter(|o| *o != fid).filter_map(|o| {
@@ -4793,6 +4805,7 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     for p in motions {
         let trust = c.mind.relations.get(&p.by).filter(|_| p.by != c.id).map_or(String::new(), |r| format!(" (your trust in them {})", r.trust));
         let _ = writeln!(s, "#{} by {}{trust}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
+        s.push_str(&stakes(world, content, &c.faction, &p.motion));
     }
     // A vote saw only one's persona and goals, so whoever swayed a member in talk (a bribe, a
     // promise, a secret) never reached it (the user, Oct 29 2026: politics through the characters).
@@ -4810,6 +4823,33 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     }
     let _ = writeln!(s, "Speak once and vote on every motion. Reply with only JSON: {{\"say\": \"your words\", \"votes\": {{\"<motion number>\": \"yes\" or \"no\"}}}}");
     s
+}
+
+/// What a motion between peoples would win or cost, in the engine's numbers: the Pact voted war down
+/// ten times and Ashford's alliance was refused, each weighed only against one's own chores ("save
+/// coins for Pete's treatise", "I'll keep my saw"; w1, Nov 2026), the vote seeing no stakes.
+fn stakes(world: &World, content: &Content, fid: &str, m: &crate::state::Motion) -> String {
+    use crate::state::Motion;
+    let foe = match m {
+        Motion::War { faction } | Motion::Peace { faction, .. } | Motion::Ally { faction, .. } | Motion::Treaty { faction, .. } | Motion::Break { faction } => faction,
+        Motion::JoinWar { against, .. } => against,
+        _ => return String::new(),
+    };
+    let Some(f) = world.factions.get(foe) else { return String::new() };
+    let might = format!("their might {} in folk and guards, yours {}", crate::war::power(world, content, foe), crate::war::power(world, content, fid));
+    let broken = if f.broken > 0 { format!("; they have broken {} treaties", f.broken) } else { String::new() };
+    match m {
+        Motion::War { .. } | Motion::JoinWar { .. } => {
+            let spoils: crate::content::Bag = crate::war::spoils(world, content, foe).into_iter().collect();
+            let lands: Vec<String> = world.claims.iter().filter(|(pid, by)| *by == fid && world.places.get(*pid).is_some_and(|p| p.owner.as_deref() == Some(foe.as_str()))).map(|(pid, _)| world.place_name(pid)).collect();
+            let lands = if lands.is_empty() { String::new() } else { format!(", and your claim to {} may be taken by holding it", lands.join(", ")) };
+            let cause = !actions::blood_between(world, fid, foe).is_empty() || !lands.is_empty() || world.wrongs.iter().any(|w| w.from == fid && w.against == *foe && w.until > world.tick);
+            let cause = if cause || matches!(m, Motion::JoinWar { .. }) { "" } else { " With no claim to their land, no blood owed and no theft unanswered, it is a war without cause: every other people thinks the worse of yours." };
+            format!("  Stakes: {might}. At war, all of you may raid their store, rob their wagons and strike their folk, each deed counting toward winning ({} points); won, it takes from their store {}{lands}.{cause}\n", crate::war::WIN, if spoils.is_empty() { "nothing (it is bare)".to_string() } else { content.bag_text(&spoils) })
+        }
+        Motion::Ally { .. } => format!("  Stakes: allied, each comes to the other's defense when raided, and their renown counts half toward your home's defense; {might}{broken}.\n"),
+        _ => format!("  Stakes: {might}{broken}.\n"),
+    }
 }
 
 pub const NEWCOMER_SYSTEM: &str = "You invent new inhabitants for a living fantasy world (D&D / Lord of the Rings tone). Make them distinct, with a concrete ambition that fits the place. Write all text in English. Answer with JSON only.";

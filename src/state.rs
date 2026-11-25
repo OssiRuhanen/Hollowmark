@@ -1140,7 +1140,14 @@ pub struct Oath {
     pub terms: String,
     pub members: Vec<String>,
     pub since: u64,
+    /// Kept its full term (OATH_KEPT): its members were honoured for it, and letting go of it is no breach.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kept: bool,
 }
+
+/// Hours an oath must be kept before its members are honoured for it and may let it go freely:
+/// 2 oath events in 500 days, as forsaking one cost nothing and keeping one gave nothing (Nov 25 2026).
+pub const OATH_KEPT: u64 = 14 * 24;
 
 /// A meeting agreed in talk. Sherlock waited hours at the Crossroads yard for a drill Malachias had
 /// agreed to in talk, and Malachias, his own plan elsewhere, never came (Day 2614): nothing held the hour.
