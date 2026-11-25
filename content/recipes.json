@@ -375,7 +375,7 @@
   "blend_temple_incense": {"inputs": {"pitch": 2, "spice": 1, "mirewort": 2}, "outputs": {"temple_incense": 3}, "hours": 2, "skill": "devotion", "min_skill": 5},
   "ink_unfading_songbook": {"inputs": {"blank_codex": 1, "ballad_sheet": 2, "dye": 3, "grave_gold": 1}, "outputs": {"unfading_songbook": 1}, "hours": 5, "skill": "performing", "min_skill": 45},
   "crucible_steel": {"inputs": {"iron_ingot": 3, "charcoal": 2, "clay": 1}, "outputs": {"steel": 2}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 20, "path_rank": 5},
-  "forge_watered_blade": {"inputs": {"longsword": 1, "steel": 1, "whetstone": 2}, "outputs": {"watered_blade": 1}, "hours": 5, "skill": "smithing", "station": "forge", "min_skill": 30, "path_rank": 10},
+  "forge_watered_blade": {"inputs": {"sword": 1, "steel": 2, "whetstone": 2}, "outputs": {"watered_blade": 1}, "hours": 5, "skill": "smithing", "station": "forge", "min_skill": 30, "path_rank": 10},
   "lace_lamellar": {"inputs": {"steel": 2, "hoops": 3, "linen": 2}, "outputs": {"lamellar": 1}, "hours": 5, "skill": "smithing", "station": "forge", "min_skill": 35, "path_rank": 15},
   "rivet_brigandine": {"inputs": {"hoops": 2, "leather": 1, "linen": 1}, "outputs": {"brigandine": 1}, "hours": 3, "skill": "blades", "min_skill": 20, "path_rank": 5},
   "swear_lamellar_guard": {"inputs": {"lamellar": 1, "shield": 1, "bread": 6}, "outputs": {}, "creature": "lamellar_guard", "hours": 4, "skill": "blades", "station": "training_yard", "min_skill": 35, "path_rank": 10},
