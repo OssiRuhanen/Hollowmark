@@ -5,6 +5,7 @@
 //! valley wanted rare events that make stories worth reading after a night).
 
 use crate::actions;
+use crate::combat::capital;
 use crate::content::Content;
 use crate::events::Log;
 use crate::content::Bag;
@@ -103,6 +104,28 @@ pub struct Tourney {
     pub champion: Option<String>,
     #[serde(default)]
     pub fought: Vec<String>,
+    /// A masters' fair of this skill instead of lists of arms (entered at `floor`), called so.
+    #[serde(default)]
+    pub skill: String,
+    #[serde(default)]
+    pub floor: u32,
+    #[serde(default)]
+    pub called: String,
+}
+
+impl Tourney {
+    /// Who may enter: the armed at lists, a hand of the skill at a fair. Only the armed rode
+    /// the 7 tourneys of sessions 1890-1910 (5-13 a tourney), while the League's
+    /// traders and the Library's scribes had no contest of their own to go to another's home for.
+    fn enters(&self, c: &Character, content: &Content) -> bool {
+        if self.skill.is_empty() { actions::wielded(c, content).0.is_some() } else { actions::skill_level(c, &self.skill) >= self.floor }
+    }
+    fn called(&self) -> String {
+        if self.skill.is_empty() { "a far lord's lists".into() } else { format!("{} of {}", self.called, self.skill) }
+    }
+    fn come(&self) -> String {
+        if self.skill.is_empty() { "awake with a weapon in hand".into() } else { format!("awake, {} {} or better", self.skill, self.floor) }
+    }
 }
 
 /// The lists stand from noon so many hours, a champion holding the field against all who come: at
@@ -251,9 +274,10 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         // Noon two days on (the day's 00:00 now): at 06:00 the lists stood among sleepers, two of three empty.
         let at = tick + SIGHTED + 12;
         let purse = between(&mut rng, d.purse);
-        let text = d.news.replace("{place}", &world.place_name(&place)).replace("{when}", &lists_time(at)).replace("{purse}", &purse.to_string()).replace("{prize}", &content.item_name(&d.prize));
+        let skill = d.skills.choose(&mut rng).cloned().unwrap_or_default();
+        let text = d.news.replace("{place}", &world.place_name(&place)).replace("{when}", &lists_time(at)).replace("{purse}", &purse.to_string()).replace("{prize}", &content.item_name(&d.prize)).replace("{skill}", &skill).replace("{floor}", &d.floor.to_string());
         log.push(tick, "world_event", Some(&place), &[], text);
-        world.tourneys.push(Tourney { place, at, purse, prize: d.prize.clone(), champion: None, fought: vec![] });
+        world.tourneys.push(Tourney { place, at, purse, prize: d.prize.clone(), champion: None, fought: vec![], skill, floor: d.floor, called: d.called.clone() });
     }
     for d in &content.loot.fallen {
         if world.fallen.iter().any(|f| f.left > 0) || !rng.gen_bool(d.chance.clamp(0.0, 1.0)) {
@@ -374,7 +398,8 @@ fn joust(world: &mut World, content: &Content, t: &mut Tourney, log: &mut Log) {
     let mut rng = rand::thread_rng();
     let tick = world.tick;
     let place = world.place_name(&t.place);
-    let come: Vec<String> = world.characters.values().filter(|c| awake_here(c, &t.place) && !crate::wyrm::is(c) && !t.fought.contains(&c.id) && actions::wielded(c, content).0.is_some()).map(|c| c.id.clone()).collect();
+    let come: Vec<String> = world.characters.values().filter(|c| awake_here(c, &t.place) && !crate::wyrm::is(c) && !t.fought.contains(&c.id) && t.enters(c, content)).map(|c| c.id.clone()).collect();
+    let lists = format!("The {} at {place}", t.called()).replace("The a ", "The ");
     if !come.is_empty() {
         let mut left = come.clone();
         left.shuffle(&mut rng);
@@ -387,7 +412,11 @@ fn joust(world: &mut World, content: &Content, t: &mut Tourney, log: &mut Log) {
             let mut next = vec![];
             for pair in left.chunks(2) {
                 let [a, b] = pair else { next.push(pair[0].clone()); continue };
-                let (win, lose) = if bout(world, content, a, b, &mut rng) { (a, b) } else { (b, a) };
+                let first = if t.skill.is_empty() { bout(world, content, a, b, &mut rng) } else {
+                    let roll = |cid: &str, rng: &mut rand::rngs::ThreadRng| actions::skill_level(&world.characters[cid], &t.skill) + rng.gen_range(1..=20);
+                    roll(a, &mut rng) >= roll(b, &mut rng)
+                };
+                let (win, lose) = if first { (a, b) } else { (b, a) };
                 bouts.push(format!("{} beats {}", world.char_name(win), world.char_name(lose)));
                 next.push(win.clone());
             }
@@ -395,27 +424,28 @@ fn joust(world: &mut World, content: &Content, t: &mut Tourney, log: &mut Log) {
         }
         for cid in &all {
             let c = world.characters.get_mut(cid).unwrap();
-            if let Some(arm) = actions::wielded(c, content).0.map(|k| content.items[k].arm.clone()).filter(|a| !a.is_empty()) {
+            let arm = if t.skill.is_empty() { actions::wielded(c, content).0.map(|k| content.items[k].arm.clone()) } else { Some(t.skill.clone()) };
+            if let Some(arm) = arm.filter(|a| !a.is_empty()) {
                 actions::practice(tick, c, &arm, 2.0);
             }
         }
         t.fought.extend(come);
         t.champion = Some(left[0].clone());
-        let fights = if bouts.is_empty() { "the only one armed in the lists".to_string() } else { bouts.join(", ") };
-        let text = format!("The far lord's lists at {place}: {fights}. {} holds the field till {:02}:00 against all who come.", world.char_name(&left[0]), (t.at + LISTS_OPEN) % 24);
+        let fights = if bouts.is_empty() { "the only one come to it".to_string() } else { bouts.join(", ") };
+        let text = format!("{lists}: {fights}. {} holds the field till {:02}:00 against all who come.", world.char_name(&left[0]), (t.at + LISTS_OPEN) % 24);
         log.push(tick, "world_event", Some(&t.place), &all.iter().map(|s| s.as_str()).collect::<Vec<_>>(), text);
     }
     if tick + 1 < t.at + LISTS_OPEN {
         return;
     }
     let Some(c) = t.champion.as_ref().and_then(|ch| world.characters.get_mut(ch)).filter(|c| c.alive) else {
-        log.push(tick, "world_event", Some(&t.place), &[], format!("At {place} the far lord's heralds wait by empty lists till dusk: no one armed has come, and he rides home with his purse."));
+        log.push(tick, "world_event", Some(&t.place), &[], format!("{lists} stands empty till dusk: no one has come {}, and its purse goes home.", t.come()));
         return;
     };
     c.coins += t.purse;
     bag_add(&mut c.inventory, &t.prize, 1);
     let people = world.factions.get(&c.faction).map_or(String::new(), |f| format!(" of {}", f.name));
-    let text = format!("The far lord's tourney at {place} closes, {} having ridden in the lists: {}{people} is champion and takes his purse of {} coins and {}.", t.fought.len(), c.name, t.purse, content.item_name(&t.prize));
+    let text = format!("{lists} closes, {} having come to it: {}{people} is champion and takes the purse of {} coins and {}.", t.fought.len(), c.name, t.purse, content.item_name(&t.prize));
     let actors: Vec<&str> = t.fought.iter().map(|s| s.as_str()).collect();
     log.push(tick, "world_event", Some(&t.place), &actors, text);
 }
@@ -776,7 +806,11 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
     }
     for t in &world.tourneys {
         let far = world.route(&c.place, &t.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
-        let _ = writeln!(s, "A tourney: a far lord's lists stand at {}{far} {}: all who come there in those hours, awake with a weapon in hand, of any people, fight bouts with blunted arms, no one hurt, and learn their weapon's skill; who holds the field at the close takes {} coins and {} (renown for their people).", world.place_name(&t.place), lists_time(t.at), t.purse, content.item_name(&t.prize));
+        if t.skill.is_empty() {
+            let _ = writeln!(s, "A tourney: a far lord's lists stand at {}{far} {}: all who come there in those hours, awake with a weapon in hand, of any people, fight bouts with blunted arms, no one hurt, and learn their weapon's skill; who holds the field at the close takes {} coins and {} (renown for their people).", world.place_name(&t.place), lists_time(t.at), t.purse, content.item_name(&t.prize));
+        } else if t.enters(c, content) {
+            let _ = writeln!(s, "A contest: {} stands at {}{far} {}: all who come there in those hours, {}, of any people, are matched hand against hand, the better {} most often winning, and learn by it; who holds the field at the close takes {} coins and {} (renown for their people).", t.called(), world.place_name(&t.place), lists_time(t.at), t.come(), t.skill, t.purse, content.item_name(&t.prize));
+        }
     }
     s + &fallen_lines(world, content, c, true)
 }
@@ -850,13 +884,13 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
     }
     for t in world.tourneys.iter().filter(|t| t.place == c.place) {
         let held = t.champion.as_ref().map_or(String::new(), |ch| format!(" ({} holds the field)", world.char_name(ch)));
-        let _ = writeln!(s, "A far lord's lists stand here {}{held}: stay, awake with a weapon in hand, to fight for {} coins and {}.", lists_time(t.at), t.purse, content.item_name(&t.prize));
+        let _ = writeln!(s, "{} stands here {}{held}: stay, {}, to contend for {} coins and {}.", capital(&t.called()), lists_time(t.at), t.come(), t.purse, content.item_name(&t.prize));
     }
     // On its day, to the armed who can still reach it: the Pact stood 4h from Greenwood's lists,
     // planned it at night, and none came (session 1717); the day showed it only to those there.
-    for t in world.tourneys.iter().filter(|t| t.place != c.place && t.at.saturating_sub(world.tick) <= 24 && actions::wielded(c, content).0.is_some() && !t.fought.contains(&c.id)) {
+    for t in world.tourneys.iter().filter(|t| t.place != c.place && t.at.saturating_sub(world.tick) <= 24 && t.enters(c, content) && !t.fought.contains(&c.id)) {
         if let Some((h, _)) = world.route(&c.place, &t.place, &c.id).filter(|(h, _)| world.tick + h < t.at + LISTS_OPEN) {
-            let _ = writeln!(s, "A far lord's tourney is at {} ({h}h from you) {}: be there awake with a weapon in hand to fight for {} coins and {}.", world.place_name(&t.place), lists_time(t.at), t.purse, content.item_name(&t.prize));
+            let _ = writeln!(s, "{} is at {} ({h}h from you) {}: be there {} to contend for {} coins and {}.", capital(&t.called()), world.place_name(&t.place), lists_time(t.at), t.come(), t.purse, content.item_name(&t.prize));
         }
     }
     s + &fallen_lines(world, content, c, false) + &hurt_lines(world, content, c)
@@ -913,7 +947,7 @@ mod tests {
             c.inventory = [("sword".to_string(), 1)].into();
             c.place = "nowhere".into();
         }
-        w.tourneys.push(Tourney { place: place.clone(), at: w.tick, purse: 500, prize: "champions_chaplet".into(), champion: None, fought: vec![] });
+        w.tourneys.push(Tourney { place: place.clone(), at: w.tick, purse: 500, prize: "champions_chaplet".into(), champion: None, fought: vec![], skill: String::new(), floor: 0, called: String::new() });
         w.characters.get_mut(&ids[0]).unwrap().place = place.clone();
         hour(&mut w, &content, &mut Log::default());
         assert_eq!(w.tourneys[0].champion.as_ref(), Some(&ids[0]));

@@ -2018,8 +2018,17 @@ pub struct TourneyDef {
     pub purse: (u32, u32),
     /// The champion's prize, an item (with renown).
     pub prize: String,
-    /// Told to the valley at dawn: {place}, {when}, {purse}, {prize}.
+    /// Told to the valley at dawn: {place}, {when}, {purse}, {prize}, {skill}.
     pub news: String,
+    /// A contest of one of these skills, picked when proclaimed, instead of arms: those of its
+    /// level `floor` or more enter, the better hand most often winning.
+    #[serde(default)]
+    pub skills: Vec<String>,
+    #[serde(default)]
+    pub floor: u32,
+    /// What it is called in the folk's lines ("a far guild's masters' fair").
+    #[serde(default)]
+    pub called: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
