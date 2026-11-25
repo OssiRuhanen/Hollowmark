@@ -390,7 +390,7 @@
   "steep_confessors_tincture": {"inputs": {"belladonna": 6, "wheat": 8, "mirewort": 1}, "outputs": {"confessors_tincture": 3}, "hours": 3, "skill": "herbalism", "station": "chapel", "min_skill": 20, "path_rank": 25},
   "kiln_garrison_biscuit": {"inputs": {"wheat": 12, "salt": 2, "hoops": 1}, "outputs": {"garrison_biscuit": 8}, "hours": 3, "skill": "farming", "station": "farm", "min_skill": 40, "path_rank": 10},
   "kiln_sun_loaf": {"inputs": {"sunwheat": 1, "wheat": 20, "honey": 2, "linen": 1}, "outputs": {"sun_loaf": 12}, "hours": 4, "skill": "farming", "station": "farm", "min_skill": 80, "path_rank": 20},
-  "breed_sunwheat": {"inputs": {"sunwheat": 1, "wheat": 30, "bone_meal": 4, "glass": 2}, "outputs": {"sunwheat": 3}, "hours": 6, "skill": "farming", "station": "farm", "min_skill": 85, "path_rank": 15},
+  "breed_sunwheat": {"inputs": {"sunwheat": 1, "wheat": 30, "bone_meal": 4, "grave_dust": 1}, "outputs": {"sunwheat": 3}, "hours": 6, "skill": "farming", "station": "farm", "min_skill": 85, "path_rank": 15},
   "seal_credence": {"inputs": {"parchment": 2, "grave_gold": 1}, "outputs": {"credence_letter": 2}, "hours": 2, "skill": "performing", "min_skill": 40, "path_rank": 5},
   "seal_embassy_patent": {"inputs": {"credence_letter": 1, "gold_ring": 1, "silk": 1}, "outputs": {"embassy_patent": 1}, "hours": 3, "skill": "performing", "min_skill": 60, "path_rank": 10},
   "pack_stockfish_tun": {"inputs": {"stockfish": 24, "plank": 4, "hoops": 2}, "outputs": {"stockfish_tun": 1}, "hours": 3, "skill": "fishing", "station": "ballast_quay", "min_skill": 25, "path_rank": 10},
