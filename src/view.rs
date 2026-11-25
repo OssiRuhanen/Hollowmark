@@ -2323,9 +2323,19 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         if k.debtor == c.id {
             let seized = if house { "; unpaid then, their counting house takes it from your purse, pack and chest" } else { "" };
             let swap = if world.contracts.iter().any(|o| o.status == Deal::Open && o.debtor == k.creditor && o.creditor == c.id && o.due == k.due) { "; a swap: both halves change hands by themselves once you two stand together, each carrying their part" } else { "" };
-            let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay{seized}{swap}).", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
+            let coin = match actions::coin_for(world, content, &c.id, &k.owed).1 {
+                0 => String::new(),
+                n => format!("; goods not given then are paid from your purse at their going price, {n} coins"),
+            };
+            let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay{seized}{coin}{swap}).", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
         } else if k.creditor == c.id {
-            let seized = if house { " (unpaid then, your counting house takes it from them)" } else { "" };
+            let goods = k.owed.keys().any(|i| i != COINS);
+            let seized = match (house, goods) {
+                (true, true) => " (unpaid then, your counting house takes it from them; goods it finds none of come as their going price in coin)",
+                (true, false) => " (unpaid then, your counting house takes it from them)",
+                (false, true) => " (goods not given then come as their going price in coin, if their purse holds it)",
+                _ => "",
+            };
             let _ = writeln!(s, "{} owes you {} by {}{seized}.", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due));
         }
     }
@@ -3004,7 +3014,9 @@ fn debts_due(world: &World, content: &Content, c: &Character) -> String {
             w if w.is_empty() => format!(" (you lack {})", content.item_name(i)),
             w => format!(" (you lack {})", w.trim_start_matches("; ")),
         }).unwrap_or_default();
-    format!("You OWE {}: give it to them to repay{get}.\n", lines.join("; "))
+    let coin: u32 = due.iter().filter(|k| k.status == Deal::Open && world.characters.contains_key(&k.creditor)).map(|k| actions::coin_for(world, content, &c.id, &k.owed).1).sum();
+    let coin = if coin > 0 { format!(" Goods not given by the hour are paid from your purse at their going price ({coin} coins).") } else { String::new() };
+    format!("You OWE {}: give it to them to repay{get}.{coin}\n", lines.join("; "))
 }
 
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {

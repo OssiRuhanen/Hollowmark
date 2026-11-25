@@ -18,7 +18,7 @@ const EVENT_ICONS = {
 };
 
 // Event kinds that are a person's own deeds, for their "What they did" list.
-const DEEDS = new Set(["perform", "investigate", "gathered", "crafted", "built", "build_start", "work", "arrive", "give", "deposit", "withdraw", "trade", "market", "stall", "notice", "invent", "command", "combat", "raid", "steal", "theft", "tend", "raised", "explore", "discovered", "demolished", "debt_paid", "debt_broken"]);
+const DEEDS = new Set(["perform", "investigate", "gathered", "crafted", "built", "build_start", "work", "arrive", "give", "deposit", "withdraw", "trade", "market", "stall", "notice", "invent", "command", "combat", "raid", "steal", "theft", "tend", "raised", "explore", "discovered", "demolished", "debt_paid", "debt_coin", "debt_broken"]);
 
 let state = null;
 let events = [];

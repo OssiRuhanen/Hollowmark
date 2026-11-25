@@ -539,7 +539,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     // the caravan", 20 were (session 1721; the bug hunt, Nov 20 2026).
     let caravan = events.iter().filter(|e| e.kind == "market" && e.actors.len() == 1 && e.text.contains("the caravan for")).count();
     let home = events.iter().filter(|e| e.kind == "market" && e.actors.len() == 1 && e.text.contains(" at the market")).count();
-    let _ = writeln!(s, "- Finished: {} gathers, {} crafts, {} buildings, {} trades between people ({} buys at stalls and packs, {} offers taken), {} debts repaid, {} raids.", done("gathered"), done("crafted"), done("built"), buys.len() + done("trade") as usize, buys.len(), done("trade"), done("debt_paid"), done("raid"));
+    let _ = writeln!(s, "- Finished: {} gathers, {} crafts, {} buildings, {} trades between people ({} buys at stalls and packs, {} offers taken), {} debts repaid ({} in coin for goods), {} raids.", done("gathered"), done("crafted"), done("built"), buys.len() + done("trade") as usize, buys.len(), done("trade"), done("debt_paid") + done("debt_coin"), done("debt_coin"), done("raid"));
     let _ = writeln!(s, "- Market: {} buys from others' stalls and packs ({across} across peoples{}), {caravan} with the caravan, {home} at a home market; {} offers made, {} declined; {} wagon deliveries of wanted goods to other peoples ({} coins, {} the last a site lacked).", buys.len(), if coins > 0 { format!(", {coins} coins") } else { String::new() }, done("offer"), done("decline"), done("delivery") / 2, events.iter().filter(|e| e.kind == "delivery").filter_map(|e| e.data["coins"].as_u64()).sum::<u64>() / 2, events.iter().filter(|e| e.kind == "delivery" && e.data["finished"] == true).count() / 2);
     let hauled: u64 = events.iter().filter(|e| e.kind == "supply" && e.data["haul"].is_u64()).filter_map(|e| e.data["pieces"].as_u64()).sum();
     let _ = writeln!(s, "- Hauls: {} wagon runs from a people's store to its own far sites, {hauled} pieces put in.", events.iter().filter(|e| e.kind == "wagon" && e.data["haul"].is_u64()).count());
@@ -632,7 +632,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         let _ = writeln!(s, "- Day {day}: {}", places.iter().map(|(p, b)| format!("{p}: {}", b.join(", "))).collect::<Vec<_>>().join("; "));
     }
     let _ = writeln!(s);
-    for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat", "steal", "poison", "defect", "blood", "avenge", "avenged", "forgive", "wergild", "feud", "distraint", "wyrm"].contains(&e.kind.as_str())) {
+    for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_coin", "debt_broken", "raised", "invent", "combat", "steal", "poison", "defect", "blood", "avenge", "avenged", "forgive", "wergild", "feud", "distraint", "wyrm"].contains(&e.kind.as_str())) {
         let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
     }
     let (interest_text, interest) = interest(dir, &world, session, &events);

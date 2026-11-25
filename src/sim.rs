@@ -1159,6 +1159,26 @@ impl<'a> Sim<'a> {
                     d.mind.relations.entry(k.creditor.clone()).or_default().shift(-1);
                 }
             }
+            // Goods promised and not given are paid at their going price from the debtor's purse and
+            // chest, sent by runner: 36 of 46 debts broken between peoples (sessions 1900-1913) were
+            // goods the debtor never got, though the line said so (Mara's beeswax to Bob, Aki and Will,
+            // with 4,700 coins in her purse), and the trust of the new trade broke with them.
+            let (paid, coin) = actions::coin_for(&self.world, self.content, &k.debtor, &k.owed);
+            if coin > 0 {
+                if let Some(d) = self.world.characters.get_mut(&k.debtor) {
+                    let purse = coin.min(d.coins);
+                    d.coins -= purse;
+                    crate::state::bag_take(&mut d.chest, COINS, coin - purse);
+                }
+                if let Some(c) = self.world.characters.get_mut(&k.creditor) {
+                    c.coins += coin;
+                }
+                for (item, n) in &paid {
+                    crate::state::bag_take(&mut k.owed, item, *n);
+                }
+                let text = format!("{} had not given {} {} by the hour and pays its going price instead: {coin} coins go to them by runner.", self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &paid));
+                self.log.push(tick, "debt_coin", None, &[&k.debtor, &k.creditor], text);
+            }
             if let Some(open) = self.world.contracts.iter_mut().find(|o| o.id == k.id) {
                 open.owed = k.owed.clone();
             }
@@ -4810,6 +4830,9 @@ mod tests {
         assert!(owes(&w, "edda").is_none(), "paid by giving");
         // Rule: a creditor's counting house takes what the debtor holds; only the rest breaks.
         w.characters.get_mut("wren").unwrap().inventory = Bag::from([("wood".to_string(), 4)]);
+        // An empty purse cannot pay the rest at its going price.
+        let wren = w.characters.get_mut("wren").unwrap();
+        (wren.coins, wren.chest) = (0, Bag::new());
         // Bug: Fuocanti's own Cancellaria took bonds for him alone (session 1632); a notary's house serves its people.
         let f = w.characters["edda"].faction.clone();
         w.places.get_mut(&place).unwrap().buildings.push(Building { id: 996, kind: "cancellaria".into(), owner: Some("wren".into()), faction: Some(f), ..Default::default() });
@@ -4830,6 +4853,23 @@ mod tests {
         actions::hand_over(&mut sim.world, &content, "wren", "edda", &[("wood".to_string(), 2)].into(), &mut sim.log).unwrap();
         assert_eq!(sim.world.characters["wren"].reputation, rep + 4);
         assert!(sim.world.contracts.iter().all(|k| k.status == Deal::Fulfilled));
+    }
+
+    // Bug: 36 of 46 debts broken between peoples were goods the debtor never got, Mara's beeswax
+    // with 4,700 coins in her purse (sessions 1900-1913): goods not given are paid at their going
+    // price, wherever the two stand, and only what the purse cannot cover breaks.
+    #[test]
+    fn goods_owed_and_not_given_are_paid_in_coin() {
+        let (mut w, content) = world();
+        let price = actions::going_price(&w, &content, "wood");
+        w.characters.get_mut("wren").unwrap().coins = price * 3;
+        w.characters.get_mut("edda").unwrap().coins = 0;
+        w.contracts.push(Contract { id: 1, debtor: "wren".into(), creditor: "edda".into(), owed: Bag::from([("wood".to_string(), 5)]), due: w.tick, status: Deal::Open });
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.contracts();
+        assert_eq!((sim.world.characters["wren"].coins, sim.world.characters["edda"].coins), (0, price * 3));
+        assert!(sim.log.events.iter().any(|e| e.kind == "debt_coin"));
+        assert!(sim.log.events.iter().any(|e| e.kind == "debt_broken" && e.text.contains("(2 wood)")));
     }
 
     // Bug: two-sided talk deals broke both ways while each side held its part (6 of 27 kept, Days

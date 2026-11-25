@@ -5442,6 +5442,24 @@ pub fn peace_foe(world: &World, c: &Character) -> Option<(String, String)> {
 /// What an item goes for: the middle of the prices stalls in the valley ask, else its worth in
 /// content. Worth alone put most goods at 0c in the answer to an offer: a comb of honey asked for
 /// 2 coins looked fair, and four offers in five were turned down (sessions 469-473).
+/// What of a debt's goods the debtor's purse and chest pay for at going prices, and the coins it
+/// takes; coins owed and goods of no known price stay owed.
+pub fn coin_for(world: &World, content: &Content, debtor: &str, owed: &Bag) -> (Bag, u32) {
+    let Some(d) = world.characters.get(debtor).filter(|d| d.alive) else { return (Bag::new(), 0) };
+    let mut funds = d.coins + d.chest.get(COINS).copied().unwrap_or(0);
+    let (mut paid, mut coin) = (Bag::new(), 0);
+    for (item, n) in owed.iter().filter(|(i, _)| *i != COINS) {
+        let p = going_price(world, content, item);
+        let m = if p == 0 { 0 } else { (*n).min(funds / p) };
+        if m > 0 {
+            funds -= m * p;
+            coin += m * p;
+            paid.insert(item.clone(), m);
+        }
+    }
+    (paid, coin)
+}
+
 pub fn going_price(world: &World, content: &Content, item: &str) -> u32 {
     let worth = content.items.get(item).map_or(0, |d| d.value);
     // Session 1395: flax (worth 1) went from 2c to 70c on stalls, as the day told each holder to
