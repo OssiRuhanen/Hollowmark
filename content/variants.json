@@ -1180,7 +1180,14 @@
     "id": "road_has_a_deed",
     "born": 1917,
     "note": "Free (session 1917): 75 travel bounces (A->B->A) in 1,014 decisions and 144 moves against 104 gathers, while 'Velori Albavento is not here' failed 3 times: folk walk out and turn back before the deed they went for. Does a day told that the road costs work go out less, do the deed where it lies, and bounce less?",
-    "system": "Every hour on the road is an hour not worked: set out only toward a deed that waits there, and do it there before you turn back."
+    "system": "Every hour on the road is an hour not worked: set out only toward a deed that waits there, and do it there before you turn back.",
+    "ended": "even: failed 9.0% vs plain 9.5%, idle 13.0% vs 13.0%, deeds 42.4% vs 44.1%, with others 38.2% vs 36.6%, 1% longer, 3,126 decisions (session 1930)"
+  },
+  {
+    "id": "order_is_a_hope",
+    "born": 1930,
+    "note": "Free (session 1930): 13 hands of the Pact stood at one great foundry 191/200 for want of 76 iron ore, three board orders for 50 ore each untaken (Beard's, Mikey's, Pete's), and their goals read 'through bounded ore deliveries', 'a definite receiving place', 'no speculative journey', while some 130 ore lay ungathered on unclaimed land a few hours off. Does a day told that an untaken order brings nothing fetch or make the goods itself, and finish what it began?",
+    "system": "An order on the board is a hope, not a delivery: while nobody takes it, gather, make or buy the goods yourself."
   },
   {
     "id": "owed_here",

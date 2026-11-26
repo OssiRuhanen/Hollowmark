@@ -248,7 +248,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 Some((0, _)) => {}
                 // A near-bare place counts 3h farther: the Pact's sites, 1,600 stone short, were sent to the
                 // Split Crag's 14 (2h) while the Giants' Delf held 400 untouched 3h off (sessions 1870-1874).
-                Some((n, t)) => gather.push((dist + if n < 20 { 3 } else { 0 }, format!("gather at {} ({dist}h away; {}{})", p.name, left_text(world, n, t), enemy_hold(world, content, c, pid)))),
+                // The barer, the farther: Mirelake's 3 iron ore (2h) still came first, so the 13 hands of the Pact's
+                // foundry waited on 76 ore and ordered it of one another, while the Crowfield's 60 lay unclaimed (session 1930).
+                Some((n, t)) => gather.push((dist + if n < 20 { (20 - n as u64) / 2 + 1 } else { 0 }, format!("gather at {} ({dist}h away; {}{})", p.name, left_text(world, n, t), enemy_hold(world, content, c, pid)))),
                 None => gather.push((dist, format!("gather at {} ({dist}h away; amount unseen{})", p.name, enemy_hold(world, content, c, pid)))),
             }
         }
