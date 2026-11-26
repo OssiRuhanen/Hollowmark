@@ -1133,7 +1133,15 @@
     "night": true,
     "born": 1900,
     "note": "A cut (session 1900, night median some 72,600 chars): every night carries one line 'A pack carries weight 100 (stone, ore ... weigh 2 ...; the best one carried of: handcart adds 200, ...)', some 930 chars for Bob, the same for all, while the day shows one's own weight against one's limit beside what one carries and the failure message names a full pack. no_food_roll (the roll of every food) ended even at 1% shorter. Does the night plan as well without the pack rule?",
-    "cut": ["A pack carries weight"]
+    "cut": ["A pack carries weight"],
+    "ended": "even: failed 11.0% vs plain 10.5%, idle 12.2% vs 12.1%, deeds 42.2% vs 42.4%, with others 36.9% vs 36.8%, 2% shorter (not 5%), 601 nights, 7,260 decisions (session 1949)"
+  },
+  {
+    "id": "no_faith_rules",
+    "night": true,
+    "born": 1949,
+    "note": "A cut (session 1949, night median some 78,300 chars): every night carries the 'Faith: anyone may found a faith ...' rules, some 1,150 chars, the same for all, while few preach (20 of 1,131 day decisions, session 1940) and the preach option and the faith's own canon say what one needs. no_pack_rule (930 chars of rules) ended even at 2% shorter. Does the night plan as well without the faith rules?",
+    "cut": ["Faith: anyone may found a faith"]
   },
   {
     "id": "bare_awake",
