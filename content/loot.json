@@ -80,7 +80,7 @@
       "pick": 3, "most": [8, 20], "times": [6, 14], "crew": [20, 40], "shore_pay": 8, "hold": {"coins": [200, 400], "spice": [6, 14], "silk": [3, 8]},
       "news": "Sails on the sea: a merchant fleet from far over the water is sighted, putting in at {place} on {comes} and lying until {until}, and its factors pay wild prices: {wants}. They buy from the pack of whoever stands there with it." },
     { "id": "famine_fleet", "chance": 0.08, "stays_days": 4,
-      "wants": ["wheat", "flour", "white_flour", "bread", "fish", "salt_fish", "stockfish", "stockfish_tun", "salt_meat", "raw_meat", "garrison_biscuit", "waybread", "sunwheat", "sun_loaf"],
+      "wants": ["wheat", "flour", "white_flour", "bread", "fish", "salt_fish", "stockfish", "stockfish_tun", "salt_meat", "raw_meat", "garrison_biscuit", "waybread", "sunwheat", "sun_loaf", "sea_victuals"],
       "pick": 3, "most": [30, 80], "times": [4, 8], "crew": [10, 20], "shore_pay": 4, "hold": {"coins": [100, 250]},
       "news": "Hungry sails: a merchant fleet of grain ships from over the sea, where the harvest failed and the cities starve, is sighted, putting in at {place} on {comes} and lying until {until}, and its factors pay for staples by the sack: {wants}. They buy from the pack of whoever stands there with it, so a store's glut carried down to the quay is coin before it rots." },
     { "id": "war_fleet", "chance": 0.06, "stays_days": 3,
