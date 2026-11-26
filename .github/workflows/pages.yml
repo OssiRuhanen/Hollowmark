@@ -14,11 +14,10 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  deploy:
+  # Upload and deploy in separate jobs: in one job deploy-pages sometimes found
+  # "0 artifact(s)" half a second after a finished upload (3 of 10 runs, Nov 26).
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       # The newest main, not the pushed commit: a push event that arrives late
       # once published an older viewer over a newer one.
@@ -30,5 +29,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: viewer
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
