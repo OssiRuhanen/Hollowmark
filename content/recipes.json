@@ -393,6 +393,8 @@
   "kiln_sun_loaf": {"inputs": {"sunwheat": 1, "wheat": 20, "honey": 2, "linen": 1}, "outputs": {"sun_loaf": 12}, "hours": 4, "skill": "farming", "station": "farm", "min_skill": 80, "path_rank": 20},
   "seal_credence": {"inputs": {"parchment": 2, "grave_gold": 1}, "outputs": {"credence_letter": 2}, "hours": 2, "skill": "performing", "min_skill": 40, "path_rank": 5},
   "seal_embassy_patent": {"inputs": {"credence_letter": 1, "gold_ring": 1, "silk": 1}, "outputs": {"embassy_patent": 1}, "hours": 3, "skill": "performing", "min_skill": 60, "path_rank": 10},
+  "illuminate_house_chronicle": {"inputs": {"parchment": 6, "grave_gold": 3, "dye": 2}, "outputs": {"house_chronicle": 1}, "hours": 6, "skill": "performing", "min_skill": 70, "path_rank": 20},
+  "seal_concord_roll": {"inputs": {"parchment": 2, "gold_ring": 1, "silk": 1, "beeswax": 1}, "outputs": {"concord_roll": 1}, "hours": 3, "skill": "performing", "min_skill": 85, "path_rank": 30},
   "pack_stockfish_tun": {"inputs": {"stockfish": 24, "plank": 4, "hoops": 2}, "outputs": {"stockfish_tun": 1}, "hours": 3, "skill": "fishing", "station": "ballast_quay", "min_skill": 25, "path_rank": 10},
   "victual_the_fleet": {"inputs": {"stockfish": 12, "garrison_biscuit": 6, "cask": 1, "salt": 2}, "outputs": {"sea_victuals": 24}, "hours": 4, "skill": "fishing", "station": "ballast_quay", "min_skill": 35, "path_rank": 50},
   "land_ballast": {"inputs": {"stockfish": 24},"outputs": {"stone": 30, "plank": 20}, "hours": 2, "skill": "seafaring", "station": "ballast_quay", "min_skill": 15, "path_rank": 20},

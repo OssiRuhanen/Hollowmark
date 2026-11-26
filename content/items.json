@@ -258,6 +258,8 @@
   "amends_letter": {"name": "letter of amends", "kind": "material", "value": 15, "amends": 2},
   "credence_letter": {"name": "letter of credence", "kind": "material", "value": 30, "weight": 0, "credence": 10},
   "embassy_patent": {"name": "patent of embassy", "kind": "material", "value": 120, "weight": 0, "credence": 30, "embassy": true},
+  "house_chronicle": {"name": "illuminated house chronicle", "kind": "material", "value": 450, "weight": 1, "treasure": true},
+  "concord_roll": {"name": "sealed concord roll", "kind": "material", "value": 160, "weight": 0, "amends": 4, "token": true},
   "ballad_sheet": {"name": "ballad sheet", "kind": "material", "value": 12, "ballad": 1},
   "listening_cup": {"name": "waxed listening cup", "kind": "tool", "value": 5, "pries": 0.1, "wear": 0.2},
   "whisper_cord": {"name": "waxed whisper-cord", "kind": "tool", "value": 70, "pries": 0.3, "hushed": true, "wear": 0.04},
