@@ -18368,7 +18368,12 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let rare = |k: &str| !world.factions.iter().any(|(id, o)| *id != c.faction && o.stockpile.get(k).is_some_and(|n| *n > 2));
         lack.sort_by_key(|(n, k)| (rare(k), std::cmp::Reverse(*n)));
         // Each with what an order of it (50 at most) is worth at the going price, the pay a pay under a third of it becomes.
+        // Session 1940: Aki and Raivo ordered 6 bread at the "≈24c" shown 8 times while their own order for it
+        // stood unfilled at that pay: a lack already on order names the order and its pay instead.
         let lack = if lack.is_empty() { String::new() } else { format!("; it lacks {}", lack.iter().take(3).map(|(n, k)| {
+            if let Some(o) = world.orders.iter().find(|o| o.store == c.faction && o.item == *k && !o.ready) {
+                return format!("{n} {} (on order #{} at {}c, unfilled: only a higher pay replaces it)", content.item_name(k), o.id, o.pay);
+            }
             let m = (*n).min(50);
             let tag = if rare(k) { ", rare: few can fill" } else { "" };
             format!("{n} {} ({m} ≈{}c{tag})", content.item_name(k), (going_price(world, content, k) * m).max(m))

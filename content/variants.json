@@ -1167,7 +1167,14 @@
     "id": "no_notices",
     "born": 1928,
     "note": "A cut (session 1928, day median 15,490, past the 15,000 warning): HERE carries the day's notices posted on the board ('Notice by Father Cain (Day 7586 00:00): \"The Marevanti League: I will make one commissioned riveted brigandine...\"'), read by all at the place each day, while 11 posts were made in 904 decisions and offers, orders and talk carry deals between people. Do folk deal with others as much without the notices?",
-    "cut": ["Notice by "]
+    "cut": ["Notice by "],
+    "ended": "lost: with others 33.8% vs plain 36.8% (-3.0), deeds 44.4% vs 42.9%, failed 9.9% vs 10.8% (neither 2 points better), +7% longer, 3,068 decisions (session 1940)"
+  },
+  {
+    "id": "no_faith_line",
+    "born": 1940,
+    "note": "A cut (session 1940, day median 16,654, past the 15,000 warning): HERE carries 'Your faith: The Silent One's Quiet (in doubt, conviction 25: you may leave it for another)' for every believer each hour, while 20 of 1,131 decisions preached and the preach option names the faith and its rivals itself. Do folk preach, convert and deal as much without the line?",
+    "cut": ["Your faith: "]
   },
   {
     "id": "aim_new_treasure",
