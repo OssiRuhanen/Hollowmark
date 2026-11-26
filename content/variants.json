@@ -1267,7 +1267,14 @@
     "id": "stored_not_carried",
     "born": 1954,
     "note": "Free (session 1954): the top failure was 'you carry none of it and stored it earlier today' x6: a day put goods in the store, then gave, sold or worked with them as if still in its pack. ask_who_has (get a lacking good from someone here) ended won on with others. Does a day told that a stored good must be taken out first fail less on what it put away?",
-    "system": "Goods you put in a store or stash leave your pack: take them out (withdraw) before a deed that needs them."
+    "system": "Goods you put in a store or stash leave your pack: take them out (withdraw) before a deed that needs them.",
+    "ended": "even: failed 9.7% vs plain 9.0%, idle 12.2% vs 11.2%, deeds 43.9% vs 44.1%, with others 36.7% vs 37.7% (all within 2), +0% length, 3,246 decisions (session 1966); 'you carry none of it and stored it earlier today' stayed a top failure (x3) either way"
+  },
+  {
+    "id": "plea_with_price",
+    "born": 1966,
+    "note": "Free (session 1966): the top failure was 'a bare plea is almost always turned down' x5, and 65 of 88 offers were declined: folk asked others for goods or help with nothing named in return. ask_who_has (ask who holds a lacking good) won on with others; stored_not_carried ended even. Does a day told that an ask must name what it gives back deal more and fail less on bare pleas?",
+    "system": "An ask of another with nothing named in return is almost always turned down: name what you give for it (coins, goods, a debt or a favour)."
   },
   {
     "id": "fence_where",
