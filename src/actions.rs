@@ -7980,11 +7980,12 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Aki posted three orders for the same 3 planks within two hours, then called them off one by one (lab).
             // A new order for an item already on order replaces it: Ansel asked Enna for the 6 iron ingots
             // he had ordered from Tobias, and 14 such re-orders failed in session 240.
-            let old = world.orders.iter().find(|o| o.by == cid && o.item == item && o.store.is_empty()).cloned();
+            // Goods made and left for one are theirs already, not an order to replace: "your 4 wax candle
+            // wait for you at The Obsidian Athenaeum; collect them first" refused some 75 orders in sessions
+            // 1800-1932 (Aurelia's 93 candles for Isola's church, 12h from 4 candles), and their own runner's
+            // goods still on the road at that. They wait to be picked up; a new order stands beside them.
+            let old = world.orders.iter().find(|o| o.by == cid && o.item == item && o.store.is_empty() && !o.ready).cloned();
             if let Some(o) = &old {
-                if o.ready {
-                    return Err(format!("your {} {} wait for you at {}; collect them first", o.count, content.item_name(&item), world.place_name(&o.place)));
-                }
                 // Ordering it again is waiting for it (Björn and Seraphine 8 times in session 577): an hour waited.
                 if (o.count, o.pay, &o.maker, &o.place) == (count, pay, &maker, &here) {
                     let id = o.id;
@@ -8063,7 +8064,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 world.orders.retain(|x| x.id != o.id);
                 world.characters.get_mut(cid).unwrap().coins += o.pay;
                 log.push(tick, "order", Some(&here), &[cid], format!("{me} calls off order #{} for {} {}; the {} coins come back.", o.id, o.count, content.item_name(&o.item), o.pay));
-            } else if world.orders.iter().filter(|o| o.by == cid && o.store.is_empty()).count() >= 3 {
+            } else if world.orders.iter().filter(|o| o.by == cid && o.store.is_empty() && !o.ready).count() >= 3 {
                 return Err("you have three orders open already; call one off or wait for it".into());
             }
             let id = world.new_id();
@@ -18302,7 +18303,7 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // Session 1539: told "ordering again replaces it", folk re-posted board orders at new prices 9 times
     // and were refused, as a board order stands its day (chat note 309.1): the label names until when.
     let mut held = false;
-    let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.store.is_empty()).map(|o| {
+    let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.store.is_empty() && !o.ready).map(|o| {
         let name = content.item_name(&o.item);
         if !o.ready && world.tick < o.tick + 24 {
             held = true;
