@@ -337,7 +337,12 @@
                  "description": "West of Bloodbriar the autumn rains brought a hillside down and bared a quarry no one remembers cutting: terraces of grey stone each as tall as a man, half-cut blocks still lying in their beds, wedge-holes a giant's fist would fit. The stone comes away clean and quick, and the frost splits the faces anew each night, more than any quarry in the valley gives. Its stone and blocks are the land's own: anyone may quarry them while no people holds it, and once a people's watch post stands here with a road to its land (Bloodbriar and the Black Oak Moss lie a road off, the Thornwold behind), only they and their allies. Bandits and reavers have found it already.",
                  "resources": [ { "item": "stone", "stock": 400, "max": 400, "regen_per_day": 30, "hours_per_unit": 0.4, "skill": "mining", "held": true, "source": "the giants' terraces (the land's own, 30 a day)" },
                                 { "item": "ashlar", "stock": 20, "max": 20, "regen_per_day": 2, "hours_per_unit": 2, "skill": "mining", "held": true, "source": "half-cut blocks lying in their beds (the land's own)" },
-                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "rain pooled in the lowest terrace" } ] }
+                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "rain pooled in the lowest terrace" } ] },
+    "greyhanger": { "name": "The Grey Hanger", "x": -2.6, "y": 1.9, "kind": "deepwood", "plots": 2,
+                 "description": "On the steep slope between Ashford, Greenwood and the Eel-Garth stands a hanging wood of oaks a blight killed standing a lifetime ago, grey and seasoned on the stump; each gale throws down another, and a felled one is timber for gin-poles, halls and rams. Its oaks are the land's own: anyone may drag them while no people holds it, and once a people's watch post stands here with a road to its land, only they and their allies. Thorn spiders have strung the dead crowns.",
+                 "resources": [ { "item": "oak_bole", "stock": 10, "max": 12, "regen_per_day": 1.5, "hours_per_unit": 10, "skill": "woodcutting", "held": true, "source": "blight-killed oaks the gales throw down (the land's own, 1-2 a day)" },
+                                { "item": "wood", "stock": 40, "max": 60, "regen_per_day": 6, "hours_per_unit": 1, "skill": "woodcutting", "source": "dead crowns and limbs on the slope" },
+                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring under the hanger" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -384,6 +389,7 @@
     ["kingsbarrow", "wyrmlair"],
     ["mirelake", "sunderedhall"], ["wyrmbed", "sunderedhall"], ["splitcrag", "sunderedhall"],
     ["bloodbriar", "giantsdelf"], ["oakmoss", "giantsdelf"], ["thornwold", "giantsdelf"],
+    ["ashford", "greyhanger"], ["greenwood", "greyhanger"], ["eelgarth", "greyhanger"],
     ["whalefall", "drownedcarrack"], ["pearlshoals", "drownedcarrack"], ["pearlshoals", "princesargosy"], ["drownedcarrack", "princesargosy"]
   ],
   "factions": {
