@@ -608,6 +608,9 @@ fn source_rank(x: &str) -> u8 {
         // Alban, Corvin and Adanneon asked the empty store for stone 7 times, told first to fire bricks
         // of clay 12h off since the oven was theirs, Gullcliff Mine's 87 stone 2h off cut (session 1482).
         _ if x.starts_with("craft") && x.contains("your trade, the ") => 4,
+        // Vaelith, Garrick, Corvin and Seraphine asked the Library's empty store for plank 18 times, told of
+        // plank 16-17h off, never of saw_planks from the Whispering Fen's wood 2h away (session 1960).
+        _ if x.starts_with("craft") && x.contains("nearest ") && farthest <= 4 => 3,
         // The Pact failed 18 times for wax candles, sent to piles last seen 86 and 182 days before
         // (gone), while pour_altar_candles of flax 2h off and pitch of its 300 wood was cut (session 1668).
         _ if x.starts_with("pick up") && x.contains(" lay there") => 7,
@@ -4967,6 +4970,11 @@ mod tests {
         // Bug: a pile seen 182 days ago outranked the craft that makes it (session 1668).
         let mut src = vec!["pick up from the ground at The Pearl Shoals (14h away; 40 lay there on Day 6369)".to_string(),
             "craft pour_altar_candles from 1 flax, 1 pine pitch (nearest flax at Mirelake (2h away; about 11 by now))".to_string()];
+        rank_sources(&w.characters["edda"], &mut src);
+        assert!(src[0].starts_with("craft"), "{src:?}");
+        // Bug: plank 16h off outranked sawing the wood 2h away; the Library asked its empty store 18 times (session 1960).
+        let mut src = vec!["gather at The Raft-Jam (16h away; about 80 by now)".to_string(),
+            "craft saw_planks from 2 wood (nearest wood at The Whispering Fen (2h away; about 100 by now))".to_string()];
         rank_sources(&w.characters["edda"], &mut src);
         assert!(src[0].starts_with("craft"), "{src:?}");
     }
