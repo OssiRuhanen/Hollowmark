@@ -1227,8 +1227,15 @@
   {
     "id": "carried_here",
     "born": 1933,
+    "ended": "even: failed 12.3% vs plain 10.8%, idle 11.3% vs 13.1%, deeds 41.4% vs 42.4%, with others 36.6% vs 36.3% (all within 2), +3% length, 3,089 decisions (session 1944); its code taken out",
     "show": ["carried_here"],
     "note": "A show (session 1933): Bob, Roadman George and Father Cain worked the Brotherhood's thieves' guild at Ashford 88 plank short and failed 4 times ('has had all the work its materials allow'), and three buys of plank failed, while Bob and Second-hand Mikey stood there with 6 and 24 plank in their packs uncried; only the failure message ever said who carried it. One line under HERE: for up to 2 constructions here that have had all the work their goods allow, who here carries what one lacks of them. held_here (what grows on others' land here) ended lost. Do folk buy, trade or ask for building goods beside them, and fail less on starved constructions?"
+  },
+  {
+    "id": "order_reach",
+    "born": 1944,
+    "show": ["order_reach"],
+    "note": "A show (session 1944): some 40 of 60 order decisions re-sent an order already standing: Bennet raised 4 dressed ashlar on the board 80, 81, 82, 83, 84 coins an hour apart 'so a maker takes it', Adanneon re-posted 2 thorn-spider silk 11 times, Corvin re-ordered a stiletto of Raivo, 14h away, at 300 to 800, while no maker stood by; the order option says only that a higher pay replaces it. One line under HERE, for one's open orders posted where one stands: a named maker here and awake, asleep, or away (where), or for a board order who here could make it, or that no one here does and more pay calls no one. carried_here (who here carries a starved site's lack) ended even. Do folk stop re-sending orders and go to the maker, make it, or do other work?"
   },
   {
     "id": "board_waits",

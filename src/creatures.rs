@@ -1016,13 +1016,18 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         }
     }
     for pid in &wilds {
-        if wild_bound(world, pid) >= WILD_PER_PLACE {
-            continue;
-        }
         // One dangerous creature a place at most, so gathering is not a brawl,
         // and a cleared lair stays quiet for a few days.
         let fierce = world.creatures.iter().any(|m| m.faction.is_none() && &m.place == pid && content.wild.get(&m.kind).is_some_and(|d| d.aggressive));
         let lair = !fierce && rng.gen_bool(LAIR);
+        // A full herd kept every beast out for good: the Blackthorn's three breeding boars held the one
+        // known deepwood, so no thorn spider came and no thorn-spider silk was had in some 100 sessions
+        // (Adanneon's 11 orders for it in session 1944). A beast moving in drives one of a full herd off.
+        let flock: Vec<u64> = world.creatures.iter().filter(|m| m.faction.is_none() && &m.place == pid && content.wild.get(&m.kind).is_some_and(herd)).map(|m| m.id).collect();
+        let full = wild_bound(world, pid) >= WILD_PER_PLACE;
+        if full && !(lair && flock.len() >= WILD_PER_PLACE) {
+            continue;
+        }
         let raiders = world.creatures.iter().filter(|m| m.faction.is_none() && content.wild.get(&m.kind).is_some_and(|d| d.roams)).count();
         let kind = &world.places[pid].kind;
         // Dead laid by a requiem stay down a while: five travellers fell to the dead in session 865.
@@ -1030,8 +1035,11 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         // Game comes from nothing only now and then; a wolf or bear only where there is game to eat.
         let seed = rng.gen_bool(SEED);
         let fed = world.creatures.iter().any(|m| m.faction.is_none() && &m.place == pid && content.wild.get(&m.kind).is_some_and(herd));
-        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && !(hallowed && d.species == "undead") && (lair || !d.aggressive) && (!d.roams || raiders + 3 <= RAIDERS) && (!d.game || if d.aggressive { fed } else { seed })).map(|(k, _)| k).collect();
+        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && !(hallowed && d.species == "undead") && (lair || !d.aggressive) && (!d.roams || raiders + 3 <= RAIDERS) && (!d.game || if d.aggressive { fed } else { seed }) && (!full || d.aggressive && !d.roams)).map(|(k, _)| k).collect();
         if let Some(k) = kinds.choose(&mut rng) {
+            if full {
+                world.creatures.retain(|m| m.id != flock[0]);
+            }
             for _ in 0..if content.wild[*k].roams { 3 } else { 1 } {
                 let id = world.new_id();
                 world.creatures.push(Creature::new(id, k, None, pid));
