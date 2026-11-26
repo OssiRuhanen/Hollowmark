@@ -1838,6 +1838,15 @@ fn grieve(world: &mut World, i: usize, how: &str, log: &mut Log) {
     log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for up to {} coins' worth, war or none, and all will know {t} as a thief for a week.", w.coins, day_of(w.until), w.by_force()), json!({"grievance": w.from, "answer": how}));
 }
 
+/// What one pays for in a trade is bought to keep, as at a stall: Ted cried bread at 1c long ago,
+/// then got 14 bread in handshakes for 76 coins and a salve, and his pack sold them on at 1c: Nick
+/// sold him 4 for 40 coins and bought them back for 4 the next hour, and 3 buyers' racing failed (session 1936).
+pub fn bought(world: &mut World, cid: &str, items: &Bag) {
+    if let Some(c) = world.characters.get_mut(cid) {
+        c.wares.retain(|k, _| !items.contains_key(k));
+    }
+}
+
 /// Goods priced in a pack, sold as from a stall to anyone where its owner stands awake.
 /// Roadman George hauled 26 planks 14h for Alban's order #44418 (525 coins), and on arrival Corvin
 /// bought them out of his pack at 6 each (session 912): what an open order of oneself or one's
@@ -1980,6 +1989,8 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
     char_take(world.characters.get_mut(&o.to).unwrap(), &o.want);
     crate::wyrm::received(world, &o.from, &o.want);
     char_give(world.characters.get_mut(&o.from).unwrap(), &o.want);
+    bought(world, &o.from, &o.want);
+    bought(world, &o.to, &o.give);
     eat_now(world, content, &o.from);
     eat_now(world, content, &o.to);
     // "accepts offer #2142: 4 bread for 2 wheat" left Edda handing Petra the bread again (lab, Day 98).

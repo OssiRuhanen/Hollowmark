@@ -2865,7 +2865,9 @@ fn strike(world: &mut World, content: &Content, log: &mut Log, by: &str, to: &st
                 actions::char_give(world.characters.get_mut(by).unwrap(), &give);
                 crate::wyrm::received(world, to, &get);
                 actions::char_give(world.characters.get_mut(to).unwrap(), &get);
-                let place = world.characters[by].place.clone();
+                actions::bought(world, by, &give);
+                actions::bought(world, to, &get);
+                let place =world.characters[by].place.clone();
                 let (gt, gg) = (actions::bag_text_coins(content, &give), actions::bag_text_coins(content, &get));
                 let text = format!("{names} shake on it; {} got {gt}, {} got {gg}.", world.char_name(by), world.char_name(to));
                 log.push(tick, "trade", Some(&place), &[to, by], text);
