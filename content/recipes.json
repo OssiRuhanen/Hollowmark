@@ -387,6 +387,7 @@
   "set_master_picks": {"inputs": {"steel": 1, "hide": 1, "whetstone": 1}, "outputs": {"master_picks": 1}, "hours": 3, "skill": "stealing", "min_skill": 30, "path_rank": 10},
   "sew_night_mantle": {"inputs": {"shadow_cloak": 1, "silk": 1, "lampblack": 2}, "outputs": {"night_mantle": 1}, "hours": 4, "skill": "stealth", "min_skill": 35, "path_rank": 15},
   "compound_theriac": {"inputs": {"bones": 4, "mirewort": 3, "spice": 1}, "outputs": {"theriac": 2}, "hours": 4, "skill": "herbalism", "station": "infirmary", "min_skill": 30, "path_rank": 25},
+  "still_theriac": {"inputs": {"bones": 4, "mirewort": 3, "charcoal": 1}, "outputs": {"theriac": 2}, "hours": 4, "skill": "herbalism", "station": "stillroom", "min_skill": 30, "path_rank": 20},
   "steep_confessors_tincture": {"inputs": {"belladonna": 6, "wheat": 8, "mirewort": 1}, "outputs": {"confessors_tincture": 3}, "hours": 3, "skill": "herbalism", "station": "chapel", "min_skill": 20, "path_rank": 25},
   "kiln_garrison_biscuit": {"inputs": {"wheat": 12, "salt": 2, "hoops": 1}, "outputs": {"garrison_biscuit": 8}, "hours": 3, "skill": "farming", "station": "farm", "min_skill": 40, "path_rank": 10},
   "kiln_sun_loaf": {"inputs": {"sunwheat": 1, "wheat": 20, "honey": 2, "linen": 1}, "outputs": {"sun_loaf": 12}, "hours": 4, "skill": "farming", "station": "farm", "min_skill": 80, "path_rank": 20},
