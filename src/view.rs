@@ -2037,10 +2037,24 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
         let standing = |kind: &str| world.places.values().flat_map(|q| &q.buildings).any(|b| b.kind == kind && b.faction.as_deref() == Some(fid));
         let land = |item: &String| world.places.get(&f.home).is_some_and(|h| h.resources.iter().any(|r| r.building.is_none() && &r.def.item == item));
         let top = world.top_paths(content, fid);
-        content.buildings.iter().filter(|(kind, d)| d.path_rank > 0 && d.needs_land.as_ref().is_none_or(land) && !standing(kind)
+        let home = content.buildings.iter().filter(|(kind, d)| d.path_rank > 0 && d.needs_land.as_ref().is_none_or(land) && !standing(kind)
             && d.path.as_deref().is_some_and(|path| world.path_rank(content, fid, path) >= d.path_rank))
-            .find_map(|(_, d)| d.resource.as_ref().filter(|r| short.contains(&r.item)).map(|r| format!(" A {} your path opened would give {} {} a day at your home (builder {}): {}{}.", d.name, r.regen_per_day, content.item_name(&r.item), d.min_skill, content.bag_text(&World::priced(content, d, 0, &top)), World::off_note(d, &top))))
-            .unwrap_or_default()
+            .find_map(|(_, d)| d.resource.as_ref().filter(|r| short.contains(&r.item)).map(|r| (&r.item, format!(" A {} your path opened would give {} {} a day at your home (builder {}): {}{}.", d.name, r.regen_per_day, content.item_name(&r.item), d.min_skill, content.bag_text(&World::priced(content, d, 0, &top)), World::off_note(d, &top)))));
+        // And a work on a seam, on the nearest land of one's own or no one's: the Pact's works wanted
+        // some 940 iron ore and its smiths paid 100-180 coins an ingot, while ore lay full and
+        // unmined at Crowfield, Delving and Sunkenforge, and the iron mine stood nowhere in the
+        // valley, never named, as Bloodbriar lies on no seam (uptake wake 1951).
+        let far = world.distances(&f.home, &c.id);
+        let seam = content.buildings.iter().filter(|(kind, d)| d.needs_land.is_some() && !standing(kind) && d.path.as_deref().is_some_and(|path| top.iter().any(|t| t.as_str() == path) && world.path_rank(content, fid, path) >= d.path_rank))
+            .find_map(|(_, d)| {
+                let r = d.resource.as_ref().filter(|r| short.contains(&r.item) && home.as_ref().is_none_or(|(i, _)| *i != &r.item))?;
+                let (pid, h) = far.iter().filter(|(pid, _)| world.places.get(*pid).is_some_and(|q| q.owner.as_deref().is_none_or(|o| o == fid) && q.resources.iter().any(|x| x.building.is_none() && Some(&x.def.item) == d.needs_land.as_ref()))).min_by_key(|(_, h)| **h)?;
+                let q = &world.places[pid];
+                let claim = if q.owner.is_none() { ", free land: a watch post there claims it" } else { ", your land" };
+                let a = if d.name.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" };
+                Some(format!(" {a} {} would give {} {} a day at {} ({h}h{claim}; builder {}): {}{}.", d.name, r.regen_per_day, content.item_name(&r.item), q.name, d.min_skill, content.bag_text(&World::priced(content, d, 0, &top)), World::off_note(d, &top)))
+            });
+        home.map(|(_, s)| s).unwrap_or_default() + &seam.unwrap_or_default()
     };
     let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: {get}.{yields}", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
     // Corvin asked it for its coins three times in a day, and the Brotherhood 38 times in sessions 1370-1377.
