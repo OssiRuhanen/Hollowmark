@@ -8410,7 +8410,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 // In a church a sermon wins souls from those in doubt or of no faith; a faith's own
                 // prophet keeps to it. A saints' shrine carried wins them anywhere at half the odds:
                 // Father Cain wanted a saint's knucklebone carried across the mountain roads (session 907).
-                let mut won = vec![];
+                let (mut won, mut deaf) = (vec![], String::new());
                 let kirk = church(world, content, &here);
                 let wayside = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside));
                 if kirk.is_some() || wayside {
@@ -8419,7 +8419,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     let nave = world.factions.values().filter(|f| f.home == here).flat_map(|f| f.stockpile.iter()).filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k)).map(|d| d.nave).fold(0.0, f64::max);
                     let pull = if kirk.is_some() { sway(world, content, &here) * (1.0 + nave) } else { 0.5 };
                     let mut rng = rand::thread_rng();
-                    let open: Vec<String> = crowd.iter().filter(|o| { let o = &world.characters[*o]; o.faith != name && (o.faith.is_empty() || o.conviction < DOUBT) && !world.faiths.values().any(|f| f.prophet == o.id) }).cloned().collect();
+                    // A loosened tongue confesses, and one who has confessed may be won from any faith (craft
+                    // wake 1929: the confessor's tincture went unmade 230 sessions, as prying already won 9 in 10).
+                    let open: Vec<String> = crowd.iter().filter(|o| { let o = &world.characters[*o]; o.faith != name && (o.faith.is_empty() || o.conviction < DOUBT || o.loose_until > tick) && !world.faiths.values().any(|f| f.prophet == o.id) }).cloned().collect();
                     for o in &open {
                         if rng.gen_bool(((conversion_odds(&c, &world.characters[o]) + smoke as f64 / 100.0) * pull).min(0.9)) {
                             let o = world.characters.get_mut(o).unwrap();
@@ -8430,6 +8432,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     }
                     if let Some(b) = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|x| Some(&x.id) == kirk.as_ref()) {
                         b.used = tick;
+                    }
+                    let fast = crowd.iter().filter(|o| !open.contains(o) && world.characters[*o].faith != name).count();
+                    if let Some(r) = content.recipes.values().find(|r| r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.loosens > 0))).filter(|_| fast > 0) {
+                        deaf = format!(" {fast} here of another faith hold fast to it; one given a {} first confesses and may be won ({} {}).", content.item_name(r.outputs.keys().next().unwrap()), r.skill, r.min_skill);
                     }
                 }
                 // Words that won a soul, or the elder's, enter the canon its believers read.
@@ -8445,7 +8451,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 let won = if won.is_empty() { String::new() } else { format!(" Moved, {} take{} up {name}.", won.join(", "), if won.len() == 1 { "s" } else { "" }) };
                 let won = match &incense { Some((k, _)) => format!(" The smoke of a {} hangs over them.{won}", content.item_name(k)), None => won };
                 let canon = if canon { " Its words enter the faith's canon." } else { "" };
-                format!("{me} preaches {name} at {}: \"{words}\"{heard}{won}{canon}", world.place_name(&here))
+                format!("{me} preaches {name} at {}: \"{words}\"{heard}{won}{canon}{deaf}", world.place_name(&here))
             };
             let me_c = world.characters.get_mut(cid).unwrap();
             me_c.conviction = if me_c.faith == name { (me_c.conviction + 2.0).min(100.0) } else { 50.0 };
@@ -17376,7 +17382,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.loosens > 0)).filter(|_| eaters) {
         out.push(Choice {
-            label: format!("loosen the tongue of someone here ({marks}) with {} (for {}h prying into them hardly fails, is never caught and finds more)", content.item_name(k), content.items[k].loosens),
+            label: format!("loosen the tongue of someone here ({marks}) with {} (for {}h prying into them hardly fails, is never caught and finds more, and a sermon in a church may win them from any faith)", content.item_name(k), content.items[k].loosens),
             template: json!({"verb":"poison","target":"","item":k}),
             args: "target (character id), item",
         });

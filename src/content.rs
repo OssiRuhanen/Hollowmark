@@ -2654,7 +2654,7 @@ impl Content {
         } else if i.lulls > 0.0 {
             format!(" (carried by you or one beside you, all asleep here rest {:.1} an hour (one's home 3, bare ground 1.5); a sleep may wear it out, {:.0}%)", i.lulls, i.wear * 100.0)
         } else if i.loosens > 0 {
-            format!(" (slipped into someone's cup, for {}h prying into them hardly fails, is never caught and finds even an aim kept in cipher)", i.loosens)
+            format!(" (slipped into someone's cup, for {}h prying into them hardly fails, is never caught and finds even an aim kept in cipher, and one who has confessed so may be won to a preacher's faith in a church from any other)", i.loosens)
         } else if i.ciphers && i.seals {
             " (carried, your secret aim, wedding and people's secret pacts are kept in cipher: nobody prying into you finds them, unless drink has loosened your tongue; kept in your people's store, so are its pacts and weddings from any spy; carried when you send a bird, a hawk that brings it down reads nothing of it; one carrying a wheel reads them all; not spent)".into()
         } else if i.ciphers {
