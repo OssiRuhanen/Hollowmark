@@ -7323,9 +7323,8 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let pay_later_hours = if pay_later_hours == 0 { 0 } else { pay_later_hours.clamp(24, 168) };
             let later = if pay_later_hours > 0 { format!(" (paid within {pay_later_hours}h)") } else { String::new() };
             let (terms, by) = (format!("{} for {}{later}", bag_text_coins(content, &give), bag_text_coins(content, &want)), world.char_name(&to));
-            if let Some((b, _, stored)) = &bird {
-                let from = if *stored { &mut world.factions.get_mut(&c.faction).unwrap().stockpile } else { &mut world.characters.get_mut(cid).unwrap().inventory };
-                bag_take(from, b, 1);
+            if let Some((b, _, hand)) = &bird {
+                spend_bird(world, content, cid, b, hand);
                 log.push(tick, "offer", None, &[cid, &to], format!("{me}'s {} finds {by} with a sealed offer: {terms}.", content.item_name(b)));
             } else {
                 log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {by} {terms}."));
@@ -8554,7 +8553,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if text.is_empty() {
                 return Err("the message is empty".into());
             }
-            let (bird, _, stored) = bird_at_hand(world, content, &c).ok_or("you carry no messenger bird, nor does your people's stockpile here; the caravan sells messenger pigeons, and a farmer rears them (rear_pigeons at a farm)")?;
+            let (bird, _, hand) = bird_at_hand(world, content, &c).ok_or("you carry no messenger bird, nor does your people's stockpile or the market here hold one you can pay for; markets and the caravan sell messenger pigeons, and a farmer rears them (rear_pigeons at a farm)")?;
             // Two Rufus Slyshreads, one dead: a name means the living one.
             let name = world.characters.get(&to).map(|o| o.name.clone()).unwrap_or_default();
             let o = world.characters.values().find(|o| o.alive && o.id != cid && (o.id == to || o.name == name)).ok_or(format!("nobody living called {to} for a bird to find"))?;
@@ -8572,8 +8571,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let attests = o.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
             let spotted = attests || skill_level(o, "investigation") > skill_level(&c, "forgery") + 10;
             let forged = forged_hand(world, content, cid, &under)?;
-            let from = if stored { &mut world.factions.get_mut(&c.faction).unwrap().stockpile } else { &mut world.characters.get_mut(cid).unwrap().inventory };
-            bag_take(from, &bird, 1);
+            spend_bird(world, content, cid, &bird, hand);
             // A letter of amends one carries goes tied to the leg with the message, as Aki wished (session 856).
             let letter = amends_carried(content, &c);
             // A ring goes on, a letter is read and spent.
@@ -16881,8 +16879,12 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "text",
         });
     }
-    if let Some((bird, n, stored)) = bird_at_hand(world, content, c) {
-        let have = if stored { format!("your people's stockpile here has {n}") } else { format!("you have {n}") };
+    if let Some((bird, n, hand)) = bird_at_hand(world, content, c) {
+        let have = match hand {
+            "store" => format!("your people's stockpile here has {n}"),
+            "market" => format!("bought of the market here, {} coins", crate::economy::asks(world, content, &c.place, &bird)),
+            _ => format!("you have {n}"),
+        };
         let tied = amends_carried(content, c).map_or(String::new(), |l| format!("; your {} goes tied with it", content.item_name(&l)));
         let counts = fresh_counts(world, c);
         let tied = if counts.is_empty() { tied } else { format!("{tied}; it carries your count of {}'s home", counts.iter().map(|i| world.people_name(&i.about)).collect::<Vec<_>>().join(" and ")) };
@@ -16896,12 +16898,38 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
 
 /// A messenger bird in the pack, else in one's people's stockpile here (true): no one carried one in
 /// session 702 while Ashford's stockpile held 158 pigeons and Mikey crafted "send_bird" four times by the Pact's 6.
-fn bird_at_hand(world: &World, content: &Content, c: &Character) -> Option<(String, u32, bool)> {
+/// Else one for sale at the market here ("market"), bought as it is sent: no letter flew in sessions
+/// 1912-1931 once the stored pigeons were spent, while Ashford's, Bloodbriar's and the Athenaeum's
+/// markets held 48 at 6 coins, as the send option showed only with a bird already at hand.
+fn bird_at_hand(world: &World, content: &Content, c: &Character) -> Option<(String, u32, &'static str)> {
     let bird = |bag: &Bag| bag.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.sends)).map(|(k, n)| (k.clone(), *n));
     if let Some((k, n)) = bird(&c.inventory) {
-        return Some((k, n, false));
+        return Some((k, n, ""));
     }
-    world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| bird(&f.stockpile)).map(|(k, n)| (k, n, true))
+    if let Some((k, n)) = world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| bird(&f.stockpile)) {
+        return Some((k, n, "store"));
+    }
+    world.markets.get(&c.place).and_then(|m| bird(&m.stock)).filter(|(k, _)| crate::economy::asks(world, content, &c.place, k) <= c.coins).map(|(k, n)| (k, n, "market"))
+}
+
+/// Spends the bird where bird_at_hand found it, paying the market for one bought there.
+fn spend_bird(world: &mut World, content: &Content, cid: &str, bird: &str, hand: &str) {
+    let (fid, here) = (world.characters[cid].faction.clone(), world.characters[cid].place.clone());
+    match hand {
+        "store" => {
+            bag_take(&mut world.factions.get_mut(&fid).unwrap().stockpile, bird, 1);
+        }
+        "market" => {
+            let p = crate::economy::asks(world, content, &here, bird);
+            world.characters.get_mut(cid).unwrap().coins -= p;
+            let m = world.markets.get_mut(&here).unwrap();
+            bag_take(&mut m.stock, bird, 1);
+            m.purse += p;
+        }
+        _ => {
+            bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, bird, 1);
+        }
+    }
 }
 
 /// A mask carried (""), one from the people's store at home ("store") or from one's own stall
