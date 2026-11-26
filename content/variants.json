@@ -1251,7 +1251,8 @@
     "id": "order_reach",
     "born": 1944,
     "show": ["order_reach"],
-    "note": "A show (session 1944): some 40 of 60 order decisions re-sent an order already standing: Bennet raised 4 dressed ashlar on the board 80, 81, 82, 83, 84 coins an hour apart 'so a maker takes it', Adanneon re-posted 2 thorn-spider silk 11 times, Corvin re-ordered a stiletto of Raivo, 14h away, at 300 to 800, while no maker stood by; the order option says only that a higher pay replaces it. One line under HERE, for one's open orders posted where one stands: a named maker here and awake, asleep, or away (where), or for a board order who here could make it, or that no one here does and more pay calls no one. carried_here (who here carries a starved site's lack) ended even. Do folk stop re-sending orders and go to the maker, make it, or do other work?"
+    "note": "A show (session 1944): some 40 of 60 order decisions re-sent an order already standing: Bennet raised 4 dressed ashlar on the board 80, 81, 82, 83, 84 coins an hour apart 'so a maker takes it', Adanneon re-posted 2 thorn-spider silk 11 times, Corvin re-ordered a stiletto of Raivo, 14h away, at 300 to 800, while no maker stood by; the order option says only that a higher pay replaces it. One line under HERE, for one's open orders posted where one stands: a named maker here and awake, asleep, or away (where), or for a board order who here could make it, or that no one here does and more pay calls no one. carried_here (who here carries a starved site's lack) ended even. Do folk stop re-sending orders and go to the maker, make it, or do other work?",
+    "ended": "even: failed 10.2% vs plain 10.0%, idle 12.6% vs 12.0%, deeds 41.4% vs 41.8%, with others 36.7% vs 37.3% (all within 2), 3% shorter, 3,232 decisions (session 1956); its code taken out"
   },
   {
     "id": "board_waits",
@@ -1273,5 +1274,11 @@
     "born": 1954,
     "show": ["fence_where"],
     "note": "A show (session 1954): the living's most-held lesson theme was deals (38%), led by 'marked plunder sold openly brings half-price payment and exposes its origin; arrange discreet buyers', while masked companies took Ashford's, the Pact's and the League's stores 4 times this session; the day tells a thief only where they stand that a market pays half for stolen goods, never where a fence's den takes them at full worth. One line for one carrying goods they took this week: which, and where fences' dens stand, with hours. board_waits (unclaimed orders and their best makers) ended even. Do thieves carry plunder to a den, sell it there or keep it, and fewer sell it openly at half?"
+  },
+  {
+    "id": "craft_ids",
+    "born": 1956,
+    "show": ["craft_ids"],
+    "note": "A show (session 1956): 9 failures came of crafting by a guessed id: no recipe 'make_planks', 'work_for_pact', 'work_great_foundry', 'work_on_site'; 'garrison_biscuit', 'cook_garrison_biscuit' and 'bone_broth' read as recipes that need a farm or hearth not here, while the option said only 'craft another recipe by its id (65 more can be made here now)' and named none. The option names six of them, what home or one's goals lack first, and how many more. order_reach (who could fill one's orders here) ended even. Do folk craft by real ids, fail less on unknown recipes, and craft more?"
   }
 ]

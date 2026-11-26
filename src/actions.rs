@@ -16263,8 +16263,16 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     // Every other recipe by id ran to 1,500 characters for Mordekai (session 466): the night
     // catalog names them, and the day only says that more can be made.
     if !others.is_empty() {
+        // Day show on trial: six of them named, what home lacks first. The day guessed ids, make_planks,
+        // work_for_pact, garrison_biscuit, bone_broth, and failed 9 times on them (session 1956).
+        let named = if crate::view::trying(world, content, c, false, "craft_ids") {
+            let mut ids = others.clone();
+            ids.sort_by_key(|rid| !content.recipes[*rid].outputs.keys().any(|k| short(k)));
+            let more = if ids.len() > 6 { format!(" and {} more", ids.len() - 6) } else { String::new() };
+            format!(": {}{more}", ids[..ids.len().min(6)].join(", "))
+        } else { String::new() };
         out.push(Choice {
-            label: format!("craft another recipe by its id ({} more can be made here now from what you can reach)", others.len()),
+            label: format!("craft another recipe by its id ({} more can be made here now from what you can reach{named})", others.len()),
             template: json!({"verb":"craft","recipe":"","times":1}),
             args: "recipe, times",
         });

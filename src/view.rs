@@ -1845,7 +1845,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if !board.is_empty() {
         let _ = writeln!(s, "Orders on the board (bring the goods here and deliver): {}.", board.join("; "));
     }
-    if trying(world, content, c, false, "order_reach") { s.push_str(&order_reach(world, content, c)); }
     // Old notices fade from the board after a day (they stay in the archive).
     let attests = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(1) {
@@ -3281,29 +3280,6 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
 // carried_here (who here carries what a starved construction here lacks) ended even: failed 12.3% vs
 // 10.8%, idle 11.3% vs 13.1%, deeds 41.4% vs 42.4%, +3% length, 3,089 decisions (session 1944); code taken out.
 
-/// Day show on trial: whether one's open orders here can reach a maker now. Bennet raised 4 dressed
-/// ashlar on the board 80, 81, 82, 83, 84 coins an hour apart "so a maker takes it", Adanneon re-posted
-/// 2 thorn-spider silk 11 times, while no maker of either stood by (session 1944).
-fn order_reach(world: &World, content: &Content, c: &Character) -> String {
-    let lines: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.store.is_empty() && !o.ready && o.place == c.place).take(2).map(|o| {
-        let what = format!("{} {}", o.count, content.item_name(&o.item));
-        match world.characters.get(&o.maker) {
-            Some(m) if m.place == c.place && !m.asleep => format!("{what} of {}: here and awake", m.name),
-            Some(m) if m.place == c.place => format!("{what} of {}: here, asleep", m.name),
-            Some(m) => format!("{what} of {}: away at {}", m.name, world.place_name(&m.place)),
-            None if !o.maker.is_empty() => format!("{what} of {}", world.factions.get(&o.maker).map_or(o.maker.as_str(), |f| f.name.as_str())),
-            None => {
-                let makers: Vec<&str> = world.characters.values().filter(|m| m.alive && m.id != c.id && m.place == c.place && !actions::travelling(m))
-                    .filter(|m| content.recipes.values().any(|r| r.outputs.contains_key(&o.item) && actions::skill_level(m, &r.skill) >= r.min_skill))
-                    .map(|m| m.name.as_str()).take(2).collect();
-                if makers.is_empty() { format!("{what} on the board: no one here makes it, and more pay calls no one") } else { format!("{what} on the board: {} here could make it", makers.join(" and ")) }
-            }
-        }
-    }).collect();
-    if lines.is_empty() { return String::new() }
-    format!("Your orders here: {}.\n", lines.join("; "))
-}
-
 /// Night show on trial: the goods one took this week, and where fences' dens stand. The living's
 /// most-held lesson was that marked plunder sold openly fetches half and names its thief, while the
 /// day told of a den only to one standing in it (session 1954).
@@ -3345,7 +3321,8 @@ pub fn with_variant(v: Option<&crate::content::VariantDef>, system: &str, prompt
     (if v.system.is_empty() { system.into() } else { format!("{system} {}", v.system) }, out)
 }
 
-pub const DAY_SYSTEM: &str ="You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. What you carry, stores, positions, orders and buildings are shown accurately: act on them instead of checking, counting or verifying. What people say, write or spread as rumour, and who a masked stranger claims to be, may be lies. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike), with goods you hold or can take where you stand. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
+// "When a deed lacks a good..." was variant ask_who_has: won, with others 40.0% vs 37.6%, failed 9.7% vs 10.3% (session 1954).
+pub const DAY_SYSTEM: &str ="You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. What you carry, stores, positions, orders and buildings are shown accurately: act on them instead of checking, counting or verifying. What people say, write or spread as rumour, and who a masked stranger claims to be, may be lies. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike), with goods you hold or can take where you stand. When a deed lacks a good, do not try it again unchanged: buy or ask it of someone here who has it, or turn to another deed. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
 
 /// Rules and the places this character can reach (other regions are unknown).
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
