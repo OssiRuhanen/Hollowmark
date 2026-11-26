@@ -8661,8 +8661,15 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if gear(&c, content).iter().all(|(k, _)| content.items[*k].kind != "weapon") {
                 return Err("you carry no weapon to coat".into());
             }
-            let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect();
-            let dose = doses.iter().find(|k| **k == &item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison to coat a weapon with")?;
+            let doses = coat_doses(world, content, &c);
+            let dose = doses.iter().find(|k| **k == item).or(doses.first()).cloned().ok_or("you carry no poison to coat a weapon with")?;
+            // A dose from the home's stash, one's chest or the people's store (a poisoner at home).
+            if c.inventory.get(&dose).copied().unwrap_or(0) == 0 {
+                if draw_stored(world, cid, &dose, 1) > 0 {
+                    bag_take(&mut world.factions.get_mut(&c.faction).unwrap().stockpile, &dose, 1);
+                }
+                bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &dose, 1);
+            }
             let me_c = world.characters.get_mut(cid).unwrap();
             bag_take(&mut me_c.inventory, &dose, 1);
             let hits = 3 + skill_level(me_c, "poisoning") / 5 + content.items[&dose].clings;
@@ -17732,6 +17739,14 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     }
 }
 
+/// Poisons one may coat a blade with: those carried, and for a poisoner (20) at home those in the
+/// stash, chest and people's store. Uptake wake 1935: no coat in 20 sessions while 69 poison and
+/// 24 grave-rot lay in stores and none in a pack.
+fn coat_doses(world: &World, content: &Content, c: &Character) -> Vec<String> {
+    let bag = if skill_level(c, "poisoning") >= 20 { usable_bag(world, c) } else { c.inventory.clone() };
+    bag.into_iter().filter(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect()
+}
+
 /// Blows from hiding, poisoned blades, burning enemy buildings, and tracing thieves.
 fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let others = present(world, &c.id);
@@ -17779,7 +17794,8 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     // offered the wyrm-gall they carried: Rufus tried "coat_wyrm_gall" and the like as recipes 4 times
     // (session 750). A coat on the blade is wiped for another poison.
     let on = c.coated.as_ref().map(|k| k.item.as_str());
-    let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && on != Some(k.as_str()) && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect();
+    let poisons: Vec<String> = coat_doses(world, content, c).into_iter().filter(|k| on != Some(k.as_str())).collect();
+    let poisons: Vec<&String> = poisons.iter().collect();
     if !poisons.is_empty() && gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon") {
         // Chat note 45.1: gravebane was labelled 1d6 on every blow; it deals 2d6, to the dead only.
         let grave: Vec<String> = poisons.iter().filter(|k| content.items[**k].unbinds).map(|k| content.item_name(k)).collect();
