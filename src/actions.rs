@@ -5531,9 +5531,11 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
     if s.rsplit('#').next().is_some_and(|n| n.trim().parse::<u64>().is_ok()) {
         return;
     }
-    let n = norm(s);
+    // Apostrophes aside: Mikey's {"building":"smiths_guildhall"} for the smiths' guildhall failed 6 times (sessions 1925-1928).
+    let key = |s: &str| norm(s).replace(['\'', '’'], "");
+    let n = key(s);
     // To demolish, a foundation one laid comes before a finished building.
-    let kind = |k: &str| norm(k) == n || content.buildings.get(k).is_some_and(|d| norm(&d.name) == n);
+    let kind = |k: &str| key(k) == n || content.buildings.get(k).is_some_and(|d| key(&d.name) == n);
     if let Some(site) = world.places[&c.place].sites.iter().find(|x| choice.template["verb"] == "demolish" && x.started_by == c.id && kind(&x.kind)) {
         args["building"] = Value::from(site.id);
         return;
@@ -10276,6 +10278,12 @@ fn building_here(world: &World, content: &Content, here: &str, id: u64) -> Resul
         return Ok(b.clone());
     }
     let Some((pid, b)) = world.places.iter().find_map(|(pid, p)| p.buildings.iter().find(|b| b.id == id).map(|b| (pid, b))) else {
+        // A construction's number: Mikey named the great foundry #111389, 177 of 200 work done, to upgrade it (session 1928),
+        // and laid three more foundries beside it.
+        if let Some((pid, s)) = world.places.iter().find_map(|(pid, p)| p.sites.iter().find(|s| s.id == id).map(|s| (pid, s))) {
+            let lacks = if s.needed.is_empty() { String::new() } else { format!("; it still lacks {}", s.needed.iter().map(|(k, n)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", ")) };
+            return Err(format!("#{id} is a {} still being raised at {} ({:.0} of {:.0} work done{lacks}): work on it or supply it",content.building_name(&s.kind), world.place_name(pid), s.work_done, s.work_needed));
+        }
         return Err(format!("there is no building #{id}"));
     };
     let far = world.distances(here, "").get(pid).map_or(String::new(), |h| format!(", {h}h away"));

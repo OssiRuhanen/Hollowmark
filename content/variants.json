@@ -1160,7 +1160,14 @@
     "id": "bare_upgrade",
     "born": 1916,
     "note": "A cut (session 1916, day median 13,985): a leader at home reads 'upgrade one of your buildings here:' and every kind they hold (Vaelith 28 kinds, some 400 chars), then '(no plot; level n yields, holds plots, costs and takes n times)', while 4 upgrades were made in 1,024 decisions and the night's goals already name the one to raise and its cost (Vaelith's 'whispering gallery: upgrade it to level 2 (costs ...)'). Do folk upgrade as often, and fail no more, without the gloss?",
-    "replace": [["upgrade one of your buildings here: ", "upgrade here: "], [" (no plot; level n yields, holds plots, costs and takes n times)", ""]]
+    "replace": [["upgrade one of your buildings here: ", "upgrade here: "], [" (no plot; level n yields, holds plots, costs and takes n times)", ""]],
+    "ended": "even: failed 8.8% vs plain 9.5%, with others 37.5% vs 36.7%, idle 13.3% vs 12.6%, deeds 43.6% vs 44.8%, 2% shorter, 3,059 decisions (session 1928)"
+  },
+  {
+    "id": "no_notices",
+    "born": 1928,
+    "note": "A cut (session 1928, day median 15,490, past the 15,000 warning): HERE carries the day's notices posted on the board ('Notice by Father Cain (Day 7586 00:00): \"The Marevanti League: I will make one commissioned riveted brigandine...\"'), read by all at the place each day, while 11 posts were made in 904 decisions and offers, orders and talk carry deals between people. Do folk deal with others as much without the notices?",
+    "cut": ["Notice by "]
   },
   {
     "id": "aim_new_treasure",
