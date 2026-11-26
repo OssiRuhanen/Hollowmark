@@ -1207,7 +1207,14 @@
     "id": "held_here",
     "born": 1920,
     "show": ["held_here"],
-    "note": "A show (session 1920): Iven walked to the League's Black Oak Moss for a seasoned oak bole and failed rig_gin_pole 11 times there, the gather option silently missing and the failure saying 'gather at The Black Oak Moss (here, 8 left)'; the day says whose land it is, never what grows there that is theirs alone. One line under HERE on another people's land: what grows here that is not one's to gather, and who of them stands here to buy it of. board_makes (board orders one's trade can make) ended lost. Do folk buy, trade or steal for what others' land holds, and fail less on it?"
+    "note": "A show (session 1920): Iven walked to the League's Black Oak Moss for a seasoned oak bole and failed rig_gin_pole 11 times there, the gather option silently missing and the failure saying 'gather at The Black Oak Moss (here, 8 left)'; the day says whose land it is, never what grows there that is theirs alone. One line under HERE on another people's land: what grows here that is not one's to gather, and who of them stands here to buy it of. board_makes (board orders one's trade can make) ended lost. Do folk buy, trade or steal for what others' land holds, and fail less on it?",
+    "ended": "lost: with others 33.2% vs plain 37.1%, failed 10.5% vs 9.6%, idle 14.6% vs 13.4%, deeds 43.6% vs 43.6%, +2% longer, 3,207 decisions (session 1933); code taken out"
+  },
+  {
+    "id": "carried_here",
+    "born": 1933,
+    "show": ["carried_here"],
+    "note": "A show (session 1933): Bob, Roadman George and Father Cain worked the Brotherhood's thieves' guild at Ashford 88 plank short and failed 4 times ('has had all the work its materials allow'), and three buys of plank failed, while Bob and Second-hand Mikey stood there with 6 and 24 plank in their packs uncried; only the failure message ever said who carried it. One line under HERE: for up to 2 constructions here that have had all the work their goods allow, who here carries what one lacks of them. held_here (what grows on others' land here) ended lost. Do folk buy, trade or ask for building goods beside them, and fail less on starved constructions?"
   },
   {
     "id": "board_waits",

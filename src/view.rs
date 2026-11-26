@@ -1822,7 +1822,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if !board.is_empty() {
         let _ = writeln!(s, "Orders on the board (bring the goods here and deliver): {}.", board.join("; "));
     }
-    if trying(world, content, c, false, "held_here") { s.push_str(&held_here(world, content, c)); }
+    if trying(world, content, c, false, "carried_here") { s.push_str(&carried_here(world, content, c)); }
     // Old notices fade from the board after a day (they stay in the archive).
     let attests = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(1) {
@@ -3225,20 +3225,26 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs
 // 46.7%, 3,050 decisions (session 1920); code taken out.
 
-/// Day show on trial: what grows here that the people whose land it is keep to themselves, and who
-/// of them stands here to buy it of. Iven walked to the League's Black Oak Moss for a bole and tried
-/// rig_gin_pole 11 times there, never offered the oak nor told it was theirs (session 1920).
-fn held_here(world: &World, content: &Content, c: &Character) -> String {
+// held_here (what grows on another people's land here, and who of them to buy it of) ended lost:
+// with others 33.2% vs 37.1%, failed 10.5% vs 9.6%, 3,207 decisions (session 1933); code taken out.
+
+/// Day show on trial: who here carries what a construction here still wants and one lacks. Bob,
+/// Roadman George and Father Cain worked the Brotherhood's thieves' guild 88 plank short and failed,
+/// while Bob and Second-hand Mikey stood beside them with plank in their packs (session 1933).
+fn carried_here(world: &World, content: &Content, c: &Character) -> String {
     let Some(p) = world.places.get(&c.place) else { return String::new() };
-    let mut goods: Vec<String> = p.resources.iter().filter(|r| r.def.stock >= 1.0 && r.building.is_none() && actions::held_from(world, c, &c.place, r).is_some())
-        .map(|r| format!("{} ({})", content.item_name(&r.def.item), r.def.stock.floor())).collect();
-    goods.dedup();
-    if goods.is_empty() { return String::new() }
-    let rulers = world.rulers(&c.place);
-    let folk: Vec<&str> = world.characters.values().filter(|o| o.alive && o.place == c.place && o.id != c.id && rulers.iter().any(|f| **f == o.faction)).map(|o| o.name.as_str()).take(3).collect();
-    let names: Vec<&str> = rulers.iter().map(|f| world.factions[*f].name.as_str()).collect();
-    let buy = if folk.is_empty() { "none of them is here: buy at their home or stall".to_string() } else { format!("buy of {} here", folk.join(", ")) };
-    format!("Not yours to gather here: {}, {}'s land; {buy}.\n", goods.join(", "), names.join(" and "))
+    let mut lines = vec![];
+    for s in p.sites.iter().filter(|s| !s.needed.is_empty() && s.work_done + 0.01 >= s.work_allowed()).take(2) {
+        let lack: Vec<&String> = s.needed.keys().filter(|k| c.inventory.get(*k).copied().unwrap_or(0) == 0).collect();
+        let hands: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.place == c.place && !actions::travelling(o))
+            .flat_map(|o| lack.iter().filter_map(move |k| o.inventory.get(*k).filter(|n| **n > 0).map(|n| format!("{} {n} {}", o.name, content.item_name(k)))))
+            .take(3).collect();
+        if !hands.is_empty() {
+            lines.push(format!("the {} #{}: {}", content.building_name(&s.kind), s.id, hands.join(", ")));
+        }
+    }
+    if lines.is_empty() { return String::new() }
+    format!("Waiting on goods, not hands (work adds nothing till they come), and carried here: {}: buy, trade or ask for it.\n", lines.join("; "))
 }
 
 /// Night show on trial: one's orders on the board a day or more with no maker, and the valley's best
