@@ -1,4 +1,6 @@
 {
+  "saffron_stew": "pepperpot",
+  "cook_saffron_stew": "cook_pepperpot",
   "boil_linseed_oil": "press_linseed",
   "deepsilver_blade": "damask_blade",
   "forge_deepsilver_blade": "forge_damask_blade",
