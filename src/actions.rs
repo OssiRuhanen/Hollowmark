@@ -4396,6 +4396,15 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
             return Some(format!("a face opened here still holds {:.0} stone: hew it out (gather stone here) before {rid} opens another", x.def.stock));
         }
     }
+    if r.rite.as_ref().is_some_and(|x| x.salvage > 0.0) {
+        let res = &world.places[&c.place].resources;
+        if let Some(x) = res.iter().find(|x| x.found && x.def.stock >= 1.0 && res.iter().any(|y| salvageable(y) && y.def.item == x.def.item)) {
+            return Some(format!("a lifted haul of {:.0} {} still lies on the shore here: gather it before {rid} lifts more", x.def.stock, content.item_name(&x.def.item)));
+        }
+        if !res.iter().any(salvageable) {
+            return Some(format!("no stripped sunken cargo lies here, so {rid} has nothing to lift; work it at a wreck whose hold divers have emptied"));
+        }
+    }
     if r.rite.as_ref().is_some_and(|x| x.quiet > 0) && c.flaw.is_empty() && !present(world, &c.id).iter().any(|o| !o.asleep && !o.flaw.is_empty()) {
         return Some(format!("no one here awake is held by a flaw, so {rid} would still no one; keep it where the greedy, the drunk or the fearful gather"));
     }
@@ -4584,6 +4593,11 @@ pub fn delvable(world: &World, content: &Content, c: &Character, pid: &str) -> u
         return 0;
     }
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i)).map(|d| d.delves).max().unwrap_or(0)
+}
+
+/// A sunken cargo stripped for good, which a salvage cradle can lift again.
+pub fn salvageable(r: &Resource) -> bool {
+    !r.found && r.building.is_none() && r.def.regen_per_day == 0.0 && r.def.stock < 1.0 && r.def.skill == "seafaring"
 }
 
 /// Finds still hidden in the country around a place.
@@ -15256,6 +15270,21 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
             }
         }
         told.push(format!("a fresh face of {:.0} stone stands open here for any miner to hew", rite.seam));
+    }
+    if rite.salvage > 0.0 {
+        let res = &mut world.places.get_mut(&c.place).unwrap().resources;
+        let source = format!("wreck cargo {}'s salvage cradle lifted onto the shore", c.name);
+        let lifts: Vec<crate::content::ResourceDef> = res.iter().filter(|x| salvageable(x)).map(|x| x.def.clone()).collect();
+        let mut got = vec![];
+        for def in lifts {
+            let n = (def.max * rite.salvage).ceil();
+            got.push(format!("{n:.0} {}", content.item_name(&def.item)));
+            match res.iter_mut().find(|x| x.found && x.def.item == def.item) {
+                Some(x) => (x.def.stock, x.def.max, x.def.source) = (n, n, source.clone()),
+                None => res.push(Resource { def: crate::content::ResourceDef { stock: n, max: n, source: source.clone(), tool: false, held: false, ..def }, building: None, found: true, used: 0, sown: 0 }),
+            }
+        }
+        told.push(format!("the cradle lifts {} onto the shore here for anyone to gather", got.join(", ")));
     }
     // Father Cain wished a dusk bell so that the watch keeps itself while his people sleep (session 985).
     if rite.watch > 0 {

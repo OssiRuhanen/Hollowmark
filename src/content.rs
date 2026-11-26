@@ -730,6 +730,12 @@ pub struct RiteDef {
     /// opens to any miner, spent once hewn. Keeps and walls stood unbuilt for want of 1,000 stone.
     #[serde(default)]
     pub seam: f32,
+    /// A salvage cradle (Artefici's idea, world wake 1946): of every sunken cargo here that never
+    /// refills and lies stripped (gathered by seafaring), this share is lifted onto the shore for
+    /// anyone to gather, ship or none. The Drowned Carrack and the Prince's Argosy lay bare for 100
+    /// sessions while the valley starved of iron and its pirates of prey.
+    #[serde(default)]
+    pub salvage: f32,
     /// A lord's bane (craft wake 1201): every wild creature here eats the bait and is sick this many
     /// hours, at half its health and half its blows' weight. Three lords kept their relics through
     /// 20 sessions without one band, while 1,166 nightshade lay in the peoples' stores.
@@ -803,6 +809,9 @@ impl RiteDef {
         }
         if self.seam > 0.0 {
             parts.push(format!("where stone is quarried, a fresh face of {:.0} stone opens beside the old, for any miner of any people to hew until it is spent", self.seam));
+        }
+        if self.salvage > 0.0 {
+            parts.push(format!("at a wreck whose sunken cargo is stripped, {:.0}% of each spent cargo is lifted onto the shore, for anyone of any people to gather without a ship until it is spent", self.salvage * 100.0));
         }
         if self.cry {
             parts.push("every theft done here this week by another people is named, thief and take, to you and your people here awake, and any of you may seize the thief where a gaol stands".to_string());

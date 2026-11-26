@@ -1446,6 +1446,20 @@ fn taker(c: &Character) -> bool {
     actions::top_skills(c).iter().any(|k| *k == "stealing") || ["steal", "rob", "raid", "heist", "lift", "purse"].iter().any(|w| aims.contains(w))
 }
 
+/// To a builder who can raise a salvage cradle, the nearest stripped wrecks (world wake 1946).
+fn salvage_line(world: &World, content: &Content, c: &Character) -> String {
+    let Some((id, r)) = content.recipes.iter().find(|(_, r)| r.rite.as_ref().is_some_and(|x| x.salvage > 0.0) && actions::skill_level(c, &r.skill) >= r.min_skill) else { return String::new() };
+    let mut wrecks: Vec<(u64, String)> = world.places.iter().filter_map(|(pid, p)| {
+        let spent: Vec<String> = p.resources.iter().filter(|x| actions::salvageable(x)).map(|x| content.item_name(&x.def.item)).collect();
+        let (h, _) = world.route(&c.place, pid, &c.id).filter(|_| !spent.is_empty())?;
+        Some((h, format!("{} ({h}h: {})", p.name, spent.join(", "))))
+    }).collect();
+    if wrecks.is_empty() { return String::new() }
+    wrecks.sort();
+    let with = r.rite.as_ref().and_then(|x| x.with.as_ref()).map_or(String::new(), |w| format!(", a {} carried", content.item_name(w)));
+    format!("Stripped wrecks your building could salvage: {id} ({}{with}, worked there) lifts a quarter of each spent cargo onto the shore for anyone to gather without a ship: {}.\n", content.bag_text(&r.inputs), wrecks.into_iter().take(3).map(|(_, w)| w).collect::<Vec<_>>().join("; "))
+}
+
 /// Rumours at an inn or a crossroads, told without their teller, unless one's eye
 /// (investigation) beats the teller's tongue (performing) by 5.
 fn rumours(world: &World, c: &Character) -> String {
@@ -4016,6 +4030,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&crate::loot::night_lines(world, content, c));
+    s.push_str(&salvage_line(world, content, c));
     s.push_str(&heard(world, c));
     // The word going round where one sleeps is the night's to weigh; the day played better
     // without it (variant evens_again: with others +3.1, deeds +2.7, 3,200 decisions, session 1647).
