@@ -342,7 +342,11 @@
                  "description": "On the steep slope between Ashford, Greenwood and the Eel-Garth stands a hanging wood of oaks a blight killed standing a lifetime ago, grey and seasoned on the stump; each gale throws down another, and a felled one is timber for gin-poles, halls and rams. Its oaks are the land's own: anyone may drag them while no people holds it, and once a people's watch post stands here with a road to its land, only they and their allies. Thorn spiders have strung the dead crowns.",
                  "resources": [ { "item": "oak_bole", "stock": 10, "max": 12, "regen_per_day": 1.5, "hours_per_unit": 10, "skill": "woodcutting", "held": true, "source": "blight-killed oaks the gales throw down (the land's own, 1-2 a day)" },
                                 { "item": "wood", "stock": 40, "max": 60, "regen_per_day": 6, "hours_per_unit": 1, "skill": "woodcutting", "source": "dead crowns and limbs on the slope" },
-                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring under the hanger" } ] }
+                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring under the hanger" } ] },
+    "lammas": { "name": "The Lammas Lands", "x": 0.1, "y": 3.4, "kind": "fields", "plots": 2,
+                 "description": "Between Ashford, the Sunk Meadow and the Eel-Garth lie the old common fields every village once reaped together on Lammas Day, long fallen out of anyone's ploughing; this year the Mirelake's spill drained off them and left a black silt where wheat comes up thick and self-sown. Its wheat is the land's own: anyone may reap it while no people holds it, and once a people's watch post stands here with a road to its land, only they and their allies. The rats came first.",
+                 "resources": [ { "item": "wheat", "stock": 60, "max": 90, "regen_per_day": 12, "hours_per_unit": 0.4, "skill": "farming", "held": true, "source": "self-sown wheat on the old common fields (the land's own, 12 a day)" },
+                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "the old dew-pond" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -390,6 +394,7 @@
     ["mirelake", "sunderedhall"], ["wyrmbed", "sunderedhall"], ["splitcrag", "sunderedhall"],
     ["bloodbriar", "giantsdelf"], ["oakmoss", "giantsdelf"], ["thornwold", "giantsdelf"],
     ["ashford", "greyhanger"], ["greenwood", "greyhanger"], ["eelgarth", "greyhanger"],
+    ["ashford", "lammas"], ["sunkmeadow", "lammas"], ["eelgarth", "lammas"],
     ["whalefall", "drownedcarrack"], ["pearlshoals", "drownedcarrack"], ["pearlshoals", "princesargosy"], ["drownedcarrack", "princesargosy"]
   ],
   "factions": {
