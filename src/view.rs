@@ -3304,23 +3304,18 @@ fn order_reach(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders here: {}.\n", lines.join("; "))
 }
 
-/// Night show on trial: one's orders on the board a day or more with no maker, and the valley's best
-/// hands at them. Ilyra's flax, Vaelith's parchment and Velora's bread stood "taken by nobody" and
-/// their days failed on them, waiting (session 1895); the night never said they stood unclaimed.
-fn board_waits(world: &World, content: &Content, c: &Character) -> String {
-    let os: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.maker.is_empty() && !o.ready && world.tick >= o.tick + 24).take(3).map(|o| {
-        let mut hands: Vec<(u32, &Character)> = content.recipes.values().filter(|r| r.outputs.contains_key(&o.item))
-            .flat_map(|r| world.characters.values().filter(|m| m.alive && m.id != c.id).filter(|m| actions::skill_level(m, &r.skill) >= r.min_skill).map(|m| (actions::skill_level(m, &r.skill), m)))
-            .collect();
-        hands.sort_by_key(|h| std::cmp::Reverse(h.0));
-        let mut seen = std::collections::BTreeSet::new();
-        hands.retain(|h| seen.insert(h.1.id.clone()));
-        let by: Vec<&str> = hands.iter().take(2).map(|h| h.1.name.as_str()).collect();
-        let ask = if by.is_empty() { "; no one you know makes it: gather or buy it".to_string() } else { format!("; its best makers are {}: name one as maker, raise the pay, or ask them in talk", by.join(" and ")) };
-        format!("{} {} at {}c on the board at {} since Day {}, taken by nobody{ask}", o.count, content.item_name(&o.item), o.pay, world.place_name(&o.place), crate::state::day_of(o.tick))
-    }).collect();
-    if os.is_empty() { return String::new() }
-    format!("Your orders unclaimed: {}.\n", os.join("; "))
+/// Night show on trial: the goods one took this week, and where fences' dens stand. The living's
+/// most-held lesson was that marked plunder sold openly fetches half and names its thief, while the
+/// day told of a den only to one standing in it (session 1954).
+fn fence_where(world: &World, content: &Content, c: &Character) -> String {
+    let hot: Vec<String> = c.inventory.iter().filter(|(k, n)| **n > 0 && k.as_str() != crate::state::COINS)
+        .filter_map(|(k, n)| Some(actions::hot(world, &c.id, k).min(*n)).filter(|h| *h > 0).map(|h| format!("{h} {}", content.item_name(k)))).collect();
+    if hot.is_empty() { return String::new() }
+    let reach = world.distances(&c.place, &c.id);
+    let dens: Vec<String> = world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| content.buildings.get(&b.kind).is_some_and(|d| d.fence)))
+        .map(|(pid, _)| format!("{}{}", world.place_name(pid), reach.get(pid).map_or(String::new(), |h| if *h == 0 { " (here)".into() } else { format!(" ({h}h)") }))).collect();
+    let den = if dens.is_empty() { "no fence's den stands in the valley".to_string() } else { format!("a fence's den takes them at full worth at {}", dens.join(", ")) };
+    format!("Goods you took this week, still marked: {}; a market or the caravan pays half for them and those awake there learn whose they were; {den}.\n", hot.join(", "))
 }
 
 /// The system text and prompt as a variant has them.
@@ -4181,6 +4176,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         s.push_str(&store_line(world, content, c, &c.faction));
     }
     s.push_str(&herd_line(world, content, c));
+    if trying(world, content, c, true, "fence_where") { s.push_str(&fence_where(world, content, c)); }
     // The night kept "last reported needs" of a storehouse as knowledge, stale by morning (session 471).
     let sites: Vec<String> = world.places.iter().flat_map(|(pid, p)| p.sites.iter().map(move |x| (pid, x)))
         .filter(|(_, x)| x.faction.as_deref() == Some(&c.faction) || x.started_by == c.id)
@@ -4196,7 +4192,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         if let (Some(f), Some(x)) = (f, dry) {
             let _ = writeln!(s, "Your treasury holds {} coins for what you share: a pay motion to #{} at your council puts coins in its purse, and the purse pays whoever works on it {} an hour and, the fatter it is, the more for what they bring, so whoever fetches its {} earns by it.", f.treasury, x.id, actions::SITE_WAGE, content.bag_text(&x.needed));
         }
-        if trying(world, content, c, true, "board_waits") { s.push_str(&board_waits(world, content, c)); }
     }
     let reach = world.distances(&c.place, &c.id);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();

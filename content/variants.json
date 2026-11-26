@@ -1216,7 +1216,8 @@
     "id": "ask_who_has",
     "born": 1943,
     "note": "Free (session 1943): the top failure was 'missing 5 flax' x7, then 'you carry none of it' x4 and 'missing 2 wax candle' x3, the same deed tried again unchanged, while 70 trades passed between people. order_is_a_hope (do it yourself) ended lost at -4.7 with others; this turns the same lack the other way, toward the folk at hand. Does a day told to get a missing good from someone beside it fail less and deal more?",
-    "system": "When a deed lacks a good, do not try it again unchanged: buy or ask it of someone here who has it, or turn to another deed."
+    "system": "When a deed lacks a good, do not try it again unchanged: buy or ask it of someone here who has it, or turn to another deed.",
+    "ended": "won: with others 40.0% vs plain 37.6% (+2.4), failed 9.7% vs 10.3%, idle 11.3% vs 11.9%, deeds 41.9% vs 41.9%, 1% shorter, 3,147 decisions (session 1954); to be written into DAY_SYSTEM on the next fix wake"
   },
   {
     "id": "owed_here",
@@ -1257,6 +1258,20 @@
     "night": true,
     "born": 1895,
     "show": ["board_waits"],
-    "note": "A show (session 1895): Ilyra's 6 flax, Vaelith's 19 parchment and Velora's 2 bread stood on the board 'taken by nobody', and 5 day failures came of waiting on them (crafts missing the flax and parchment, bread re-ordered twice), while the night never said an order stood unclaimed nor who could fill it. One line after the people's works: one's orders a day or more on the board with no maker, and the valley's two best hands at each. rich_lack (where the sites' greatest lack lies) ended even. Do nights name makers, raise pay or make it themselves, and do fewer days fail on goods that never came?"
+    "note": "A show (session 1895): Ilyra's 6 flax, Vaelith's 19 parchment and Velora's 2 bread stood on the board 'taken by nobody', and 5 day failures came of waiting on them (crafts missing the flax and parchment, bread re-ordered twice), while the night never said an order stood unclaimed nor who could fill it. One line after the people's works: one's orders a day or more on the board with no maker, and the valley's two best hands at each. rich_lack (where the sites' greatest lack lies) ended even. Do nights name makers, raise pay or make it themselves, and do fewer days fail on goods that never came?",
+    "ended": "even: deeds 43.1% vs plain 41.6% (+1.5), with others 35.2% vs 36.9% (-1.7), failed 10.6% vs 10.3%, idle 12.5% vs 12.0%, no shorter, 601 nights, 7,156 decisions (session 1954); code taken out"
+  },
+  {
+    "id": "stored_not_carried",
+    "born": 1954,
+    "note": "Free (session 1954): the top failure was 'you carry none of it and stored it earlier today' x6: a day put goods in the store, then gave, sold or worked with them as if still in its pack. ask_who_has (get a lacking good from someone here) ended won on with others. Does a day told that a stored good must be taken out first fail less on what it put away?",
+    "system": "Goods you put in a store or stash leave your pack: take them out (withdraw) before a deed that needs them."
+  },
+  {
+    "id": "fence_where",
+    "night": true,
+    "born": 1954,
+    "show": ["fence_where"],
+    "note": "A show (session 1954): the living's most-held lesson theme was deals (38%), led by 'marked plunder sold openly brings half-price payment and exposes its origin; arrange discreet buyers', while masked companies took Ashford's, the Pact's and the League's stores 4 times this session; the day tells a thief only where they stand that a market pays half for stolen goods, never where a fence's den takes them at full worth. One line for one carrying goods they took this week: which, and where fences' dens stand, with hours. board_waits (unclaimed orders and their best makers) ended even. Do thieves carry plunder to a den, sell it there or keep it, and fewer sell it openly at half?"
   }
 ]
