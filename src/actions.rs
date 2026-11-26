@@ -6527,9 +6527,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     // Dealings across peoples build trust between them (a spy's way in).
     match &a {
         Action::Give { to, .. } if world.characters.contains_key(to) => world.befriend(cid, to, 2.0),
+        // A gift to another people's store keeps one's standing there from fading (World::fade_standing).
+        Action::Give { to, .. } if world.factions.contains_key(to) && world.characters[cid].faction != *to && world.guise(&world.characters[cid]).is_none() => world.keep_standing(cid, to, 0.0),
         Action::Buy { from, .. } if !from.is_empty() => {
             let from = find_char(world, from);
             world.befriend(cid, &from, 1.0)
+        }
+        // Building or bringing stuff to another people's site keeps one's standing among them.
+        Action::Work { site, .. } | Action::Supply { site } => {
+            let c = &world.characters[cid];
+            let host = world.places.get(&c.place).and_then(|p| p.sites.iter().find(|s| s.id == *site)).and_then(|s| s.faction.clone());
+            if let Some(f) = host.filter(|f| *f != c.faction && world.guise(c).is_none()) {
+                world.keep_standing(cid, &f, 0.0);
+            }
         }
         _ => {}
     }
@@ -8591,6 +8601,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let cap = if token.is_some() { TOKEN_TRUST } else { AMENDS_TRUST };
             let counts = fresh_counts(world, &c);
             let carried = if counts.is_empty() { String::new() } else { format!(", and {me}'s count of {}'s home", counts.iter().map(|i| world.people_name(&i.about)).collect::<Vec<_>>().join(" and ")) };
+            // A letter or token sent by bird in one's own name is a dealing: it keeps one's standing among them.
+            if letter.is_some() && forged.is_none() {
+                world.befriend(cid, &oid, 0.0);
+            }
             let inv = &mut world.characters.get_mut(cid).unwrap().inventory;
             let bird = content.item_name(&bird);
             if let Some(l) = &letter {
@@ -11709,12 +11723,10 @@ fn repay_credit(world: &mut World, content: &Content, cid: &str, fid: &str, item
     k.status = Deal::Fulfilled;
     let id = k.id;
     world.contracts.retain(|k| k.id != id);
-    let c = world.characters.get_mut(cid).unwrap();
-    c.reputation += if late { 4 } else { 1 };
+    world.characters.get_mut(cid).unwrap().reputation += if late { 4 } else { 1 };
     // Paid on time, their word is worth more among them; late, the standing it burned stays gone.
     if !late {
-        let t = c.trust.entry(fid.to_string()).or_default();
-        *t = (*t + 5.0).min(100.0);
+        world.keep_standing(cid, fid, 5.0);
     }
     let how = if late { "late, and makes good the broken word" } else { "in full, and stands higher among them" };
     log.push_data(tick, "debt_paid", None, &[cid], format!("{} repays their credit with {} {how}.", world.char_name(cid), world.people_name(fid)), json!({"news_for": fid, "credit": true}));
@@ -11770,6 +11782,7 @@ pub fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, 
         let place = world.characters[from].place.clone();
         let how = if late { "late, and made good the broken" } else { "their" };
         log.push(tick, "debt_paid", Some(&place), &[from, to], format!("{} has repaid {how} debt to {} (contract #{id}).", world.char_name(from), world.char_name(to)));
+        world.befriend(from, to, 0.0);
         live(world, content, from, "keep_word", log);
     }
 }
@@ -18740,6 +18753,30 @@ mod tests {
         assert_eq!(w.masked(&kin, &e).unwrap().name, STRANGER);
         let other = w.characters.values().find(|o| o.faction != host && o.id != "edda").unwrap().clone();
         assert_eq!(w.masked(&other, &e).unwrap().name, kin.name);
+    }
+
+    // Rule (tended standing, trial Nov 26 2026): standing above known falls each dawn after 3 days
+    // without dealings, never below known; a dealing from afar (a debt paid by runner) keeps it.
+    #[test]
+    fn standing_fades_without_dealings_but_not_below_known() {
+        let (mut w, _) = world();
+        let fid = w.characters["edda"].faction.clone();
+        let host = w.factions.keys().find(|k| **k != fid).unwrap().clone();
+        w.characters.get_mut("edda").unwrap().trust.insert(host.clone(), 70.0);
+        w.fade_standing();
+        assert_eq!(w.characters["edda"].trust[&host], 70.0 - crate::state::FADE);
+        w.keep_standing("edda", &host, 0.0);
+        w.tick += crate::state::TENDED - 1;
+        assert_eq!(w.fade_standing().1, 1, "dealt with in 3 days: kept");
+        w.tick += 1;
+        assert_eq!(w.fade_standing().1, 0, "3 days on: fades");
+        let other = w.characters.values().find(|o| o.faction == host).unwrap().id.clone();
+        w.befriend("edda", &other, 0.0);
+        assert_eq!(w.fade_standing().1, 1, "a debt paid or letter sent from afar keeps it");
+        w.tick += crate::state::TENDED;
+        w.characters.get_mut("edda").unwrap().trust.insert(host.clone(), 11.0);
+        w.fade_standing();
+        assert_eq!(w.characters["edda"].trust[&host], crate::state::KNOWN, "a face once known stays known");
     }
 
     // Rule (store credit, Nov 22 2026): one of a people's inner circle draws on their store on their word

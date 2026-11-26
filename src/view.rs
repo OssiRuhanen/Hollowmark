@@ -1326,12 +1326,21 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let st: Vec<String> = world.standing(&c.id).iter().filter(|(_, t, via)| *t >= 1.0 || via.is_some())
             .map(|(f, t, via)| {
                 let lends = actions::credit_limit(world, &c.id, f);
-                let lends = if lends > 0 && via.is_none() { format!(": their store lends you up to {lends} coins' worth on your word at their home, owed in 2 days") } else { String::new() };
-                format!("{} {} ({t:.0}){lends}{}", world.factions[f].name, crate::state::trust_name(*t), via.as_ref().map_or(String::new(), |n| format!(", {n} your inside hand: +{} unseen at their store", actions::INSIDE)))
+                let lends = if lends > 0 && via.is_none() { format!(": their store lends you up to {lends} coins' worth") } else { String::new() };
+                // Standing fades without dealings (World::fade_standing): told, so it can be kept.
+                let fading = match world.since_dealt(&c.id, f) {
+                    _ if *t <= crate::state::KNOWN || via.is_some() => String::new(),
+                    Some(d) if d * 24 < crate::state::TENDED => String::new(),
+                    Some(d) => format!(", fading, no dealings {d} days"),
+                    None => ", fading".into(),
+                };
+                format!("{} {} ({t:.0}{fading}){lends}{}", world.factions[f].name, crate::state::trust_name(*t), via.as_ref().map_or(String::new(), |n| format!(", {n} your inside hand: +{} unseen at their store", actions::INSIDE)))
             })
             .collect();
         if !st.is_empty() {
-            let _ = writeln!(s, "Among other peoples you are: {}.", st.join(", "));
+            let lend = if st.iter().any(|l| l.contains("lends you")) { " A store lends on your word at their home, owed in 2 days." } else { "" };
+            let keep = if st.iter().any(|l| l.contains("fading")) { " A fading standing falls 2 a dawn to known till a trade, gift, filled order, debt paid, site work or letter by bird." } else { "" };
+            let _ = writeln!(s, "Among other peoples you are: {}.{lend}{keep}", st.join("; "));
         }
         if let Some((by, until)) = c.in_pay.as_ref().filter(|(_, u)| world.tick < *u) {
             let _ = writeln!(s, "You took {}'s coin, their inside hand among your own people for {} days more: their spying learns your inner circle's secrets and their thieves come at your store past you; a theft from it will point at you, and your people may seize you for it.", world.char_name(by), (until - world.tick).div_ceil(24));
@@ -3903,8 +3912,9 @@ fn ships_for_sale(world: &World, content: &Content, c: &Character) -> String {
     }
     let mut best: Vec<_> = best.into_iter().collect();
     best.sort_by(|a, b| world.ships[b.0].0.total_cmp(&world.ships[a.0].0));
-    let list: Vec<String> = best.iter().take(2).map(|(k, (ask, pid))| format!("{} at {} market, {ask}c{}", content.item_name(k), world.place_name(pid), content.item_use(k))).collect();
-    format!("Ships for sale, faster than you sail now (x{pace}): {}.\n", list.join("; "))
+    // Each ship's use (lanes, exploring, wagons) ran 150 characters a ship: its pace is what tells them apart.
+    let list: Vec<String> = best.iter().take(2).map(|(k, (ask, pid))| format!("{} (x{}) at {} market, {ask}c", content.item_name(k), world.ships[*k].0, world.place_name(pid))).collect();
+    format!("Ships for sale, faster than you sail now (x{pace}): {}; one in your people's store sails their wagons at its pace too.\n", list.join("; "))
 }
 
 fn named_for_sale(world: &World, content: &Content, c: &Character) -> String {

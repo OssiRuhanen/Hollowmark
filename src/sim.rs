@@ -488,6 +488,10 @@ impl<'a> Sim<'a> {
             actions::claims_dawn(&mut self.world, self.content, &mut self.log);
             actions::reopen_ground(&mut self.world, self.content, &mut self.log);
             actions::sieges(&mut self.world, &mut self.log);
+            let (faded, kept) = self.world.fade_standing();
+            if faded > 0.0 {
+                self.log.push_data(tick, "fade", None, &[], format!("Standing among other peoples fades where no dealings kept it ({faded:.0} points; {kept} kept)."), serde_json::json!({"faded": faded.round() as u64, "kept": kept}));
+            }
             self.newcomers()?;
         }
         if hour_of(tick) == actions::COUNCIL_HOUR {
@@ -538,8 +542,7 @@ impl<'a> Sim<'a> {
             // An hour among another people at their home, unmasked and not at war with them, builds their trust.
             let host = self.world.factions.iter().find(|(f, p)| p.home == self.world.characters[&id].place && **f != self.world.characters[&id].faction).map(|(f, _)| f.clone());
             if let Some(f) = host.filter(|f| { let c = &self.world.characters[&id]; !actions::travelling(c) && self.world.guise(c).is_none() && !self.world.is_hostile(f, &c.faction) }) {
-                let t = self.world.characters.get_mut(&id).unwrap().trust.entry(f).or_default();
-                *t = (*t + crate::state::COVER).min(100.0);
+                self.world.keep_standing(&id, &f, crate::state::COVER);
             }
             let c = self.world.characters.get_mut(&id).unwrap();
             if has_needs {
@@ -1161,6 +1164,7 @@ impl<'a> Sim<'a> {
             if !taken.is_empty() {
                 let text = format!("{}'s counting house takes from {} what was owed: {}.", self.world.char_name(&k.creditor), self.world.char_name(&k.debtor), actions::bag_text_coins(self.content, &taken));
                 self.log.push(tick, "debt_paid", None, &[&k.debtor, &k.creditor], text);
+                self.world.befriend(&k.debtor, &k.creditor, 0.0);
                 if let Some(d) = self.world.characters.get_mut(&k.debtor) {
                     d.mind.relations.entry(k.creditor.clone()).or_default().shift(-1);
                 }
@@ -1184,6 +1188,7 @@ impl<'a> Sim<'a> {
                 }
                 let text = format!("{} had not given {} {} by the hour and pays its going price instead: {coin} coins go to them by runner.", self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &paid));
                 self.log.push(tick, "debt_coin", None, &[&k.debtor, &k.creditor], text);
+                self.world.befriend(&k.debtor, &k.creditor, 0.0);
             }
             if let Some(open) = self.world.contracts.iter_mut().find(|o| o.id == k.id) {
                 open.owed = k.owed.clone();
