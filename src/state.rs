@@ -3058,6 +3058,9 @@ impl World {
         let text = std::fs::read_to_string(dir.join("state.json"))?;
         let mut world: World = serde_json::from_str(&text)?;
         crate::content::know_works(&world.works);
+        // Debts bind only across peoples now: those between kin are let go.
+        let chars = &world.characters;
+        world.contracts.retain(|k| !matches!((chars.get(&k.debtor), chars.get(&k.creditor)), (Some(x), Some(y)) if x.faction == y.faction));
         // Meetings held an hour once; one still waiting is a meeting agreed in talk like any other.
         for m in world.meetings.iter_mut().filter(|m| m.gather == 0) {
             (m.gather, m.agreed) = (COMPANY_HOURS, true);

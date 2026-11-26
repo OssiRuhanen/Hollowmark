@@ -633,6 +633,8 @@ fn talk_again(world: &World, c: &Character, o: &Character) -> Option<u64> {
 /// Hours one who turned down an offer hears no other from the same person: Hester offered
 /// Corvin Slate plank 12 hours running, Merrin asked Ysolde 9 times (session 345, 144 of 160 offers refused).
 pub const REFUSED_HOURS: u64 = 6;
+/// Debts bind only across peoples; kin share a store (session 1966: most debts were housemates').
+pub const KIN_NO_DEBT: &str = "between kin no debt is held: give it now, or put it in your people's store";
 /// Hours within which the same gift to the same person is taken as already made.
 const GIVEN_HOURS: u64 = 12;
 /// The trust a letter of amends wins back to, at most: a fair word, not friendship.
@@ -7367,6 +7369,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
                 return Err(e);
             }
+            if pay_later_hours > 0 && world.characters[&to].faction == c.faction {
+                return Err(KIN_NO_DEBT.into());
+            }
             // A trade paid now hands over only what one carries.
             if pay_later_hours == 0 && !char_has(&c, &give) {
                 return Err(format!("you do not carry {}: offer what is in your pack, or name pay_later_hours to owe it", bag_text_coins(content, &give)));
@@ -7395,6 +7400,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             if !is_present(world, cid, &to) {
                 return Err(not_here(world, cid, &to));
+            }
+            if world.characters[&to].faction == c.faction {
+                return Err(KIN_NO_DEBT.into());
             }
             if world.characters[&to].asleep {
                 return Err(format!("{} is asleep", world.char_name(&to)));
@@ -16753,7 +16761,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "to, give, want (each {\"<item>\": n, \"coins\": n})",
         });
     }
-    let borrowers: Vec<&str> = others.iter().filter(|o| !o.asleep && (o.coins + world.home_coins(o)) * 10 < c.coins).map(|o| o.id.as_str()).collect();
+    let borrowers: Vec<&str> = others.iter().filter(|o| !o.asleep && o.faction != c.faction && (o.coins + world.home_coins(o)) * 10 < c.coins).map(|o| o.id.as_str()).collect();
     if c.coins >= 100 && !borrowers.is_empty() {
         out.push(Choice {
             label: format!("lend coins to someone here, owed back with interest: {}", whom(&borrowers, others.len())),
@@ -23708,6 +23716,9 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.activity, edda.coins) = (None, 200);
         let lend = normalize(&w, &c, Action::Lend { to: "brann".into(), coins: 100, back: 122, hours: 0 });
+        // Rule: kin hold no debts (session 1966); a loan is to another people.
+        assert!(begin(&mut w, &c, "edda", lend.clone(), "", &mut log).unwrap_err().contains("kin"));
+        w.characters.get_mut("brann").unwrap().faction = "vel".into();
         begin(&mut w, &c, "edda", lend, "", &mut log).unwrap();
         let o = w.offers.pop().unwrap();
         settle(&mut w, &c, &o, &mut log).unwrap();
@@ -23725,6 +23736,7 @@ mod tests {
         let brann = w.characters.get_mut("brann").unwrap();
         (brann.place, brann.activity, brann.asleep) = (place, None, false);
         brann.inventory.insert("flour".into(), 3);
+        brann.faction = "vel".into();
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.activity, edda.coins) = (None, 0);
         let plea = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 0)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 24 };

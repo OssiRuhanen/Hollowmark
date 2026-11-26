@@ -2897,6 +2897,12 @@ fn strike(world: &mut World, content: &Content, log: &mut Log, by: &str, to: &st
                 world.oaths.push(Oath { id, name: name.clone(), terms: terms.clone(), members: vec![to.to_string(), by.to_string()], since: tick, kept: false });
                 log.push(tick, "oath", None, &[to, by], format!("{names} swear an oath, #{id} \"{name}\": {terms}"));
             }
+            // Between kin, who share a store, no debt is held: most debts were between housemates
+            // (Archeon owed Ted 73 iron ore for their own foundry, counting houses seizing both ways,
+            // 12 of 34 goals bookkeeping, session 1966). They give it now or put it in the store.
+            if (!give.is_empty() || !get.is_empty()) && world.characters[by].faction == world.characters[to].faction {
+                return tell(world, format!("No debt: {}.", actions::KIN_NO_DEBT));
+            }
             // What each owes the other is held as a debt: shown to both each day, paid by giving it,
             // broken before all when its hour passes unpaid.
             let due = tick + within;
@@ -3422,7 +3428,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     }
     // Nobody told anyone in three sessions while it was offered only beside the piles (sessions 490-492).
     s += "What lies where, what stalls sell and how much is left to gather is known only by going there or being told. With \"tell\": \"<place>\" you tell them all you saw at a place you have been (ground, stalls, what is left to gather); they learn it. Ask them where something you need is to be had, or sell what you know for a price.\n";
-    s += "Agree on concrete things (who brings what, where, by when, for what price) and strike them as a deal, which the valley holds you both to: \"deal\": {\"i_give\": {\"<item>\": n, \"coins\": n}, \"you_give\": {...}, \"within\": hours (24 if not said)}; they take it with \"deal\": true, or put back their own. Add a part only when you mean it: \"meet\": {\"place\": \"<place>\" or \"here\", \"for\": \"what you will do\", \"then\": \"<place>\" (optional)} to do something together, not to trade; \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} only for what binds you over many days, never for a single trade: kept 14 days, it raises each one's name and their trust in each other; broken before then, the breaker loses name and the others' trust, and word of it goes round. Goods and coins promised in a deal are owed as debts, shown to both every day and paid by giving them; one unpaid by its hour is broken before all, and costs the breaker trust and name. A meeting has each set out as soon as free; who comes first waits working, and once met the other goes with its maker for 4 hours, or with \"then\" all set off there together. An oath binds you for many days (a split of every take, an alliance against someone, a circle with a hidden aim): its words stand before you both every night, only its members know it, and nothing but your word holds you to it. {\"join\": <id>} brings them into an oath or meeting of yours, and \"deal\": true with nothing put forward is to go together from here, now. What you carry you may hand over at once with \"give\"; alone it is a gift, so if it pays for something, put a deal with it in the same reply (what you hand over in the talk pays your part). To ask someone to marry you, say \"wed\": true (or \"secret\": only your two peoples know); asked back, you are wed for life: a spouse beside you when you fall keeps your pack, and once none of either's people lives, the other's inherits all it held, its fallen to rise as theirs. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"deal\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price) and strike them as a deal, which the valley holds you both to: \"deal\": {\"i_give\": {\"<item>\": n, \"coins\": n}, \"you_give\": {...}, \"within\": hours (24 if not said)}; they take it with \"deal\": true, or put back their own. Add a part only when you mean it: \"meet\": {\"place\": \"<place>\" or \"here\", \"for\": \"what you will do\", \"then\": \"<place>\" (optional)} to do something together, not to trade; \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} only for what binds you over many days, never for a single trade: kept 14 days, it raises each one's name and their trust in each other; broken before then, the breaker loses name and the others' trust, and word of it goes round. Goods and coins promised in a deal to another people are owed as debts (between kin none is held: give it now or put it in your store), shown to both every day and paid by giving them; one unpaid by its hour is broken before all, and costs the breaker trust and name. A meeting has each set out as soon as free; who comes first waits working, and once met the other goes with its maker for 4 hours, or with \"then\" all set off there together. An oath binds you for many days (a split of every take, an alliance against someone, a circle with a hidden aim): its words stand before you both every night, only its members know it, and nothing but your word holds you to it. {\"join\": <id>} brings them into an oath or meeting of yours, and \"deal\": true with nothing put forward is to go together from here, now. What you carry you may hand over at once with \"give\"; alone it is a gift, so if it pays for something, put a deal with it in the same reply (what you hand over in the talk pays your part). To ask someone to marry you, say \"wed\": true (or \"secret\": only your two peoples know); asked back, you are wed for life: a spouse beside you when you fall keeps your pack, and once none of either's people lives, the other's inherits all it held, its fallen to rise as theirs. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"deal\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
     if let Some(o) = open {
         s += &format!("\n{o}");
     }
@@ -4867,6 +4873,7 @@ mod tests {
             (c.place, c.asleep, c.activity) = (place.clone(), false, None);
         }
         w.characters.get_mut("edda").unwrap().coins = 100;
+        w.characters.get_mut("wren").unwrap().faction = "vel".into();
         let (a, b) = ("edda".to_string(), "wren".to_string());
         let ask = vow(&json!({"deal": {"i_give": {"coins": 90}, "you_give": {"wood": 6}, "within": 12}})).unwrap();
         let mut put = None;
@@ -4950,6 +4957,10 @@ mod tests {
         let (mut w, content) = world();
         let mut log = Log::default();
         let deal = vow(&json!({"deal": {"i_give": {"coins": 90}, "you_give": {"wood": 6}}})).unwrap();
+        // Rule: kin hold no debts (Archeon and Ted's ore ledger, session 1966).
+        strike(&mut w, &content, &mut log, "wren", "edda", &deal);
+        assert!(w.contracts.is_empty() && !log.events.iter().any(|e| e.kind == "deal"));
+        w.characters.get_mut("wren").unwrap().faction = "vel".into();
         strike(&mut w, &content, &mut log, "wren", "edda", &deal);
         strike(&mut w, &content, &mut log, "wren", "edda", &deal);
         assert_eq!(w.contracts.len(), 2);
@@ -4966,6 +4977,7 @@ mod tests {
             (c.place, c.asleep, c.activity) = (place.clone(), false, None);
         }
         w.characters.get_mut("edda").unwrap().coins = 100;
+        w.characters.get_mut("wren").unwrap().faction = "vel".into();
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         let ask = vow(&json!({"deal": {"i_give": {"coins": 90}, "you_give": {"wood": 6}}}));
         let lines: Vec<Line> = vec![
