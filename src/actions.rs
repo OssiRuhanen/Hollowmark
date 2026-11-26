@@ -3686,10 +3686,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
     let lands: Vec<&String> = world.places.keys().filter(|pid| world.places[*pid].owner.as_deref() == Some(fid) || **pid == f.home).collect();
     let at_war = !f.hostile.is_empty();
     let top = world.top_paths(content, fid);
-    // The paths the folk are made for: each one's best skill on it, summed, a skill counting
-    // when it is of their trade or past 30 (all perform a little; minstrels are made for it).
-    let theirs = |c: &Character, k: &String| skill_level(c, k) >= 30 || c.professions.iter().any(|p| content.professions.get(p).is_some_and(|t| t.skills.contains(k)));
-    let on = |c: &Character, path: &crate::content::PathDef| path.skills.iter().filter(|k| theirs(c, k)).map(|k| skill_level(c, k)).max().unwrap_or(0);
+    let on = |c: &Character, path: &crate::content::PathDef| World::on_path(content, c, path);
     let fit = |path: &crate::content::PathDef| -> u32 { folk.iter().map(|c| on(c, path)).sum() };
     let mut paths: Vec<(u32, &String, &crate::content::PathDef)> = content.paths.iter().map(|(id, p)| (fit(p), id, p)).collect();
     paths.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));

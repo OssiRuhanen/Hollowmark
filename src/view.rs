@@ -4452,7 +4452,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         }
         let top = world.top_paths(content, &c.faction);
         if !top.is_empty() {
-            let _ = writeln!(s, "Your people's top paths by rank are {}: a building of any other path costs twice as much to lay or raise, so deepen these, or raise another past them.", top.join(", "));
+            let _ = writeln!(s, "Your people's own paths (the top two by rank and the two your folk are made for) are {}: a building of any other path costs twice as much to lay or raise, so deepen these, or raise another past them.", top.join(", "));
         }
         // The path a people stands deepest on, when it is not one they are made for: the Library stood
         // at faith 23, two short of compound theriac, and no builder of theirs was ever told it, nor what

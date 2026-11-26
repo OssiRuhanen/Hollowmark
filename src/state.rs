@@ -4028,12 +4028,37 @@ impl World {
     /// The paths a people stands highest on, ties counting: its top two by rank, empty while it
     /// has no rank. The Pact spread over faith 19, land 13, craft 13, war 12 and forge 12 while its
     /// crafts guildhall stood unraised and 260 buildings went unkept (w1, session 1867).
+    /// The two paths its folk are made for are its own too, never priced double: the Library stood
+    /// made for court at court 7 and Ashford for court and land at 0, the Brotherhood for shadow at
+    /// 6, and their halls' kin (scriptorium, notary hall, players' stage, fence shop, smugglers'
+    /// cache) cost them twice and stood nowhere 15 sessions after they were added (craft wake 1937).
     pub fn top_paths(&self, content: &crate::content::Content, fid: &str) -> Vec<String> {
         let mut ranks: Vec<(u32, &String)> = content.paths.keys().map(|p| (self.path_rank(content, fid, p), p)).collect();
         ranks.sort_by(|a, b| b.0.cmp(&a.0));
         let bar = ranks.get(1).map_or(0, |r| r.0);
         if bar == 0 { return vec![] }
-        ranks.into_iter().filter(|r| r.0 >= bar).map(|r| r.1.clone()).collect()
+        let mut top: Vec<String> = ranks.into_iter().filter(|r| r.0 >= bar).map(|r| r.1.clone()).collect();
+        for p in self.made_for(content, fid) {
+            if !top.contains(&p) { top.push(p) }
+        }
+        top
+    }
+
+    /// One's best skill on a path, a skill counting when it is of their trade or past 30 (all
+    /// perform a little; minstrels are made for it).
+    pub fn on_path(content: &crate::content::Content, c: &Character, path: &crate::content::PathDef) -> u32 {
+        use crate::actions::skill_level;
+        let theirs = |k: &String| skill_level(c, k) >= 30 || c.professions.iter().any(|p| content.professions.get(p).is_some_and(|t| t.skills.contains(k)));
+        path.skills.iter().filter(|k| theirs(k)).map(|k| skill_level(c, k)).max().unwrap_or(0)
+    }
+
+    /// The two paths a people's folk are made for: their best skills on each, summed.
+    pub fn made_for(&self, content: &crate::content::Content, fid: &str) -> Vec<String> {
+        let folk: Vec<&Character> = self.characters.values().filter(|c| c.alive && c.faction == fid).collect();
+        let fit = |path: &crate::content::PathDef| -> u32 { folk.iter().map(|c| Self::on_path(content, c, path)).sum() };
+        let mut paths: Vec<(u32, &String)> = content.paths.iter().map(|(id, p)| (fit(p), id)).collect();
+        paths.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+        paths.into_iter().take(2).map(|p| p.1.clone()).collect()
     }
 
     /// What laying (level 0) or raising a building costs a people whose top paths are `top`: twice
@@ -4048,9 +4073,9 @@ impl World {
         !top.is_empty() && def.path.as_ref().is_some_and(|p| !top.contains(p))
     }
 
-    /// The note an off-path price carries: " (x2: off your top paths, faith and land)".
+    /// The note an off-path price carries: " (x2: off your own paths, faith, land, court)".
     pub fn off_note(def: &crate::content::BuildingDef, top: &[String]) -> String {
-        if Self::off_path(def, top) { format!(" (x2: off your top paths, {})", top.join(", ")) } else { String::new() }
+        if Self::off_path(def, top) { format!(" (x2: off your own paths, {})", top.join(", ")) } else { String::new() }
     }
 
     pub fn defense_at(&self, place: &str, content: &crate::content::Content) -> i32 {
