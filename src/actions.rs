@@ -5052,11 +5052,17 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
     // Offered some 500 times in sessions 1744-1751 and set 0: it named the first three foes by id,
     // own folk among them (refused), never the price on a head nor that HUNTED brings a hunter.
     let mut foes: Vec<(i32, &Character)> = c.mind.relations.iter().filter(|(_, r)| r.trust <= -3).filter_map(|(id, r)| world.characters.get(id).map(|o| (r.trust, o))).filter(|(_, o)| o.alive && o.id != c.id && o.faction != c.faction).collect();
-    foes.sort_by_key(|(t, o)| (*t, std::cmp::Reverse(bounty_on(world, &o.id))));
-    let foes: Vec<String> = foes.iter().take(3).map(|(_, o)| match bounty_on(world, &o.id) {
-        0 => format!("{} [{}]", o.name, o.id),
-        n if n < crate::creatures::HUNTED => format!("{} [{}], {n} on them, {} more brings a hunter", o.name, o.id, crate::creatures::HUNTED - n),
-        n => format!("{} [{}], {n} on them", o.name, o.id),
+    // A thief caught this week leads: a masked hand took 1,388 coins from Ashford's store in three
+    // nights and Adanneon was unmasked at it, while Ashford's two rich folk (2,779 and 8,180 coins)
+    // never saw a bounty, shown only for blood or a plan of killing (session 1967).
+    foes.sort_by_key(|(t, o)| (!known_thief(world, o), *t, std::cmp::Reverse(bounty_on(world, &o.id))));
+    let foes: Vec<String> = foes.iter().take(3).map(|(_, o)| {
+        let thief = if known_thief(world, o) { ", caught stealing" } else { "" };
+        match bounty_on(world, &o.id) {
+            0 => format!("{} [{}]{thief}", o.name, o.id),
+            n if n < crate::creatures::HUNTED => format!("{} [{}]{thief}, {n} on them, {} more brings a hunter", o.name, o.id, crate::creatures::HUNTED - n),
+            n => format!("{} [{}]{thief}, {n} on them", o.name, o.id),
+        }
     }).collect();
     if c.coins >= BOUNTY_MIN && !foes.is_empty() {
         out.push(Choice {
@@ -5317,7 +5323,8 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
         }
         "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
         // Shown to all with a foe and the coins, it was set 0 times in 1,118 days (sessions 1295-1296).
-        "bounty" => !c.grudges.is_empty() || means(&["bounty", "kill", "revenge", "vengeance", "avenge", "his head", "her head", "dead"]),
+        "bounty" => !c.grudges.is_empty() || means(&["bounty", "kill", "revenge", "vengeance", "avenge", "his head", "her head", "dead"])
+            || ch.label.contains(", caught stealing"),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
         // A builder sees what of their people's here is worn to half: nobody mended unasked. A voice
         // asking it opens the line below 80%: the League's course said "mend our delapitated
@@ -16263,16 +16270,10 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     // Every other recipe by id ran to 1,500 characters for Mordekai (session 466): the night
     // catalog names them, and the day only says that more can be made.
     if !others.is_empty() {
-        // Day show on trial: six of them named, what home lacks first. The day guessed ids, make_planks,
-        // work_for_pact, garrison_biscuit, bone_broth, and failed 9 times on them (session 1956).
-        let named = if crate::view::trying(world, content, c, false, "craft_ids") {
-            let mut ids = others.clone();
-            ids.sort_by_key(|rid| !content.recipes[*rid].outputs.keys().any(|k| short(k)));
-            let more = if ids.len() > 6 { format!(" and {} more", ids.len() - 6) } else { String::new() };
-            format!(": {}{more}", ids[..ids.len().min(6)].join(", "))
-        } else { String::new() };
+        // Naming six of them, what home lacks first, ended even (craft_ids, session 1967: failed 8.6%
+        // vs 8.8%, deeds 45.2% vs 44.7%, 3,029 decisions, 1% longer).
         out.push(Choice {
-            label: format!("craft another recipe by its id ({} more can be made here now from what you can reach{named})", others.len()),
+            label: format!("craft another recipe by its id ({} more can be made here now from what you can reach)", others.len()),
             template: json!({"verb":"craft","recipe":"","times":1}),
             args: "recipe, times",
         });
@@ -18371,6 +18372,11 @@ fn audits(c: &Character, content: &Content) -> bool {
 /// The clue is of a theft from one's own pack or people's stockpile.
 fn robbed(world: &World, c: &Character, k: &Clue) -> bool {
     !k.poison && (k.victim == c.name || world.factions.get(&c.faction).is_some_and(|f| k.victim.ends_with(&format!("{} stockpile", f.name))))
+}
+
+/// Caught stealing this week, so known for a thief by all.
+fn known_thief(world: &World, o: &Character) -> bool {
+    o.caught > 0 && world.tick < o.caught + THIEF_WEEK
 }
 
 /// An unseen theft from one's own pack or people's stockpile here is still to be traced.

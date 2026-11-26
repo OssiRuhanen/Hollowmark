@@ -1287,6 +1287,7 @@
     "id": "craft_ids",
     "born": 1956,
     "show": ["craft_ids"],
+    "ended": "even (session 1967): failed 8.6% vs plain 8.8%, idle 12.7% vs 11.4%, deeds 45.2% vs 44.7%, with others 37.2% vs 37.4%, 3,029 decisions, 1% longer; code taken out",
     "note": "A show (session 1956): 9 failures came of crafting by a guessed id: no recipe 'make_planks', 'work_for_pact', 'work_great_foundry', 'work_on_site'; 'garrison_biscuit', 'cook_garrison_biscuit' and 'bone_broth' read as recipes that need a farm or hearth not here, while the option said only 'craft another recipe by its id (65 more can be made here now)' and named none. The option names six of them, what home or one's goals lack first, and how many more. order_reach (who could fill one's orders here) ended even. Do folk craft by real ids, fail less on unknown recipes, and craft more?"
   },
   {
@@ -1294,5 +1295,11 @@
     "born": 1963,
     "note": "A cut (session 1963, day median 16,337, past the 15,000 warning): YOU carries 'Your stall \"...\" at <place> (weight n of 300): <goods and prices>' every hour for every stall-keeper, though a stall sells by itself while one is away and the stall option takes, puts and prices by name; the stall's goods leave the view only. no_sermon_heard (a sermon's words) ended even at 2% shorter. Do folk trade and deal as much without it?",
     "cut": ["Your stall \""]
+  },
+  {
+    "id": "on_the_road",
+    "born": 1967,
+    "show": ["on_the_road"],
+    "note": "A show (session 1967): Beard twice, Mara and Aki offered or talked to someone who had just left ('X is not here: last seen leaving Bloodbriar, travelling to Smugglers' Stair'), the HERE list naming only those present, so folk on the road from here vanish from the view. HERE adds one line: who has just set out from here and where to (5 at most, none masked or behind another people's hideout). craft_ids (six recipe ids named) ended even. Do folk fail less on the absent, and follow or meet them where they go?"
   }
 ]

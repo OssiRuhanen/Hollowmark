@@ -1800,6 +1800,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         };
         let _ = writeln!(s, "- {name} [{id}]{of}{enemy}: {doing}{sick}{thief}{bound}{price}{owed}{rel}{seen}");
     }
+    if trying(world, content, c, false, "on_the_road") {
+        on_the_road(world, c, &mut s);
+    }
     // Who works at what here is not listed: each one's doing stands above, and the day without the
     // line did more (variant no_crew_line won, deeds 46.1% vs 43.1%, failed 7.8% vs 8.0%, session 1600).
     // What one believes stands only in the night's view (variant evens_together won by day, session 1446).
@@ -3277,6 +3280,20 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     }).collect();
     if os.is_empty() { return String::new() }
     format!("Your orders of makers: {}.\n", os.join("; "))
+}
+
+/// Day show on trial: who has just set out from here and where to, as one standing here saw them go.
+/// Beard, Mara and Aki offered or talked to folk already on the road 4 times in session 1967, told
+/// only by the failure where they had gone.
+fn on_the_road(world: &World, c: &Character, s: &mut String) {
+    let gone: Vec<String> = world.characters.values()
+        .filter(|o| o.id != c.id && o.alive && o.place == c.place && actions::travelling(o) && world.guise(o).is_none())
+        .filter(|o| o.faction == c.faction || !world.hideout(&o.faction, &o.place))
+        .filter_map(|o| Some(format!("{} [{}] ({})", o.name, o.id, o.activity.as_ref()?.label)))
+        .take(5).collect();
+    if !gone.is_empty() {
+        let _ = writeln!(s, "Just set out from here: {}.", gone.join("; "));
+    }
 }
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs
