@@ -1917,12 +1917,16 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
             // Empty pens said only "0 sheep (room for 32)": the valley's 6 folds, 3 byres and 2 coops
             // stood empty from Day 6100 while 3 fell sheep grazed at Highfold, an aurochs on the Downs
             // and the Library held 1,623 wheat to bait them (session 1636). Name where each comes from.
+            let boats = content.caravan.route.is_empty() && !content.caravan.port.is_empty();
             let empty: Vec<String> = content.items.iter().filter_map(|(k, d)| Some((k, d, d.herd.as_ref()?)))
                 .filter(|(k, _, h)| f.stockpile.get(*k).copied().unwrap_or(0) == 0 && room(&h.pen) > 0)
                 .filter_map(|(k, d, _)| {
                     let mut from = vec![];
-                    if let Some(n) = world.caravan.stock.get(k).filter(|n| **n > 0) {
-                        from.push(format!("the caravan has {n}"));
+                    // With no wagon round the boats alone sell, yet this named the wagons' 6 hens and
+                    // 2 sheep nobody could reach: no pen held a beast from tick 144408 to 182625 (w1).
+                    let stock = if boats { &content.caravan.port_sells } else { &world.caravan.stock };
+                    if let Some(n) = stock.get(k).filter(|n| **n > 0) {
+                        from.push(if boats { format!("the caravan's boats bring {n}") } else { format!("the caravan has {n}") });
                     }
                     for (wk, w) in content.wild.iter().filter(|(_, w)| w.tame.as_ref().is_some_and(|t| &t.into == k)) {
                         let mut at: Vec<String> = world.creatures.iter().filter(|m| m.faction.is_none() && &m.kind == wk).map(|m| world.place_name(&m.place)).collect();
@@ -1935,7 +1939,11 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
                     (!from.is_empty()).then(|| format!("{}: {}", d.name, from.join(", or ")))
                 }).collect();
             if !empty.is_empty() {
-                let _ = writeln!(s, "Empty pens, filled by two that breed: {}.", empty.join("; "));
+                let mut at: Vec<String> = actions::harbours(world, content).into_iter().chain([content.caravan.port.clone()]).map(|h| world.place_name(&h)).collect();
+                at.sort();
+                at.dedup();
+                let at = if boats && empty.iter().any(|e| e.contains("boats")) { format!(" The boats put in at {} each time the caravan comes.", at.join(", ")) } else { String::new() };
+                let _ = writeln!(s, "Empty pens, filled by two that breed: {}.{at}", empty.join("; "));
             }
         }
     }
