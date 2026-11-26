@@ -2029,12 +2029,17 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     // A building one's path opened that yields what the works lack at home: the Pact's works wanted
     // some 2,000 stone, its store held none, and the bedrock gallery it could raise since forge 20
     // stood nowhere for 16 sessions while its hands walked stone in from quarries (session 1915).
+    // Or where the home's own land allows it, at the price one's people pays: the race saw mill
+    // stood nowhere for 40 sessions while the Pact's works wanted some 1,700 plank and its
+    // Bloodbriar grows wood, as a land-bound building was never named here (uptake wake 1947).
     let yields = if fid != c.faction { String::new() } else {
         let short: BTreeSet<&String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid)).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).collect();
         let standing = |kind: &str| world.places.values().flat_map(|q| &q.buildings).any(|b| b.kind == kind && b.faction.as_deref() == Some(fid));
-        content.buildings.iter().filter(|(kind, d)| d.path_rank > 0 && d.needs_land.is_none() && !standing(kind)
+        let land = |item: &String| world.places.get(&f.home).is_some_and(|h| h.resources.iter().any(|r| r.building.is_none() && &r.def.item == item));
+        let top = world.top_paths(content, fid);
+        content.buildings.iter().filter(|(kind, d)| d.path_rank > 0 && d.needs_land.as_ref().is_none_or(land) && !standing(kind)
             && d.path.as_deref().is_some_and(|path| world.path_rank(content, fid, path) >= d.path_rank))
-            .find_map(|(_, d)| d.resource.as_ref().filter(|r| short.contains(&r.item)).map(|r| format!(" A {} your path opened would give {} {} a day at your home (builder {}): {}.", d.name, r.regen_per_day, content.item_name(&r.item), d.min_skill, content.bag_text(&d.cost))))
+            .find_map(|(_, d)| d.resource.as_ref().filter(|r| short.contains(&r.item)).map(|r| format!(" A {} your path opened would give {} {} a day at your home (builder {}): {}{}.", d.name, r.regen_per_day, content.item_name(&r.item), d.min_skill, content.bag_text(&World::priced(content, d, 0, &top)), World::off_note(d, &top))))
             .unwrap_or_default()
     };
     let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: {get}.{yields}", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
