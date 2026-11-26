@@ -403,6 +403,7 @@
   "jack_log": {"name": "the Yellow Jack's Log", "kind": "tool", "value": 400, "work": 4.0, "skills": ["investigation", "forgery"], "audits": true, "wear": 0, "renown": 150},
   "reeve_key": {"name": "the Drowned Reeve's Sluice-Key", "kind": "tool", "value": 400, "work": 3.5, "skills": ["farming", "fishing"], "wear": 0, "renown": 150},
   "drake_tooth": {"look": "#7a8a5a", "name": "the Carrion Drake's Tooth", "kind": "weapon", "arm": "axes", "two_hands": true, "hews": true, "pierce": 3, "value": 400, "power": 15, "weight": 2, "wear": 0, "renown": 150},
+  "griffin_pinion": {"weight": 1, "name": "the Storm-Griffin's Pinion", "kind": "tool", "value": 400, "work": 3.5, "skills": ["archery", "exploring"], "wear": 0, "renown": 150},
   "magpie_claw": {"weight": 1, "name": "the Magpie Queen's Claw", "kind": "tool", "value": 400, "deft": 20, "work": 3.5, "skills": ["stealing", "goldsmithing"], "wear": 0, "renown": 150},
   "giantslayer_bow": {"look": "#c9a24a", "name": "the Giant-Slayer's Bow", "kind": "weapon", "arm": "archery", "ranged": true, "two_hands": true, "value": 300, "power": 13, "pierce": 4, "work": 3.5, "skills": ["hunting"], "wear": 0, "renown": 100},
   "whalers_lance": {"look": "#d9e6ea", "name": "the First Whaler's Lance", "kind": "weapon", "arm": "spears", "reach": true, "value": 300, "power": 12, "work": 3.5, "skills": ["fishing"], "weight": 2, "wear": 0, "renown": 100},
