@@ -388,7 +388,7 @@
   "still_theriac": {"inputs": {"bones": 4, "mirewort": 3, "charcoal": 1}, "outputs": {"theriac": 2}, "hours": 4, "skill": "herbalism", "station": "stillroom", "min_skill": 30, "path_rank": 20},
   "steep_confessors_tincture": {"inputs": {"belladonna": 6, "wheat": 8, "mirewort": 1}, "outputs": {"confessors_tincture": 3}, "hours": 3, "skill": "herbalism", "station": "chapel", "min_skill": 20, "path_rank": 25},
   "kiln_garrison_biscuit": {"inputs": {"wheat": 12, "salt": 2, "hoops": 1}, "outputs": {"garrison_biscuit": 8}, "hours": 3, "skill": "farming", "station": "farm", "min_skill": 40, "path_rank": 10},
-  "kiln_sun_loaf": {"inputs": {"sunwheat": 1, "wheat": 20, "honey": 2, "linen": 1}, "outputs": {"sun_loaf": 12}, "hours": 4, "skill": "farming", "station": "farm", "min_skill": 80, "path_rank": 20},
+  "kiln_sun_loaf": {"inputs": {"sunwheat": 1, "flour": 8, "spice": 1, "linen": 1}, "outputs": {"sun_loaf": 12}, "hours": 4, "skill": "farming", "station": "farm", "min_skill": 80, "path_rank": 20},
   "seal_credence": {"inputs": {"parchment": 2, "grave_gold": 1}, "outputs": {"credence_letter": 2}, "hours": 2, "skill": "performing", "min_skill": 40, "path_rank": 5},
   "seal_embassy_patent": {"inputs": {"credence_letter": 1, "gold_ring": 1, "silk": 1}, "outputs": {"embassy_patent": 1}, "hours": 3, "skill": "performing", "min_skill": 60, "path_rank": 10},
   "illuminate_house_chronicle": {"inputs": {"parchment": 6, "grave_gold": 3, "dye": 2}, "outputs": {"house_chronicle": 1}, "hours": 6, "skill": "performing", "min_skill": 70, "path_rank": 20},
