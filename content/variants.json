@@ -1182,7 +1182,14 @@
     "id": "no_faith_line",
     "born": 1940,
     "note": "A cut (session 1940, day median 16,654, past the 15,000 warning): HERE carries 'Your faith: The Silent One's Quiet (in doubt, conviction 25: you may leave it for another)' for every believer each hour, while 20 of 1,131 decisions preached and the preach option names the faith and its rivals itself. Do folk preach, convert and deal as much without the line?",
-    "cut": ["Your faith: "]
+    "cut": ["Your faith: "],
+    "ended": "lost: deeds 39.2% vs plain 41.9% (-2.7), with others 38.9% vs 37.3% (+1.6, under 2), failed 10.9% vs 10.6%, idle 12.8% vs 12.0%, -1% shorter, 3,280 decisions (session 1952)"
+  },
+  {
+    "id": "no_sermon_heard",
+    "born": 1952,
+    "note": "A cut (session 1952, day median 14,129): HERE carries 'The last sermon you heard, Ted the slave preaching The Silent One's Quiet (Day 7682 08:00): \"...\"' for believers every hour, some 170-310 chars in about half of all prompts, while 19 of 1,138 decisions preached. no_faith_line (the faith's name and conviction) ended lost on deeds; this keeps that line and drops the sermon's words instead. Do folk deal and do as much without them?",
+    "cut": ["The last sermon you heard"]
   },
   {
     "id": "aim_new_treasure",

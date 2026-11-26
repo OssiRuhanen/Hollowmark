@@ -2996,7 +2996,21 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
 /// "; plank: buy at ..., craft ...": the three nearest ways to come by `item`, or nothing.
 /// `store`: name one's people's stockpile here too, when what failed did not draw on it.
 pub fn where_to_get(world: &World, content: &Content, c: &Character, item: &str, store: bool) -> String {
+    where_to_get_for(world, content, c, item, store, None)
+}
+
+/// Whether `q` turns `r`'s outputs back into its inputs (melt_swords for forge_sword).
+pub fn undoes(r: &RecipeDef, q: &RecipeDef) -> bool {
+    !r.inputs.is_empty() && !r.outputs.is_empty() && r.inputs.keys().all(|i| q.outputs.contains_key(i)) && r.outputs.keys().all(|o| q.inputs.contains_key(o))
+}
+
+/// `where_to_get` for an input of `r`, leaving out recipes that undo `r`: Beard's goal line sent him
+/// to melt a sword for the ingot of forge_sword, which the undo rule then barred 6 times (session 1952).
+pub fn where_to_get_for(world: &World, content: &Content, c: &Character, item: &str, store: bool, r: Option<&RecipeDef>) -> String {
     let mut src = if store { crate::view::sources(world, content, c, item) } else { crate::view::missing_sources(world, content, c, item) };
+    if let Some(r) = r {
+        src.retain(|s| !content.recipes.iter().any(|(q, d)| s.starts_with(&format!("craft {q} ")) && undoes(r, d)));
+    }
     // Sherlock asked an empty store for charcoal 10 times, told of an order, a stall 8h off
     // and a 60-stone kiln, never of burn_charcoal from 3 wood (session 489): ranked as the day view ranks.
     crate::view::rank_sources(c, &mut src);
@@ -4338,9 +4352,8 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
     }
     // Jaquki dipped candles from beeswax and melted them back 23 times in session 588, and with
     // Brenna and Aki some 100 melts in sessions 575-588: what one made today is not unmade at a loss.
-    let undoes = |q: &RecipeDef| !r.inputs.is_empty() && !r.outputs.is_empty() && r.inputs.keys().all(|i| q.outputs.contains_key(i)) && r.outputs.keys().all(|o| q.inputs.contains_key(o));
     let recent = c.thoughts.iter().rev().take_while(|t| t.tick + 12 > world.tick).filter(|t| t.failed.is_none());
-    if let Some(q) = recent.filter_map(|t| craft_key(&t.action)).map(|k| k.trim_start_matches("craft ").to_string()).find(|q| q != rid && content.recipes.get(q).is_some_and(undoes)) {
+    if let Some(q) = recent.filter_map(|t| craft_key(&t.action)).map(|k| k.trim_start_matches("craft ").to_string()).find(|q| q != rid && content.recipes.get(q).is_some_and(|d| undoes(r, d))) {
         let names = |b: &Bag| b.keys().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
         return Some(format!("you made {} from {} by {q} within the last 12 hours, and {rid} would only turn it back at a loss: sell, stall or use it", names(&r.inputs), names(&r.outputs)));
     }

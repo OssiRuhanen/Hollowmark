@@ -894,7 +894,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     // Jack, Bob and Beard took from the store a codex, beeswax and leather this line said they
                     // lacked, guessing it among "150 other kinds" (4 of 51 failures, session 1844).
                     // foe_drops (the nearest fierce beast leaving it) ended even, 3,028 decisions (session 1864).
-                    let _ = write!(line, "; you lack {}{}{}", content.bag_text(&lack), if away { "" } else { " even with your store here" }, actions::where_to_get(world, content, c, first, away));
+                    let _ = write!(line, "; you lack {}{}{}", content.bag_text(&lack), if away { "" } else { " even with your store here" }, actions::where_to_get_for(world, content, c, first, away, Some(r)));
                 }
                 // Session 35: 108 of 158 crafts were flour and bread while Ashford's
                 // stockpile sat on 408 loaves; the hint kept sending bakers for wheat.
