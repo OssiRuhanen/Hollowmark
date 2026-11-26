@@ -13659,7 +13659,14 @@ pub fn fence(world: &mut World, content: &Content, cid: &str, hot: &Bag, paid: u
     }
     let names: Vec<&str> = seen.iter().map(|s| world.characters[s].name.as_str()).collect();
     let by = if names.is_empty() { String::new() } else { format!(", and {} see whose they were", names.join(", ")) };
-    (half, half, format!(" The {goods} bear {}'s marks: the buyer pays half for stolen goods{by} (a market with a thieves' den fences them at full worth).", victims.join(" and ")))
+    (half, half, format!(" The {goods} bear {}'s marks: the buyer pays half for stolen goods{by} ({}).", victims.join(" and "), fence_shop_hint(content)))
+}
+
+/// Where no fence stands, the thief hears that any people may raise one. Adanneon sold some 70
+/// stolen goods at half at Ashford and wrote "a proper fence would have paid better", while the
+/// fence's shop was a bare id in a list of 120 and no people raised one in 20 sessions (session 1943).
+pub fn fence_shop_hint(content: &Content) -> String {
+    content.buildings.values().find(|d| d.fence && d.factions.is_empty()).map_or("a market with a thieves' den fences them at full worth".into(), |d| format!("a {} here would pay full worth and hide whose they were, a fifth to the people who raise it: a builder of {}, {}", d.name, d.min_skill, content.bag_text(&d.cost)))
 }
 pub const PILFER_ITEMS: u32 = 4;
 pub const PILFER_COINS: u32 = 10;
@@ -16740,7 +16747,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let names = |v: &[&String]| v.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
         if sells && !hot_goods.is_empty() {
             let den = world.places[&c.place].buildings.iter().any(|b| content.buildings.get(&b.kind).is_some_and(|d| d.fence));
-            label += &format!("; your {} are stolen: {}", names(&hot_goods), if den { "the den's fence here takes them at full worth, a fifth to its people" } else { "this market pays half for them and onlookers learn whose they were; a market with a thieves' den pays full" });
+            label += &format!("; your {} are stolen: {}", names(&hot_goods), if den { "the fence here takes them at full worth, a fifth to its people" } else { "this market pays half for them and onlookers learn whose they were; a fence's shop here would pay full" });
         }
         if sells && !unsold.is_empty() {
             label += &format!("; your stolen {} no market or fence takes, being one of a kind: sell it to folk (offer) or keep it", names(&unsold));

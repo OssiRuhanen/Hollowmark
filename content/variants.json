@@ -1194,7 +1194,14 @@
     "id": "order_is_a_hope",
     "born": 1930,
     "note": "Free (session 1930): 13 hands of the Pact stood at one great foundry 191/200 for want of 76 iron ore, three board orders for 50 ore each untaken (Beard's, Mikey's, Pete's), and their goals read 'through bounded ore deliveries', 'a definite receiving place', 'no speculative journey', while some 130 ore lay ungathered on unclaimed land a few hours off. Does a day told that an untaken order brings nothing fetch or make the goods itself, and finish what it began?",
-    "system": "An order on the board is a hope, not a delivery: while nobody takes it, gather, make or buy the goods yourself."
+    "system": "An order on the board is a hope, not a delivery: while nobody takes it, gather, make or buy the goods yourself.",
+    "ended": "lost: with others 31.6% vs plain 36.3% (-4.7), deeds 44.1% vs 42.5% (+1.6), failed 10.7% vs 10.7%, idle 13.7% vs 13.0%, +4% longer, 3,188 decisions (session 1943); told to do it themselves, folk did it alone and dealt less"
+  },
+  {
+    "id": "ask_who_has",
+    "born": 1943,
+    "note": "Free (session 1943): the top failure was 'missing 5 flax' x7, then 'you carry none of it' x4 and 'missing 2 wax candle' x3, the same deed tried again unchanged, while 70 trades passed between people. order_is_a_hope (do it yourself) ended lost at -4.7 with others; this turns the same lack the other way, toward the folk at hand. Does a day told to get a missing good from someone beside it fail less and deal more?",
+    "system": "When a deed lacks a good, do not try it again unchanged: buy or ask it of someone here who has it, or turn to another deed."
   },
   {
     "id": "owed_here",
