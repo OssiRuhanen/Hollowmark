@@ -238,11 +238,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         if *pid == c.place && left >= 1.0 {
             let full = if actions::gather_room(world, content, c, item) == 0 { "; your pack is full: store or sell first" } else { "" };
             gather.push((dist, format!("gather at {} (here, {left} left{}{full})", p.name, enemy_hold(world, content, c, pid))));
-        } else if *pid == c.place && grows && p.resources.iter().filter(open).any(|r| r.def.item == item && (r.building.is_some() || r.def.regen_per_day > 0.0)) {
+        } else if let Some(r) = p.resources.iter().filter(open).find(|r| *pid == c.place && r.def.item == item && (r.building.is_some() || r.def.regen_per_day > 0.0)) {
             // Jack, the Pact's hens' nests at Bloodbriar gathered bare, was sent to explore four wild
             // countries for eggs 30 times and stored the same eggs again and again (sessions 1097-1098).
-            let when = if p.resources.iter().any(|r| r.def.item == item && r.building.is_some()) { "at dawn" } else { "day by day" };
-            gather.push((dist, format!("gather at {} (here, none left now: {} refills {when})", p.name, p.resources.iter().filter(open).find(|r| r.def.item == item).map_or("it", |r| r.def.source.as_str()))));
+            // Name the source that refills: Bennet was told "the sealed tithe granary (never refills) refills at
+            // dawn" of the Athenaeum's sown fields and tried to sow and take wheat 5 times (session 1968).
+            let when = if r.building.is_some() { "at dawn" } else { "day by day" };
+            let what = if r.def.source.is_empty() { "it" } else { r.def.source.as_str() };
+            gather.push((dist, format!("gather at {} (here, none left now: {what} refills {when})", p.name)));
         } else if *pid != c.place && grows {
             match known_left(world, c, pid, item) {
                 Some((0, _)) => {}
