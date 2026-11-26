@@ -1189,7 +1189,8 @@
     "id": "no_sermon_heard",
     "born": 1952,
     "note": "A cut (session 1952, day median 14,129): HERE carries 'The last sermon you heard, Ted the slave preaching The Silent One's Quiet (Day 7682 08:00): \"...\"' for believers every hour, some 170-310 chars in about half of all prompts, while 19 of 1,138 decisions preached. no_faith_line (the faith's name and conviction) ended lost on deeds; this keeps that line and drops the sermon's words instead. Do folk deal and do as much without them?",
-    "cut": ["The last sermon you heard"]
+    "cut": ["The last sermon you heard"],
+    "ended": "even: deeds 44.5% vs plain 43.0%, with others 39.3% vs 38.4%, failed 8.1% vs 9.1%, idle 11.5% vs 11.0%, all under 2 points, -2% shorter (under 5), 3,067 decisions (session 1963)"
   },
   {
     "id": "aim_new_treasure",
@@ -1280,5 +1281,11 @@
     "born": 1956,
     "show": ["craft_ids"],
     "note": "A show (session 1956): 9 failures came of crafting by a guessed id: no recipe 'make_planks', 'work_for_pact', 'work_great_foundry', 'work_on_site'; 'garrison_biscuit', 'cook_garrison_biscuit' and 'bone_broth' read as recipes that need a farm or hearth not here, while the option said only 'craft another recipe by its id (65 more can be made here now)' and named none. The option names six of them, what home or one's goals lack first, and how many more. order_reach (who could fill one's orders here) ended even. Do folk craft by real ids, fail less on unknown recipes, and craft more?"
+  },
+  {
+    "id": "no_own_stall",
+    "born": 1963,
+    "note": "A cut (session 1963, day median 16,337, past the 15,000 warning): YOU carries 'Your stall \"...\" at <place> (weight n of 300): <goods and prices>' every hour for every stall-keeper, though a stall sells by itself while one is away and the stall option takes, puts and prices by name; the stall's goods leave the view only. no_sermon_heard (a sermon's words) ended even at 2% shorter. Do folk trade and deal as much without it?",
+    "cut": ["Your stall \""]
   }
 ]
