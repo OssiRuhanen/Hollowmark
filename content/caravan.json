@@ -6,7 +6,7 @@
   "stays_hours": 30,
   "purse": 50000,
   "depth": 15, "bulk": 200,
-  "sells": { "iron_ingot": 12, "tools": 4, "axe": 2, "pickaxe": 2, "sword": 2, "leather_armor": 2, "saddle": 2,
+  "sells": { "iron_ingot": 12, "tools": 4, "axe": 2, "pickaxe": 2, "sword": 2, "leather_armor": 2, "saddle": 2, "horse": 2,
              "fine_mail": 1, "fine_tools": 2, "reed_smoker": 1, "seed_drill": 1, "longbow": 2, "lute": 1, "elixir": 3,
              "hen": 6, "pig": 2, "sheep": 2, "cow": 1, "pigeon": 8 },
   "port": "smugglers", "port_buys": true,

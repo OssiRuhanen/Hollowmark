@@ -97,7 +97,7 @@
   "arbalest": {"two_hands": true, "pierce": 4, "arm": "archery", "ranged": true, "name": "steel arbalest", "kind": "weapon", "value": 70, "power": 9, "wear": 0.02},
   "wyrm_quarrels": {"name": "quiver of wyrm-scale quarrels", "kind": "ammo", "value": 30, "power": 8, "wear": 0.25, "with": ["crossbow", "arbalest"]},
   "snare": {"name": "snare line", "kind": "tool", "value": 5, "work": 3.0, "skills": ["hunting"], "wear": 0.1, "fills": 1},
-  "horse": {"name": "riding horse", "kind": "tool", "value": 80, "work": 2.5, "skills": ["travel"], "wear": 0.02},
+  "horse": {"name": "riding horse", "kind": "tool", "value": 80, "work": 2.5, "skills": ["travel"], "wear": 0.005},
   "fine_tools": {"name": "master's tools", "kind": "tool", "value": 60, "work": 2.0, "wear": 0.005, "skills": ["carpentry", "building", "smithing", "leatherwork", "carving", "goldsmithing", "glazing"]},
   "fine_mail": {"look": "mail #b8bdc6", "bulk": 3, "weight": 2, "name": "master-forged mail", "kind": "armor", "value": 90, "power": 10, "wear": 0.015},
   "plate_harness": {"look": "plate #a9afb8", "bulk": 3, "weight": 3, "name": "steel plate harness", "kind": "armor", "value": 200, "power": 12, "wear": 0.01},
