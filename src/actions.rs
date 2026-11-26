@@ -16890,7 +16890,11 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let label = if cried.goods.is_empty() {
             "cry prices on goods you carry: anyone here, now or later, may buy them".to_string()
         } else {
-            format!("change the prices you cry (now: {}; they stand; unsold means too dear)", stall_wares(content, &cried))
+            // Told "unsold means too dear" of kilju cried at 1-3c (worth 4c), Alban re-priced it 22
+            // times in session 1948 and sold one: below its going price, a cut sells no more.
+            let cheap: Vec<String> = cried.goods.keys().filter(|k| cried.prices[*k] <= going_price(world, content, k)).map(|k| content.item_name(content.sold_as(k))).collect();
+            let why = if cheap.is_empty() { "unsold means too dear".to_string() } else { format!("{} at or under the going price: unsold, none here wants it; a cut sells no more, take it where it is wanted", cheap.join(", ")) };
+            format!("change the prices you cry (now: {}; they stand; {why})", stall_wares(content, &cried))
         };
         out.push(Choice {
             label,
