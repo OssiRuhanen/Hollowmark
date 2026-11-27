@@ -621,6 +621,9 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         held.len(), held.iter().map(|e| e.data["hours"].as_u64().unwrap_or(0)).sum::<u64>(), worked.iter().map(|e| e.data["hours"].as_u64().unwrap_or(0)).sum::<u64>(), worked.len(),
         worked.iter().filter_map(|e| e.actors.first()).collect::<std::collections::BTreeSet<_>>().len(), worked.iter().filter(|e| e.data["foreign"] == true).count(),
         if to_keepers.is_empty() { "none".to_string() } else { to_keepers.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", ") });
+    // Thieves seized where no gaol stood are bound and led to one (trial of Nov 27 2026).
+    let n = |kind: &str, key: &str| events.iter().filter(|e| e.kind == kind && e.data[key] == true).count();
+    let _ = writeln!(s, "- Thieves bound where no gaol stood {}, handed over {}, freed by kin {}, fetters lapsed {}", n("arrest", "bound"), n("arrest", "handed"), n("fetter", "kin_freed"), n("fetter", "lapsed"));
     let _ = writeln!(s, "\n### Buildings by day\n");
     let mut by_day: BTreeMap<u64, BTreeMap<String, Vec<String>>> = BTreeMap::new();
     for e in events.iter().filter(|e| e.kind == "built" || e.kind == "demolished") {

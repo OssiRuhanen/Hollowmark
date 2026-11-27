@@ -1709,6 +1709,10 @@ pub struct Character {
     /// In fetters until this tick, put on by this one: no travelling till then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fettered: Option<(u64, String)>,
+    /// The worth of the theft one was seized for where no gaol stood: bound, they are held for it
+    /// when handed over at a gaol.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub theft_worth: u32,
     /// Whom one goes with as their company: one sets off when they do, the same road, and stands
     /// with them in their fights, until one sets off alone or parts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1995,6 +1999,7 @@ impl Character {
             profession_skills: vec![],
             professed: 0,
             fettered: None,
+            theft_worth: 0,
             follows: String::new(),
             held: 0,
             chest: Bag::new(),

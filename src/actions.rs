@@ -9007,8 +9007,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                         let (k, _) = picks(&c, content).ok_or_else(|| format!("only {} who put them on, or someone with picks, can take {name}'s fetters off", world.char_name(&by)))?;
                         format!("{me} picks open the fetters {} put on {name} with {}; they are free to go.", world.char_name(&by), content.item_name(&k))
                     };
-                    world.characters.get_mut(target).unwrap().fettered = None;
-                    log.push(tick, "fetter", Some(&here), &[cid, target], text);
+                    let x = world.characters.get_mut(target).unwrap();
+                    let kin = by != cid && x.theft_worth > 0 && x.faction == c.faction;
+                    (x.fettered, x.theft_worth) = (None, 0);
+                    log.push_data(tick, "fetter", Some(&here), &[cid, target], text, json!({"kin_freed": kin}));
                 }
                 None => {
                     if !them.asleep && !senseless(&them) {
@@ -9016,7 +9018,8 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     }
                     let (k, h) = binds(&c, content).ok_or("binding someone takes fetters or rope in your pack")?;
                     bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
-                    world.characters.get_mut(target).unwrap().fettered = Some((tick + h, cid.to_string()));
+                    let x = world.characters.get_mut(target).unwrap();
+                    (x.fettered, x.theft_worth) = (Some((tick + h, cid.to_string())), 0);
                     log.push(tick, "fetter", Some(&here), &[cid, target], format!("{me} binds {name} in {} as they lie helpless: they cannot leave {} for {h}h unless {me} lets them go or someone with picks frees them.", content.item_name(&k), world.place_name(&here)));
                 }
             }
@@ -9377,14 +9380,17 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 if !captive {
                     return Err("you have worked out no theft of theirs (investigate one first)".into());
                 }
-                let (b, _) = gaol_at(world, content, &here).ok_or("there is no gaol here to hold them in")?;
-                if b.faction.as_deref() != Some(c.faction.as_str()) {
-                    return Err(format!("{} stole nothing you worked out, so only your own people's gaol holds them for ransom; lead them to one, or bargain for their freedom", t.name));
+                let further = nearest_gaol(world, content, &c).map_or(String::new(), |(p, h, g)| format!("; the nearest is the {g} at {} ({h}h)", world.place_name(&p)));
+                let (b, d) = gaol_at(world, content, &here).ok_or_else(|| format!("there is no gaol here to hold them in{further}"))?;
+                if !b.faction.as_deref().is_some_and(|k| welcomes(world, &c.faction, k)) {
+                    return Err(format!("only a gaol of your people, a friend's or an ally's takes {} from you{further}; or bargain for their freedom", t.name));
                 }
-                let worth = gaol_at(world, content, &here).unwrap().1.captive;
-                world.characters.get_mut(&who).unwrap().fettered = None;
+                let worth = if t.theft_worth > 0 { t.theft_worth } else { d.captive };
+                let x = world.characters.get_mut(&who).unwrap();
+                (x.fettered, x.theft_worth) = (None, 0);
                 let held = hold(world, content, &who, worth, log).replacen(", and is put", ", putting them", 1);
-                log.push(tick, "arrest", Some(&here), &[cid, &who], format!("{me} hands over their captive {}{held}.", t.name));
+                let theft = if t.theft_worth > 0 { " for their theft" } else { "" };
+                log.push_data(tick, "arrest", Some(&here), &[cid, &who], format!("{me} hands over their captive {}{theft}{held}.", t.name), json!({"handed": t.theft_worth > 0}));
                 start(world, cid, action, "handing over a captive".into(), 1, why, Bag::new());
                 return Ok(());
             };
@@ -9418,9 +9424,25 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
                 let got = if back.is_empty() { ", though none of it is left on them".to_string() } else { format!(", taking back {}", bag_text_coins(content, &back)) };
                 let with = if company > 0 { format!(" with {company} of their people") } else { String::new() };
-                format!("{me}{with} names {} for {what} and seizes them{got}{}!", t.name, hold(world, content, &who, k.items.iter().map(|(i, n)| if i == COINS { *n } else { n * content.items.get(i).map_or(0, |d| d.value) }).sum(), log).replacen(", and is put", ", putting them", 1))
+                let worth: u32 = k.items.iter().map(|(i, n)| if i == COINS { *n } else { n * content.items.get(i).map_or(0, |d| d.value) }).sum();
+                // Seized where no gaol stood, the thief walked off unharmed (14 of 19 arrests, w1
+                // ticks 186000-188400): now they are bound and led to a gaol, and their people hear.
+                let held = if gaol_at(world, content, &here).is_some() {
+                    hold(world, content, &who, worth, log).replacen(", and is put", ", putting them", 1)
+                } else {
+                    let until = tick + CAPTIVE_HOURS;
+                    interrupt(world, content, &who, log);
+                    let x = world.characters.get_mut(&who).unwrap();
+                    (x.fettered, x.theft_worth, x.steady) = (Some((until, cid.to_string())), worth.max(1), None);
+                    let fid = x.faction.clone();
+                    log.push_data(tick, "bound", None, &[], format!("Word comes that {} is bound by {me} at {} for a theft, to be led to a gaol, until {}.", t.name, world.place_name(&here), clock(until)), json!({"news_for": fid}));
+                    let to = nearest_gaol(world, content, &c).map_or(String::new(), |(p, _, g)| format!(" (the {g} at {})", world.place_name(&p)));
+                    format!(", and binds them to lead to a gaol{to} until {}", clock(until))
+                };
+                format!("{me}{with} names {} for {what} and seizes them{got}{held}!", t.name)
             };
-            log.push(tick, "arrest", Some(&here), &[cid, &who], text);
+            let bound = world.characters[&who].theft_worth > 0 && fettered_by(world, &world.characters[&who]) == Some(cid);
+            log.push_data(tick, "arrest", Some(&here), &[cid, &who], text, json!({"bound": bound}));
             start(world, cid, action, "seizing a thief".into(), 1, why, Bag::new());
         }
         Action::Alarm { ref thief } => {
@@ -14712,6 +14734,18 @@ pub fn gaol_at<'a>(world: &'a World, content: &'a Content, place: &str) -> Optio
     gaols.into_iter().next()
 }
 
+/// Whether `fid` may hand a captive to `keeper`'s gaol: their own, a friend's or an ally's.
+pub fn welcomes(world: &World, fid: &str, keeper: &str) -> bool {
+    keeper == fid || world.stance(fid, keeper) == "friend" || world.factions.get(fid).is_some_and(|f| f.allies.iter().any(|a| a == keeper))
+}
+
+/// The nearest gaol `c` may hand a captive over at: (place, hours, gaol's name).
+pub fn nearest_gaol(world: &World, content: &Content, c: &Character) -> Option<(String, u64, String)> {
+    let mut d = world.distances(&c.place, &c.id);
+    d.insert(c.place.clone(), 0);
+    d.into_iter().filter_map(|(p, h)| gaol_at(world, content, &p).filter(|(b, _)| b.faction.as_deref().is_some_and(|k| welcomes(world, &c.faction, k))).map(|(_, g)| (p.clone(), h, g.name.clone()))).min_by_key(|x| x.1)
+}
+
 /// The people whose reeve's office keeps the peace here, if one stands.
 pub fn watch_of(world: &World, content: &Content, place: &str) -> Option<String> {
     world.places.get(place)?.buildings.iter().find(|b| content.buildings.get(&b.kind).is_some_and(|d| d.watch)).and_then(|b| b.faction.clone())
@@ -17829,13 +17863,20 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 args: if lockpicks { "who (character id), bail (true or false)" } else { "who (character id)" },
             });
         }
-        let led: Vec<String> = captives(world, &c.id).into_iter().filter(|o| !wanted.contains(&o.as_str())).collect();
-        if !led.is_empty() && gaol_at(world, content, &c.place).is_some_and(|(b, _)| b.faction.as_deref() == Some(c.faction.as_str())) {
+    }
+    // A captive is handed over at a gaol of one's own, a friend's or an ally's; away from one, the
+    // nearest is a road off (bound thieves walked free when no gaol stood where they were seized).
+    let led: Vec<String> = captives(world, &c.id).into_iter().filter(|o| !wanted.contains(&o.as_str())).collect();
+    if !led.is_empty() {
+        let keeper = gaol_at(world, content, &c.place).filter(|(b, _)| b.faction.as_deref().is_some_and(|k| welcomes(world, &c.faction, k)));
+        if let Some((b, d)) = keeper {
             out.push(Choice {
-                label: format!("put your captive ({}) in your people's {} for ransom: their people or anyone may pay the bail to your people", led.join(", "), d.name),
+                label: format!("hand over your captive ({}) to the {} of {}: held there, for ransom or their theft", led.join(", "), d.name, world.people_name(b.faction.as_deref().unwrap_or_default())),
                 template: json!({"verb":"arrest","who":""}),
                 args: "who (character id)",
             });
+        } else if let Some((p, h, g)) = nearest_gaol(world, content, c) {
+            out.push(Choice { label: format!("lead your captive ({}) to the {g} at {} ({h}h) to hand them over", led.join(", "), world.place_name(&p)), template: json!({"verb":"move","to":p}), args: "" });
         }
     }
     let bound: Vec<&str> = others.iter().filter(|o| fettered_by(world, o).is_some_and(|by| by == c.id || picks(c, content).is_some())).map(|o| o.id.as_str()).collect();
@@ -22912,6 +22953,9 @@ mod tests {
         begin(&mut w, &c, &sleuth, Action::Arrest { who: "edda".into() }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].coins, w.characters[&sleuth].coins), (0, before + 30));
         assert_eq!(w.factions[&fid].kept.last(), Some(&(w.tick, true)));
+        // Rule: seized where no gaol stands, the thief is bound to the seizer for the theft's worth,
+        // not let go (14 of 19 arrests walked free, w1 ticks 186000-188400).
+        assert_eq!((fettered_by(&w, &w.characters["edda"]), w.characters["edda"].theft_worth), (Some(sleuth.as_str()), 50));
     }
 
     // Rule: an enemy building away from its people's home burns only while none of them or their guards stand by.

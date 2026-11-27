@@ -664,8 +664,10 @@ impl<'a> Sim<'a> {
             let c = &self.world.characters[&id];
             if let Some((_, by)) = c.fettered.clone().filter(|(t, by)| *t <= tick || !self.world.characters.get(by).is_some_and(|b| b.alive)) {
                 let (place, text) = (c.place.clone(), format!("The fetters {} put on {} fall away: {} is free to go.", self.world.char_name(&by), c.name, c.name));
-                self.world.characters.get_mut(&id).unwrap().fettered = None;
-                self.log.push(tick, "fetter", Some(&place), &[&id, &by], text);
+                let x = self.world.characters.get_mut(&id).unwrap();
+                let lapsed = std::mem::take(&mut x.theft_worth) > 0;
+                x.fettered = None;
+                self.log.push_data(tick, "fetter", Some(&place), &[&id, &by], text, json!({"lapsed": lapsed}));
             }
             // The fever passes between sleepers: a poisoner's label promised it, and nothing did it.
             // Awake beside the sick it passes less often; an infirmary keeps the sick apart (session 1520).
@@ -2097,7 +2099,8 @@ impl<'a> Sim<'a> {
                 let held = match &gaol {
                     Some((keeper, _, captive)) if *keeper == attacker.faction => actions::hold(&mut self.world, self.content, &f.id, *captive, &mut self.log).replacen(", and is put", ", putting them", 1),
                     _ => {
-                        self.world.characters.get_mut(&f.id).unwrap().fettered = Some((tick + actions::CAPTIVE_HOURS, attacker.id.clone()));
+                        let x = self.world.characters.get_mut(&f.id).unwrap();
+                        (x.fettered, x.theft_worth) = (Some((tick + actions::CAPTIVE_HOURS, attacker.id.clone())), 0);
                         format!(" and binds them: they go where {} leads until {}, unless freed", attacker.name, clock(tick + actions::CAPTIVE_HOURS))
                     }
                 };
