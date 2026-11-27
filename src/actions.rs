@@ -2472,6 +2472,10 @@ pub fn fall_ill(world: &mut World, content: &Content, id: &str, log: &mut Log) -
 /// Levels one person can hold in all: seven skills at 100.
 pub const SKILL_CAP: u32 = 700;
 
+/// The yard and the dummy teach up to this level; past it a skill rises only in earnest. Masters
+/// of 64-94 drilled some 140 times in sessions ~2000-2002 while caches, raids and bounties waited.
+pub const DRILL_TOP: u32 = 60;
+
 /// Practice teaches the same up to level 80, then steeply less: a third as much at 88, a sixth at 100.
 /// It once slowed from the first level (a third as much at 50): masters rose a level a month.
 /// Past the cap, the skill longest unused fades a level at a time.
@@ -4451,6 +4455,9 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
     }
     if skill_level(c, &r.skill) < r.min_skill {
         return Some(format!("{rid} needs {} level {}", r.skill, r.min_skill));
+    }
+    if r.drill() && skill_level(c, &r.skill) >= DRILL_TOP {
+        return Some(format!("the yard has nothing more to teach you past {DRILL_TOP}; {} rises now only in earnest: a fight, a raid, a theft, a hunt", r.skill));
     }
     if let Some(why) = path_short(world, content, &c.faction, content.path_of(&r.skill), r.path_rank) {
         return Some(format!("{rid} {why}"));
@@ -19598,6 +19605,21 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert!(w.characters["edda"].skills["blades"] >= before + 2.0);
         assert_eq!(w.characters["edda"].inventory.values().sum::<u32>(), goods);
+    }
+
+    // Rule: the yard teaches to 60, the field past it (masters drilled ~140 times a session, 2000-2002).
+    #[test]
+    fn the_yard_teaches_only_to_sixty() {
+        let (mut w, c) = world();
+        let here = w.characters["edda"].place.clone();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 996, kind: "training_yard".into(), ..Default::default() });
+        let offered = |w: &World| choices(w, &c, "edda").iter().any(|x| x.label.contains("drill_blades"));
+        w.characters.get_mut("edda").unwrap().skills.insert("blades".into(), 59.5 * 59.5);
+        assert_eq!(skill_level(&w.characters["edda"], "blades"), 59);
+        assert!(offered(&w));
+        w.characters.get_mut("edda").unwrap().skills.insert("blades".into(), 61.5 * 61.5);
+        assert!(!offered(&w));
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_blades").is_some_and(|e| e.contains("only in earnest")));
     }
 
     // Rule: the first at work learns with the crew that joins them (the view says "all of you"),
