@@ -1359,6 +1359,7 @@
   {
     "id": "no_goal_needs",
     "born": 1986,
+    "ended": "won: deeds 49.2% vs plain 46.8% (+2.4), failed 9.4% vs 8.0%, idle 14.2% vs 13.0%, with others 33.5% vs 34.2% (all within 2), 6% shorter (14,406 vs 15,367), 3,265 decisions (session 1999); the next fix wake writes it in",
     "note": "A cut (session 1986, day median 14,246): under NOW, 'What your goals still need:' gives each goal's recipe with what is lacking, who has not sent an order, who else could make it and what to practise by: Beard's four lines at Bloodbriar ran some 2,000 chars, two of them the same codex said twice. no_need_lines (the where-each-part-lies lines) won at 9% shorter and was written in; the recipe lines stayed. The night already planned the way, and the craft, order and market options name inputs, makers and prices. Does the day act as well with the whole block gone, and is it 5% shorter?",
     "cut": ["What your goals still need:", "  - "]
   },
@@ -1367,6 +1368,14 @@
     "born": 1990,
     "show": ["sites_nearest"],
     "note": "A show (session 1990): the Library's 8 hands worked 5 great granary sites at the Athenaeum at once (276/400, 71/400, 4/400, 2/200, 1/200 work), none finishing, Vaelith 'faintly ashamed: too many foundations', while HERE lists each site with what it wants and never which is nearest done. NOW adds one line for one whose people has 2 or more sites where they stand: how many, and the one with the most of its goods in. refused_by (who turned one down lately) won and was written in. Do folk finish buildings sooner and lay fewer new ones?"
+  },
+  {
+    "id": "bare_keep",
+    "born": 1999,
+    "note": "A cut (session 1999, day median 17,883, past the 15,000 warning): every keeper of minions reads under YOU 'Your 3 hired or sworn minions take 7 bread (...) each dawn (...), from you or else your people's stores; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep', the how of upkeep, which the engine pays itself and the night's rules tell; what they eat and how long it lasts stay. no_goal_needs (the goal-recipe block) won at 6% shorter. Do keepers keep and feed their minions as well told only the cost?",
+    "replace": [
+      [", from you or else your people's stores; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep.", "."]
+    ]
   },
   {
     "id": "grievance_might",

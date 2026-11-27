@@ -378,7 +378,7 @@
   "swear_lamellar_guard": {"inputs": {"lamellar": 1, "shield": 1, "bread": 6}, "outputs": {}, "creature": "lamellar_guard", "hours": 4, "skill": "blades", "station": "training_yard", "min_skill": 35, "path_rank": 10},
   "shoe_war_lance": {"inputs": {"whalebone": 3, "plank": 2, "iron_ingot": 1}, "outputs": {"war_lance": 1}, "hours": 5, "skill": "blades", "min_skill": 40, "path_rank": 15},
   "swear_lance_sergeant": {"inputs": {"war_lance": 1, "brigandine": 1, "fish": 6},"outputs": {}, "creature": "lance_sergeant", "hours": 5, "skill": "blades", "station": "barracks", "min_skill": 50, "path_rank": 15},
-  "raise_war_standard": {"inputs": {"linen": 4, "steel": 2, "bread": 12},"outputs": {}, "rite": {"empower": 50, "hearten": 4, "guard": 3, "hours": 24}, "hours": 4, "skill": "blades", "station": "training_yard", "min_skill": 80, "path_rank": 20},
+  "raise_war_standard": {"inputs": {"linen": 2, "steel": 2, "fish": 6},"outputs": {}, "rite": {"empower": 50, "hearten": 4, "guard": 3, "hours": 24}, "hours": 4, "skill": "blades", "station": "training_yard", "min_skill": 80, "path_rank": 20},
   "swear_banner_knight": {"inputs": {"horse": 1, "watered_blade": 1, "brigandine": 1, "bread": 10}, "outputs": {}, "creature": "banner_knight", "hours": 6, "skill": "blades", "station": "barracks", "min_skill": 70, "path_rank": 30},
   "set_master_picks": {"inputs": {"steel": 1, "hide": 1, "whetstone": 1}, "outputs": {"master_picks": 1}, "hours": 3, "skill": "stealing", "min_skill": 30, "path_rank": 10},
   "sew_night_mantle": {"inputs": {"shadow_cloak": 1, "silk": 1, "lampblack": 2}, "outputs": {"night_mantle": 1}, "hours": 4, "skill": "stealth", "min_skill": 35, "path_rank": 15},
