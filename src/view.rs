@@ -3243,8 +3243,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Who turned down one's offer lately (variant refused_by won: deeds 45.9% vs plain 42.2%, failed
     // 7.9% vs 9.2%, with others 37.6% vs 38.7%, as long, 3,197 decisions, session 1990).
     s.push_str(&refused_by(world, c));
-    if trying(world, content, c, false, "sites_nearest") {
-        s.push_str(&sites_nearest(world, content, c));
+    if trying(world, content, c, false, "plan_store_gone") {
+        s.push_str(&plan_store_gone(world, content, c));
     }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
@@ -3351,16 +3351,24 @@ fn refused_by(world: &World, c: &Character) -> String {
     format!("Turned down your offer lately, so they hear no other from you till then: {}.\n", by.join("; "))
 }
 
-/// Day show on trial: where one's people has two or more sites here, which is nearest done. The
-/// Library's 8 hands spread over 5 great granary sites at once, none finishing (session 1990).
-fn sites_nearest(world: &World, content: &Content, c: &Character) -> String {
-    let Some(p) = world.places.get(&c.place) else { return String::new() };
-    let mut sites: Vec<(u32, &crate::state::Site)> = p.sites.iter().filter(|s| s.faction.as_deref() == Some(c.faction.as_str()) && s.materials > 0)
-        .map(|s| (100 - (s.needed.values().sum::<u32>() * 100 / s.materials).min(100), s)).collect();
-    if sites.len() < 2 { return String::new() }
-    sites.sort_by_key(|(pct, _)| std::cmp::Reverse(*pct));
-    let (pct, s) = sites[0];
-    format!("Of your people's {} sites here, nearest done: {} #{} ({pct}% of its goods in, {:.0}/{:.0} work).\n", sites.len(), content.building_name(&s.kind), s.id, s.work_done, s.work_needed)
+// sites_nearest (of one's people's sites here, which is nearest done) ended lost: failed 10.3% vs
+// 7.9%, with others 30.6% vs 32.8%, deeds 49.1% vs 48.3%, +4% length, 3,061 decisions (session 2002); code taken out.
+
+/// Day show on trial: goods a plan leaning on the store names that the store holds none of now.
+/// The League's hands tried 18 times to take bread and ale for its harvest hall from a store that
+/// held none, as the night had planned ("goods already in our store", session 2002).
+fn plan_store_gone(world: &World, content: &Content, c: &Character) -> String {
+    let plan = c.mind.plan.to_lowercase();
+    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
+    if !(plan.contains("store") || plan.contains("stock")) { return String::new() }
+    let word = |n: &str| plan.match_indices(n).any(|(i, _)| {
+        let edge = |ch: Option<char>| !ch.is_some_and(|x| x.is_alphanumeric());
+        let rest = plan[i + n.len()..].strip_prefix('s').unwrap_or(&plan[i + n.len()..]);
+        edge(plan[..i].chars().last()) && edge(rest.chars().next())
+    });
+    let gone: Vec<String> = content.items.iter().filter(|(k, d)| f.stockpile.get(*k).copied().unwrap_or(0) == 0 && word(&d.name.to_lowercase())).map(|(_, d)| d.name.clone()).collect();
+    if gone.is_empty() { return String::new() }
+    format!("Your plan names {}: your people's store holds none now.\n", gone.join(", "))
 }
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs

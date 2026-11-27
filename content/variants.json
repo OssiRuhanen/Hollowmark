@@ -1374,7 +1374,14 @@
     "id": "sites_nearest",
     "born": 1990,
     "show": ["sites_nearest"],
+    "ended": "lost: failed 10.3% vs plain 7.9% (+2.4), with others 30.6% vs 32.8%, deeds 49.1% vs 48.3%, idle 12.2% vs 13.3%, +4% longer, 3,061 decisions (session 2002); code taken out",
     "note": "A show (session 1990): the Library's 8 hands worked 5 great granary sites at the Athenaeum at once (276/400, 71/400, 4/400, 2/200, 1/200 work), none finishing, Vaelith 'faintly ashamed: too many foundations', while HERE lists each site with what it wants and never which is nearest done. NOW adds one line for one whose people has 2 or more sites where they stand: how many, and the one with the most of its goods in. refused_by (who turned one down lately) won and was written in. Do folk finish buildings sooner and lay fewer new ones?"
+  },
+  {
+    "id": "plan_store_gone",
+    "born": 2002,
+    "show": ["plan_store_gone"],
+    "note": "A show (session 2002): the top failures were 'the stockpile holds no bread' x9 and 'holds no ale' x5, 18 withdrawals in all, most by the League's hands (Velori 3, Artefici 4, Stellari 2) taking bread and ale for their harvest hall from a store that held none, as the night had planned it ('goods already in our store'); the store line lists what it holds, never that a good the plan counts on is gone. Under the plan, for one whose plan leans on the store: the goods it names that the store holds none of now. sites_nearest (which site is nearest done) lost. Do folk fail fewer withdrawals and bake, brew, buy or order the gone goods instead?"
   },
   {
     "id": "bare_keep",
