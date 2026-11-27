@@ -4145,8 +4145,9 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
     let b = &content.buildings[bid];
     let fid = c.faction.as_str();
     let f = world.factions.get(fid)?;
-    // A great work is raised for its path, not its room: the Great Granary's store and beds barred it.
-    if b.storage > 0 && b.ranks == 0 && home_only(b) {
+    // A great work is raised for its path, not its room: the Great Granary's store and beds barred it;
+    // so is any path's building: the bonded warehouse, a trade rank, stood nowhere (uptake wake 2007).
+    if b.storage > 0 && b.ranks == 0 && b.path.is_none() && home_only(b) {
         let (held, cap) = (world.stock_held(fid, content), world.stock_capacity(fid, content));
         if held * 4 < cap * 3 {
             return Some(format!("your stockpile holds {held} of {cap}: room enough, and more {} stand idle until it is three-quarters full; build what your people lack", b.name));

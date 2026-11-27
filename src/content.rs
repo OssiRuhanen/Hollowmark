@@ -868,6 +868,9 @@ pub struct BuildingDef {
     pub housing: u32,
     #[serde(default)]
     pub storage: u32,
+    /// At its people's home, keeps this much of their store's food a level from rotting.
+    #[serde(default)]
+    pub stores: u32,
     #[serde(default)]
     pub defense: i32,
     #[serde(default)]
