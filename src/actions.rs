@@ -13179,6 +13179,18 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     for r in &raiders {
         world.characters.get_mut(r).unwrap().stole = tick;
     }
+    // A trap in the store springs on the first hand in, as on a lone thief's: masked companies
+    // emptied Ashford's store (509 coins) and the Library's treasures by dark in session 2001,
+    // and a hive-box or rot-box there met only a thief reaching in alone.
+    match spring(&mut world.factions.get_mut(&fid).unwrap().stockpile, content, spot_odds(&me)) {
+        Some((k, Some(harm))) => {
+            let told: Vec<String> = world.characters.values().filter(|o| o.faction == fid).map(|o| o.id.clone()).collect();
+            snared(world, content, cid, &k, harm, &format!("{fname}'s store"), &told, log);
+            return true;
+        }
+        Some((k, None)) => char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(k, 1)])),
+        None => {}
+    }
     let mut all = steal(world, content, &fid, want, 8 * raiders.len() as u32);
     let mut share = world.factions[&fid].treasury * RAID_TAKE / 100 / raiders.len() as u32;
     let feud = feud(world, &me, &fid).filter(|_| !world.is_hostile(&fid, &me.faction));

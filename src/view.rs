@@ -1925,7 +1925,13 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
         (d.eye() > eye && open && hand && !r.inputs.contains_key(COINS)).then(|| (d.eye(), format!("{} (eye {}; {rid}: {}{})", d.name, d.eye(), content.bag_text(&r.inputs), r.station.as_ref().map_or(String::new(), |s| format!(" at a {}", content.building_name(s))))))
     }).collect();
     sworn.sort_by_key(|x| std::cmp::Reverse(x.0));
-    let sworn = if sworn.is_empty() { String::new() } else { format!(" Your own may swear sharper eyes on the store than a {kind}'s {eye}: {}.", sworn.into_iter().take(2).map(|x| x.1).collect::<Vec<_>>().join("; ")) };
+    let mut sworn = if sworn.is_empty() { String::new() } else { format!(" Your own may swear sharper eyes on the store than a {kind}'s {eye}: {}.", sworn.into_iter().take(2).map(|x| x.1).collect::<Vec<_>>().join("; ")) };
+    // A trap one's own folk can make: Ashford's store was emptied by dark past nothing (craft wake 2001).
+    let trap = content.recipes.iter().filter(|(_, r)| world.characters.values().any(|o| o.alive && o.faction == fid && actions::skill_level(o, &r.skill) >= r.min_skill))
+        .filter_map(|(rid, r)| r.outputs.keys().find_map(|k| content.items.get(k).filter(|d| d.trap > 0.0).map(|d| (d.trap as u32, rid, k)))).max_by_key(|x| x.0);
+    if let Some((harm, rid, k)) = trap {
+        sworn += &format!(" A {} set in the store stings the first hand in, a company's by dark too, for {harm} ({rid}).", content.item_name(k));
+    }
     format!(
         "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.{sworn}\n",
         thefts.len(), world.place_name(&f.home), f.treasury, actions::bag_text_coins(content, &r.inputs),
