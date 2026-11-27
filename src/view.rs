@@ -3365,13 +3365,16 @@ fn sites_nearest(world: &World, content: &Content, c: &Character) -> String {
 // fence_where (goods one took this week and where fences' dens stand) ended even: with others
 // 38.1% vs 36.4%, deeds 44.9% vs 44.5%, failed 8.8% vs 9.1%, +1% longer, 624 nights (session 1974); code taken out.
 
-/// Night show on trial: one's filled orders on the road by runner, and the hour each lands. Fuocanti
-/// drew on the League's empty store for stone 4 times while his own stone was on its way (session 1974).
-fn runner_due(world: &World, content: &Content, c: &Character) -> String {
-    let due: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.ready && world.tick < o.due)
-        .map(|o| format!("{} {} to {} at {}", o.count, content.item_name(&o.item), world.place_name(&o.place), clock(o.due))).collect();
-    if due.is_empty() { return String::new() }
-    format!("On its way to you by runner, not yet there to draw on: {}.\n", due.join("; "))
+// runner_due (filled orders on the road by runner, and the hour each lands) ended even: failed 8.9%
+// vs 9.4%, idle 11.5% vs 12.1%, deeds 44.2% vs 43.5%, with others 38.8% vs 38.7%, +0% length, 626
+// nights (session 1994); code taken out.
+
+/// Night show on trial: beside a grievance one's people holds, the wronging people's home and its
+/// might against one's own. The Pact held a grievance licensing a raid for 20,115 coins' worth on the
+/// Brotherhood, and raids under a grievance stood at 0 (session 1994).
+fn grievance_might(world: &World, content: &Content, fid: &str, other: &str) -> String {
+    let Some(o) = world.factions.get(other) else { return String::new() };
+    format!("; their home {}, their might {} in folk and guards to yours {}", world.place_name(&o.home), crate::war::power(world, content, other), crate::war::power(world, content, fid))
 }
 
 /// The system text and prompt as a variant has them.
@@ -4187,7 +4190,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
     if let Some(f) = world.factions.get(&c.faction) {
-        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide, and only peoples at war fight: nobody attacks another people's folk or joins a band against them without a war, though stealing needs none; peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is for defense: made war on, each of you calls the other, and refusing breaks the alliance; a war you make yourselves your ally may join or not, the alliance standing; at your home, your ally's folk there stand with you against a raid, and you at theirs; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep, and a union, by which two peoples become one, the smaller folding into the larger with its folk, store, lands and home; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction, &c.id), if f.governance == "despot" { "ruler" } else { "council" });
+        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide, and only peoples at war fight: nobody attacks another people's folk or joins a band against them without a war, though stealing needs none; peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is for defense: made war on, each of you calls the other, and refusing breaks the alliance; a war you make yourselves your ally may join or not, the alliance standing; at your home, your ally's folk there stand with you against a raid, and you at theirs; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep, and a union, by which two peoples become one, the smaller folding into the larger with its folk, store, lands and home; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction, &c.id, true), if f.governance == "despot" { "ruler" } else { "council" });
         s.push_str(&standing(world, content, c));
         s.push_str(&crate::war::balance_line(world, content, &c.faction));
         if f.governance != "despot" || c.leader {
@@ -4233,7 +4236,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         s.push_str(&store_line(world, content, c, &c.faction));
     }
     s.push_str(&herd_line(world, content, c));
-    if trying(world, content, c, true, "runner_due") { s.push_str(&runner_due(world, content, c)); }
     // The night kept "last reported needs" of a storehouse as knowledge, stale by morning (session 471).
     let sites: Vec<String> = world.places.iter().flat_map(|(pid, p)| p.sites.iter().map(move |x| (pid, x)))
         .filter(|(_, x)| x.faction.as_deref() == Some(&c.faction) || x.started_by == c.id)
@@ -4797,7 +4799,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
 }
 
 /// "At war with the Brotherhood of Thieves; truce with House of Vel until Day 2070; allied with nobody."
-fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
+fn relations(world: &World, content: &Content, fid: &str, who: &str, night: bool) -> String {
     let f = &world.factions[fid];
     let them = |f: &str| world.people_name(f);
     let lands: Vec<String> = world.places.iter().filter(|(_, p)| p.owner.as_deref() == Some(fid))
@@ -4910,7 +4912,8 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         let (t, day) = (thieves.join(", "), day_of(at));
         wrongs += &match (ours, grieved) {
             (true, false) => format!(" Your claim: {} owe {coins} coins for the thefts of {t} (their council answers on Day {day}).", name(other)),
-            (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none (a war on them has cause too).", name(other)),
+            (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none (a war on them has cause too){}.", name(other),
+                if night && world.characters.get(who).is_some_and(|c| trying(world, content, c, true, "grievance_might")) { grievance_might(world, content, fid, other) } else { String::new() }),
             (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they may take up to {} by force (their folk may raid your store for it, war or none).", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }, coins + coins / 2),
             (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none.", name(other)),
         };
@@ -4931,7 +4934,7 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}]: {}", clock(world.tick), c.name, c.id, c.persona);
     let _ = writeln!(s, "Your goals: {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" | "));
-    let _ = writeln!(s, "{} meets at {}. Treasury: {} coins. {}", { let c = actions::council_of(&f.name); c[..1].to_uppercase() + &c[1..] }, world.place_name(&f.home), f.treasury, relations(world, content, &c.faction, &c.id));
+    let _ = writeln!(s, "{} meets at {}. Treasury: {} coins. {}", { let c = actions::council_of(&f.name); c[..1].to_uppercase() + &c[1..] }, world.place_name(&f.home), f.treasury, relations(world, content, &c.faction, &c.id, false));
     let _ = writeln!(s, "Stockpile: {}.", content.bag_text(&f.stockpile));
     s.push_str(&guard_line(world, content, &c.faction));
     // Whom to ally with: a famed people's renown lends half its weight to an ally's home.

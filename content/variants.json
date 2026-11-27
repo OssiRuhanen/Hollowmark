@@ -1325,6 +1325,7 @@
     "night": true,
     "born": 1974,
     "show": ["runner_due"],
+    "ended": "even: failed 8.9% vs plain 9.4%, idle 11.5% vs 12.1%, deeds 44.2% vs 43.5%, with others 38.8% vs 38.7% (all within 2), +0% longer, 626 nights, 7,256 decisions (session 1994); its code taken out",
     "note": "A show (session 1974): the top failure was 'the stockpile holds no stone' x7; Fuocanti tried to draw stone from the League's store 4 times and Vaelith once while their own stone orders were already on their way by runner, the night planning the draw as if the stone were in. One line for one with filled orders on the road: what, to where, and the hour it lands. fence_where (where fences' dens stand) ended even. Do nights plan other work till the goods land, and fewer days fail on an empty store?"
   },
   {
@@ -1342,6 +1343,7 @@
     "id": "short_treaty_rule",
     "night": true,
     "born": 1975,
+    "ended": "even: failed 8.7% vs plain 9.4%, idle 12.3% vs 12.1%, deeds 45.4% vs 43.5% (+1.9), with others 37.0% vs 38.7% (-1.7), all within 2, 1% shorter (78,616 vs 79,225, not 5%), 621 nights, 6,947 decisions (session 1994)",
     "note": "A cut (session 1975, night median some 79,300 chars): every night's relations line ends with the same 880-char treaty sentence (coins a day, no toll, land, goods at signing, promises, union, how it breaks), the same for all, though a treaty is a council's motion whose option names its clauses; the war, alliance and occupation rules beside it stay, as raids stood at 0. no_faith_rules (1,150 chars of faith rules) ended even at 1% shorter. Does the night plan as well with the treaty told in one clause?",
     "replace": [
       ["A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep, and a union, by which two peoples become one, the smaller folding into the larger with its folk, store, lands and home; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", "A treaty, offered in peace, binds both to its clauses till its days run or one breaks it, which all hear of."]
@@ -1365,5 +1367,21 @@
     "born": 1990,
     "show": ["sites_nearest"],
     "note": "A show (session 1990): the Library's 8 hands worked 5 great granary sites at the Athenaeum at once (276/400, 71/400, 4/400, 2/200, 1/200 work), none finishing, Vaelith 'faintly ashamed: too many foundations', while HERE lists each site with what it wants and never which is nearest done. NOW adds one line for one whose people has 2 or more sites where they stand: how many, and the one with the most of its goods in. refused_by (who turned one down lately) won and was written in. Do folk finish buildings sooner and lay fewer new ones?"
+  },
+  {
+    "id": "grievance_might",
+    "night": true,
+    "born": 1994,
+    "show": ["grievance_might"],
+    "note": "A show (session 1994): the Pact held a grievance against the Brotherhood licensing a raid on its store for 20,115 coins' worth, the Library one for 5,671, and raids under a grievance stood at 0 in 20 sessions, while masked thefts on Ashford, the Pact and the Library came near every night. The night's grievance line says the folk may raid, war or none, and never where the wronging people's store stands or how its might weighs against one's own (told only of a people held as enemies). One clause beside each grievance one's people holds: their home, their might in folk and guards to yours. runner_due (filled orders on the road) ended even. Do wronged peoples raid under their grievance, or band and arm for it?"
+  },
+  {
+    "id": "short_land_rule",
+    "night": true,
+    "born": 1994,
+    "note": "A cut (session 1994, night median some 79,200 chars; Velora's relations line 4,044 chars, the night's longest): every night's land paragraph carries the occupation rule (how a land is occupied at war in 10 days, watch posts burned, homes taken, what peace gives back), some 450 chars, the same for all, though no people is at war and the war motion names its stakes. short_treaty_rule (the treaty sentence in one clause) ended even at 1% shorter. Does the night plan as well with the occupation rule gone?",
+    "replace": [
+      [". At war you occupy an enemy's land, not a home while one of them lives, by holding it 10 days with none of theirs or their allies there: your folk, minions or a standing watch post of yours hold it, and one of theirs coming starts it over, so burn their watch posts there. You rule what you occupy till peace, which gives it back unless the treaty asks it of them; taking the home of a people none of whose folk lives ends them, and its stores and treasury are yours).", ")."]
+    ]
   }
 ]
