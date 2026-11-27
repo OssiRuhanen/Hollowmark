@@ -3729,6 +3729,19 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         let hall = &content.buildings[&p.hall];
         let level = world.places.values().flat_map(|x| &x.buildings).filter(|b| b.kind == p.hall && b.faction.as_deref() == Some(fid)).map(|b| b.level).max().unwrap_or(0);
         let next_cost = World::priced(content, hall, level, &top);
+        // The cheapest rank when it is not the hall's: the Brotherhood stood at shadow 8-9 from
+        // session 1900 on, its night naming only the guild's fifth level (240 plank, 160 stone) while a
+        // nightshade bed (30 plank, 2 tools, both in its store) would have opened its every
+        // shadow recipe, the master picks and ghost-silk gloves never made (uptake wake 1979).
+        let units = |b: &crate::content::Bag| -> u32 { b.values().sum() };
+        let cheap = content.buildings.iter().filter(|(k, d)| **k != p.hall && d.ranks == 0 && d.path.as_deref() == Some(id.as_str()) && d.path_rank <= rank && d.requires.is_empty() && d.needs_land.is_none()
+            && (d.factions.is_empty() || d.factions.iter().any(|x| x == fid)) && (d.species.is_empty() || folk.iter().any(|c| d.species.contains(&c.species))))
+            .filter_map(|(k, d)| {
+                let l = world.places.values().flat_map(|x| &x.buildings).filter(|b| &b.kind == k && b.faction.as_deref() == Some(fid)).map(|b| b.level).max().unwrap_or(0);
+                (l < if d.max_level > 0 { d.max_level } else { crate::state::MAX_LEVEL }).then(|| (World::priced(content, d, l, &top), l, d))
+            })
+            .filter(|(c, _, _)| units(c) < units(&next_cost)).min_by_key(|(c, _, _)| units(c))
+            .map(|(c, l, d)| if l == 0 { format!("a {} for {}", d.name, content.bag_text(&c)) } else { format!("the {} to level {} for {}", d.name, l + 1, content.bag_text(&c)) });
         let mut opens: Vec<(u32, String)> = content.recipes.iter().filter(|(_, r)| r.path_rank > 0 && content.path_of(&r.skill) == Some(id.as_str()))
             .map(|(rid, r)| (r.path_rank, r.outputs.keys().next().filter(|k| !content.recipes.values().any(|o| o.path_rank == 0 && o.outputs.contains_key(*k))).map_or(rid.replace('_', " "), |k| content.item_name(k))))
             .chain(content.buildings.values().filter(|d| d.path_rank > 0 && d.path.as_deref() == Some(id.as_str())).map(|d| (d.path_rank, d.name.clone()))).collect();
@@ -3771,7 +3784,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
                 format!("{} ({}; a builder of {}{needs}; each level adds one to the rank): {what}", d.name, content.bag_text(&d.cost), d.min_skill)
             }).collect();
         let r = rank as f32;
-        json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost),
+        json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost), "cheap": cheap,
             "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "unlaid": unlaid, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
     }).collect();
     let mut rows: Vec<(i32, serde_json::Value)> = vec![];

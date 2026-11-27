@@ -4493,7 +4493,8 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let gap = p["next_rank"].as_u64().zip(p["rank"].as_u64()).map_or(String::new(), |(n, r)| {
                 let gap = n - r;
                 let n = if gap == 1 { "its next level opens it".to_string() } else { format!("{gap} more levels open it") };
-                format!(": {n}, the next for {}", p["next_cost"].as_str().unwrap_or(""))
+                let cheap = p["cheap"].as_str().map_or(String::new(), |c| format!("; a rank sooner: {c}"));
+                format!(": {n}, the next for {}{cheap}", p["next_cost"].as_str().unwrap_or(""))
             });
             format!("{} (rank {}{next}; its {} at level {}{gap})", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"])
         }).collect();
@@ -4510,7 +4511,8 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let deep = v["paths"].as_array().into_iter().flatten().filter(|p| p["rank"].as_u64().unwrap_or(0) > 0).max_by_key(|p| p["rank"].as_u64());
         if let Some(p) = deep.filter(|p| p["suited"] != true) {
             let next = p["next"].as_array().and_then(|n| n.first()).and_then(|n| n.as_str()).map_or(String::new(), |n| format!(", next opens {n}"));
-            let _ = writeln!(s, "Your people stand deepest on the {} path (rank {}{next}): its {} at level {} rises a level for {}.", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"], p["next_cost"].as_str().unwrap_or(""));
+            let cheap = p["cheap"].as_str().map_or(String::new(), |c| format!("; a rank sooner: {c}"));
+            let _ = writeln!(s, "Your people stand deepest on the {} path (rank {}{next}): its {} at level {} rises a level for {}{cheap}.", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"], p["next_cost"].as_str().unwrap_or(""));
         }
         // The great works their own paths have opened, the suited, the deepest (uptake wake 1719) and the
         // one whose hall they raised highest: the Pact's smiths' guildhall stood at 7 and its Great
