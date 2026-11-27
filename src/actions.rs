@@ -8391,7 +8391,18 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     let mut src = crate::view::missing_sources(world, content, &c, &item);
                     src.retain(|s| !s.starts_with("your order") && !s.contains(&format!("[{}]", m.id)));
                     crate::view::rank_sources(&c, &mut src);
-                    let src = if src.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(&item), src.into_iter().take(3).collect::<Vec<_>>().join(", ")) };
+                    let mut src = if src.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(&item), src.into_iter().take(3).collect::<Vec<_>>().join(", ")) };
+                    // Pete ordered damask steel of Beard 6 times, told it "wants 1 star iron more" but never
+                    // where star iron lies, so he could bring it (session 2012).
+                    let short = content.recipes.iter().find(|(_, r)| r.outputs.contains_key(&item) && r.creature.is_none() && skill_level(m, &r.skill) >= r.min_skill)
+                        .and_then(|(_, r)| r.inputs.keys().find(|k| *k != COINS && have.get(*k).copied().unwrap_or(0) < r.inputs[*k]).cloned());
+                    if let Some(k) = short {
+                        let mut s = crate::view::missing_sources(world, content, &c, &k);
+                        crate::view::rank_sources(&c, &mut s);
+                        if !s.is_empty() {
+                            src += &format!("; {}: {}, then give it to {}", content.item_name(&k), s.into_iter().take(3).collect::<Vec<_>>().join(", "), m.name);
+                        }
+                    }
                     return Err(format!("{} of your people carries no {}{how}: an order of them only holds your coins; post it on the board for other peoples, or get it another way{src}", m.name, content.item_name(&item)));
                 }
             }
