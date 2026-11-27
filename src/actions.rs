@@ -3800,15 +3800,21 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         // session 1900 on, its night naming only the guild's fifth level (240 plank, 160 stone) while a
         // nightshade bed (30 plank, 2 tools, both in its store) would have opened its every
         // shadow recipe, the master picks and ghost-silk gloves never made (uptake wake 1979).
+        // Three, kinds never raised first, not the one cheapest: the Brotherhood's aim of shadow +5 (0/5) was told only the bed's
+        // second level, while a forgers' loft and a smugglers' cache, kinds it never raised, each added a
+        // rank; the cache stood raised nowhere 69 sessions (uptake wake 1991).
         let units = |b: &crate::content::Bag| -> u32 { b.values().sum() };
-        let cheap = content.buildings.iter().filter(|(k, d)| **k != p.hall && d.ranks == 0 && d.path.as_deref() == Some(id.as_str()) && d.path_rank <= rank && d.requires.is_empty() && d.needs_land.is_none()
+        let mut cheap: Vec<_> = content.buildings.iter().filter(|(k, d)| **k != p.hall && d.ranks == 0 && d.path.as_deref() == Some(id.as_str()) && d.path_rank <= rank && d.requires.is_empty() && d.needs_land.is_none()
             && (d.factions.is_empty() || d.factions.iter().any(|x| x == fid)) && (d.species.is_empty() || folk.iter().any(|c| d.species.contains(&c.species))))
             .filter_map(|(k, d)| {
                 let l = world.places.values().flat_map(|x| &x.buildings).filter(|b| &b.kind == k && b.faction.as_deref() == Some(fid)).map(|b| b.level).max().unwrap_or(0);
                 (l < if d.max_level > 0 { d.max_level } else { crate::state::MAX_LEVEL }).then(|| (World::priced(content, d, l, &top), l, d))
             })
-            .filter(|(c, _, _)| units(c) < units(&next_cost)).min_by_key(|(c, _, _)| units(c))
-            .map(|(c, l, d)| if l == 0 { format!("a {} for {}", d.name, content.bag_text(&c)) } else { format!("the {} to level {} for {}", d.name, l + 1, content.bag_text(&c)) });
+            .filter(|(c, _, _)| units(c) < units(&next_cost)).collect();
+        cheap.sort_by_key(|(c, l, d)| (*l > 0, units(c), d.name.clone()));
+        let cheap: Vec<String> = cheap.into_iter().take(3)
+            .map(|(c, l, d)| if l == 0 { format!("a {} for {}", d.name, content.bag_text(&c)) } else { format!("the {} to level {} for {}", d.name, l + 1, content.bag_text(&c)) }).collect();
+        let cheap = (!cheap.is_empty()).then(|| cheap.join("; or "));
         let mut opens: Vec<(u32, String)> = content.recipes.iter().filter(|(_, r)| r.path_rank > 0 && content.path_of(&r.skill) == Some(id.as_str()))
             .map(|(rid, r)| (r.path_rank, r.outputs.keys().next().filter(|k| !content.recipes.values().any(|o| o.path_rank == 0 && o.outputs.contains_key(*k))).map_or(rid.replace('_', " "), |k| content.item_name(k))))
             .chain(content.buildings.values().filter(|d| d.path_rank > 0 && d.path.as_deref() == Some(id.as_str())).map(|d| (d.path_rank, d.name.clone()))).collect();
