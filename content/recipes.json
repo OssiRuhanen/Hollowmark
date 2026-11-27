@@ -346,6 +346,7 @@
   "blend_night_musk": {"inputs": {"belladonna": 2, "ale": 1, "candle": 1}, "outputs": {"night_musk": 2}, "hours": 2, "skill": "herbalism", "min_skill": 10},
   "bake_acorn_cakes": {"inputs": {"acorns": 4, "honey": 1, "water": 2}, "outputs": {"acorn_cake": 4}, "hours": 3, "skill": "baking", "station": "hearth", "min_skill": 5},
   "bark_tan_hides": {"inputs": {"hide": 2, "wood": 2, "water": 2}, "outputs": {"leather": 3}, "hours": 4, "skill": "leatherwork", "station": "hearth"},
+  "plait_rawhide_rope": {"inputs": {"hide": 3, "water": 1}, "outputs": {"rope": 2}, "hours": 2, "skill": "leatherwork"},
   "paint_false_wall": {"inputs": {"plank": 6, "paint": 4, "bones": 2, "leather": 1}, "outputs": {"false_wall": 1}, "hours": 4, "skill": "carpentry", "min_skill": 15},
   "brew_berserker_mead": {"inputs": {"honey": 2, "fly_agaric": 3, "water": 2}, "outputs": {"berserker_mead": 3}, "hours": 3, "skill": "beekeeping", "station": "inn", "min_skill": 10},
   "ring_war_horn": {"inputs": {"berserker_mead": 1, "ale": 4}, "outputs": {}, "rite": {"hearten": 3, "mend": 10, "hours": 24}, "hours": 1, "skill": "axes", "min_skill": 40},
