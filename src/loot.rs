@@ -260,7 +260,10 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     }
     world.fleets.retain(|f| f.until > tick && !f.wants.is_empty());
     for r in &content.loot.raids {
-        if !rng.gen_bool(r.chance.clamp(0.0, 1.0)) || world.creatures.iter().any(|m| m.kind == r.kind) {
+        // Only raiders still in the valley bar a second band: the three lances left guarding the Free
+        // Company's buried pay-chest at the Grey Moor (they never leave) kept the company itself out of
+        // the valley from session 1899 on, some 80 sessions.
+        if !rng.gen_bool(r.chance.clamp(0.0, 1.0)) || world.creatures.iter().any(|m| m.kind == r.kind && m.leaves > 0) {
             continue;
         }
         let mut homes: Vec<(String, String)> = peopled_homes(world).into_iter().filter(|(_, h)| !r.coast || coast(world, h)).collect();
@@ -1189,8 +1192,11 @@ mod tests {
         assert!(w.creatures.iter().all(|m| m.kind != "free_lance"), "no fat treasury, no company");
         let (rich, home) = homes[1].clone();
         w.factions.get_mut(&rich).unwrap().treasury = 5000;
+        // Bug: lances left guarding a pay-chest kept the company out for 80 sessions (session 1982).
+        let id = w.new_id();
+        w.creatures.push(Creature { guards: 9, ..Creature::new(id, "free_lance", None, &homes[0].1) });
         dawn(&mut w, &content, &mut Log::default());
-        let lances: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == "free_lance").collect();
+        let lances: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == "free_lance" && m.guards == 0).collect();
         assert!(lances.len() >= 4 && lances.iter().all(|m| m.place == home && m.preys.as_deref() == Some(rich.as_str())));
         // Rule: it rides to where the richest's wagon calls and robs it there, not the walls (session 1758),
         // even at another people's market: kept off every home, it never found a stop (session 1802).
