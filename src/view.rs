@@ -246,6 +246,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             let when = if r.building.is_some() { "at dawn" } else { "day by day" };
             let what = if r.def.source.is_empty() { "it" } else { r.def.source.as_str() };
             gather.push((dist, format!("gather at {} (here, none left now: {what} refills {when})", p.name)));
+        } else if let Some(r) = p.resources.iter().find(|r| *pid == c.place && r.def.item == item && r.def.stock >= 1.0 && actions::untooled(content, c, r).is_some() && r.building.is_none_or(|id| p.buildings.iter().any(|b| b.id == id && b.open_to(c)))) {
+            // The League's empty store sent them 2h off for stone 20 times, the lighter wharf's 84 here unnamed for want of a ship (session 1976).
+            gather.push((dist, format!("gather at {} (here, {} left, {})", p.name, r.def.stock.floor(), actions::tool_ways(world, content, c, &r.def.skill).replacen("a ", "once you carry a ", 1))));
         } else if *pid != c.place && grows {
             match known_left(world, c, pid, item) {
                 Some((0, _)) => {}

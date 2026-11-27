@@ -2160,14 +2160,24 @@ pub(crate) fn untooled(content: &Content, c: &Character, r: &Resource) -> Option
 /// The League went hungry at Isola Ardente, its shore fished out, beside its harbour's 120 deep-water
 /// fish untouched for 450 hours: the deep is worked only from a ship, the gather option was hidden and
 /// nothing said so, though its own market sold a skiff (session 1481). Such a source is named in HERE.
+/// Every such source here of the largest one's skill is named: the League's lighter wharf (84 stone
+/// by ship) was hidden behind the deep's 120 fish, and its folk asked their empty store for stone 20
+/// times with no ship among them, while the market sold a skiff for 26c (session 1976).
 pub fn untooled_line(world: &World, content: &Content, c: &Character) -> String {
-    let Some(r) = world.places[&c.place].resources.iter().filter(|r| r.def.stock >= 1.0 && untooled(content, c, r).is_some()).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock)) else { return String::new() };
-    let mut kinds: Vec<(&String, &crate::content::ItemDef)> = content.items.iter().filter(|(_, d)| d.work > 0.0 && d.skills.contains(&r.def.skill) && skill_level(c, &r.def.skill) >= d.handles).collect();
+    let rs: Vec<&Resource> = world.places[&c.place].resources.iter().filter(|r| r.def.stock >= 1.0 && untooled(content, c, r).is_some()).collect();
+    let Some(r) = rs.iter().max_by(|a, b| a.def.stock.total_cmp(&b.def.stock)) else { return String::new() };
+    let lots: Vec<String> = rs.iter().filter(|x| x.def.skill == r.def.skill).map(|x| format!("{} {} lie in {}", x.def.stock.floor(), content.item_name(&x.def.item), x.def.source)).collect();
+    format!("{} here, which you cannot work without {}.\n", lots.join("; "), tool_ways(world, content, c, &r.def.skill))
+}
+
+/// "a fishing skiff in your pack: the market here sells ..., or craft ...": the tool a source worked only with one wants.
+pub fn tool_ways(world: &World, content: &Content, c: &Character, skill: &str) -> String {
+    let mut kinds: Vec<(&String, &crate::content::ItemDef)> = content.items.iter().filter(|(_, d)| d.work > 0.0 && d.skills.iter().any(|s| s == skill) && skill_level(c, skill) >= d.handles).collect();
     // The lasting tool first: a raft is lashed of 10 wood but comes apart under the work.
     kinds.sort_by(|(_, a), (_, b)| a.handles.cmp(&b.handles).then(a.wear.total_cmp(&b.wear)));
     let mut ways: Vec<String> = kinds.iter().filter_map(|(k, d)| Some(crate::economy::asks(world, content, &c.place, k)).filter(|p| *p > 0).map(|p| format!("the market here sells a {} for {p}c", d.name))).take(1).collect();
     ways.extend(kinds.iter().find_map(|(k, _)| content.recipes.iter().find(|(_, rd)| rd.min_skill <= skill_level(c, &rd.skill) && rd.outputs.contains_key(*k))).map(|(id, rd)| format!("craft {id} ({}{})", content.bag_text(&rd.inputs), rd.station.as_ref().map_or(String::new(), |s| format!(", at a {s}")))));
-    format!("{} {} lie in {} here, which you cannot work without a {} in your pack{}.\n", r.def.stock.floor(), content.item_name(&r.def.item), r.def.source, kinds.first().map_or("tool", |(_, d)| d.name.as_str()), if ways.is_empty() { String::new() } else { format!(": {}", ways.join(", or ")) })
+    format!("a {} in your pack{}", kinds.first().map_or("tool", |(_, d)| d.name.as_str()), if ways.is_empty() { String::new() } else { format!(": {}", ways.join(", or ")) })
 }
 
 /// An explorer's kit, chart or needle counts as levels of exploring: work 1.3 is +3.
