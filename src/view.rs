@@ -976,7 +976,10 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     let mending = plans.iter().any(|t| ["repair", "mend", "mainten"].iter().any(|w| t.contains(w)));
     if mending && worn.first().is_some_and(|w| !w.2) {
         let (b, need, _) = &worn[0];
-        let _ = writeln!(out, "  - repairing: nothing worn here can be mended from what you and your store hold; an hour on the {} #{} takes {}.", content.building_name(&b.kind), b.id, content.bag_text(need));
+        // Fuocanti carried plank to Cinder Wood's market court without stone, never told which was short (session 1996).
+        let short = bag_missing(&actions::cover(content, &actions::mend_stores(world, c, b), need).1, need);
+        let ways: String = short.keys().map(|k| actions::where_to_get(world, content, c, k, true)).collect();
+        let _ = writeln!(out, "  - repairing: nothing worn here can be mended from what you and your store hold; an hour on the {} #{} takes {}; you lack {}{ways}.", content.building_name(&b.kind), b.id, content.bag_text(need), content.bag_text(&short));
     } else if mending {
         // Handyman Pete walked Bloodbriar-Ashford Fields four times (56h) in session 1032 to mend the Pact's
         // war shrine, told what an hour takes only once there, never at home where the store was.

@@ -10530,9 +10530,17 @@ const ASKED_MOST: u32 = 40;
 /// failed 17 repairs in 22 days, and an inn would have wanted paint and dice each time (Oct 27 2026).
 pub const REPAIR_BULK: u32 = 20;
 
+/// A building's bulk, which wears and is mended.
+fn fabric<'a>(content: &'a Content, kind: &str) -> impl Iterator<Item = (&'a String, &'a u32)> {
+    content.buildings[kind].cost.iter().filter(|(k, v)| k.as_str() != COINS && **v >= REPAIR_BULK
+        && content.items.get(k.as_str()).is_none_or(|i| i.hunger <= 0 && i.thirst <= 0))
+}
+
 /// The materials mending a building `mended` points takes: a share of its bulk.
+/// Food and drink are a building's opening feast, not its fabric: the market court's 24 ale had every
+/// hour's mending ask 1 ale, and Fuocanti walked Isola-Cinder Wood 17 times for it (session 1996).
 pub fn mend_need(content: &Content, b: &Building, mended: f32) -> Bag {
-    content.buildings[&b.kind].cost.iter().filter(|(k, v)| k.as_str() != COINS && **v >= REPAIR_BULK).map(|(k, v)| (k.clone(), (*v as f32 * mended / 100.0 * REPAIR_SHARE).ceil() as u32)).filter(|(_, v)| *v > 0).collect()
+    fabric(content, &b.kind).map(|(k, v)| (k.clone(), (*v as f32 * mended / 100.0 * REPAIR_SHARE).ceil() as u32)).filter(|(_, v)| *v > 0).collect()
 }
 
 /// Where a mending's materials come from: an owned building's from the pack, a common one's from the pack and the people's store here.
@@ -10728,7 +10736,7 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     let usable = stood_for(content, &held);
     // Corvin Slate asked three times to mend his well 36 points with the 2 stone he had (session 417): mend what the materials at hand cover.
     let mut mended = (REPAIR_PER_HOUR * hours.clamp(1, 6) as f32 * speed).min(100.0 - b.condition);
-    for (k, v) in def.cost.iter().filter(|(k, v)| k.as_str() != COINS && **v >= REPAIR_BULK) {
+    for (k, v) in fabric(content, &b.kind) {
         mended = mended.min((*usable.get(k).unwrap_or(&0) as f32 / (*v as f32 * REPAIR_SHARE / 100.0)).floor());
     }
     let hours = ((mended / (REPAIR_PER_HOUR * speed)).ceil() as u32).clamp(1, 6);
