@@ -4526,6 +4526,19 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
                 let _ = writeln!(s, "Opened to your people on the {} path and raised nowhere of theirs: {}.", p["name"].as_str().unwrap_or(""), u.join("; "));
             }
         }
+        // An opened mill of another path that would feed their own sites: the race saw mill (craft 5)
+        // stood raised nowhere 35 sessions while the Pact (craft 8) had some 1,000 plank wanted by its
+        // sites and 28 in store, as the night named only its own paths' openings (craft wake 1973).
+        let sites: Vec<&crate::state::Site> = world.places.values().flat_map(|p| &p.sites).filter(|x| x.faction.as_deref() == Some(c.faction.as_str())).collect();
+        for (k, d) in content.buildings.iter().filter(|(_, d)| d.ranks == 0 && d.path_rank > 0 && d.path.as_deref().is_some_and(|p| !top.contains(&p.to_string()) && world.path_rank(content, &c.faction, p) >= d.path_rank)) {
+            let Some(r) = &d.resource else { continue };
+            if world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == k && b.faction.as_deref() == Some(c.faction.as_str())) { continue }
+            let want: u32 = sites.iter().map(|x| x.needed.get(&r.item).copied().unwrap_or(0)).sum();
+            let held = f.stockpile.get(&r.item).copied().unwrap_or(0);
+            if want <= held + r.max as u32 { continue }
+            let land = d.needs_land.as_ref().map_or(String::new(), |l| format!(" where {} grows", content.item_name(l)));
+            let _ = writeln!(s, "Your people's sites want {want} {}, {held} in store: a {} ({} rank {}, open to you; {}; a builder of {}{land}) gives {} {} a day a level, up to {}, so it pays itself back within days.", content.item_name(&r.item), d.name, d.path.as_deref().unwrap_or(""), d.path_rank, content.bag_text(&World::priced(content, d, 0, &top)), d.min_skill, r.regen_per_day, content.item_name(&r.item), r.max);
+        }
     }
     if let Some(line) = crate::economy::wagons_line(world, content, &c.faction) {
         let _ = writeln!(s, "{line}");
