@@ -2792,6 +2792,14 @@ impl World {
         }
         retire(&mut v, &content.retired, &|i| content.items.contains_key(i));
         *self = serde_json::from_value(v).expect("retired goods keep the world's shape");
+        // A site asks only what its building still costs: both League market courts stood at 99%
+        // for 5 and 1 casks of ale the court had stopped asking, Fuocanti ordering them at 824 coins
+        // from a maker with no inn (uptake wake 1971).
+        for s in self.places.values_mut().flat_map(|p| &mut p.sites) {
+            if let Some(def) = content.buildings.get(&s.kind) {
+                s.needed.retain(|k, _| def.cost.contains_key(k));
+            }
+        }
         if self.made_since == 0 {
             self.made_since = self.tick;
         }
