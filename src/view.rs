@@ -3308,18 +3308,16 @@ fn on_the_road(world: &World, c: &Character, s: &mut String) {
 // carried_here (who here carries what a starved construction here lacks) ended even: failed 12.3% vs
 // 10.8%, idle 11.3% vs 13.1%, deeds 41.4% vs 42.4%, +3% length, 3,089 decisions (session 1944); code taken out.
 
-/// Night show on trial: the goods one took this week, and where fences' dens stand. The living's
-/// most-held lesson was that marked plunder sold openly fetches half and names its thief, while the
-/// day told of a den only to one standing in it (session 1954).
-fn fence_where(world: &World, content: &Content, c: &Character) -> String {
-    let hot: Vec<String> = c.inventory.iter().filter(|(k, n)| **n > 0 && k.as_str() != crate::state::COINS)
-        .filter_map(|(k, n)| Some(actions::hot(world, &c.id, k).min(*n)).filter(|h| *h > 0).map(|h| format!("{h} {}", content.item_name(k)))).collect();
-    if hot.is_empty() { return String::new() }
-    let reach = world.distances(&c.place, &c.id);
-    let dens: Vec<String> = world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| content.buildings.get(&b.kind).is_some_and(|d| d.fence)))
-        .map(|(pid, _)| format!("{}{}", world.place_name(pid), reach.get(pid).map_or(String::new(), |h| if *h == 0 { " (here)".into() } else { format!(" ({h}h)") }))).collect();
-    let den = if dens.is_empty() { "no fence's den stands in the valley".to_string() } else { format!("a fence's den takes them at full worth at {}", dens.join(", ")) };
-    format!("Goods you took this week, still marked: {}; a market or the caravan pays half for them and those awake there learn whose they were; {den}.\n", hot.join(", "))
+// fence_where (goods one took this week and where fences' dens stand) ended even: with others
+// 38.1% vs 36.4%, deeds 44.9% vs 44.5%, failed 8.8% vs 9.1%, +1% longer, 624 nights (session 1974); code taken out.
+
+/// Night show on trial: one's filled orders on the road by runner, and the hour each lands. Fuocanti
+/// drew on the League's empty store for stone 4 times while his own stone was on its way (session 1974).
+fn runner_due(world: &World, content: &Content, c: &Character) -> String {
+    let due: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.ready && world.tick < o.due)
+        .map(|o| format!("{} {} to {} at {}", o.count, content.item_name(&o.item), world.place_name(&o.place), clock(o.due))).collect();
+    if due.is_empty() { return String::new() }
+    format!("On its way to you by runner, not yet there to draw on: {}.\n", due.join("; "))
 }
 
 /// The system text and prompt as a variant has them.
@@ -4181,7 +4179,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         s.push_str(&store_line(world, content, c, &c.faction));
     }
     s.push_str(&herd_line(world, content, c));
-    if trying(world, content, c, true, "fence_where") { s.push_str(&fence_where(world, content, c)); }
+    if trying(world, content, c, true, "runner_due") { s.push_str(&runner_due(world, content, c)); }
     // The night kept "last reported needs" of a storehouse as knowledge, stale by morning (session 471).
     let sites: Vec<String> = world.places.iter().flat_map(|(pid, p)| p.sites.iter().map(move |x| (pid, x)))
         .filter(|(_, x)| x.faction.as_deref() == Some(&c.faction) || x.started_by == c.id)

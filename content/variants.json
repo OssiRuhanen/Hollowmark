@@ -1281,6 +1281,7 @@
     "night": true,
     "born": 1954,
     "show": ["fence_where"],
+    "ended": "even: with others 38.1% vs plain 36.4% (+1.7, under 2), deeds 44.9% vs 44.5%, failed 8.8% vs 9.1%, idle 11.7% vs 11.9%, +1% longer, 624 nights, 7,685 decisions (session 1974); its code taken out",
     "note": "A show (session 1954): the living's most-held lesson theme was deals (38%), led by 'marked plunder sold openly brings half-price payment and exposes its origin; arrange discreet buyers', while masked companies took Ashford's, the Pact's and the League's stores 4 times this session; the day tells a thief only where they stand that a market pays half for stolen goods, never where a fence's den takes them at full worth. One line for one carrying goods they took this week: which, and where fences' dens stand, with hours. board_waits (unclaimed orders and their best makers) ended even. Do thieves carry plunder to a den, sell it there or keep it, and fewer sell it openly at half?"
   },
   {
@@ -1301,5 +1302,12 @@
     "born": 1967,
     "show": ["on_the_road"],
     "note": "A show (session 1967): Beard twice, Mara and Aki offered or talked to someone who had just left ('X is not here: last seen leaving Bloodbriar, travelling to Smugglers' Stair'), the HERE list naming only those present, so folk on the road from here vanish from the view. HERE adds one line: who has just set out from here and where to (5 at most, none masked or behind another people's hideout). craft_ids (six recipe ids named) ended even. Do folk fail less on the absent, and follow or meet them where they go?"
+  },
+  {
+    "id": "runner_due",
+    "night": true,
+    "born": 1974,
+    "show": ["runner_due"],
+    "note": "A show (session 1974): the top failure was 'the stockpile holds no stone' x7; Fuocanti tried to draw stone from the League's store 4 times and Vaelith once while their own stone orders were already on their way by runner, the night planning the draw as if the stone were in. One line for one with filled orders on the road: what, to where, and the hour it lands. fence_where (where fences' dens stand) ended even. Do nights plan other work till the goods land, and fewer days fail on an empty store?"
   }
 ]
