@@ -365,7 +365,6 @@
   "nine_books": {"name": "the Nine Books of Nagash", "kind": "tool", "work": 3.0, "skills": ["necromancy"], "weight": 3, "renown": 150, "value": 1500, "wear": 0},
   "truffle": {"name": "black truffle", "kind": "food", "hunger": 20, "value": 45, "spoils": 0.02, "boons": {"work": 12}, "found": {"with": ["berries", "mushrooms"], "min_skill": 30, "chance": 0.03}},
   "angelica": {"name": "angelica root", "kind": "material", "value": 35, "found": {"with": ["berries", "acorns", "mushrooms"], "min_skill": 40, "chance": 0.05}},
-  "angelica_water": {"name": "angelica water", "kind": "medicine", "heal": 40, "value": 80, "wards_poison": true, "wards_fever": true},
   "saffron": {"name": "wild saffron", "kind": "material", "value": 40, "weight": 0, "found": {"with": ["berries", "acorns", "mushrooms"], "min_skill": 40, "chance": 0.04}},  "old_relic": {"name": "saint's knucklebone", "kind": "ward", "value": 80, "power": 4, "wear": 0.02, "found": {"with": ["bones"], "min_skill": 30, "chance": 0.02}},
   "heartwood": {"name": "heart of an old oak", "weight": 4, "kind": "material", "value": 90, "found": {"with": ["wood"], "min_skill": 40, "chance": 0.03}},
   "mandrake": {"name": "mandrake root", "kind": "medicine", "heal": 50, "value": 40, "spoils": 0.01, "found": {"with": ["herbs", "mirewort"], "min_skill": 30, "chance": 0.03}},

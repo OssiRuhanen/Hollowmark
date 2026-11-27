@@ -1275,7 +1275,14 @@
     "id": "plea_with_price",
     "born": 1966,
     "note": "Free (session 1966): the top failure was 'a bare plea is almost always turned down' x5, and 65 of 88 offers were declined: folk asked others for goods or help with nothing named in return. ask_who_has (ask who holds a lacking good) won on with others; stored_not_carried ended even. Does a day told that an ask must name what it gives back deal more and fail less on bare pleas?",
-    "system": "An ask of another with nothing named in return is almost always turned down: name what you give for it (coins, goods, a debt or a favour)."
+    "system": "An ask of another with nothing named in return is almost always turned down: name what you give for it (coins, goods, a debt or a favour).",
+    "ended": "even: with others 42.4% vs plain 37.9% and idle 10.4% vs 12.1%, but deeds 41.2% vs 44.4% and failed 9.6% vs 8.5%, +0% length, 3,196 decisions (session 1977): it traded deeds for talk, no clear gain"
+  },
+  {
+    "id": "only_what_held",
+    "born": 1977,
+    "note": "Free (session 1977): 27 of 124 failures asked a store or pack for what it did not hold: 'the stockpile holds no bread' x7, plank x6, stone x5, 'Will the Farmer's pack has only sunwheat ear' x7, 'carries only 0 bread' x8. stored_not_carried (take stored goods out first) ended even; plea_with_price raised with others but cost deeds. Does a day told that a store, stall or pack gives only what its line shows, and where else to get the rest, fail less on empty stores and packs?",
+    "system": "A store, stall or pack gives only what its line shows it holds: for what it lacks, gather it, buy it, order it or ask who holds it."
   },
   {
     "id": "fence_where",

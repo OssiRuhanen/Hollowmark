@@ -107,7 +107,7 @@
       "pick": 3, "most": [1, 1], "times": [1, 2], "crew": [6, 12], "shore_pay": 5, "guard": 3, "hold": {"coins": [300, 700], "fence_bar": [2, 6]},
       "news": "A black-sailed galley drops anchor off {place}: the fence of a far prince's court, who buys the valley's named treasures for his master's cabinet and asks no one how they came by them. She lies in the cove from {comes} until {until}, and pays for these, one of each, to whoever stands aboard with it first: {wants}. Who holds them now may sell, and who lost them may want to stand on that road first." },
     { "id": "plague_galleys", "chance": 0.06, "stays_days": 3, "name": "physicians' galleys",
-      "wants": ["belladonna", "mirewort", "herbs", "salve", "theriac", "elixir", "troll_blood", "mandrake", "hartshorn", "holy_water", "royal_jelly", "angelica", "angelica_water"],
+      "wants": ["belladonna", "mirewort", "herbs", "salve", "theriac", "elixir", "troll_blood", "mandrake", "hartshorn", "holy_water", "royal_jelly", "angelica"],
       "pick": 3, "most": [10, 40], "times": [2, 5], "crew": [10, 20], "shore_pay": 4, "guard": 1, "hold": {"coins": [150, 350], "spice": [3, 8]},
       "seeks": ["plague_house", "infirmary", "physic_garden"],
       "news": "Galleys under a yellow flag are sighted, out of a port over the sea where a plague walks the streets, making for a shore where the valley's physicians keep house and putting in at {place} on {comes} and lying until {until}; their physicians buy whatever eases fever, pain and the dying, belladonna and bitter worts among it: {wants}. They buy from the pack of whoever stands there with it, so the nightshade and mirewort heaped idle in a store, or a herbalist's salves, are coin at the quay, if they get down the road to it unrobbed." },

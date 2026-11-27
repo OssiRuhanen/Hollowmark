@@ -743,5 +743,8 @@
   "carve_rood": "carve_high_seat",
   "rood": "high_seat",
   "glaze_jar": "throw_crock",
-  "jar": "crock"
+  "jar": "crock",
+  "still_theriac": "compound_theriac",
+  "distil_angelica_water": "compound_theriac",
+  "angelica_water": "theriac"
 }
