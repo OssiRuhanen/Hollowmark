@@ -3625,7 +3625,7 @@ pub fn ruins(world: &World, content: &Content) -> Vec<(String, u64)> {
             let Some(d) = content.buildings.get(&b.kind) else { continue };
             // A harbour is used by the ships that sail its lanes and the caravan's boats, not by hands
             // at it: all six the valley built fell to ruin, the League's with its shipyard beside it (session 1514).
-            if d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.harbour || (d.storage > 0 || d.housing > 0) && (home(b) || b.owner.is_some()) {
+            if d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.harbour || d.yard || (d.storage > 0 || d.housing > 0) && (home(b) || b.owner.is_some()) {
                 continue;
             }
             let used = p.resources.iter().filter(|r| r.building == Some(b.id)).map(|r| r.used).fold(b.used, u64::max);
@@ -13437,10 +13437,15 @@ pub fn harbours(world: &World, content: &Content) -> Vec<String> {
     world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| content.buildings.get(&b.kind).is_some_and(|d| d.harbour))).map(|(k, _)| k.clone()).collect()
 }
 
-/// Whether the caravan's boats alone are at `place`: the port or a harbour, while the wagons are elsewhere.
+/// The places the caravan's boats or factors put in at besides the port: a harbour or a caravanserai.
+pub fn calls(world: &World, content: &Content) -> Vec<String> {
+    world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| content.buildings.get(&b.kind).is_some_and(|d| d.harbour || d.yard))).map(|(k, _)| k.clone()).collect()
+}
+
+/// Whether the caravan's boats alone are at `place`: the port, a harbour or a caravanserai, while the wagons are elsewhere.
 pub fn boats_at(world: &World, content: &Content, place: &str) -> bool {
     let d = &content.caravan;
-    d.place_at(world.tick) != place && (d.port == place || harbours(world, content).iter().any(|h| h == place))
+    d.place_at(world.tick) != place && (d.port == place || calls(world, content).iter().any(|h| h == place))
 }
 
 /// Whether the caravan buys at `place` while there: everywhere but the thieves' landing, unless `port_buys`
@@ -13448,7 +13453,7 @@ pub fn boats_at(world: &World, content: &Content, place: &str) -> bool {
 /// captains pay", where it added nothing).
 pub fn caravan_buys_at(world: &World, content: &Content, place: &str) -> bool {
     let d = &content.caravan;
-    d.port_buys || place != d.port || d.place_at(world.tick) == place || harbours(world, content).iter().any(|h| h == place)
+    d.port_buys || place != d.port || d.place_at(world.tick) == place || calls(world, content).iter().any(|h| h == place)
 }
 
 /// Whether `place` is the home of a besieged people.

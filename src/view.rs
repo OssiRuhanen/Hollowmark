@@ -1988,7 +1988,7 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
                     (!from.is_empty()).then(|| format!("{}: {}", d.name, from.join(", or ")))
                 }).collect();
             if !empty.is_empty() {
-                let mut at: Vec<String> = actions::harbours(world, content).into_iter().chain([content.caravan.port.clone()]).map(|h| world.place_name(&h)).collect();
+                let mut at: Vec<String> = actions::calls(world, content).into_iter().chain([content.caravan.port.clone()]).map(|h| world.place_name(&h)).collect();
                 at.sort();
                 at.dedup();
                 let at = if boats && empty.iter().any(|e| e.contains("boats")) { format!(" The boats put in at {} each time the caravan comes.", at.join(", ")) } else { String::new() };
@@ -2630,7 +2630,8 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
             let buys = if actions::caravan_buys_at(world, content, &c.place) { format!("buying from its purse ({}c) and selling", world.caravan.purse) } else { "wary of thieves: they buy nothing here, only sell".into() };
             let ashore = actions::sailors(world, content, &c.place);
             let ashore = if ashore == 0 { String::new() } else { format!(" {ashore} sailors are ashore with {} coins left of their shore pay, for a show or dice.", world.caravan.ashore) };
-            return format!("The caravan's night-boats are in the cove until {}, {buys} goods from overseas: trade with them below.{ashore}\n", clock(world.tick + d.stays_hours - h));
+            let who = if c.place != d.port && !actions::harbours(world, content).contains(&c.place) { "The caravan's factors are at the caravanserai" } else { "The caravan's night-boats are in the cove" };
+            return format!("{who} until {}, {buys} goods from overseas: trade with them below.{ashore}\n", clock(world.tick + d.stays_hours - h));
         }
         if world.caravan.purse < actions::CARAVAN_SPENT {
             return format!("A caravan is here until {}, its purse spent ({}c): it buys nothing more; sell to people here or on a stall.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
@@ -2688,10 +2689,15 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     // Six harbours were built and all fell by tick 141216; none rose again while the League's aim
     // was sales to outside buyers and the Brotherhood's course a sea people (session 1550): the
     // night never said the boats put in at every harbour, buying (the note's first clause is all it shows).
-    let quay = world.factions.get(&c.faction).filter(|f| boats_only && f.home != d.port && !actions::harbours(world, content).contains(&f.home))
+    // An inland home is told of the caravanserai, whose factors come as the boats do (wake 1983).
+    let quay = world.factions.get(&c.faction).filter(|f| boats_only && f.home != d.port && !actions::calls(world, content).contains(&f.home))
         .and_then(|f| Some((f, world.places.get(&f.home)?)))
-        .filter(|(_, p)| p.owner.as_deref() == Some(c.faction.as_str()) && p.resources.iter().any(|r| r.building.is_none() && r.def.item == "fish"))
-        .map_or(String::new(), |(_, p)| format!(" A harbour at {} would bring the boats to your own door each time they come, to buy and sell there.", p.name));
+        .filter(|(_, p)| p.owner.as_deref() == Some(c.faction.as_str()))
+        .map_or(String::new(), |(_, p)| if p.resources.iter().any(|r| r.building.is_none() && r.def.item == "fish") {
+            format!(" A harbour at {} would bring the boats to your own door each time they come, to buy and sell there.", p.name)
+        } else {
+            content.buildings.get("caravanserai").map_or(String::new(), |b| format!(" A caravanserai at {} ({}; a builder of {}) would bring the caravan's factors to your own door each time its boats come, to buy and sell there.", p.name, content.bag_text(&b.cost), b.min_skill))
+        });
     let glut = actions::caravan_glut(world, content, c.inventory.keys());
     format!("{when}: {sells}{pays}{glut}.{boats}{quay}\n")
 }

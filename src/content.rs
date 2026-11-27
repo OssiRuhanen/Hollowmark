@@ -1014,6 +1014,11 @@ pub struct BuildingDef {
     /// sea lanes open to the port and every other harbour (the Marevanti League's proposal, session 1416).
     #[serde(default)]
     pub harbour: bool,
+    /// A caravanserai: the caravan's factors put in here whenever its boats come, buying and
+    /// selling as at a harbour, with no sea lane (wake 1983: the caravan came only by sea, so the
+    /// inland homes never saw it at their door, and no caravanserai was ever raised).
+    #[serde(default)]
+    pub yard: bool,
 }
 
 impl BuildingDef {
