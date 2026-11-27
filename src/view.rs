@@ -940,7 +940,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 }
                 // Father Cain's goal named ring_dusk_bell as "3 wax candle, 1 holy water -> nothing", never the
                 // sanctus bell it is played on, and no one in the valley held one (session 1365).
-                if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| c.inventory.get(*k).copied().unwrap_or(0) == 0) {
+                if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| !crate::actions::rite_tool_at_hand(world, c, k)) {
                     let _ = write!(line, "; played on a {} carried in your pack", content.item_name(k));
                 }
                 let _ = writeln!(out, "{line}");

@@ -3272,6 +3272,13 @@ pub fn usable_bag(world: &World, c: &Character) -> Bag {
     bag
 }
 
+/// A rite's implement (kept, not spent) is at hand in the pack, or at home in one's chest or
+/// the people's store, a masterwork of it too: Jack and Bob at Bloodbriar failed the litter drill
+/// 3 times in session 1972, told to carry a litter while the Pact's store there held four.
+pub fn rite_tool_at_hand(world: &World, c: &Character, k: &str) -> bool {
+    usable_bag(world, c).iter().any(|(x, n)| *n > 0 && (x == k || x.split_once('@').is_some_and(|(b, _)| b == k)))
+}
+
 pub fn char_has(c: &Character, bag: &Bag) -> bool {
     bag.iter().all(|(k, v)| {
         if k == COINS { c.coins >= *v } else { c.inventory.get(k).copied().unwrap_or(0) >= *v }
@@ -4359,7 +4366,7 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
         let names = |b: &Bag| b.keys().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
         return Some(format!("you made {} from {} by {q} within the last 12 hours, and {rid} would only turn it back at a loss: sell, stall or use it", names(&r.inputs), names(&r.outputs)));
     }
-    if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| c.inventory.get(*k).copied().unwrap_or(0) == 0) {
+    if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| !rite_tool_at_hand(world, c, k)) {
         // Father Cain rang the dusk bell 5 times in session 1365, no sanctus bell in the valley, told only to carry one.
         return Some(format!("{rid} is played on a {} carried in your pack (not spent){}", content.item_name(k), if notes { where_to_get(world, content, c, k, true) } else { String::new() }));
     }
