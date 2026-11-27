@@ -8350,6 +8350,27 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if !maker.is_empty() && !people && (maker == cid || !world.characters.get(&maker).is_some_and(|m| m.alive)) {
                 return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
             }
+            // Session 2004: the League ordered bread of its own folk some 20 times (Fuocanti of Aurelia, Aurelia
+            // and Velori of Fuocanti, up to 678 coins), none of them carrying any, nor the wheat to make it.
+            if let Some(m) = world.characters.get(&maker).filter(|m| m.faction == c.faction && !m.inventory.contains_key(&item) && !world.stalls.get(&m.id).is_some_and(|s| s.goods.contains_key(&item))) {
+                let mut have = world.factions.get(&m.faction).map(|f| f.stockpile.clone()).unwrap_or_default();
+                for (k, n) in &m.inventory {
+                    bag_add(&mut have, k, *n);
+                }
+                let ways: Vec<(&String, String)> = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(&item) && r.creature.is_none() && skill_level(m, &r.skill) >= r.min_skill).map(|(id, r)| {
+                    let lack: Vec<String> = r.inputs.iter().filter(|(k, n)| *k != COINS && have.get(*k).copied().unwrap_or(0) < **n).map(|(k, n)| format!("{} {}", n - have.get(k).copied().unwrap_or(0), content.item_name(k))).collect();
+                    let at = r.station.as_ref().map_or(String::new(), |st| station_at(world, content, m, st));
+                    (id, if !lack.is_empty() { format!(" wants {} more than they and your store hold", lack.join(", ")) } else if at.is_empty() || at.starts_with(" at the ") { String::new() } else { format!(" is made{at}") })
+                }).collect();
+                if !ways.iter().any(|(_, why)| why.is_empty()) {
+                    let how = ways.first().map_or(" and makes it by no recipe at their skill".to_string(), |(id, why)| format!(", and {id}{why}"));
+                    let mut src = crate::view::missing_sources(world, content, &c, &item);
+                    src.retain(|s| !s.starts_with("your order") && !s.contains(&format!("[{}]", m.id)));
+                    crate::view::rank_sources(&c, &mut src);
+                    let src = if src.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(&item), src.into_iter().take(3).collect::<Vec<_>>().join(", ")) };
+                    return Err(format!("{} of your people carries no {}{how}: an order of them only holds your coins; post it on the board for other peoples, or get it another way{src}", m.name, content.item_name(&item)));
+                }
+            }
             if let Some(o) = &old {
                 world.orders.retain(|x| x.id != o.id);
                 world.characters.get_mut(cid).unwrap().coins += o.pay;
@@ -21008,6 +21029,7 @@ mod tests {
         let home = w.characters["edda"].place.clone();
         let away = w.places.keys().find(|p| **p != home).unwrap().clone();
         w.characters.get_mut("edda").unwrap().coins = 50;
+        w.characters.get_mut("brann").unwrap().inventory.insert("sword".into(), 1);
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into(), store: false }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].coins, 10);
         let id = w.orders[0].id;
@@ -21045,6 +21067,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.characters.get_mut("edda").unwrap().coins = 50;
+        w.characters.get_mut("brann").unwrap().inventory.insert("stone".into(), 1);
         begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 10, pay: 50, maker: "brann".into(), store: false }, "", &mut log).unwrap();
         let id = w.orders[0].id;
         let brann = w.characters.get_mut("brann").unwrap();
@@ -21180,6 +21203,10 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.characters.get_mut("edda").unwrap().coins = 50;
+        // Bug seen in session 2004: the League ordered bread of its own folk ~20 times, none carrying any, no oven at home.
+        let e = begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into(), store: false }, "", &mut log).unwrap_err();
+        assert!(e.contains("of your people carries no sword"), "{e}");
+        w.characters.get_mut("brann").unwrap().inventory.insert("sword".into(), 1);
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into(), store: false }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 45, maker: String::new(), store: false }, "", &mut log).unwrap();
@@ -21206,6 +21233,7 @@ mod tests {
         let mut out = Vec::new();
         order_choices(&w, &c, &w.characters["edda"], &mut out);
         assert!(out[0].label.contains("on the board till") && !out[0].label.contains("ordering again replaces it"), "{}", out[0].label);
+        w.characters.get_mut("brann").unwrap().inventory.insert("sword".into(), 1);
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 60, maker: "brann".into(), store: false }, "", &mut log).unwrap();
         assert_eq!((w.orders.len(), w.orders[0].maker.as_str(), w.characters["edda"].coins), (1, "brann", 40));
         // Session 1635: Fuocanti swung his steel between Raivo and the board 8 times in 30 hours; a maker's order stands its day too.
