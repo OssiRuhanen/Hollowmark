@@ -2097,7 +2097,19 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
         _ if cap > 0 => format!(", which pays for goods any of you at home order for the store (up to {cap} an order, its spare goods up to 300 worth more)"),
         _ => ", spent only by a pay motion in council".into(),
     };
-    format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins{whose}.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
+    // The treasury buys from its own folk what the store holds under STORE_WANTS of (store_buys):
+    // named with its price among what one's aims and trades want, and what it holds none of.
+    let buys = if fid != c.faction || f.treasury == 0 { String::new() } else {
+        // And what one's best skills gather: Will the Farmer was not told his people's store bought wheat.
+        let gathers: BTreeSet<&String> = world.places.values().flat_map(|q| &q.resources).filter(|r| top.contains(&&r.def.skill)).map(|r| &r.def.item).collect();
+        let mut low: Vec<(&String, u32)> = content.items.keys().filter(|k| wanted(k) || named(k) || gathers.contains(k)).map(|k| (k, f.stockpile.get(k).copied().unwrap_or(0)))
+            .filter(|(k, n)| *n < actions::STORE_WANTS && actions::store_buys_kind(content, k) && !world.drawn_at_home(fid, k, content) && actions::going_price(world, content, k) > 0).collect();
+        // What one's plan names, then what one gathers; what it holds a little of is in use, so before what it never held.
+        low.sort_by_key(|(k, n)| (!named(k), !gathers.contains(k), *n == 0, *n));
+        let low: Vec<String> = low.iter().take(6).map(|(k, n)| format!("{} ({n}, {}c)", content.item_name(k), actions::going_price(world, content, k))).collect();
+        if low.is_empty() { String::new() } else { format!(" The treasury buys from any of you, at the going price, what the store holds under {} of, as it comes in: {}.", actions::STORE_WANTS, low.join(", ")) }
+    };
+    format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins{whose}.{lacks}{buys}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
 }
 
 /// Who an order is for: its buyer, or the people whose treasury pays for its store.
@@ -3602,7 +3614,7 @@ pub fn rules(content: &Content) -> String {
     // The day's attack option once carried this; the night plans fights, the day names the target.
     let _ = writeln!(s, "Fights: a bold stance hits more and is hit more; a fallen foe you spare, rob, kill or capture as you choose. Killing one not your enemy makes you a murderer; a captive is bound and led with you, for your people's gaol and a ransom, or any gaol if you worked out a theft of theirs.");
     let _ = writeln!(s, "Sleep when you choose: waking hours tire you (past {}h you work and fight at three quarters, past {}h at half and lose health, at {}h you drop asleep where you stand). An hour asleep rests 3h of it in your own home, 2h under a roof of your people's, in their hideout or at an inn, 1.5h on the bare ground, by night; by day the living sleep shallow and rest half as much, so most sleep at night. Sleepers see nothing, answer no one and are easy to rob. Night runs {}:00-{}:00: the living gather at half pace in the dark, and it hides thieves.", actions::TIRED, actions::SPENT, actions::COLLAPSE, crate::sim::DUSK_HOUR, crate::sim::DAWN_HOUR);
-    let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). What you gather past a full pack goes to your people's store (drawn water excepted). With a full pack you cannot buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time. At home your pack, home and chest are one: every deed takes from them as if carried. Coming home you unpack by yourself (gear, coins, cried wares, 3 food and 3 drink stay with you; the rest goes to your home, your people's store or half each, by your share); leaving you take your gear, coins, food and drink, what is ordered of you there and what you name to carry, from your people's store too.", crate::content::PACK, haul.join(", "));
+    let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). What you gather past a full pack goes to your people's store (drawn water excepted). At home your pack, home and chest are one: every deed takes from them as if carried. Coming home you unpack by yourself (gear, coins, cried wares, 3 food and 3 drink stay with you; the rest goes to your home, your people's store or half each, by your share); leaving you take your gear, coins, food and drink, what is ordered of you there and what you name to carry, from your people's store too.", crate::content::PACK, haul.join(", "));
     // The roll of every deed (some 4,000 chars) is gone: night variant no_deeds_roll won at 1880
     // (deeds 46.5% vs 43.6%, failed 6.6% vs 8.0%, with others 29.8% vs 31.1%, 7% shorter, 613
     // nights); the day offers each deed where it can be done and a failure tells its rule.

@@ -336,7 +336,7 @@ const DECEIT: &[&str] = &["rumor", "disguise", "spell", "pry"];
 const POLITICS: &[&str] = &["council", "oath", "defect", "wed", "blood", "avenge", "avenged", "forgive", "wergild", "feud", "distraint", "band", "proposal", "debt_broken"];
 const COOP: &[&str] = &["trade", "market", "offer", "deal", "meeting", "company", "oath", "persuade", "letter", "teach", "wed"];
 // Too common to be news: a pair of peoples trading or meeting is no surprise.
-const ROUTINE: &[&str] = &["say", "crafted", "gathered", "arrive", "depart", "failed", "talk", "deposit", "perform", "market", "withdraw", "stall", "give", "upkeep", "stash", "order", "work", "supply", "whisper", "notice", "decline", "repair", "caravan", "minion_move", "night", "dawn", "mend", "virtue", "armoury", "pour", "minion_idle", "drink", "tend", "logos_wake", "logos", "herd", "collapse", "fever", "broke", "command", "deliver", "preach", "teach", "rite", "offer", "trade"];
+const ROUTINE: &[&str] = &["say", "crafted", "gathered", "arrive", "depart", "failed", "talk", "deposit", "store_buy", "perform", "market", "withdraw", "stall", "give", "upkeep", "stash", "order", "work", "supply", "whisper", "notice", "decline", "repair", "caravan", "minion_move", "night", "dawn", "mend", "virtue", "armoury", "pour", "minion_idle", "drink", "tend", "logos_wake", "logos", "herd", "collapse", "fever", "broke", "command", "deliver", "preach", "teach", "rite", "offer", "trade"];
 
 fn interest(dir: &Path, world: &World, session: u64, events: &[Event]) -> (String, Value) {
     let people = |id: &str| world.characters.get(id).map(|c| c.faction.as_str());
