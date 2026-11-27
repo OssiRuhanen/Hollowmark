@@ -1282,7 +1282,14 @@
     "id": "only_what_held",
     "born": 1977,
     "note": "Free (session 1977): 27 of 124 failures asked a store or pack for what it did not hold: 'the stockpile holds no bread' x7, plank x6, stone x5, 'Will the Farmer's pack has only sunwheat ear' x7, 'carries only 0 bread' x8. stored_not_carried (take stored goods out first) ended even; plea_with_price raised with others but cost deeds. Does a day told that a store, stall or pack gives only what its line shows, and where else to get the rest, fail less on empty stores and packs?",
-    "system": "A store, stall or pack gives only what its line shows it holds: for what it lacks, gather it, buy it, order it or ask who holds it."
+    "system": "A store, stall or pack gives only what its line shows it holds: for what it lacks, gather it, buy it, order it or ask who holds it.",
+    "ended": "even: failed 9.3% vs plain 9.2%, idle 11.7% vs 11.7%, deeds 43.3% vs 42.0%, with others 38.7% vs 38.9% (all within 2), 1% shorter (not 5%), 3,028 decisions (session 1988); the fourth arm on empty stores and packs (named_wares, stored_not_carried, fetch_first) to play even"
+  },
+  {
+    "id": "blind_reach",
+    "born": 1988,
+    "note": "Free (session 1988, chat note 501.1): some 20 of 25 Brotherhood thefts on Days 6759-6819 reached for coins, 6-77 a time, capped near 10 + stealing, while the 3 that reached for goods carried off masterworks; this session Rufus took 470 coins and two masterwork ploughs from the Pact's store, Velora a staff of power and a censer from Corvin Thorne. The steal option says 'up to N items or M coins' and never that a reach naming no goods takes the dearest there. Do thieves steal more, and worth more, told it?",
+    "system": "A theft that names no goods ({\"items\": {}}) reaches in blind and carries off the dearest things there, mostly worth far more than a purse's coins."
   },
   {
     "id": "fence_where",

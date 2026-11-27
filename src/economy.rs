@@ -173,8 +173,9 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     match (pays_t.is_empty(), sells_t.is_empty()) {
         (true, true) => None,
         (true, false) => Some((format!("buy at the market here (it sells you: {}; it buys nothing you have now)", sells_t.join(", ")), false)),
-        (false, true) => Some((format!("sell at the market here (it pays you: {}; each sold lowers its price; its purse {}c)", pays_t.join(", "), m.purse), true)),
-        (false, false) => Some((format!("trade at the market here, when no one here will deal (it pays you: {}; each sold lowers its price; its purse {}c; it sells you: {})", pays_t.join(", "), m.purse, sells_t.join(", ")), true)),
+        // "each sold lowers its price" went with lean_site_glosses (session 1986).
+        (false, true) => Some((format!("sell at the market here (it pays you: {}; its purse {}c)", pays_t.join(", "), m.purse), true)),
+        (false, false) => Some((format!("trade at the market here, when no one here will deal (it pays you: {}; its purse {}c; it sells you: {})", pays_t.join(", "), m.purse, sells_t.join(", ")), true)),
     }
 }
 

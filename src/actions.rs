@@ -16828,7 +16828,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if c.coins >= 100 && !place.sites.is_empty() {
         let sites: Vec<String> = place.sites.iter().map(|s| format!("{} #{}{}{}", content.building_name(&s.kind), s.id, site_whose(world, c, s), if s.purse > 0 { format!(" (purse {})", s.purse) } else { String::new() })).collect();
         out.push(Choice {
-            label: format!("put coins in a construction's purse ({}): it pays whoever works on it {SITE_WAGE} an hour and, the fatter it is, the more for what they bring, the rest to whose it will be", sites.join(", ")),
+            label: format!("put coins in a construction's purse ({})", sites.join(", ")),
             template: json!({"verb":"give","to":format!("#{}", place.sites[0].id),"items":{"coins":0}}),
             args: "to (#site id), items {\"coins\": n}",
         });

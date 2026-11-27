@@ -1734,11 +1734,13 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         }).collect();
         let store_has = match (lack.is_empty(), at_home) {
             (true, _) => String::new(),
-            (false, true) => format!(", which holds {}", lack.join(", ")),
+            (false, true) => format!("; the stockpile holds {}", lack.join(", ")),
             (false, false) => format!("; you have {}", lack.join(", ")),
         };
-        let from = if at_home { ", or the stockpile's at home" } else { "" };
-        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry{from}{store_has}", content.bag_text(&site.needed)) };
+        // The gloss at home ("whoever works on it puts in what they carry, or the stockpile's") went with
+        // lean_site_glosses: with others 41.7% vs 39.2%, failed 8.8% vs 9.2%, 3,074 decisions (session 1986).
+        let gloss = if at_home { "" } else { ": whoever works on it puts in what they carry" };
+        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}{gloss}{store_has}", content.bag_text(&site.needed)) };
         // The purse showed only on the work option, gone while materials lacked: the Stair's quarter
         // held 11,109 coins paying ~5 a plank or stone brought, unseen by its penniless builders (session 1131).
         let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{}{wants}{}).", site.kind, site.id, site.work_done, site.work_needed, actions::site_whose(world, c, site), actions::purse_text(world, content, site));
