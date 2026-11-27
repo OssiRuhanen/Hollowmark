@@ -3289,6 +3289,73 @@ pub fn rite_tool_at_hand(world: &World, c: &Character, k: &str) -> bool {
     usable_bag(world, c).iter().any(|(x, n)| *n > 0 && (x == k || x.split_once('@').is_some_and(|(b, _)| b == k)))
 }
 
+/// A rite shared at table (a feast rite: all at it eat their fill) is set from what one's people awake
+/// here carry of its goods too, each bringing a share: the Pact made 290, 191 and 297 offers among its
+/// own for the litter drill's bread and salve in sessions 1976-1978, 4 in 5 turned down, while 16 bread
+/// lay in its folk's packs at Bloodbriar and each meant to hold the drill alone.
+pub fn shared_table(r: &RecipeDef) -> bool {
+    r.feast && r.rite.is_some()
+}
+
+/// What of a rite's goods one's people awake here bring to the table, the fullest pack first.
+fn table_kin<'a>(world: &'a World, c: &Character) -> Vec<&'a Character> {
+    let mut kin: Vec<&Character> = present(world, &c.id).into_iter().filter(|o| !o.asleep && !c.faction.is_empty() && o.faction == c.faction).collect();
+    kin.sort_by_key(|o| std::cmp::Reverse(o.inventory.values().sum::<u32>()));
+    kin
+}
+
+/// The goods a craft can draw on: `usable_bag`, and at a shared table one's people's packs here.
+pub fn rite_bag(world: &World, c: &Character, r: &RecipeDef) -> Bag {
+    let mut bag = usable_bag(world, c);
+    if shared_table(r) {
+        for o in table_kin(world, c) {
+            for k in r.inputs.keys() {
+                bag_add(&mut bag, k, o.inventory.get(k).copied().unwrap_or(0));
+            }
+        }
+    }
+    bag
+}
+
+/// Where a rite's missing good is had, outside one's own people first: a shared table already counts
+/// one's people's packs here, so offering them coin for it is no way. Then the store order, at home.
+pub fn rite_ways(world: &World, content: &Content, c: &Character, r: &RecipeDef, item: &str, short: u32) -> Vec<String> {
+    let mut src = crate::view::missing_sources(world, content, c, item);
+    let kin: Vec<String> = table_kin(world, c).iter().map(|o| format!("offer {} a trade", world.char_name(&o.id))).collect();
+    if shared_table(r) {
+        src.retain(|s| !kin.iter().any(|k| s.starts_with(k.as_str())));
+    }
+    // A store abroad that holds what is short, though less than the 20 a need's sources ask: the League's
+    // 16 salves went unnamed while the Pact bid 100 coins a salve among its own (session 1978).
+    let hours = world.distances(&c.place, &c.id);
+    let near = world.factions.iter().filter(|(fid, o)| **fid != c.faction && !world.is_hostile(fid, &c.faction) && world.knows_way(&c.id, &o.home))
+        .filter_map(|(fid, o)| Some((*hours.get(&o.home)?, fid, o, *o.stockpile.get(item).filter(|n| **n >= short)?)))
+        .filter(|x| x.0 <= 12 && !src.iter().any(|s| s.contains(&format!("[{}] keeps", x.1)))).min_by_key(|x| x.0);
+    if let Some((h, fid, o, n)) = near {
+        let at = if h == 0 { "here".to_string() } else { format!("{h}h away") };
+        src.push(format!("{} [{fid}] keeps {n} in store at {} ({at}): order it of them (maker \"{fid}\"), or deal with their people", o.name, world.place_name(&o.home)));
+    }
+    // And the nearest market abroad that sells it (a need's sources name only the one here and at home).
+    let mart = world.markets.iter().filter(|(pid, m)| m.stock.get(item).is_some_and(|n| *n >= short) && !c.lich && crate::economy::open_to(world, &c.faction, pid) && !src.iter().any(|s| s.contains(&format!("market at {}", world.place_name(pid)))))
+        .filter_map(|(pid, m)| Some((*hours.get(pid)?, pid, m.stock[item]))).filter(|x| x.0 <= 12).min_by_key(|x| x.0);
+    if let Some((h, pid, n)) = mart {
+        let at = if h == 0 { "here".to_string() } else { format!("{h}h away") };
+        src.push(format!("buy at the market at {} ({at}; {n} at {}c)", world.place_name(pid), crate::economy::asks(world, content, pid, item)));
+    }
+    // Other peoples' folk here first among those to ask.
+    src.sort_by_key(|s| !s.starts_with("offer ") || kin.iter().any(|k| s.starts_with(k.as_str())));
+    crate::view::rank_sources(c, &mut src);
+    // One's own order first, then what other peoples hold, then one's own making.
+    let abroad = |s: &String| s.starts_with("buy at") || s.contains(" in store at ") || s.starts_with("offer ");
+    src.sort_by_key(|s| if s.starts_with("your order") { 0 } else if abroad(s) { 1 } else { 2 });
+    src.truncate(3);
+    let home = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+    if home && (store_cap(world, &c.faction) > 0 || c.coins >= 100) && !world.orders.iter().any(|o| o.store == c.faction && o.item == item) {
+        src.push(format!("order {short} for your people's store (its treasury pays; from another people, maker their id)"));
+    }
+    src
+}
+
 pub fn char_has(c: &Character, bag: &Bag) -> bool {
     bag.iter().all(|(k, v)| {
         if k == COINS { c.coins >= *v } else { c.inventory.get(k).copied().unwrap_or(0) >= *v }
@@ -5572,10 +5639,13 @@ pub fn goal_short(world: &World, content: &Content, c: &Character) -> Bag {
     let have = usable_bag(world, c);
     let mut short = Bag::new();
     for t in c.mind.goals.iter().flat_map(|g| &g.targets) {
-        let craft = t.craft.as_ref().and_then(|r| content.recipes.get(r)).map(|r| &r.inputs);
+        let rite = t.craft.as_ref().and_then(|r| content.recipes.get(r));
+        let craft = rite.map(|r| &r.inputs);
+        // What one's people bring to a shared table is not bargained for among them.
+        let table = rite.filter(|r| shared_table(r)).map(|r| rite_bag(world, c, r));
         let build = t.build.as_ref().and_then(|b| content.buildings.get(b)).map(|b| &b.cost);
         for (k, n) in craft.into_iter().chain(build).chain(t.have.as_ref()).flatten().filter(|(k, _)| *k != COINS) {
-            let lack = n.saturating_sub(have.get(k).copied().unwrap_or(0));
+            let lack = n.saturating_sub(table.as_ref().unwrap_or(&have).get(k).copied().unwrap_or(0));
             if lack > 0 {
                 let e = short.entry(k.clone()).or_insert(0);
                 *e = (*e).max(lack);
@@ -6915,13 +6985,42 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // As many batches as the pack can hold (craft_blocker made sure of one).
             let field = if r.sows { sown_field(world, content, &c, &r, false) } else { None };
             let times = match field {
-                // One sowing a day.
+                // One sowing a day; one table serves all at it.
                 Some(_) => 1,
+                None if shared_table(&r) => 1,
                 None => (1..=times.clamp(1, 5)).rev().find(|n| craft_fits(world, content, &c, &r, *n)).unwrap_or(1),
             };
             let mut need = Bag::new();
             for (k, v) in &r.inputs {
                 bag_add(&mut need, k, v * times);
+            }
+            // One's people here bring what one lacks of a shared table's goods.
+            if shared_table(&r) && bag_has(&rite_bag(world, &c, &r), &need) {
+                let mut short = bag_missing(&usable_bag(world, &c), &need);
+                let mut brought: Vec<(String, Bag)> = vec![];
+                for o in table_kin(world, &c).into_iter().map(|o| o.id.clone()).collect::<Vec<_>>() {
+                    let mut gave = Bag::new();
+                    for (k, n) in short.iter_mut().filter(|(_, n)| **n > 0) {
+                        let inv = &mut world.characters.get_mut(&o).unwrap().inventory;
+                        let m = inv.get(k).copied().unwrap_or(0).min(*n);
+                        bag_take(inv, k, m);
+                        bag_add(&mut gave, k, m);
+                        *n -= m;
+                    }
+                    gave.retain(|_, n| *n > 0);
+                    if !gave.is_empty() {
+                        for (k, n) in &gave {
+                            bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, k, *n);
+                        }
+                        brought.push((o, gave));
+                    }
+                }
+                if !brought.is_empty() {
+                    let names: Vec<String> = brought.iter().map(|(o, g)| format!("{} {}", world.char_name(o), content.bag_text(g))).collect();
+                    let mut actors: Vec<&str> = vec![cid];
+                    actors.extend(brought.iter().map(|(o, _)| o.as_str()));
+                    log.push(world.tick, "table", Some(&c.place), &actors, format!("For {}'s {recipe} their people bring to the table: {}.", c.name, names.join("; ")));
+                }
             }
             if r.creature.is_some() {
                 let room = world.minion_room(&c.faction, content);
@@ -6930,7 +7029,15 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
             }
             if !consume_from(world, cid, &need, true) {
-                let missing = bag_missing(&usable_bag(world, &c), &need);
+                let missing = bag_missing(&rite_bag(world, &c, &r), &need);
+                if r.rite.is_some() {
+                    let table = if shared_table(&r) { " even with what your people here carry" } else { "" };
+                    let ways: String = missing.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| {
+                        let w = rite_ways(world, content, &c, &r, k, *n);
+                        if w.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(k), w.join(", ")) }
+                    }).collect();
+                    return Err(format!("missing {}{table}{ways}", content.bag_text(&missing)));
+                }
                 return Err(missing_text(world, content, &c, &missing));
             }
             let mut pending = Bag::new();
@@ -16195,6 +16302,8 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         if (marked_down(c, &r.skill) && !meets_need) || craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
             continue;
         }
+        let table;
+        let usable = if shared_table(r) { table = rite_bag(world, c, r); &table } else { &usable };
         let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(5);
         // The yard's drills share a line, those short of arrows or stones too: a drill missing its
         // inputs once left no line at all, and Old Dirty Bastard slept instead (Day 2612).
@@ -16214,9 +16323,8 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                 // each told "bake_bread (all at hand here)", and failed each time (session 1698).
                 let mut first: Option<(String, u32)> = None;
                 let lack: Vec<String> = r.inputs.iter().filter(|(k, v)| usable.get(*k).copied().unwrap_or(0) < **v).map(|(k, v)| {
-                    let mut src = crate::view::missing_sources(world, content, c, k);
-                    crate::view::rank_sources(c, &mut src);
                     let short = v - usable.get(k).copied().unwrap_or(0);
+                    let src = rite_ways(world, content, c, r, k, short);
                     if first.is_none() {
                         first = src.first().filter(|s| s.ends_with("all at hand here)")).and_then(|s| s.strip_prefix("craft ")?.split(' ').next())
                             .and_then(|m| content.recipes.get(m).map(|mr| (m.to_string(), short.div_ceil(mr.outputs.get(k).copied().unwrap_or(1).max(1)))));
@@ -26177,6 +26285,34 @@ mod tests {
         complete(&mut w, &c, &hurt, &mut log);
         assert!(w.characters[&hurt].place == to && w.characters[&hurt].health > 40.0);
         assert_eq!((w.characters["edda"].coins, w.factions[&theirs].treasury), (RESCUE_PAY, 100 - RESCUE_PAY));
+    }
+
+    // Rule: a shared table (the litter drill) takes what its holder lacks from their people awake here, not
+    // from a sleeper nor another people, and is held once: the Pact bid among its own for its bread and salve
+    // some 300 times a session, 4 in 5 turned down (sessions 1976-1978).
+    #[test]
+    fn a_shared_table_draws_on_ones_people_here() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let fid = w.characters["edda"].faction.clone();
+        let theirs = w.factions.keys().find(|f| **f != fid).unwrap().clone();
+        w.factions.get_mut(&fid).unwrap().home = "nowhere".into();
+        w.places.get_mut(&place).unwrap().buildings.push(Building { id: 996, kind: "infirmary".into(), level: 1, ..Default::default() });
+        let mut others = w.characters.keys().filter(|k| *k != "edda").cloned();
+        let (kin, sleeper, stranger) = (others.next().unwrap(), others.next().unwrap(), others.next().unwrap());
+        for (id, f, asleep, bread) in [("edda", &fid, false, 1), (kin.as_str(), &fid, false, 4), (sleeper.as_str(), &fid, true, 9), (stranger.as_str(), &theirs, false, 9)] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity, x.fettered, x.faction, x.alive) = (place.clone(), asleep, None, None, f.clone(), true);
+            x.inventory = Bag::from([("bread".into(), bread)]);
+        }
+        let e = w.characters.get_mut("edda").unwrap();
+        e.skills.insert("blades".into(), 1000.0);
+        e.inventory.extend([("litter".into(), 1), ("water".into(), 6), ("salve".into(), 1)]);
+        assert!(begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_litter_bearers".into(), times: 1 }, "", &mut log).is_err(), "5 bread awake of the people is short of 6");
+        w.characters.get_mut(&kin).unwrap().inventory.insert("bread".into(), 8);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_litter_bearers".into(), times: 3 }, "", &mut log).unwrap();
+        assert_eq!([&kin, &sleeper, &stranger].map(|o| w.characters[o].inventory.get("bread").copied().unwrap_or(0)), [3, 9, 9]);
     }
 
     // Bug: Brother Malachias set off 7 times for "Viihdyttäjä Aki" to escort him (session 510).

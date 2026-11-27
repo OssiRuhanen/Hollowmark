@@ -897,8 +897,17 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 }
                 // Adanneon tried hallow_salt 7 times in session 1674 lacking herbs, this line naming only the
                 // infirmary; the failure named the herbs and the moor they grow on each time, the day never.
-                let lack = bag_missing(&usable, &r.inputs);
-                if let Some(first) = lack.keys().find(|k| *k != crate::state::COINS) {
+                let lack = bag_missing(&actions::rite_bag(world, c, r), &r.inputs);
+                if r.rite.is_some() && !lack.is_empty() {
+                    // A rite's goods short even of the store (and at a shared table one's people's packs here) are
+                    // named where they are had abroad and by store order, not of one's own kin (sessions 1976-1978).
+                    let with = if world.factions.get(&c.faction).is_none_or(|f| f.home != c.place) { "" } else if actions::shared_table(r) { " even with your store and your people's packs here" } else { " even with your store here" };
+                    let ways: String = lack.iter().filter(|(k, _)| *k != crate::state::COINS).map(|(k, n)| {
+                        let w = actions::rite_ways(world, content, c, r, k, *n);
+                        if w.is_empty() { String::new() } else { format!("; {}: {}", content.item_name(k), w.join(", ")) }
+                    }).collect();
+                    let _ = write!(line, "; you lack {}{with}{ways}", content.bag_text(&lack));
+                } else if let Some(first) = lack.keys().find(|k| *k != crate::state::COINS) {
                     let away = world.factions.get(&c.faction).is_none_or(|f| f.home != c.place);
                     // Jack, Bob and Beard took from the store a codex, beeswax and leather this line said they
                     // lacked, guessing it among "150 other kinds" (4 of 51 failures, session 1844).
