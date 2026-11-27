@@ -5087,6 +5087,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if let Some(k) = keeper {
         let theirs = |s: u64| world.places[&c.place].sites.iter().any(|x| x.id == s && x.faction.as_deref() == Some(k.as_str()));
         out.retain(|x| x.template["verb"].as_str().is_some_and(labour_verb) && (x.template["verb"] != "work" || x.template["site"].as_u64().is_some_and(theirs)));
+        // Roadman George, held with 3,139 coins for a bail of 1,268, sent "craft pay_bail" 3 times
+        // (session 1992): the free option listed only others, so none could buy themselves out.
+        if c.gaoled > world.tick && c.coins >= c.bail {
+            out.push(Choice {
+                label: format!("pay your own bail, {} coins to {}, and walk free (you have {})", c.bail, world.people_name(&k), c.coins),
+                template: json!({"verb":"free","who":cid,"bail":true}),
+                args: "",
+            });
+        }
     }
     out
 }
@@ -6706,7 +6715,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let a = action.clone();
     let orderer = match &a { Action::Deliver { order } => world.orders.iter().find(|o| o.id == *order).map(|o| o.by.clone()), _ => None };
     let c = &world.characters[cid];
-    if c.gaoled > world.tick && !serde_json::to_value(&a).ok().and_then(|v| v["verb"].as_str().map(labour_verb)).unwrap_or(false) {
+    if c.gaoled > world.tick && !matches!(&a, Action::Free { who, .. } if who == cid) && !serde_json::to_value(&a).ok().and_then(|v| v["verb"].as_str().map(labour_verb)).unwrap_or(false) {
         let by = keepers(world, content, c).map_or("its keepers".into(), |k| world.people_name(&k));
         return Err(format!("you are held in gaol until {}: you may only work here for {by} (gather, craft, work on their sites), talk or wait; each hour worked takes {LABOUR} off your time", clock(c.gaoled)));
     }

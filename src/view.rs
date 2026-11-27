@@ -1134,7 +1134,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     if c.gaoled > world.tick {
         let name = actions::gaol_at(world, content, &c.place).map_or("gaol".to_string(), |(_, d)| d.name.clone());
         let by = actions::keepers(world, content, c).map_or("its keepers".to_string(), |k| world.people_name(&k));
-        let _ = writeln!(s, "HELD IN THE {} at {} by {by} until {} (bail {}): each hour you work for them here (gather, craft, their sites) takes {} off your time, and what you make is theirs; or wait and talk. Anyone here may pay your bail, a friend with lockpicks break you out, or hand you a file loaf (a baker's) to file the bars; your people have heard.", name.to_uppercase(), world.place_name(&c.place), clock(c.gaoled), c.bail, actions::LABOUR);
+        let _ = writeln!(s, "HELD IN THE {} at {} by {by} until {} (bail {}): each hour you work for them here (gather, craft, their sites) takes {} off your time, and what you make is theirs; or wait and talk. You or anyone here may pay your bail, a friend with lockpicks break you out, or hand you a file loaf (a baker's) to file the bars; your people have heard.", name.to_uppercase(), world.place_name(&c.place), clock(c.gaoled), c.bail, actions::LABOUR);
     }
     // Others saw "(caught stealing)" beside a thief for a week, and the thief never knew it, nor why
     // the store's options were gone when their people barred them.
