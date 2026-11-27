@@ -80,6 +80,10 @@
     { "item": "warden_eye", "kinds": ["barrow"], "tale": "the old kings set a warden's eye of polished jet in one of their barrows to watch every road of the valley, and the quake of Day 4327 cracked its niche open", "min_skill": 14 },
     { "item": "last_codex", "kinds": ["ruin", "ruins"], "tale": "the last librarian of the fallen towers walled up the book that taught every searcher their craft, and the quake of Day 4327 brought the wall down", "min_skill": 14 },
     { "item": "tongueless_bell", "kinds": ["altar", "abbey"], "tale": "a hermit who never spoke rang a bell with no clapper over the valley's dead, and whoever carries it now leads the faith they keep, as if the Silent One spoke through them", "min_skill": 12 },
-    { "item": "moneyers_die", "kinds": ["mint"], "tale": "the king's moneyers struck the valley's true coin with one die, and on the night they were hanged for clipping they threw it into the melting cellar, where the ash settled after the night-quake has bared it", "min_skill": 12 }
+    { "item": "moneyers_die", "kinds": ["mint"], "tale": "the king's moneyers struck the valley's true coin with one die, and on the night they were hanged for clipping they threw it into the melting cellar, where the ash settled after the night-quake has bared it", "min_skill": 12 },
+    { "item": "treasurers_coffer", "kinds": ["archive"], "tale": "the last treasurer sank an iron coffer under the archive's floor, so made that a thief who breaks into a store where it stands finds only the cheapest goods, and took its secret to the gallows", "min_skill": 35 },
+    { "item": "marshals_spear", "kinds": ["battlefield"], "tale": "the last marshal of the valley's kings fell holding the field with his spear, and the crows' field closed over him and it", "min_skill": 40 },
+    { "item": "diver_stone", "kinds": ["reef"], "tale": "the first pearl-diver tied a holed stone to her ankle that took her down twice as deep and brought her up twice as full, and her line parted over the shoals", "min_skill": 30 },
+    { "item": "hive_crown", "kinds": ["grove"], "tale": "a hermit who kept wild bees in the old oaks wore a crown of comb and wax, and his bees and his herbs throve twice over; it hangs in a hollow tree no one has climbed", "min_skill": 30 }
   ]
 }
