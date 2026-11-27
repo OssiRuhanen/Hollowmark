@@ -741,6 +741,12 @@ pub struct RiteDef {
     /// 20 sessions without one band, while 1,166 nightshade lay in the peoples' stores.
     #[serde(default)]
     pub bane: u64,
+    /// A drill that leaves its mark (trial, session 1980): all who eat at it are drilled bearers
+    /// this many days, lifting 2 wounded a litter and falling on a wounded field's guards together,
+    /// and get no boons or goodwill from it again until then. The Pact fed 15 litter drills a
+    /// session to folk at full health and never carried one of the wounded.
+    #[serde(default)]
+    pub drill: u64,
 }
 
 impl RiteDef {
@@ -821,6 +827,9 @@ impl RiteDef {
         }
         if self.brief {
             parts.push("your people here awake learn all you last saw of every place: how much stone, ore, wood or game is left there, what lies on the ground and what the stalls sell, so none of them hauls to a bare quarry on rumour".to_string());
+        }
+        if self.drill > 0 {
+            parts.push(format!("the awake who eat at it are drilled bearers {} days (2 wounded a litter, a field's guards fought together), and get nothing more from it till then", self.drill));
         }
         parts.join("; ")
     }

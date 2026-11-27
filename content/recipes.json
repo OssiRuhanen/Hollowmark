@@ -318,7 +318,7 @@
   "plant_coupe": {"inputs": {"wood": 3, "water": 2}, "outputs": {"wood": 15}, "hours": 3, "skill": "woodcutting", "station": "coppice", "min_skill": 5, "sows": true},
   "drill_blades": {"inputs": {}, "outputs": {}, "hours": 2, "skill": "blades", "station": "training_yard"},
   "drill_footwork": {"inputs": {"edge_wax": 2},"outputs": {}, "rite": {"guard": 3, "hours": 24}, "hours": 2, "skill": "blades", "station": "training_yard", "min_skill": 75},
-  "drill_litter_bearers": {"inputs": {"bread": 6, "water": 6, "salve": 1}, "outputs": {}, "rite": {"with": "litter", "mend": 15}, "hours": 3, "skill": "blades", "station": "infirmary", "min_skill": 20, "feast": true, "boons": {"mend": 24, "vigour": 12}},
+  "drill_litter_bearers": {"inputs": {"bread": 6, "water": 6, "salve": 1}, "outputs": {}, "rite": {"with": "litter", "mend": 15, "drill": 7}, "hours": 3, "skill": "blades", "station": "infirmary", "min_skill": 20, "feast": true, "boons": {"mend": 24, "vigour": 12}},
   "drill_axes": {"inputs": {}, "outputs": {}, "hours": 2, "skill": "axes", "station": "training_yard"},
   "drill_spears": {"inputs": {}, "outputs": {}, "hours": 2, "skill": "spears", "station": "training_yard"},
   "drill_archery": {"inputs": {"arrows": 1}, "outputs": {}, "hours": 2, "skill": "archery", "station": "training_yard"},

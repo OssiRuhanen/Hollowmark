@@ -161,6 +161,35 @@ fn litters(c: &Character, content: &Content) -> u32 {
     c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.bears > 0.0)).map(|(_, n)| *n).sum()
 }
 
+/// The wounded one lifts at once: one a litter, two for a drilled bearer.
+fn lifts(world: &World, c: &Character, content: &Content) -> u32 {
+    litters(c, content) * if c.drilled > world.tick { 2 } else { 1 }
+}
+
+/// Where the nearest of the far skirmish's wounded lie, for a drilled bearer.
+pub fn wounded_near(world: &World, content: &Content, c: &Character) -> String {
+    let near = world.fallen.iter().filter(|f| f.left > 0)
+        .filter_map(|f| world.route(&c.place, &f.place, &c.id).map(|(h, _)| (h, f)))
+        .min_by_key(|(h, _)| *h);
+    let Some((h, f)) = near else { return "no wounded lie in the valley now: the next a far fight leaves are yours to carry".into() };
+    let called = content.loot.fallen.iter().find(|d| d.id == f.kind).map_or("the wounded", |d| d.called.as_str());
+    let far = if h == 0 { "here".to_string() } else { format!("{h}h from you") };
+    let foes = match holding(world, f) {
+        0 => String::new(),
+        n => format!(", {n} foes holding the field"),
+    };
+    let take = if litters(c, content) > 0 { "carry your litters there" } else { "take litters there (none in your pack)" };
+    format!("{} of {called} lie at {} ({far}) until {}{foes}: {take}", f.left, world.place_name(&f.place), clock(f.until))
+}
+
+/// A drilled bearer's own line: till when, and where the wounded lie.
+pub fn drilled_line(world: &World, content: &Content, c: &Character) -> String {
+    if c.drilled <= world.tick {
+        return String::new();
+    }
+    format!("Drilled bearer till {}: each litter you carry lifts 2 of the wounded, and drilled folk at a wounded field fall on its guards together; {}.\n", clock(c.drilled), wounded_near(world, content, c))
+}
+
 /// The nearest infirmary standing and the hours there.
 fn infirmary(world: &World, content: &Content, c: &Character) -> String {
     world.places.keys().filter(|p| world.station_level(p, "infirmary", content) > 0)
@@ -675,11 +704,15 @@ fn rescue(world: &mut World, content: &Content, fi: usize, log: &mut Log) {
     let tick = world.tick;
     let Some(d) = content.loot.fallen.iter().find(|d| d.id == world.fallen[fi].kind) else { return };
     let place = world.fallen[fi].place.clone();
+    if world.fallen[fi].left > 0 && holding(world, &world.fallen[fi]) > 0 {
+        drilled_charge(world, content, fi, log);
+    }
     let here: Vec<String> = world.characters.values().filter(|c| awake_here(c, &place) && !crate::wyrm::is(c)).map(|c| c.id.clone()).collect();
     let here = if holding(world, &world.fallen[fi]) > 0 { vec![] } else { here };
     for cid in here {
+        let can = lifts(world, &world.characters[&cid], content);
         let f = &mut world.fallen[fi];
-        let n = litters(&world.characters[&cid], content).saturating_sub(f.borne.get(&cid).copied().unwrap_or(0)).min(f.left);
+        let n = can.saturating_sub(f.borne.get(&cid).copied().unwrap_or(0)).min(f.left);
         if n == 0 {
             continue;
         }
@@ -709,6 +742,36 @@ fn rescue(world: &mut World, content: &Content, fi: usize, log: &mut Log) {
         bag_add(&mut c.inventory, &d.gives, n);
         let text = format!("{} bears {n} of {} into the infirmary at {at}; tended, they pay {pay} coins and give {n} {}.", c.name, d.called, content.item_name(&d.gives));
         log.push_data(tick, "rescue", Some(&c.place.clone()), &[&cid], text, serde_json::json!({"coins": pay}));
+    }
+}
+
+/// Drilled bearers standing at a held field fall on all its guards together, with their people
+/// there, when the band's odds are even or better: the Pact drilled the withdrawal for 20 sessions
+/// and never once went to the field (session 1980).
+fn drilled_charge(world: &mut World, content: &Content, fi: usize, log: &mut Log) {
+    let (place, held, tick) = (world.fallen[fi].place.clone(), world.fallen[fi].held, world.tick);
+    let mut peoples: Vec<String> = world.characters.values().filter(|c| awake_here(c, &place) && c.drilled > tick && actions::able(world, c)).map(|c| c.faction.clone()).collect();
+    peoples.sort();
+    peoples.dedup();
+    for fid in peoples {
+        let guards: Vec<Creature> = world.creatures.iter().filter(|m| m.guards == held && m.place == place).cloned().collect();
+        if guards.is_empty() {
+            return;
+        }
+        let ids = crate::creatures::band(world, &fid, &place);
+        let mut fighters: Vec<crate::combat::Fighter> = ids.iter().map(|b| crate::combat::person(&world.characters[b], content, 0, "steady", "rob")).collect();
+        fighters.extend(guards.iter().map(|m| crate::combat::creature(world, content, m, 1)));
+        if crate::combat::chance(&fighters) < actions::BAND_ODDS {
+            continue;
+        }
+        crate::combat::hold_seats(world, &mut fighters);
+        crate::mood::steel(world, content, &mut fighters);
+        let mut fight = crate::combat::Fight::new(fighters);
+        fight.run(&mut rand::thread_rng());
+        let names = ids.iter().map(|b| world.char_name(b)).collect::<Vec<_>>().join(", ");
+        let foe = content.wild.get(&guards[0].kind).map_or("foes".to_string(), |w| crate::combat::many(&w.name));
+        let opening = format!("Drilled bearers of {}, {names}, fall together on the {} {foe} holding the wounded at {}", world.people_name(&fid), guards.len(), world.place_name(&place));
+        crate::combat::settle(world, content, &fight, &place, &opening, log);
     }
 }
 

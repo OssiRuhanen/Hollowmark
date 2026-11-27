@@ -4456,6 +4456,11 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
         let names = |b: &Bag| b.keys().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
         return Some(format!("you made {} from {} by {q} within the last 12 hours, and {rid} would only turn it back at a loss: sell, stall or use it", names(&r.inputs), names(&r.outputs)));
     }
+    // A drill is done once: Archeon, Ted and Mikey laid the litter drill five times in a day for the
+    // same drilled folk at Bloodbriar (session 1980) while the far lord's wounded died unborne.
+    if r.rite.as_ref().is_some_and(|x| x.drill > 0) && c.drilled > world.tick && present(world, &c.id).iter().all(|o| o.asleep || o.drilled > world.tick) {
+        return Some(format!("you are a drilled bearer till {}, and so is everyone awake here: the drill is done and gives nothing more; {}", clock(c.drilled), crate::loot::wounded_near(world, content, c)));
+    }
     if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| !rite_tool_at_hand(world, c, k)) {
         // Father Cain rang the dusk bell 5 times in session 1365, no sanctus bell in the valley, told only to carry one.
         return Some(format!("{rid} is played on a {} carried in your pack (not spent){}", content.item_name(k), if notes { where_to_get(world, content, c, k, true) } else { String::new() }));
@@ -15942,7 +15947,24 @@ fn complete_work(world: &mut World, content: &Content, cid: &str, act: Activity,
                     rite_done(world, content, cid, rite, log);
                 }
                 if done > 0 {
+                    // A drill leaves its mark on all who eat at it, host too, and pays them nothing again
+                    // till it wears off: the Pact laid 15 litter drills a session for folk at full health.
+                    let drill = content.recipes[recipe].rite.as_ref().map_or(0, |x| x.drill);
+                    let (mut drilled, mut spent) = (vec![], vec![]);
                     let guests: Vec<String> = present(world, cid).iter().map(|o| o.id.clone()).collect();
+                    for g in std::iter::once(&cid.to_string()).chain(&guests).filter(|_| drill > 0) {
+                        let o = world.characters.get_mut(g).unwrap();
+                        if o.asleep {
+                            continue;
+                        }
+                        if o.drilled > tick {
+                            spent.push(g.clone());
+                        } else {
+                            o.drilled = tick + drill * 24;
+                            drilled.push(o.name.clone());
+                        }
+                    }
+                    let guests: Vec<String> = guests.into_iter().filter(|g| !spent.contains(g)).collect();
                     for g in &guests {
                         let o = world.characters.get_mut(g).unwrap();
                         (o.hunger, o.thirst) = (0.0, 0.0);
@@ -15965,6 +15987,13 @@ fn complete_work(world: &mut World, content: &Content, cid: &str, act: Activity,
                     let mut who = if names.is_empty() { "no one comes to eat it".into() } else { format!("{} eat and drink their fill and think better of {name}", names.join(", ")) };
                     if took > 0 {
                         who += &format!(", paying {took} coins at the door");
+                    }
+                    if !drilled.is_empty() {
+                        who += &format!("; {} are drilled bearers till {}", drilled.join(", "), clock(tick + drill * 24));
+                    }
+                    if !spent.is_empty() {
+                        let till = spent.iter().map(|g| world.characters[g].drilled).min().unwrap_or(tick);
+                        who += &format!("; {} already drilled till {}: the drill is done, it gives them nothing more, and their litters are wanted where the wounded lie", spent.iter().map(|g| world.char_name(g)).collect::<Vec<_>>().join(", "), clock(till));
                     }
                     // A carouse: the guests brawl in good fun, grow closer, and sleep off the drink
                     // while a sober host does as they please. The Brotherhood asked for it in session 237.
@@ -26313,6 +26342,16 @@ mod tests {
         w.characters.get_mut(&kin).unwrap().inventory.insert("bread".into(), 8);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_litter_bearers".into(), times: 3 }, "", &mut log).unwrap();
         assert_eq!([&kin, &sleeper, &stranger].map(|o| w.characters[o].inventory.get("bread").copied().unwrap_or(0)), [3, 9, 9]);
+        // Rule (trial, session 1980): a drill marks all who eat at it, pays the drilled nothing again, and
+        // is not laid while all awake there are drilled: the Pact fed it five times a day to the same folk.
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!(w.characters["edda"].drilled > w.tick && w.characters[&kin].drilled > w.tick && w.characters[&sleeper].drilled == 0);
+        w.characters.get_mut(&kin).unwrap().boons.clear();
+        w.characters.get_mut(&stranger).unwrap().asleep = true;
+        let e = w.characters.get_mut("edda").unwrap();
+        e.inventory.extend([("bread".into(), 6), ("water".into(), 6), ("salve".into(), 1)]);
+        assert!(begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_litter_bearers".into(), times: 1 }, "", &mut log).is_err_and(|e| e.contains("drill is done")));
     }
 
     // Bug: Brother Malachias set off 7 times for "Viihdyttäjä Aki" to escort him (session 510).

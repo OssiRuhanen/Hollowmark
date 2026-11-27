@@ -1096,6 +1096,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         if !c.boons.is_empty() {
             let _ = writeln!(s, "Well fed: {}.", crate::content::boons_text(&c.boons));
         }
+        s.push_str(&crate::loot::drilled_line(world, content, c));
         // Sherlock, hunger 92 with raw meat in hand, tried to craft "eat_raw_meat" (session 480).
         let raw = |k: &String| content.items.get(k).is_some_and(|d| d.kind == "raw_food");
         if c.hunger >= 50.0 && c.inventory.iter().any(|(k, n)| *n > 0 && raw(k)) && !c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.kind == "food")) {
