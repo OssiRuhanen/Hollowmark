@@ -110,6 +110,15 @@ pub fn pays(world: &World, content: &Content, place: &str, item: &str) -> u32 {
     if p <= m.purse { p } else if m.purse * 2 >= p { m.purse } else { 0 }
 }
 
+/// What a market pays one of `fid` for one more of an item: its own people's market pays its folk
+/// half, as its coin is their people's (rounded up, 1 at least); a foreign market pays in full. Library
+/// and Pact folk made some 700 sales to their own markets in 66 sessions (sessions 1945-2010) while
+/// the Library's treasury stood at 0-265 and left up to 368 building-dawns unkept a session.
+pub fn folk_pays(world: &World, content: &Content, place: &str, item: &str, fid: &str) -> u32 {
+    let p = pays(world, content, place, item);
+    if p > 0 && world.factions.get(fid).is_some_and(|f| f.home == place) { p.div_ceil(2) } else { p }
+}
+
 /// What a market asks for one of an item it holds.
 pub fn asks(world: &World, content: &Content, place: &str, item: &str) -> u32 {
     let Some(m) = world.markets.get(place) else { return 0 };
@@ -141,7 +150,7 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     }
     let own = actions::own_goods(world, c);
     let kept = actions::kept_back(world, content, c, &own);
-    let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k) + actions::worn_kept(content, c, k) as u32 && !actions::last_ride(content, c, k) && !kept.contains(*k)).map(|(k, _)| k).filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
+    let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k) + actions::worn_kept(content, c, k) as u32 && !actions::last_ride(content, c, k) && !kept.contains(*k)).map(|(k, _)| k).filter_map(|k| Some((folk_pays(world, content, &c.place, k, &c.faction), k.clone()))).filter(|(p, _)| *p > 0).collect();
     pays_v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
     let mut pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
     // What it holds its fill of is named too: told only what it paid for, Jaquki offered Bloodbriar
@@ -170,12 +179,14 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     // "its purse 0c; pays for yours: nothing you have", and 22 named what the market itself sold.
     // "when no one here will deal" names the market as the fallback, not the first resort: folk_first
     // won as a variant, deeds 48.4% vs 45.4%, failed 9.2% vs 9.8%, 3,025 decisions (session 1562).
+    // At home it says why the prices are half: a foreign market pays in full.
+    let half = if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) { "; your people's own market pays its folk half (its coin is your people's), a foreign market pays in full" } else { "" };
     match (pays_t.is_empty(), sells_t.is_empty()) {
         (true, true) => None,
         (true, false) => Some((format!("buy at the market here (it sells you: {}; it buys nothing you have now)", sells_t.join(", ")), false)),
         // "each sold lowers its price" went with lean_site_glosses (session 1986).
-        (false, true) => Some((format!("sell at the market here (it pays you: {}; its purse {}c)", pays_t.join(", "), m.purse), true)),
-        (false, false) => Some((format!("trade at the market here, when no one here will deal (it pays you: {}; its purse {}c; it sells you: {})", pays_t.join(", "), m.purse, sells_t.join(", ")), true)),
+        (false, true) => Some((format!("sell at the market here (it pays you: {}; its purse {}c{half})", pays_t.join(", "), m.purse), true)),
+        (false, false) => Some((format!("trade at the market here, when no one here will deal (it pays you: {}; its purse {}c{half}; it sells you: {})", pays_t.join(", "), m.purse, sells_t.join(", ")), true)),
     }
 }
 
@@ -188,7 +199,7 @@ fn made_into(world: &World, content: &Content, c: &Character, item: &str) -> Str
         .filter(|(_, r)| actions::skill_level(c, &r.skill) >= r.min_skill)
         .filter(|(_, r)| (r.species.is_empty() || r.species.contains(&c.species)) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
         .flat_map(|(id, r)| r.outputs.keys().filter(|o| o.as_str() != item).map(move |o| (id, o)))
-        .map(|(id, o)| (pays(world, content, &c.place, o), id, o))
+        .map(|(id, o)| (folk_pays(world, content, &c.place, o, &c.faction), id, o))
         .filter(|(p, _, _)| *p > 0)
         .max_by_key(|(p, _, _)| *p);
     best.map_or(String::new(), |(p, id, o)| format!(", or make it into {} ({id}) and sell that here at {p}c", content.item_name(o)))
@@ -243,7 +254,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     for (k, n) in &sell {
         let warm = actions::hot(world, cid, k);
         for i in 0..*n {
-            let p = pays(world, content, &here, k);
+            let p = folk_pays(world, content, &here, k, &c.faction);
             if p == 0 {
                 break;
             }
@@ -335,7 +346,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
                 // gold 5 (sessions 1580-1599): the nearest market that would pay for it is named.
                 let hours = world.distances(&here, cid);
                 let other = world.markets.keys().filter(|p| **p != here && open_to(world, &c.faction, p))
-                    .filter_map(|p| Some((*hours.get(p)?, p, pays(world, content, p, k)))).filter(|(_, _, pay)| *pay > 0).min()
+                    .filter_map(|p| Some((*hours.get(p)?, p, folk_pays(world, content, p, k, &c.faction)))).filter(|(_, _, pay)| *pay > 0).min()
                     .map_or(String::new(), |(h, p, pay)| format!("; the market at {} ({h}h away) pays {pay}c for it", world.place_name(p)));
                 // A relic is "worth too little, or one of a kind" to no one: four sales of a tourney
                 // chaplet (renown 40) failed so in session 1880, Mikey's twice, none told it was a relic.
@@ -353,7 +364,9 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     actions::char_give(me, &bought);
     let what = [(!sold.is_empty()).then(|| format!("sells {} for {got} coins", content.bag_text(&sold))), banked_text, (!bought.is_empty()).then(|| format!("buys {} for {paid}", content.bag_text(&bought)))].into_iter().flatten().collect::<Vec<_>>().join(" and ");
     let tax = if tax > 0 { format!(" ({tax} to the treasury here)") } else { String::new() };
-    log.push(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}.{fenced}{left}", c.name));
+    let own_home = world.factions.get(&c.faction).is_some_and(|f| f.home == here);
+    let half = if own_home && got > 0 { " (its own people's market pays its folk half)" } else { "" };
+    log.push_data(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}{half}.{fenced}{left}", c.name), serde_json::json!({"sold": got, "own": own_home}));
     // Trade warms two peoples to each other.
     if let Some(owner) = world.factions.iter().find(|(_, f)| f.home == here).map(|(k, _)| k.clone()) {
         world.warm(&c.faction, &owner);

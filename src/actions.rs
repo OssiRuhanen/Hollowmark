@@ -20421,7 +20421,8 @@ mod tests {
             (edda.coins, edda.activity) = (0, None);
             edda.inventory.insert("sword".into(), 2);
             w.markets.get_mut(&home).unwrap().stock.clear();
-            let p = crate::economy::pays(w, &c, &home, "sword");
+            let fid = w.characters["edda"].faction.clone();
+            let p = crate::economy::folk_pays(w, &c, &home, "sword", &fid);
             begin(w, &c, "edda", Action::Market { sell: Bag::from([("sword".into(), 1)]), buy: Bag::new() }, "", log).unwrap();
             (p, w.characters["edda"].coins)
         };
@@ -20461,13 +20462,17 @@ mod tests {
         assert!(crate::economy::pays(&w, &c, &home, "bread") < before);
         assert!(crate::economy::asks(&w, &c, &home, "bread") > crate::economy::pays(&w, &c, &home, "bread"));
         // Sessions 1374-1383: some 30 sales refused for a purse a little short; it pays what it holds,
-        // down to half the price.
+        // down to half the price. Trial (Nov 28 2026): one's own people's market pays its folk half
+        // of that, and keeps the rest.
         let sword = crate::economy::pays(&w, &c, &home, "sword");
         w.markets.get_mut(&home).unwrap().purse = sword - 1;
+        let fid = w.characters["edda"].faction.clone();
+        let half = crate::economy::folk_pays(&w, &c, &home, "sword", &fid);
+        assert_eq!(half, (sword - 1).div_ceil(2), "its own market pays its folk half");
         w.characters.get_mut("edda").unwrap().inventory.insert("sword".into(), 2);
         let coins = w.characters["edda"].coins;
         begin(&mut w, &c, "edda", Action::Market { sell: Bag::from([("sword".into(), 1)]), buy: Bag::new() }, "", &mut log).unwrap();
-        assert_eq!((w.characters["edda"].coins, w.markets[&home].purse), (coins + sword - 1, 0));
+        assert_eq!((w.characters["edda"].coins, w.markets[&home].purse), (coins + half, sword - 1 - half));
         // Bug (session 1392): Jack, with no coin, sold for 24 and bought for 24 in one deed, the levy took 2
         // after, and his purse wrapped to 4294967294; what one buys leaves room for the levy.
         w.markets.get_mut(&home).unwrap().purse = 1000;
