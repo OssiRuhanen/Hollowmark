@@ -3760,6 +3760,18 @@ pub fn own_kind<'a>(content: &'a Content, species: &String, bid: &str) -> Option
         .map(|(id, _)| id.as_str())
 }
 
+/// Who of people `fid` may lay a kind-bound `b` when not all its folk may: the Pact's night
+/// named a deathforge for its forge aim, and Archeon and Nick, both living, planned it 2-3 nights
+/// running and were refused, never told their undead Ted could lay it (session 2008).
+pub fn kind_layers(world: &World, b: &crate::content::BuildingDef, fid: &str) -> String {
+    let folk = || world.characters.values().filter(|o| o.alive && o.faction == fid);
+    if b.species.is_empty() || folk().all(|o| b.species.contains(&o.species)) {
+        return String::new();
+    }
+    let by: Vec<String> = folk().filter(|o| b.species.contains(&o.species)).take(3).map(|o| format!("{} [{}] at {}", o.name, o.id, world.place_name(&o.place))).collect();
+    format!(" (only {} of yours may lay it: {}; then all may help)", b.species.join(", "), by.join(", "))
+}
+
 /// What bounds a people's minions: the buildings that house them, those `c`'s kind and people can raise named.
 pub fn why_no_room(world: &World, content: &Content, fid: &str, species: Option<&str>) -> String {
     let cap = world.minion_capacity(fid, content);
@@ -3817,7 +3829,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
             .filter(|(c, _, _)| units(c) < units(&next_cost)).collect();
         cheap.sort_by_key(|(c, l, d)| (*l > 0, units(c), d.name.clone()));
         let cheap: Vec<String> = cheap.into_iter().take(3)
-            .map(|(c, l, d)| if l == 0 { format!("a {} for {}", d.name, content.bag_text(&c)) } else { format!("the {} to level {} for {}", d.name, l + 1, content.bag_text(&c)) }).collect();
+            .map(|(c, l, d)| if l == 0 { format!("a {} for {}{}", d.name, content.bag_text(&c), kind_layers(world, d, fid)) } else { format!("the {} to level {} for {}", d.name, l + 1, content.bag_text(&c)) }).collect();
         let cheap = (!cheap.is_empty()).then(|| cheap.join("; or "));
         let mut opens: Vec<(u32, String)> = content.recipes.iter().filter(|(_, r)| r.path_rank > 0 && content.path_of(&r.skill) == Some(id.as_str()))
             .map(|(rid, r)| (r.path_rank, r.outputs.keys().next().filter(|k| !content.recipes.values().any(|o| o.path_rank == 0 && o.outputs.contains_key(*k))).map_or(rid.replace('_', " "), |k| content.item_name(k))))
@@ -3902,7 +3914,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
             score += 200 - i as i32;
         }
         let able = builders.iter().filter(|c| skill_level(c, "building") >= d.min_skill).count();
-        rows.push((score, json!({"kind": bid, "name": d.name, "up": hall.map(|b| b.level + 1), "cost": format!("{}{}", content.bag_text(&cost), World::off_note(d, &top)), "cover": cover, "at": at, "why": why, "score": score, "wish": wish.is_some(), "standing": standing, "min_skill": d.min_skill, "able": able, "crafts": crafts, "path": d.path, "note": d.note.chars().take(220).collect::<String>()})));
+        rows.push((score, json!({"kind": bid, "name": d.name, "up": hall.map(|b| b.level + 1), "cost": format!("{}{}", content.bag_text(&cost), World::off_note(d, &top)), "cover": cover, "at": at, "why": why, "score": score, "wish": wish.is_some(), "standing": standing, "min_skill": d.min_skill, "able": able, "crafts": crafts, "path": d.path, "note": format!("{}{}", d.note.chars().take(220).collect::<String>(), kind_layers(world, d, fid))})));
     }
     rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["name"].as_str().cmp(&b.1["name"].as_str())));
     let builders: Vec<serde_json::Value> = builders.iter().map(|c| json!({"id": c.id, "name": c.name, "level": skill_level(c, "building"), "at": world.place_name(&c.place)})).collect();
@@ -3985,7 +3997,7 @@ pub fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &s
     if !b.species.is_empty() && !b.species.contains(&c.species) {
         // Severine and Grist, both undead, traded planks for a human house four nights running (s131).
         let instead = own_kind(content, &c.species, bid).map(|o| format!("; your kind raises a {} instead", content.buildings[o].name)).unwrap_or_default();
-        return Some(format!("only the {} raise a {}{instead}", b.species.join(", "), b.name));
+        return Some(format!("only the {} raise a {}{instead}{}", b.species.join(", "), b.name, kind_layers(world, b, &c.faction)));
     }
     if !b.factions.is_empty() && !b.factions.contains(&c.faction) {
         return Some(format!("only the {} raise a {}", peoples(world, &b.factions), b.name));
