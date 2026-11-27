@@ -1859,6 +1859,14 @@ impl<'a> Sim<'a> {
                                         return None;
                                     }
                                 }
+                                // Nor the deed that undoes this one: Handyman Pete took the Pact's ore for Jaquki's
+                                // foundry and put it back by the queued deed next to it, then was refused the ore as
+                                // "stored within the last few hours" three times (session 1984); 20 such in 1980-1984.
+                                if let (Action::Withdraw { items: a } | Action::Deposit { items: a }, Action::Deposit { items: b } | Action::Withdraw { items: b }) = (&action, &next) {
+                                    if std::mem::discriminant(&action) != std::mem::discriminant(&next) && a.keys().any(|k| b.contains_key(k)) {
+                                        return None;
+                                    }
+                                }
                                 // Changing sides is one's own choice, never a next deed: Rufus Slyshread's
                                 // "then" meant a bird to Bob and named option 25, forswearing the Brotherhood
                                 // for the Crimson Pact (session 879).
