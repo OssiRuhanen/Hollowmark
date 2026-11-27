@@ -1386,9 +1386,19 @@
   {
     "id": "bare_keep",
     "born": 1999,
+    "ended": "even (session 2011): failed 8.7% vs plain 7.9%, idle 10.4% vs 12.7%, deeds 50.4% vs 47.7%, with others 36.2% vs 34.6%, day prompt 1% shorter, 3,074 decisions",
     "note": "A cut (session 1999, day median 17,883, past the 15,000 warning): every keeper of minions reads under YOU 'Your 3 hired or sworn minions take 7 bread (...) each dawn (...), from you or else your people's stores; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep', the how of upkeep, which the engine pays itself and the night's rules tell; what they eat and how long it lasts stay. no_goal_needs (the goal-recipe block) won at 6% shorter. Do keepers keep and feed their minions as well told only the cost?",
     "replace": [
       [", from you or else your people's stores; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep.", "."]
+    ]
+  },
+  {
+    "id": "bare_set_out",
+    "born": 2011,
+    "note": "A cut (session 2011, day median 14,518; 'set out now' the longest option at 457 chars a prompt): every steal-in and raid option, one per people in reach (three in Beard's), repeats 'with any wait for dusk' and 'your minions stay on guard at home', the same words in each, which the engine does by itself. bare_keep (the how of minion upkeep) ended even at 1% shorter. Do folk steal in and raid as often told only the road, the odds and the haul?",
+    "replace": [
+      [" with any wait for dusk", ""],
+      ["; your minions stay on guard at home)", ")"]
     ]
   },
   {

@@ -2350,6 +2350,12 @@ pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
 /// tells it beside a ware (the user, Nov 16 2026: folk sell gear good for them and do not see
 /// which pieces are better for them).
 pub fn betters(c: &Character, content: &Content, item: &str) -> bool {
+    // A tool of one's trades that works faster than the one carried: 7 damask rock-drills (mining
+    // x5) sat on three markets, forged and sold at ~1,000c, and no miner was ever told (session 2011).
+    if let Some(d) = content.items.get(item).filter(|d| d.kind == "tool" && d.work > 0.0) {
+        return !c.inventory.get(item).is_some_and(|n| *n > 0) && serves(d, c)
+            && d.skills.iter().any(|s| c.profession_skills.contains(s) && skill_level(c, s) >= d.handles && d.work > tool_mult(c, content, s) + 0.5);
+    }
     if c.inventory.get(item).is_some_and(|n| *n > 0) || !content.items.get(item).is_some_and(|d| d.power > 0 && matches!(d.kind.as_str(), "weapon" | "armor" | "shield" | "ward")) {
         return false;
     }
@@ -2374,21 +2380,26 @@ pub fn worn_kept(content: &Content, c: &Character, item: &str) -> bool {
 /// Of wares on offer, the two best pieces better than one's own, the strongest of each kind:
 /// every arm and coat on a market was better than the weak gear most folk carry (w1, Nov 16 2026).
 pub fn upgrades<'a>(c: &Character, content: &Content, wares: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
-    let mut best: BTreeMap<&str, (i32, &String)> = BTreeMap::new();
+    let mut best: BTreeMap<&str, (f32, &String)> = BTreeMap::new();
     for k in wares.filter(|k| betters(c, content, k)) {
         let d = &content.items[k.as_str()];
-        if best.get(d.kind.as_str()).is_none_or(|b| d.power > b.0) {
-            best.insert(d.kind.as_str(), (d.power, k));
+        let score = d.power as f32 + d.work;
+        if best.get(d.kind.as_str()).is_none_or(|b| score > b.0) {
+            best.insert(d.kind.as_str(), (score, k));
         }
     }
-    let mut v: Vec<(i32, &String)> = best.into_values().collect();
-    v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
+    let mut v: Vec<(f32, &String)> = best.into_values().collect();
+    v.sort_by(|a, b| b.0.total_cmp(&a.0));
     v.into_iter().take(2).map(|(_, k)| k.clone()).collect()
 }
 
 /// A ware's name as a buyer sees it: "(better than yours)" when it is one of their `ups`.
 pub fn ware_name(content: &Content, ups: &BTreeSet<String>, item: &str) -> String {
-    if ups.contains(item) { format!("{} (better than yours)", content.item_name(item)) } else { content.item_name(item) }
+    match content.items.get(item).filter(|d| ups.contains(item) && d.power == 0) {
+        Some(d) => format!("{} ({} x{:.1}, better than yours)", d.name, d.skills.join("/"), d.work),
+        None if ups.contains(item) => format!("{} (better than yours)", content.item_name(item)),
+        None => content.item_name(item),
+    }
 }
 
 /// Tools and gear wear out: a job may break the tool used for `skill`, a

@@ -4045,7 +4045,7 @@ fn named_for_sale(world: &World, content: &Content, c: &Character) -> String {
     }
     let mut lines: Vec<(f32, String)> = offers.into_iter().filter_map(|(o, k, pid, price, tick)| {
         let d = content.items.get(k)?;
-        let (gain, what) = if actions::betters(c, content, k) {
+        let (gain, what) = if d.power > 0 && actions::betters(c, content, k) {
             let mut t = c.clone();
             bag_add(&mut t.inventory, k, 1);
             let then = actions::gear(&t, content);
