@@ -1310,6 +1310,7 @@
     "id": "on_the_road",
     "born": 1967,
     "show": ["on_the_road"],
+    "ended": "even: failed 8.6% vs plain 8.8%, idle 12.5% vs 12.2%, deeds 42.2% vs 43.8%, with others 38.8% vs 38.1% (all within 2), +1% longer, 3,156 decisions (session 1978); its code taken out",
     "note": "A show (session 1967): Beard twice, Mara and Aki offered or talked to someone who had just left ('X is not here: last seen leaving Bloodbriar, travelling to Smugglers' Stair'), the HERE list naming only those present, so folk on the road from here vanish from the view. HERE adds one line: who has just set out from here and where to (5 at most, none masked or behind another people's hideout). craft_ids (six recipe ids named) ended even. Do folk fail less on the absent, and follow or meet them where they go?"
   },
   {
@@ -1337,5 +1338,11 @@
     "replace": [
       ["A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep, and a union, by which two peoples become one, the smaller folding into the larger with its folk, store, lands and home; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", "A treaty, offered in peace, binds both to its clauses till its days run or one breaks it, which all hear of."]
     ]
+  },
+  {
+    "id": "refused_by",
+    "born": 1978,
+    "show": ["refused_by"],
+    "note": "A show (session 1978): Bob twice, Mikey, Roadman twice and Vittoria offered 6 times to folk who had turned them down hours before ('Father Cain turned down your offer 4h ago and will hear no other from you for 2h'); the offer option quietly leaves the refuser out, so the day never learns why they are gone from it and names them anyway from its plan. NOW adds one line: who turned down one's offer lately and the hour they will hear another. on_the_road (who just set out from here) ended even. Do folk fail less on refusers and turn to another buyer, a stall or an order?"
   }
 ]

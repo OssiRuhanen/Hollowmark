@@ -1806,9 +1806,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         };
         let _ = writeln!(s, "- {name} [{id}]{of}{enemy}: {doing}{sick}{thief}{bound}{price}{owed}{rel}{seen}");
     }
-    if trying(world, content, c, false, "on_the_road") {
-        on_the_road(world, c, &mut s);
-    }
     // Who works at what here is not listed: each one's doing stands above, and the day without the
     // line did more (variant no_crew_line won, deeds 46.1% vs 43.1%, failed 7.8% vs 8.0%, session 1600).
     // What one believes stands only in the night's view (variant evens_together won by day, session 1446).
@@ -3195,6 +3192,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods moved today stay: one line, and withdraw is the most failed store verb.
     s.push_str(&moved_today(world, content, c));
     s.push_str(&named_away(world, c));
+    if trying(world, content, c, false, "refused_by") {
+        s.push_str(&refused_by(world, c));
+    }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
     // An order of a named maker: till when it stands and what the maker's recipe takes (variant
@@ -3288,18 +3288,16 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-/// Day show on trial: who has just set out from here and where to, as one standing here saw them go.
-/// Beard, Mara and Aki offered or talked to folk already on the road 4 times in session 1967, told
-/// only by the failure where they had gone.
-fn on_the_road(world: &World, c: &Character, s: &mut String) {
-    let gone: Vec<String> = world.characters.values()
-        .filter(|o| o.id != c.id && o.alive && o.place == c.place && actions::travelling(o) && world.guise(o).is_none())
-        .filter(|o| o.faction == c.faction || !world.hideout(&o.faction, &o.place))
-        .filter_map(|o| Some(format!("{} [{}] ({})", o.name, o.id, o.activity.as_ref()?.label)))
-        .take(5).collect();
-    if !gone.is_empty() {
-        let _ = writeln!(s, "Just set out from here: {}.", gone.join("; "));
-    }
+// on_the_road (who has just set out from here and where to) ended even: failed 8.6% vs 8.8%, deeds
+// 42.2% vs 43.8%, with others 38.8% vs 38.1%, +1% longer, 3,156 decisions (session 1978); code taken out.
+
+/// Day show on trial: who turned down one's offer lately, and the hour they will hear another.
+/// Bob, Mikey, Roadman and Vittoria offered 6 times in session 1978 to folk who had just refused them.
+fn refused_by(world: &World, c: &Character) -> String {
+    let by: Vec<String> = c.mind.turned_down.iter().filter(|(_, t)| world.tick < **t + actions::REFUSED_HOURS)
+        .map(|(o, t)| format!("{} (from {})", world.char_name(o), clock(*t + actions::REFUSED_HOURS))).collect();
+    if by.is_empty() { return String::new() }
+    format!("Turned down your offer lately, so they hear no other from you till then: {}.\n", by.join("; "))
 }
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs
