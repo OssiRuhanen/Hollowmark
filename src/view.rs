@@ -3230,8 +3230,11 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods moved today stay: one line, and withdraw is the most failed store verb.
     s.push_str(&moved_today(world, content, c));
     s.push_str(&named_away(world, c));
-    if trying(world, content, c, false, "refused_by") {
-        s.push_str(&refused_by(world, c));
+    // Who turned down one's offer lately (variant refused_by won: deeds 45.9% vs plain 42.2%, failed
+    // 7.9% vs 9.2%, with others 37.6% vs 38.7%, as long, 3,197 decisions, session 1990).
+    s.push_str(&refused_by(world, c));
+    if trying(world, content, c, false, "sites_nearest") {
+        s.push_str(&sites_nearest(world, content, c));
     }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
@@ -3329,13 +3332,25 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
 // on_the_road (who has just set out from here and where to) ended even: failed 8.6% vs 8.8%, deeds
 // 42.2% vs 43.8%, with others 38.8% vs 38.1%, +1% longer, 3,156 decisions (session 1978); code taken out.
 
-/// Day show on trial: who turned down one's offer lately, and the hour they will hear another.
+/// Who turned down one's offer lately, and the hour they will hear another.
 /// Bob, Mikey, Roadman and Vittoria offered 6 times in session 1978 to folk who had just refused them.
 fn refused_by(world: &World, c: &Character) -> String {
     let by: Vec<String> = c.mind.turned_down.iter().filter(|(_, t)| world.tick < **t + actions::REFUSED_HOURS)
         .map(|(o, t)| format!("{} (from {})", world.char_name(o), clock(*t + actions::REFUSED_HOURS))).collect();
     if by.is_empty() { return String::new() }
     format!("Turned down your offer lately, so they hear no other from you till then: {}.\n", by.join("; "))
+}
+
+/// Day show on trial: where one's people has two or more sites here, which is nearest done. The
+/// Library's 8 hands spread over 5 great granary sites at once, none finishing (session 1990).
+fn sites_nearest(world: &World, content: &Content, c: &Character) -> String {
+    let Some(p) = world.places.get(&c.place) else { return String::new() };
+    let mut sites: Vec<(u32, &crate::state::Site)> = p.sites.iter().filter(|s| s.faction.as_deref() == Some(c.faction.as_str()) && s.materials > 0)
+        .map(|s| (100 - (s.needed.values().sum::<u32>() * 100 / s.materials).min(100), s)).collect();
+    if sites.len() < 2 { return String::new() }
+    sites.sort_by_key(|(pct, _)| std::cmp::Reverse(*pct));
+    let (pct, s) = sites[0];
+    format!("Of your people's {} sites here, nearest done: {} #{} ({pct}% of its goods in, {:.0}/{:.0} work).\n", sites.len(), content.building_name(&s.kind), s.id, s.work_done, s.work_needed)
 }
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs

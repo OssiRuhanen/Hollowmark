@@ -1351,6 +1351,7 @@
     "id": "refused_by",
     "born": 1978,
     "show": ["refused_by"],
+    "ended": "won: deeds 45.9% vs plain 42.2% (+3.7), failed 7.9% vs 9.2%, idle 12.3% vs 12.0%, with others 37.6% vs 38.7%, as long (-0%), 3,197 decisions (session 1990); its code stays for all",
     "note": "A show (session 1978): Bob twice, Mikey, Roadman twice and Vittoria offered 6 times to folk who had turned them down hours before ('Father Cain turned down your offer 4h ago and will hear no other from you for 2h'); the offer option quietly leaves the refuser out, so the day never learns why they are gone from it and names them anyway from its plan. NOW adds one line: who turned down one's offer lately and the hour they will hear another. on_the_road (who just set out from here) ended even. Do folk fail less on refusers and turn to another buyer, a stall or an order?"
   },
   {
@@ -1358,5 +1359,11 @@
     "born": 1986,
     "note": "A cut (session 1986, day median 14,246): under NOW, 'What your goals still need:' gives each goal's recipe with what is lacking, who has not sent an order, who else could make it and what to practise by: Beard's four lines at Bloodbriar ran some 2,000 chars, two of them the same codex said twice. no_need_lines (the where-each-part-lies lines) won at 9% shorter and was written in; the recipe lines stayed. The night already planned the way, and the craft, order and market options name inputs, makers and prices. Does the day act as well with the whole block gone, and is it 5% shorter?",
     "cut": ["What your goals still need:", "  - "]
+  },
+  {
+    "id": "sites_nearest",
+    "born": 1990,
+    "show": ["sites_nearest"],
+    "note": "A show (session 1990): the Library's 8 hands worked 5 great granary sites at the Athenaeum at once (276/400, 71/400, 4/400, 2/200, 1/200 work), none finishing, Vaelith 'faintly ashamed: too many foundations', while HERE lists each site with what it wants and never which is nearest done. NOW adds one line for one whose people has 2 or more sites where they stand: how many, and the one with the most of its goods in. refused_by (who turned one down lately) won and was written in. Do folk finish buildings sooner and lay fewer new ones?"
   }
 ]

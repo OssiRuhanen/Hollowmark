@@ -23594,6 +23594,19 @@ mod tests {
         assert_eq!(w.characters["edda"].coins, 1008);
     }
 
+    // Bug (world wake 1990): the great granary's wheat fell from 1,000 to 250 a level, but the
+    // Library's five open sites went on asking 6,750 wheat: a site asks no more than it now costs.
+    #[test]
+    fn a_site_asks_no_more_than_its_building_now_costs() {
+        let (mut w, c) = world();
+        let site = Site { id: 901, kind: "palisade".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("plank".into(), 9999)]), materials: 9999, hands: vec![], purse: 0 };
+        w.places.get_mut("greenwood").unwrap().sites.push(site);
+        w.sync_rules(&crate::content::load_world_def(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content"), &c).unwrap(), &c);
+        let s = w.places["greenwood"].sites.iter().find(|s| s.id == 901).unwrap();
+        let cost = World::priced(&c, &c.buildings["palisade"], 0, &w.top_paths(&c, "ashford"));
+        assert_eq!((s.needed["plank"], s.materials), (cost["plank"], cost.values().sum()));
+    }
+
     // Bug: a hill giant felled the Stair's level-1 palisade and its upgrade site went on asking
     // 480 plank for a wall no longer there; it now builds the wall anew, what was brought counting.
     #[test]

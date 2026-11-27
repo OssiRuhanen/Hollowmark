@@ -2804,9 +2804,20 @@ impl World {
         // A site asks only what its building still costs: both League market courts stood at 99%
         // for 5 and 1 casks of ale the court had stopped asking, Fuocanti ordering them at 824 coins
         // from a maker with no inn (uptake wake 1971).
-        for s in self.places.values_mut().flat_map(|p| &mut p.sites) {
-            if let Some(def) = content.buildings.get(&s.kind) {
+        // Nor more of it than it now costs: the Library's five granary sites went on asking 6,750
+        // wheat at the old 1,000 a level, where 65% of the valley's wheat went (world wake 1990).
+        let tops: BTreeMap<String, Vec<String>> = self.factions.keys().map(|f| (f.clone(), self.top_paths(content, f))).collect();
+        for p in self.places.values_mut() {
+            let levels: BTreeMap<u64, u32> = p.buildings.iter().map(|b| (b.id, b.level)).collect();
+            for s in &mut p.sites {
+                let Some(def) = content.buildings.get(&s.kind) else { continue };
                 s.needed.retain(|k, _| def.cost.contains_key(k));
+                let top = s.faction.as_ref().and_then(|f| tops.get(f)).cloned().unwrap_or_default();
+                let cost = World::priced(content, def, s.upgrade.and_then(|b| levels.get(&b).copied()).unwrap_or(0), &top);
+                for (k, n) in s.needed.iter_mut() {
+                    *n = (*n).min(cost[k]);
+                }
+                s.materials = s.materials.min(cost.values().sum());
             }
         }
         if self.made_since == 0 {
