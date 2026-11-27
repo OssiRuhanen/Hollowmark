@@ -1346,7 +1346,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         if !st.is_empty() {
             let lend = if st.iter().any(|l| l.contains("lends you")) { " A store lends on your word at their home, owed in 2 days." } else { "" };
             let keep = if st.iter().any(|l| l.contains("fading")) { " A fading standing falls 2 a dawn to known till a trade, gift, filled order, debt paid, site work or letter by bird." } else { "" };
-            let _ = writeln!(s, "Among other peoples you are: {}.{lend}{keep}", st.join("; "));
+            let _ = writeln!(s, "Among other peoples you are: {}.{lend}{keep} A steal-in takes what you know of a house: 2 in 100 of its treasury as a stranger, 4 known, 7 trusted, 12 inner; caught, you lose that standing.", st.join("; "));
         }
         if let Some((by, until)) = c.in_pay.as_ref().filter(|(_, u)| world.tick < *u) {
             let _ = writeln!(s, "You took {}'s coin, their inside hand among your own people for {} days more: their spying learns your inner circle's secrets and their thieves come at your store past you; a theft from it will point at you, and your people may seize you for it.", world.char_name(by), (until - world.tick).div_ceil(24));
@@ -4690,7 +4690,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let mut jobs: Vec<(u32, String)> = actions::steal_in_targets(world, content, &m).into_iter().filter_map(|(home, h)| {
             let (fid, o) = world.factions.iter().find(|(k, o)| o.home == home && !world.is_hostile(k, &c.faction))?;
             let slip = actions::slip_by_dark(world, content, &m, &home);
-            let prize = actions::store_take(world, content, fid).1 + o.treasury * actions::RAID_TAKE / 100;
+            let prize = actions::store_take(world, content, fid).1 + o.treasury * actions::steal_take(world, &c.id, fid).0 / 100;
             (slip >= actions::RAID_FLOOR).then(|| (slip * prize, format!("{} ({h}h, unseen {slip} in 100, ~{prize}c)", o.name)))
         }).collect();
         jobs.sort_by_key(|(w, _)| std::cmp::Reverse(*w));

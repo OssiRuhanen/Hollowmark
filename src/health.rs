@@ -706,6 +706,12 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = writeln!(s, "- standing faded {} points; kept by dealings {} peoples·days", fade("faded"), fade("kept"));
     let bribe = |kind: &str| events.iter().filter(|e| e.kind == kind && (kind != "offer" && kind != "decline" || e.data["bribe"] == true)).count();
     let _ = writeln!(s, "- bribes offered {}, taken {}, refused {}; thefts through an inside hand {}", bribe("offer"), bribe("bribe"), bribe("decline"), bribe("inside"));
+    // A steal-in's coin is the leader's standing among the robbed (actions::steal_take).
+    let by_know: Vec<String> = [("they barely know you", "stranger"), ("known there", "known"), ("trusted there", "trusted"), ("you know their house", "inner")].iter().map(|(k, n)| {
+        let hits: Vec<u64> = events.iter().filter(|e| e.kind == "raid" && e.data["knows"] == *k).filter_map(|e| e.data["coins"].as_u64()).collect();
+        format!("{n} {} ({})", hits.iter().sum::<u64>(), hits.len())
+    }).collect();
+    let _ = writeln!(s, "- steal-in coin by leader's standing: {} coins (thefts)", by_know.join(", "));
     let credit: Vec<_> = events.iter().filter(|e| e.kind == "credit").collect();
     let worth: u64 = credit.iter().filter_map(|e| e.data["worth"].as_u64()).sum();
     let by = |kind: &str| events.iter().filter(|e| e.kind == kind && e.data["credit"] == true).count();

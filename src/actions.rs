@@ -12631,6 +12631,16 @@ pub const RAID_LOSS: u32 = 15;
 /// at an advantage, and walls can kill an attacker").
 pub const RAID_TAKE: u32 = 10;
 
+/// The share of a store's treasury, in 100, a quiet steal-in takes: what the leader knows of the
+/// house, through any mask (the mask hides the face, not the knowledge), and its word. Every steal-in
+/// took a flat tenth, so total strangers emptied stores as well as old friends: some 40 unseen
+/// steal-ins took ~25,000 coins in sessions 1960-1974, Ashford hit ~25 times, and no bribe was ever
+/// offered (health 1974). A big haul now wants standing built first, or bought.
+pub fn steal_take(world: &World, cid: &str, fid: &str) -> (u32, &'static str) {
+    let t = world.trust(cid, fid);
+    if t >= crate::state::INNER { (12, "you know their house") } else if t >= crate::state::TRUSTED { (7, "trusted there") } else if t >= crate::state::KNOWN { (4, "known there") } else { (2, "they barely know you") }
+}
+
 /// Health each raider loses: 5 even in an easy win, more the closer the fight (a loss as the closest),
 /// and the store's walls shoot their defense among the raiders, so a weak raider may fall.
 pub fn raid_toll(atk: i32, def: i32, wall: i32, n: usize, won: bool) -> u32 {
@@ -12930,8 +12940,10 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
         world.characters.get_mut(r).unwrap().stole = tick;
     }
     let mut all = steal(world, content, &fid, want, 8 * raiders.len() as u32);
-    let mut share = world.factions[&fid].treasury * RAID_TAKE / 100 / raiders.len() as u32;
     let feud = feud(world, &me, &fid).filter(|_| !world.is_hostile(&fid, &me.faction));
+    // A raid by right takes what is owed, not what a thief knows to find.
+    let (pct, knows) = if feud.is_some() { (RAID_TAKE, "") } else { steal_take(world, cid, &fid) };
+    let mut share = world.factions[&fid].treasury * pct / 100 / raiders.len() as u32;
     let worth = feud.as_ref().map(|g| feud_cap(world, content, &fid, g, &mut all, &mut share, raiders.len() as u32));
     char_give(world.characters.get_mut(cid).unwrap(), &all);
     let f = world.factions.get_mut(&fid).unwrap();
@@ -12944,7 +12956,7 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     }
     let took = if all.is_empty() { "nothing of value".to_string() } else { bag_text_coins(content, &all) };
     let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
-    log.push_data(tick, "raid", Some(&here), &[cid], format!("{name}{with} slips into {fname}'s store at {at} by dark, unseen, and carries off {took}!"), json!({"success": true, "quiet": true, "feud": feud.is_some()}));
+    log.push_data(tick, "raid", Some(&here), &[cid], format!("{name}{with} slips into {fname}'s store at {at} by dark, unseen, and carries off {took}!"), json!({"success": true, "quiet": true, "feud": feud.is_some(), "coins": share * raiders.len() as u32, "knows": knows}));
     if let (Some(g), Some(w)) = (&feud, worth) {
         feud_taken(world, g, &me.faction, &fid, w, log);
     }
@@ -12990,6 +13002,8 @@ fn noticed(world: &mut World, content: &Content, fid: &str, raiders: &[String], 
     for r in raiders {
         log.masks.remove(r);
         unmask(world, r);
+        // Unmasked at their store, the knowledge that brought them there is spent.
+        world.burn(r, fid);
     }
     let names: Vec<String> = raiders.iter().map(|r| world.char_name(r)).collect();
     let theirs = world.factions.get(&world.characters[&raiders[0]].faction).map_or(String::new(), |f| format!(" of {}", f.name));
@@ -13004,7 +13018,7 @@ fn noticed(world: &mut World, content: &Content, fid: &str, raiders: &[String], 
             (t.asleep, t.activity) = (false, None);
         }
     }
-    let share = world.factions[fid].treasury * RAID_TAKE / 100 / raiders.len() as u32;
+    let share = world.factions[fid].treasury * steal_take(world, &raiders[raiders.len() - 1], fid).0 / 100 / raiders.len() as u32;
     let reached = if want.is_empty() { Bag::from([(COINS.to_string(), share)]) } else { want.clone() };
     let worth: u32 = reached.iter().map(|(k, n)| if k == COINS { *n } else { n * content.items.get(k).map_or(0, |d| d.value) }).sum();
     let mut held = vec![];
@@ -17373,16 +17387,22 @@ pub fn store_take<'a>(world: &'a World, content: &Content, fid: &str) -> (Vec<(&
 /// of their 1 coins" while the stores held tens of thousands in goods, and 1 raid was made in a
 /// session (w1, session 1517).
 pub fn raid_prize(world: &World, content: &Content, fid: &str) -> String {
+    raid_prize_at(world, content, fid, (RAID_TAKE, ""))
+}
+
+/// The prize with `pct` in 100 of the treasury, and why that much (a steal-in's `steal_take`).
+pub fn raid_prize_at(world: &World, content: &Content, fid: &str, (pct, why): (u32, &str)) -> String {
     let f = &world.factions[fid];
     let value = |k: &str| content.items.get(k).map_or(0, |d| d.value);
     let (goods, worth) = store_take(world, content, fid);
     let top: Vec<String> = goods.iter().take(3).map(|(k, n)| format!("{n} {} {}c", content.item_name(k), value(k))).collect();
-    let share = f.treasury * RAID_TAKE / 100;
+    let share = f.treasury * pct / 100;
+    let why = if why.is_empty() { String::new() } else { format!(": {why}") };
     match (top.is_empty(), share) {
         (true, 0) => "their store and treasury bare, nothing to take".into(),
-        (true, s) => format!("their store bare, {s} coins of their treasury shared among you"),
+        (true, s) => format!("their store bare, {s} coins of their treasury shared among you{why}"),
         (false, 0) => format!("each raider carries off 8 goods, dearest first (their {}: some {worth} coins' worth)", top.join(", ")),
-        (false, s) => format!("each raider carries off 8 goods, dearest first (their {}: some {worth} coins' worth), and {s} coins of their treasury shared among you", top.join(", ")),
+        (false, s) => format!("each raider carries off 8 goods, dearest first (their {}: some {worth} coins' worth), and {s} coins of their treasury shared among you{why}", top.join(", ")),
     }
 }
 
@@ -17642,10 +17662,10 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         let prize = match feud(world, c, &fid).filter(|_| !world.is_hostile(&fid, &c.faction)) {
             Some(g) => format!("you carry off at most {} coins' worth, what is left of {} (no war needed)", g.left(), g.what(world)),
-            None => raid_prize(world, content, &fid),
+            None => raid_prize_at(world, content, &fid, steal_take(world, &c.id, &fid)),
         };
         out.push(Choice {
-            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home): you creep in unseen {slip} times in 100 if its folk sleep, and with no blow struck {prize}{pot}; seen, {seen}", if war { "" } else { "masked " }, world.factions[&fid].name),
+            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h to dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home): you creep in unseen {slip} times in 100 if its folk sleep, and {prize}{pot}; seen, {seen}", if war { "" } else { "masked " }, world.factions[&fid].name),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
