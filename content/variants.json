@@ -1289,7 +1289,14 @@
     "id": "blind_reach",
     "born": 1988,
     "note": "Free (session 1988, chat note 501.1): some 20 of 25 Brotherhood thefts on Days 6759-6819 reached for coins, 6-77 a time, capped near 10 + stealing, while the 3 that reached for goods carried off masterworks; this session Rufus took 470 coins and two masterwork ploughs from the Pact's store, Velora a staff of power and a censer from Corvin Thorne. The steal option says 'up to N items or M coins' and never that a reach naming no goods takes the dearest there. Do thieves steal more, and worth more, told it?",
-    "system": "A theft that names no goods ({\"items\": {}}) reaches in blind and carries off the dearest things there, mostly worth far more than a purse's coins."
+    "system": "A theft that names no goods ({\"items\": {}}) reaches in blind and carries off the dearest things there, mostly worth far more than a purse's coins.",
+    "ended": "even: failed 8.7% vs plain 8.2%, idle 12.6% vs 12.9%, deeds 49.0% vs 47.6% (+1.4), with others 32.9% vs 33.3% (all within 2), +2% longer, 3,071 decisions (session 2000)"
+  },
+  {
+    "id": "fill_orders",
+    "born": 2000,
+    "note": "Free (session 2000): 6 store orders posted and 2 filled, 5 called off or lapsed; stone orders stood on the boards at the Athenaeum (50 for 546 coins, 28, 16), Bloodbriar (50) and Isola Ardente (35) taken by nobody, while 24 withdrawals of stone and 13 of bread from stores holding none failed in sessions 1998-2000. order_is_a_hope (told to the one who orders) lost; this tells the one who could fill it. Do folk deliver to others' orders more, and do sites get their stone?",
+    "system": "An order on the board where you stand is coins waiting for whoever brings its goods: when you hold, can gather or can make what one asks, bring it and deliver it."
   },
   {
     "id": "fence_where",

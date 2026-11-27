@@ -7956,6 +7956,22 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
                 return if rest.is_empty() { Ok(()) } else { begin(world, content, cid, Action::Buy { items: rest, from }, why, log) };
             }
+            // Raivo and Jack asked Will for the bread his pack cried, which he had just given his people's
+            // store or owed an order, and were told only "Sunwheat has only sunwheat ear 140c", his stall:
+            // 6 buys in sessions 1996 and 2000. Say the cried good is gone, and where else it is.
+            if let Some(o) = present(world, cid).into_iter().find(|o| o.id == from && !o.asleep) {
+                let gone: Vec<&String> = items.keys().filter(|k| o.wares.contains_key(*k) && !mine.iter().any(|(_, st, _)| has(st, k))).collect();
+                if !gone.is_empty() {
+                    let mut s = format!("{} cried {} but has none left to sell: sold, given away or owed to an order", o.name, gone.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "));
+                    for k in gone {
+                        let src = crate::view::missing_sources(world, content, &c, k);
+                        if !src.is_empty() {
+                            s += &format!("; {}: {}", content.item_name(k), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "));
+                        }
+                    }
+                    return Err(s);
+                }
+            }
             if !mine.iter().any(|(_, st, _)| items.keys().all(|k| has(st, k))) {
                 let (packed, rest): (Bag, Bag) = items.clone().into_iter().partition(|(k, _)| mine.iter().any(|(_, st, p)| *p && has(st, k)));
                 if !packed.is_empty() && !rest.is_empty() && mine.iter().any(|(_, st, p)| !*p && rest.keys().all(|k| has(st, k))) {
