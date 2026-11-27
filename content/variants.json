@@ -1323,6 +1323,7 @@
   {
     "id": "lean_site_glosses",
     "born": 1975,
+    "ended": "won: with others 41.7% vs plain 39.2% (+2.5), failed 8.8% vs 9.2%, idle 11.8% vs 11.7%, deeds 41.7% vs 41.7%, 2% shorter, 3,074 decisions (session 1986); the next fix wake writes it into plain (the site, purse and market glosses go)",
     "note": "A cut (session 1975, day median 16,245, past the 15,000 warning; WHAT YOU CAN DO NOW 9,042 of it): Bob's day at Bloodbriar named three building sites twice each, under HERE and again as take-for-site options, every HERE line ending 'whoever works on it puts in what they carry, or the stockpile's at home', the purse option explaining the site wage and its fattening, and the market option adding 'each sold lowers its price'; how a site or a market works is the night's rules and the failure message. no_own_stall (one's stall's goods) ended even at 1% shorter, as did no_sites (the HERE site lines whole) at 1384. Do folk build and trade as much with the glosses gone?",
     "replace": [
       [": whoever works on it puts in what they carry, or the stockpile's at home", ""],
@@ -1344,5 +1345,11 @@
     "born": 1978,
     "show": ["refused_by"],
     "note": "A show (session 1978): Bob twice, Mikey, Roadman twice and Vittoria offered 6 times to folk who had turned them down hours before ('Father Cain turned down your offer 4h ago and will hear no other from you for 2h'); the offer option quietly leaves the refuser out, so the day never learns why they are gone from it and names them anyway from its plan. NOW adds one line: who turned down one's offer lately and the hour they will hear another. on_the_road (who just set out from here) ended even. Do folk fail less on refusers and turn to another buyer, a stall or an order?"
+  },
+  {
+    "id": "no_goal_needs",
+    "born": 1986,
+    "note": "A cut (session 1986, day median 14,246): under NOW, 'What your goals still need:' gives each goal's recipe with what is lacking, who has not sent an order, who else could make it and what to practise by: Beard's four lines at Bloodbriar ran some 2,000 chars, two of them the same codex said twice. no_need_lines (the where-each-part-lies lines) won at 9% shorter and was written in; the recipe lines stayed. The night already planned the way, and the craft, order and market options name inputs, makers and prices. Does the day act as well with the whole block gone, and is it 5% shorter?",
+    "cut": ["What your goals still need:", "  - "]
   }
 ]
