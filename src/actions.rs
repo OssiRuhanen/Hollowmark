@@ -16487,11 +16487,15 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     let mut listed = vec![];
     let mut fullest: Vec<&Resource> = place.resources.iter().filter(|r| r.def.stock >= 1.0).collect();
     fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
+    // Seraphine, woodcutting marked down, starved marooned on Black Rock Isle beside 12 driftwood while
+    // her day said "craft lash_raft (10 wood)" and never offered the wood (session 2026): a raft's goods stay offered.
+    let marooned = world.marooned(&c.id);
+    let raft_goods = |item: &str| marooned && content.recipes.values().any(|rc| rc.station.is_none() && rc.inputs.contains_key(item) && rc.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.sails)));
     for r in fullest {
         let keeper = r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id));
         // Rufus and Corvin, foraging marked down by their player, were never offered the water beside
         // them, tried "drink_water" as a craft and died of thirst (session 1563): food and drink stay offered.
-        let sustains = world.has_needs(c) && content.items.get(&r.def.item).is_some_and(|d| d.hunger > 0 || d.thirst > 0);
+        let sustains = world.has_needs(c) && content.items.get(&r.def.item).is_some_and(|d| d.hunger > 0 || d.thirst > 0) || raft_goods(&r.def.item);
         if listed.contains(&&r.def.item) || (marked_down(c, &r.def.skill) && !sustains) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) || held_from(world, c, &c.place, r).is_some() || untooled(content, c, r).is_some() {
             continue;
         }
