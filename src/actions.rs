@@ -294,11 +294,6 @@ fn binds(c: &Character, content: &Content) -> Option<(String, u64)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.binds > 0).map(|d| (k.clone(), d.binds))).max_by_key(|b| b.1)
 }
 
-/// A branding iron one carries.
-fn branding(c: &Character, content: &Content) -> Option<String> {
-    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.brands)).map(|(k, _)| k.clone())
-}
-
 /// Is `fid` the people of `c`, sworn by its creed never to steal from each other or their own store?
 pub fn sworn(content: &Content, c: &Character, fid: &str) -> bool {
     fid == c.faction && content.creeds.get(fid).is_some_and(|d| d.no_theft_within)
@@ -9172,7 +9167,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if !them.asleep && !senseless(&them) {
                 return Err(format!("{} is awake and on their feet; a brand goes on someone asleep or lying senseless", them.name));
             }
-            let k = branding(&c, content).ok_or("branding someone takes a branding iron in your pack")?;
+            let (k, _, hand) = good_at_hand(world, content, &c, |d| d.brands).ok_or("branding someone takes a branding iron in your pack, your people's store here or for sale at the market here (a smith forges one: forge_brand_iron)")?;
+            if !hand.is_empty() {
+                spend_bird(world, content, cid, &k, hand);
+                *world.characters.get_mut(cid).unwrap().inventory.entry(k.clone()).or_insert(0) += 1;
+            }
             // The burn wakes a sleeper, who sees who held the iron.
             let t = world.characters.get_mut(target).unwrap();
             t.caught = tick;
@@ -17553,7 +17552,13 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
 /// 1912-1931 once the stored pigeons were spent, while Ashford's, Bloodbriar's and the Athenaeum's
 /// markets held 48 at 6 coins, as the send option showed only with a bird already at hand.
 fn bird_at_hand(world: &World, content: &Content, c: &Character) -> Option<(String, u32, &'static str)> {
-    let bird = |bag: &Bag| bag.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.sends)).map(|(k, n)| (k.clone(), *n));
+    good_at_hand(world, content, c, |d| d.sends)
+}
+
+/// A good of the kind `pick` in the pack (""), the people's store at home ("store") or for sale at the
+/// market here that one can pay for ("market"); spend it with spend_bird.
+fn good_at_hand(world: &World, content: &Content, c: &Character, pick: fn(&crate::content::ItemDef) -> bool) -> Option<(String, u32, &'static str)> {
+    let bird = |bag: &Bag| bag.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(pick)).map(|(k, n)| (k.clone(), *n));
     if let Some((k, n)) = bird(&c.inventory) {
         return Some((k, n, ""));
     }
@@ -18083,9 +18088,16 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         });
     }
     let lying: Vec<&str> = others.iter().filter(|o| (o.asleep || senseless(o)) && !pass_binds(world, c, o)).map(|o| o.id.as_str()).collect();
-    if let Some(k) = branding(c, content).filter(|_| !lying.is_empty()) {
+    // Session 2047: no one ever branded (0 in 20 sessions) while 25 irons lay on five markets and no
+    // pack held one; an iron in the store or for sale here is taken or bought as it is pressed.
+    if let Some((k, _, hand)) = good_at_hand(world, content, c, |d| d.brands).filter(|_| !lying.is_empty()) {
+        let k = match hand {
+            "store" => format!("{} from your people's store", content.item_name(&k)),
+            "market" => format!("{} bought here for {} coins", content.item_name(&k), crate::economy::asks(world, content, &c.place, &k)),
+            _ => content.item_name(&k),
+        };
         out.push(Choice {
-            label: format!("brand someone here asleep or senseless ({}) with your {}: all who meet them take them for a caught thief for a week, guilty or not; the burn wakes a sleeper", lying.join(", "), content.item_name(&k)),
+            label: format!("brand someone here asleep or senseless ({}) with a {k}: all who meet them take them for a caught thief for a week, guilty or not; the burn wakes a sleeper", lying.join(", ")),
             template: json!({"verb":"brand","target":""}),
             args: "target (character id)",
         });
