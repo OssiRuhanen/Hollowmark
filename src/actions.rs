@@ -17176,10 +17176,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "to, give, want (each {\"<item>\": n, \"coins\": n})",
         });
     }
-    let borrowers: Vec<&str> = others.iter().filter(|o| !o.asleep && o.faction != c.faction && (o.coins + world.home_coins(o)) * 10 < c.coins).map(|o| o.id.as_str()).collect();
+    // Shown 84 times in sessions 2026-2027 and taken never: it named only a penniless stranger (Ilyra,
+    // robbed bare), never what stands behind the debt, while the League, its course to fill its
+    // treasury, held a counting house that takes a broken debt from purse, pack and chest.
+    let borrowers: Vec<String> = others.iter().filter(|o| !o.asleep && o.faction != c.faction && (o.coins + world.home_coins(o)) * 10 < c.coins).map(|o| format!("{} (pack worth {})", o.id, theft_worth(content, &o.inventory))).collect();
     if c.coins >= 100 && !borrowers.is_empty() {
+        let house = if world.collects(&c.id, content) { "unpaid by the hour, your counting house takes it from their purse, pack and chest" } else { "unpaid, only your word claims it, as no counting house of your people's stands" };
         out.push(Choice {
-            label: format!("lend coins to someone here, owed back with interest: {}", whom(&borrowers, others.len())),
+            label: format!("lend coins to someone here at interest, a fifth more is common ({house}): {}", borrowers.join(", ")),
             template: json!({"verb":"lend","to":"","coins":0,"back":0}),
             // "back (all they owe)" came back as the string "all they owe" in all 4 unreadable lends of sessions 1295-1299.
             args: "to, coins, back (coins owed in all), hours 24-336",
