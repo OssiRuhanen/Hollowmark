@@ -1554,6 +1554,11 @@ fn talk(world: &World, content: &Content, c: &Character) -> String {
     if !kept.is_empty() {
         talk.push(format!("thieves are seized and the goods got back by {}", kept.join(", ")));
     }
+    // Robbing an ally costs the alliance if the claim is refused (the Brotherhood refused its allies'
+    // claims some 16 times in 10 sessions, nothing following, sessions 2023-2033).
+    if let Some(f) = world.factions.get(&c.faction).filter(|_| taker(c)).filter(|f| !f.allies.is_empty()) {
+        talk.push(format!("{} are your people's allies: a theft from them your council refuses to pay for ends the alliance", f.allies.iter().map(|a| world.factions.get(a).map_or(a.as_str(), |o| o.name.as_str())).collect::<Vec<_>>().join(" and ")));
+    }
     let mut names: Vec<&&Character> = others.iter().filter(|o| o.reputation <= -8 || o.reputation >= 5).collect();
     names.sort_by_key(|o| std::cmp::Reverse(o.reputation.abs()));
     talk.extend(names.iter().take(3).map(|o| format!("{} {}", o.name, if o.reputation < 0 { "has a bad name (broken deals, theft, plunder)" } else { "is spoken well of" })));
@@ -5007,7 +5012,7 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         wrongs += &match (ours, grieved) {
             (true, false) => format!(" Your claim: {} owe {coins} coins for the thefts of {t} (their council answers on Day {day}).", name(other)),
             (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none (a war on them has cause too).", name(other)),
-            (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they may take up to {} by force (their folk may raid your store for it, war or none).", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }, coins + coins / 2),
+            (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they may take up to {} by force (their folk may raid your store for it, war or none){}.", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }, coins + coins / 2, if f.allies.iter().any(|a| a == other) { ", and your alliance with them ends" } else { "" }),
             (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none.", name(other)),
         };
     }

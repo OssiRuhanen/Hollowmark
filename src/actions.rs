@@ -1076,7 +1076,8 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
             } else {
                 let before = world.characters.get(thief).and_then(|c| world.factions.get(&c.faction)).and_then(|f| f.thief_debts.get(thief)).filter(|d| d.claims > 0)
                     .map_or(String::new(), |d| format!("; we paid {} for {t}'s thefts already in {} claims", d.cost, d.claims));
-                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury, which {t} then owes it back, paid from their coins{before} (refused or left unanswered, they may take up to {} by force: their folk may raid our store for it, war or none, and {t} known to all as a thief)", coins + coins / 2)
+                let allied = world.characters.get(thief).and_then(|c| world.factions.get(&c.faction)).is_some_and(|f| f.allies.contains(from));
+                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury, which {t} then owes it back, paid from their coins{before} (refused or left unanswered, they may take up to {} by force: their folk may raid our store for it, war or none, and {t} known to all as a thief{})", coins + coins / 2, if allied { "; and our alliance with them ends" } else { "" })
             }
         }
         Motion::Wergild { from, killer: by, victim, coins } => format!("pay {} the wergild for {}, whom {} of ours slew: {coins} coins from the treasury, and the blood ends (unpaid, their kin may raid our store for it, war or none)", people_name(world, from), world.char_name(victim), world.char_name(by)),
@@ -1565,7 +1566,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     if let Some(text) = paid {
                         world.wrongs.remove(i);
                         world.factions.get_mut(fid).unwrap().proposals.retain(|q| !matches!(&q.motion, Motion::Redress { from: x, thief: y, .. } if x == from && y == thief));
-                        log.push_data(tick, "claim", None, &[thief], format!("{text}: the claim is settled."), json!({"news_for": from, "answer": if *give_up { "given up" } else { "paid" }}));
+                        log.push_data(tick, "claim", None, &[thief], format!("{text}: the claim is settled."), json!({"news_for": from, "answer": if *give_up { "given up" } else { "paid" }, "ally": world.factions[fid].allies.contains(from)}));
                     }
                 }
             },
@@ -1850,6 +1851,18 @@ fn grieve(world: &mut World, i: usize, how: &str, log: &mut Log) {
     world.relate(&w.from, &w.against, -10);
     let (us, them, t) = (people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string(), world.true_name(&w.thief));
     log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for up to {} coins' worth, war or none, and all will know {t} as a thief for a week.", w.coins, day_of(w.until), w.by_force()), json!({"grievance": w.from, "answer": how}));
+    // An ally's claim refused breaks the alliance, as a call to defense refused does: the Brotherhood
+    // refused its allies Ashford's and the Library's claims some 16 times in 10 sessions and both
+    // alliances stood as if nothing had happened (sessions 2023-2033). Every people hears of it.
+    if world.factions.get(&w.against).is_some_and(|f| f.allies.contains(&w.from)) {
+        let secret = world.factions[&w.against].secret.contains(&w.from);
+        let text = format!("{them} {how} their allies {us}'s claim for what {t} stole from them; their alliance is broken.");
+        let hear: Vec<String> = if secret { vec![w.from.clone(), w.against.clone()] } else { world.factions.keys().cloned().collect() };
+        for f in hear {
+            log.push_data(tick, "unally", None, &[], text.clone(), json!({"news_for": f, "by": w.against, "ally": w.from}));
+        }
+        world.ally(&w.from, &w.against, false, false);
+    }
 }
 
 /// What one pays for in a trade is bought to keep, as at a stall: Ted cried bread at 1c long ago,
@@ -22978,6 +22991,24 @@ mod tests {
         w.characters.get_mut(&thief).unwrap().coins = 100;
         claims_dawn(&mut w, &c, &mut log);
         assert_eq!((w.factions["vel"].treasury, w.factions["vel"].thief_debts[&thief].owes), (800, 200));
+    }
+
+    // Rule: an ally's claim refused breaks the alliance, heard by all (the Brotherhood refused its
+    // allies' claims some 16 times in 10 sessions while both alliances stood, sessions 2023-2033).
+    #[test]
+    fn an_allys_claim_refused_breaks_the_alliance() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let sleuth = w.characters.values().find(|o| o.faction == "ashford").unwrap().id.clone();
+        let thief = w.characters.values().find(|o| o.faction == "vel").unwrap().id.clone();
+        w.ally("ashford", "vel", true, false);
+        w.clues.push(Clue { tick: w.tick, place: "ashford".into(), thief, victim: "x".into(), items: Bag::from([(COINS.to_string(), 500)]), solved_by: vec![sleuth], people: "ashford".into(), ..Default::default() });
+        lay_claims(&mut w, &c, &mut log);
+        let ids: BTreeMap<u64, (u32, u32)> = w.factions["vel"].proposals.iter().filter(|p| matches!(p.motion, Motion::Redress { .. })).map(|p| (p.id, (0, 5))).collect();
+        assert!(motion_text(&w, &c, &w.factions["vel"].proposals.iter().find(|p| ids.contains_key(&p.id)).unwrap().motion).contains("our alliance with them ends"));
+        settle_motions(&mut w, &c, "vel", &ids, &mut log);
+        assert!(!w.factions["vel"].allies.contains(&"ashford".to_string()) && !w.factions["ashford"].allies.contains(&"vel".to_string()));
+        assert!(log.events.iter().any(|e| e.kind == "unally"));
     }
 
     // Rule: a theft nobody saw leaves a clue at the place, and investigating there can name the thief.

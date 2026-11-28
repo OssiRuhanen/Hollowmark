@@ -610,6 +610,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let answers: Vec<String> = ["paid", "given up", "refuse", "leave unanswered", "taken"].iter().map(|a| format!("{a} {}", events.iter().filter(|e| e.kind == "claim" && e.data["answer"] == *a).count())).collect();
     let distraint: Vec<&Event> = events.iter().filter(|e| e.kind == "distraint").collect();
     let _ = writeln!(s, "- Claims answered: {}; raids under a grievance {} ({} coins' worth)", answers.join(", "), distraint.len(), distraint.iter().map(|e| e.data["worth"].as_u64().unwrap_or(0)).sum::<u64>());
+    // An ally's claim refused breaks the alliance (trial of Nov 28 2026).
+    let ally_paid = events.iter().filter(|e| e.kind == "claim" && e.data["ally"] == true).count();
+    let broken = events.iter().filter(|e| e.kind == "unally" && e.data["news_for"] == e.data["by"]).count();
+    let _ = writeln!(s, "- Ally claims: paid or given up {ally_paid}, refused {broken} (each breaking an alliance)");
     // The held work off their time for their keepers (actions::labour, trial of Nov 25 2026).
     let held: Vec<&Event> = events.iter().filter(|e| e.kind == "gaol" && e.data["hours"].is_u64()).collect();
     let worked: Vec<&Event> = events.iter().filter(|e| e.kind == "labour").collect();
