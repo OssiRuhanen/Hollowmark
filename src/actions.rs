@@ -457,6 +457,11 @@ pub fn steal_again(content: &Content, c: &Character) -> u64 {
 }
 
 /// How often today `c` did what begins with `what`, failures not counted.
+/// A believer already moved by a sermon of their faith in the last day: another moves them no more.
+fn moved_today(b: &Character, faith: &str, tick: u64) -> bool {
+    b.sermon.as_ref().is_some_and(|h| h.faith == faith && tick < h.tick + 24)
+}
+
 fn done_today(world: &World, c: &Character, what: &str) -> usize {
     let day_start = world.tick - hour_of(world.tick);
     c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with(what) && t.failed.is_none()).count()
@@ -4423,7 +4428,7 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
             _ if ["preach", "sermon", "perform", "sing_hymn"].iter().any(|p| rid.starts_with(p)) => {
                 let (verb, done) = if rid.starts_with("perform") || rid.starts_with("sing") { ("perform", done_today(world, c, "perform for")) } else { ("preach", done_today(world, c, "preach")) };
                 let why = if done >= 2 { format!("you did it {done} times today, all it gives a day; the next after midnight, so do other work now") } else { "it needs someone awake here to hear".into() };
-                format!("no recipe '{rid}': {verb} is its own option, offered twice a day where someone awake hears it; {why}")
+                format!("no recipe '{rid}': {verb} is its own option, offered twice a day where someone awake hears it{}; {why}", if verb == "preach" { " and may still be moved (a flock is moved once a day)" } else { "" })
             }
             // Beard crafted "drill_smithing" 8 times toward his goal of smithing 35 by drills (session 723).
             _ if rid.starts_with("drill_") || rid.starts_with("practice_") || rid.starts_with("train_") => {
@@ -5316,9 +5321,9 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
             args: "of (whom, or a people), act (the ballad, in a few words), mock (true to shame them)",
         });
     }
-    if done_today(world, c, "preach") < 2 && others.iter().any(|o| !o.asleep) {
-        // Another faith is offered only to one free to take it up: of none, or in doubt.
-        let free = !world.faiths.contains_key(&c.faith) || c.conviction < DOUBT;
+    // Another faith is offered only to one free to take it up: of none, or in doubt.
+    let free = !world.faiths.contains_key(&c.faith) || c.conviction < DOUBT;
+    if done_today(world, c, "preach") < 2 && others.iter().any(|o| !o.asleep && (free || o.faith != c.faith || !moved_today(o, &c.faith, world.tick))) {
         let other: Vec<String> = world.faiths.keys().filter(|f| free && **f != c.faith).take(3).map(|f| format!("\"{f}\"")).collect();
         let other = if other.is_empty() { String::new() } else { format!("; or take up {}", other.join(", ")) };
         let other = match c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k)).filter(|d| d.incense > 0).max_by_key(|d| d.incense) {
@@ -8742,10 +8747,16 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 let heard = Sermon { by: cid.to_string(), faith: name.clone(), words: words.clone(), tick };
                 // All who hear it keep it a day in mind: believers are heartened and give, others'
                 // faith is worn by it, by the preacher's devotion against their wits and trust.
-                let (mut flock, mut alms) = (0, 0);
+                // A flock is moved once a day: ten Pact preachers gave the same ten at Bloodbriar the Quiet
+                // several times a day, some 1,600 sermons in 5 sessions, coins round in a ring (trial choir-once).
+                let (mut flock, mut alms, mut stale) = (0, 0, 0);
                 for o in &crowd {
                     let odds = conversion_odds(&c, &world.characters[o]);
                     let b = world.characters.get_mut(o).unwrap();
+                    if b.faith == name && moved_today(b, &name, tick) {
+                        stale += 1;
+                        continue;
+                    }
                     b.sermon = Some(heard.clone());
                     if b.faith != name {
                         b.conviction = (b.conviction - odds as f32 * 20.0).max(0.0);
@@ -8762,6 +8773,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 world.characters.get_mut(cid).unwrap().coins += alms;
                 let gifts = gifts.iter().map(|g| crate::content::boon_text(g)).collect::<Vec<_>>().join(", ");
                 let heard = if flock == 0 { String::new() } else { format!(" {flock} believers are heartened ({gifts} for 12h) and give {alms} coins.") };
+                let heard = if stale == 0 { heard } else { format!("{heard} {stale} heard {name} already today and are not moved again.") };
                 // In a church a sermon wins souls from those in doubt or of no faith; a faith's own
                 // prophet keeps to it. A saints' shrine carried wins them anywhere at half the odds:
                 // Father Cain wanted a saint's knucklebone carried across the mountain roads (session 907).
@@ -22645,6 +22657,14 @@ mod tests {
         assert_eq!(w.faiths["The Silent One"].canon, vec!["\"Keep the hush.\" (Edda Marrow)".to_string()]);
         assert!(w.characters["brann"].boons.contains_key("vigour") && w.characters["edda"].coins == before + 1);
         assert_eq!(w.characters["brann"].sermon.as_ref().unwrap().words, "Keep the hush.");
+        // Rule: a flock is moved once a day, and the sermon that moves no one keeps the day's timer (trial choir-once).
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let heard_at = w.characters["brann"].sermon.as_ref().unwrap().tick;
+        let (coins, conviction) = (w.characters["edda"].coins, w.characters["brann"].conviction);
+        w.tick += 3;
+        begin(&mut w, &c, "edda", preach("The Silent One", "Again."), "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.characters["brann"].conviction), (coins, conviction));
+        assert_eq!(w.characters["brann"].sermon.as_ref().unwrap().tick, heard_at);
         // Rule: one leaves a faith only in doubt (Ted took up three faiths in an hour, w1 Nov 25 2026).
         w.faiths.insert("The Old Ways".into(), Faith { teaching: "Keep the hearth.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "work".into() });
         w.characters.get_mut("brann").unwrap().activity = None;
