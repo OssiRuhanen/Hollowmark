@@ -15203,6 +15203,18 @@ pub fn cure_vats(world: &mut World, content: &Content, log: &mut Log) {
         let home = world.factions[&fid].home.clone();
         let Some(place) = world.places.get_mut(&home) else { continue };
         let mut news = vec![];
+        // Its own yield feeds its vats: wild comb stood full in every wood, no store held a
+        // candle, and the wax-house at land rank 30 rose nowhere, its presses waiting on comb
+        // nobody gathered (session 2037).
+        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&fid)) {
+            let Some(d) = content.buildings.get(&b.kind) else { continue };
+            let wants = |item: &str| d.cures.keys().any(|rid| content.recipes.get(rid).is_some_and(|r| r.inputs.contains_key(item)));
+            for r in place.resources.iter_mut().filter(|r| r.building == Some(b.id) && wants(&r.def.item)) {
+                let n = r.def.stock.floor() as u32;
+                r.def.stock -= n as f32;
+                bag_add(&mut world.factions.get_mut(&fid).unwrap().stockpile, &r.def.item, n);
+            }
+        }
         for b in place.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
             let Some(d) = content.buildings.get(&b.kind) else { continue };
             for (rid, per) in &d.cures {

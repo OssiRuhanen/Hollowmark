@@ -1428,7 +1428,8 @@
     "id": "kin_give_parts",
     "born": 2025,
     "note": "Free, building on kin_ask_talk (ended even session 2025: with others +4.5, but failed +0.7 and deeds -1.8): its talk and giving between kin rose, while its second half about orders and pay may have turned folk from orders that work. Only the first half, sharper: to have kin make a thing, give them its parts and ask in talk. Do kin hand each other parts and talk more, with no rise in failures and no fall in deeds?",
-    "system": "To have one of your own folk make a thing, give them its parts and ask in talk: they work for your people unpaid."
+    "system": "To have one of your own folk make a thing, give them its parts and ask in talk: they work for your people unpaid.",
+    "ended": "won: with others 35.5% vs plain 32.4% (+3.1), idle 11.9% vs 13.4%, deeds 48.8% vs 48.8%, failed 9.0% vs 8.8% (+0.2, within noise), +0% length, 3,063 decisions (session 2037); for the next fix wake to write into DAY_SYSTEM"
   },
   {
     "id": "grievance_might",
@@ -1490,5 +1491,11 @@
     "born": 2036,
     "cut": ["What your goals still need:", "  - "],
     "note": "A cut, tried again (session 2036, day median 17,747, past the 15,000 warning): no_goal_needs ended won at session 1999 (deeds +2.4, failed +1.4, 6% shorter) but no fix wake ever wrote it in, and since then wakes have grown the block (wake 2035: a fence goal planned where one stands). Velora's block at Ashford ran some 1,500 chars: two sites each with their goods and stand-in crafts, a path-locked recipe, a repair she cannot make. The night plans with the same hints and the build, craft and order options name inputs. Does the day act as well without the block 37 sessions on, and is it still 5% shorter?"
+  },
+  {
+    "id": "swap_for_want",
+    "born": 2037,
+    "note": "Free, building on kin_give_parts (ended won session 2037: with others +3.1 among kin): the same between peoples. 'The stockpile holds no plank' led the failures (8 of 102) while the Brotherhood's store held 174 plank and the Pact's 17, the Library's none; of 41 trades between folk only 3 stall buys crossed peoples. One line: what your people lacks and another has spare, ask them for in talk and pay in goods or coin. Do folk trade across peoples more, and fail less on an empty store, with no fall in deeds?",
+    "system": "What your people lacks and another people has spare, ask them for in talk and pay in goods or coin: it comes sooner than making it."
   }
 ]
