@@ -1074,7 +1074,10 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
                 let before = world.characters.get(thief).and_then(|c| world.factions.get(&c.faction)).and_then(|f| f.thief_debts.get(thief)).filter(|d| d.claims > 0)
                     .map_or(String::new(), |d| format!("; we paid {} for {t}'s thefts already in {} claims", d.cost, d.claims));
                 let allied = world.characters.get(thief).and_then(|c| world.factions.get(&c.faction)).is_some_and(|f| f.allies.contains(from));
-                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury, which {t} then owes it back, paid from their coins{before} (refused or left unanswered, they may take up to {} by force: their folk may raid our store for it, war or none, and {t} known to all as a thief{})", coins + coins / 2, if allied { "; and our alliance with them ends" } else { "" })
+                if !world.wrongs.iter().any(|w| w.from == *from && w.thief == *thief && w.until == 0) {
+                    return format!("pay {them} late the {coins} coins they claimed for what {t} stole from them, from the treasury ({t} owes it back): their grievance ends, and their market and wagons open to us again");
+                }
+                format!("answer {them}'s claim for what {t} stole from them by paying them {coins} coins from the treasury, which {t} then owes it back, paid from their coins{before} (refused or left unanswered, they may take up to {} by force: their folk may raid our store for it, war or none, {t} known to all as a thief, and their market and wagons shut to us till paid{})", coins + coins / 2, if allied { "; and our alliance with them ends" } else { "" })
             }
         }
         Motion::Wergild { from, killer: by, victim, coins } => format!("pay {} the wergild for {}, whom {} of ours slew: {coins} coins from the treasury, and the blood ends (unpaid, their kin may raid our store for it, war or none)", people_name(world, from), world.char_name(victim), world.char_name(by)),
@@ -1523,10 +1526,15 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 }
                 _ => done += " But it cannot be paid now.",
             },
-            Motion::Redress { from, thief, coins, give_up } => match world.wrongs.iter().position(|w| w.from == *from && w.thief == *thief && w.against == fid && w.until == 0) {
+            // A fresh claim first; else a grievance standing, paid late.
+            Motion::Redress { from, thief, coins, give_up } => match world.wrongs.iter().position(|w| w.from == *from && w.thief == *thief && w.against == fid && w.until == 0)
+                .or_else(|| world.wrongs.iter().position(|w| w.from == *from && w.thief == *thief && w.against == fid && w.until > tick && w.taken < w.by_force())) {
                 None => done += " But that claim is answered already.",
                 Some(i) => {
                     let t = world.true_name(thief);
+                    let late = world.wrongs[i].until > 0;
+                    // Paid late, what their raids took already is off the bill.
+                    let coins = &if late { (*coins).min(world.wrongs[i].by_force() - world.wrongs[i].taken) } else { *coins };
                     let paid = if *give_up {
                         let home = world.factions.get(from).map(|o| o.home.clone()).unwrap_or_default();
                         let alive = world.characters.get(thief).is_some_and(|c| c.alive && c.gaoled <= tick);
@@ -1563,7 +1571,12 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     if let Some(text) = paid {
                         world.wrongs.remove(i);
                         world.factions.get_mut(fid).unwrap().proposals.retain(|q| !matches!(&q.motion, Motion::Redress { from: x, thief: y, .. } if x == from && y == thief));
-                        log.push_data(tick, "claim", None, &[thief], format!("{text}: the claim is settled."), json!({"news_for": from, "answer": if *give_up { "given up" } else { "paid" }, "ally": world.factions[fid].allies.contains(from)}));
+                        let (text, answer) = if late {
+                            (format!("{text}, late: the claim is settled, the grievance ends, and {}'s market and wagons open to {} again", people_name(world, from), people_name(world, fid)), "paid late")
+                        } else {
+                            (format!("{text}: the claim is settled"), if *give_up { "given up" } else { "paid" })
+                        };
+                        log.push_data(tick, "claim", None, &[thief], format!("{text}."), json!({"news_for": from, "answer": answer, "ally": world.factions[fid].allies.contains(from)}));
                     }
                 }
             },
@@ -1787,7 +1800,7 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
         let due = day_of(claim_due(world.wrongs.iter().find(|w| w.from == from && w.thief == thief && w.until == 0).map_or(tick, |w| w.tick)));
         let (t, us, them) = (world.true_name(&thief), people_name(world, &from).to_string(), people_name(world, &against).to_string());
         let or = if gaol { format!(" or give {t} up to their gaol") } else { String::new() };
-        log.push_data(tick, "claim", None, &[&solver, &thief], format!("{us} lay a claim before {}: {t} stole {what} from them. Pay them {total} coins now{or}, or they may take up to {} by force: refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, and {t} known to all as a thief.", council_of(&them), total + total / 2), json!({"news_for": against}));
+        log.push_data(tick, "claim", None, &[&solver, &thief], format!("{us} lay a claim before {}: {t} stole {what} from them. Pay them {total} coins now{or}, or they may take up to {} by force: refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, {t} known to all as a thief, and their market and wagons close to you till paid.", council_of(&them), total + total / 2), json!({"news_for": against}));
         log.push_data(tick, "claim", None, &[&solver], format!("{} lays your people's claim before {} for {t}'s theft of {what}: {total} coins back{or}, answered at their council of Day {due}.", world.true_name(&solver), council_of(&them)), json!({"news_for": from}));
     }
 }
@@ -1828,6 +1841,20 @@ pub fn claims_dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
     }
     world.wrongs.retain(|w| world.factions.contains_key(&w.from) && world.factions.contains_key(&w.against) && (w.until == 0 || w.until > tick));
+    // A late offer whose grievance ended (its days out, or taken by force) is struck; one voted down
+    // waits again from the next dawn while the grievance and its shut stand.
+    let wrongs = &world.wrongs;
+    for (fid, f) in world.factions.iter_mut() {
+        f.proposals.retain(|q| !matches!(&q.motion, Motion::Redress { from, thief, .. } if !wrongs.iter().any(|w| w.from == *from && w.thief == *thief && w.against == *fid)));
+    }
+    let standing: Vec<crate::state::Wrong> = world.wrongs.iter().filter(|w| w.until > tick && w.taken < w.by_force()).cloned().collect();
+    for w in standing {
+        if world.factions[&w.against].proposals.iter().any(|q| matches!(&q.motion, Motion::Redress { from, thief, .. } if *from == w.from && *thief == w.thief)) {
+            continue;
+        }
+        let (id, why) = (world.new_id(), format!("{} shut their market and wagons to us till it is paid", people_name(world, &w.from)));
+        world.factions.get_mut(&w.against).unwrap().proposals.push(Proposal { id, by: w.thief.clone(), motion: Motion::Redress { from: w.from.clone(), thief: w.thief.clone(), coins: w.coins, give_up: false }, why, tick, ballots: BTreeMap::new() });
+    }
     let late: Vec<usize> = world.wrongs.iter().enumerate().filter(|(_, w)| w.until == 0 && tick > claim_due(w.tick)).map(|(i, _)| i).collect();
     for i in late {
         let (from, thief, against) = (world.wrongs[i].from.clone(), world.wrongs[i].thief.clone(), world.wrongs[i].against.clone());
@@ -1847,8 +1874,7 @@ fn grieve(world: &mut World, i: usize, how: &str, log: &mut Log) {
     }
     world.relate(&w.from, &w.against, -10);
     let (us, them, t) = (people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string(), world.true_name(&w.thief));
-    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for up to {} coins' worth, war or none, and all will know {t} as a thief for a week.", w.coins, day_of(w.until), w.by_force()), json!({"grievance": w.from, "answer": how}));
-    // An ally's claim refused breaks the alliance, as a call to defense refused does: the Brotherhood
+    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for up to {} coins' worth, war or none, all will know {t} as a thief for a week, and {us}'s market and wagons are shut to {them} till it is paid.", w.coins, day_of(w.until), w.by_force()), json!({"grievance": w.from, "answer": how, "shut": true}));    // An ally's claim refused breaks the alliance, as a call to defense refused does: the Brotherhood
     // refused its allies Ashford's and the Library's claims some 16 times in 10 sessions and both
     // alliances stood as if nothing had happened (sessions 2023-2033). Every people hears of it.
     if world.factions.get(&w.against).is_some_and(|f| f.allies.contains(&w.from)) {
@@ -20425,6 +20451,32 @@ mod tests {
         assert!(crate::economy::open_to(&w, &a, &there), "not friends, but they deal");
         crate::war::points(&mut w, &a, &b, 25);
         assert!(w.relation(&b, &a) < crate::state::SHUT && !crate::economy::open_to(&w, &a, &there), "harm enough shuts the market");
+    }
+
+    // Rule (trial, Nov 29 2026): a standing grievance shuts the robbed people's market to the thief's,
+    // not the thief's to the robbed; "seek" reopens it, and paying late ends it.
+    #[test]
+    fn a_grievance_shuts_the_robbed_market_till_paid() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let a = w.characters["edda"].faction.clone();
+        let b = w.factions.keys().find(|f| **f != a && w.markets.contains_key(&w.factions[*f].home)).unwrap().clone();
+        let (there, mine) = (w.factions[&b].home.clone(), w.factions[&a].home.clone());
+        w.factions.get_mut(&a).unwrap().treasury = 10_000;
+        w.peace(&a, &b, 0);
+        w.relations.clear();
+        assert!(crate::economy::open_to(&w, &a, &there));
+        w.wrongs.push(crate::state::Wrong { from: b.clone(), against: a.clone(), thief: "edda".into(), coins: 300, tick: w.tick, until: 0, taken: 0 });
+        grieve(&mut w, 0, "refuse", &mut log);
+        assert!(!crate::economy::open_to(&w, &a, &there) && (!w.markets.contains_key(&mine) || crate::economy::open_to(&w, &b, &mine)));
+        w.factions.get_mut(&b).unwrap().toward.insert(a.clone(), crate::state::Toward { trade: "seek".into(), ..Default::default() });
+        assert!(crate::economy::open_to(&w, &a, &there), "seeking their trade reopens it");
+        w.factions.get_mut(&b).unwrap().toward.clear();
+        claims_dawn(&mut w, &c, &mut log);
+        let id =w.factions[&a].proposals.iter().find(|p| matches!(p.motion, Motion::Redress { .. })).expect("the late offer waits").id;
+        settle_motions(&mut w, &c, &a, &BTreeMap::from([(id, (5, 0))]), &mut log);
+        assert!(w.wrongs.is_empty() && crate::economy::open_to(&w, &a, &there), "paid late, it opens");
     }
 
     // Rule: at war with no claim to the foe's land, a web of 60 forges one by itself (no council set the

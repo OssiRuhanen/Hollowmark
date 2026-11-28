@@ -5077,9 +5077,9 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         let (t, day) = (thieves.join(", "), day_of(at));
         wrongs += &match (ours, grieved) {
             (true, false) => format!(" Your claim: {} owe {coins} coins for the thefts of {t} (their council answers on Day {day}).", name(other)),
-            (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none (a war on them has cause too).", name(other)),
-            (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they may take up to {} by force (their folk may raid your store for it, war or none){}.", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }, coins + coins / 2, if f.allies.iter().any(|a| a == other) { ", and your alliance with them ends" } else { "" }),
-            (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none.", name(other)),
+            (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none (a war on them has cause too), and your market and wagons are shut to them unless your word is to seek their trade.", name(other)),
+            (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they may take up to {} by force (their folk may raid your store for it, war or none, and their market and wagons close to you){}.", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }, coins + coins / 2, if f.allies.iter().any(|a| a == other) { ", and your alliance with them ends" } else { "" }),
+            (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none, and their market and wagons are shut to you till your council pays it late (the offer waits).", name(other)),
         };
     }
     // Claims our council paid for our own thieves: what they cost us, what they owe back.

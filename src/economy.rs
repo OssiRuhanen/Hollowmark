@@ -130,10 +130,19 @@ pub fn asks(world: &World, content: &Content, place: &str, item: &str) -> u32 {
 }
 
 /// Whether one of `fid` may trade at the market at `place`: not with a people at war with theirs,
-/// nor one its owners shun.
+/// nor one its owners shun. A standing grievance (a theft claim refused) shuts the robbed people's
+/// market and wagons to the thief's, unless the robbed's word is to seek their trade: refusing cost
+/// nothing the Brotherhood felt (paid 0 of 6 claims in session 2054, trading daily with those it robbed).
 pub fn open_to(world: &World, fid: &str, place: &str) -> bool {
     let Some(owner) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()) else { return false };
-    owner == fid || !(world.is_hostile(fid, &owner) || world.relation(fid, &owner) < crate::state::SHUT || world.factions[&owner].toward.get(fid).is_some_and(|t| t.trade == "shun") || world.factions[&owner].besieged)
+    let toward = world.factions[&owner].toward.get(fid);
+    let grieved = grievance_shut(world, &owner, fid) && !toward.is_some_and(|t| t.trade == "seek");
+    owner == fid || !(grieved || world.is_hostile(fid, &owner) || world.relation(fid, &owner) < crate::state::SHUT || toward.is_some_and(|t| t.trade == "shun") || world.factions[&owner].besieged)
+}
+
+/// Whether `robbed` holds a grievance against `fid` still standing.
+pub fn grievance_shut(world: &World, robbed: &str, fid: &str) -> bool {
+    world.wrongs.iter().any(|w| w.from == robbed && w.against == fid && w.until > world.tick && w.taken < w.by_force())
 }
 
 /// How many of an item one carries the armoury lent one: the people's, not one's to sell.
