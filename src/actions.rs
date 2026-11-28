@@ -2036,7 +2036,7 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
 pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, items: &Bag, log: &mut Log) -> Result<(), String> {
     let items = norm_bag(content, items);
     bag_parse_check(content, &items)?;
-    if !is_present(world, from, to) {
+    if !is_present(world, from, to) && !at_their_door(world, from, to) {
         return Err(not_here(world, from, to));
     }
     // Beard gave Pete the greataxe the Pact's armoury lent him and Pete sold it at market (chat
@@ -2111,6 +2111,15 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
         }
     }
     Ok(())
+}
+
+/// Jaquki brought Iven the 24 plank he owed him to the Library's hidden Athenaeum, Beard after him,
+/// told six times Iven was nowhere to be seen, and the debt went to coin (session 2040; Father Cain's
+/// loaf, 2033): what one owes someone hidden at their hideout is left at their door for them.
+fn at_their_door(world: &World, from: &str, to: &str) -> bool {
+    let (Some(g), Some(o)) = (world.characters.get(from), world.characters.get(to)) else { return false };
+    o.alive && !travelling(o) && o.place == g.place && g.faction != o.faction && world.hideout(&o.faction, &o.place)
+        && world.contracts.iter().any(|k| k.status != Deal::Fulfilled && k.debtor == from && k.creditor == to)
 }
 
 /// The first letter of amends one carries, to go by bird with a message.

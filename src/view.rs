@@ -3274,8 +3274,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
-    if trying(world, content, c, false, "hands_full") {
-        s.push_str(&hands_full(world, content, c));
+    if trying(world, content, c, false, "order_makers") {
+        s.push_str(&order_makers(world, content, c));
     }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
@@ -3405,22 +3405,26 @@ fn plan_store_gone(world: &World, content: &Content, c: &Character) -> String {
 // store_gone_where (where each gone good of the plan is nearest had) ended even: deeds 49.8% vs
 // 47.7%, failed 7.8% vs 8.6%, with others 32.6% vs 34.5%, +2% length, 3,201 decisions (session 2028); code taken out.
 
-/// Day show on trial: goods half one's people's hands already gather, so no more may be sent after
-/// them unless the voice marks them. Bennet sent his second hand after flax 4 times, each refused
-/// "1 of your people's 2 hands already gather flax, half of them" (session 2028).
-fn hands_full(world: &World, content: &Content, c: &Character) -> String {
-    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
-    if !world.creatures.iter().any(|m| m.owner.as_deref() == Some(c.id.as_str())) { return String::new() }
-    let hand = |m: &&crate::state::Creature| m.faction.as_deref() == Some(c.faction.as_str()) && world.creature_kinds.get(&m.kind).is_some_and(|k| k.gathers.is_some() && k.gather_rate > 0.0);
-    let all = world.creatures.iter().filter(hand).count();
-    let mut on: BTreeMap<&str, usize> = BTreeMap::new();
-    for m in world.creatures.iter().filter(hand) {
-        if let crate::state::Order::Gather { item, mend: false, .. } = &m.order { *on.entry(item.as_str()).or_default() += 1; }
-    }
-    let full: Vec<String> = on.iter().filter(|(i, n)| **n >= all.div_ceil(2) && !f.produce.get(**i).is_some_and(|w| *w > 0))
-        .map(|(i, n)| format!("{} ({n} of {all})", content.item_name(i))).collect();
-    if full.is_empty() { return String::new() }
-    format!("Half your people's hands already gather {}: no more may be sent after these unless your people's voice marks one more.\n", full.join(", "))
+// hands_full (goods half one's people's hands already gather) ended even: failed 8.9% vs 8.6%, idle
+// 12.5% vs 13.8%, deeds 49.7% vs 49.0%, with others 33.1% vs 32.2%, +1% length, 3,090 decisions
+// (session 2040); code taken out.
+
+/// Day show on trial: for one's own board orders nobody has taken, folk one knows who can make the
+/// good. Bennet, Garrick and Mara failed on their orders for plank "on the board, taken by nobody: ask
+/// a maker in talk", never told who one is, while Library folk bid each other 420-884 coins for plank
+/// none of them carried (session 2040).
+fn order_makers(world: &World, content: &Content, c: &Character) -> String {
+    let lines: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.maker.is_empty() && !o.ready).filter_map(|o| {
+        let skills: BTreeMap<&str, u32> = content.recipes.values().filter(|r| r.outputs.contains_key(&o.item) && r.creature.is_none())
+            .fold(BTreeMap::new(), |mut m, r| { let e = m.entry(r.skill.as_str()).or_insert(r.min_skill); *e = (*e).min(r.min_skill); m });
+        let mut makers: Vec<(u32, String)> = c.mind.relations.keys().filter_map(|id| world.characters.get(id)).filter(|o| o.alive && o.id != c.id)
+            .filter_map(|o| skills.iter().filter(|(k, min)| actions::skill_level(o, k) >= **min).map(|(k, _)| (actions::skill_level(o, k), format!("{} [{}] ({k} {})", o.name, o.id, actions::skill_level(o, k)))).max()).collect();
+        makers.sort_by(|a, b| b.0.cmp(&a.0));
+        makers.truncate(3);
+        (!makers.is_empty()).then(|| format!("{} (#{}): {}", content.item_name(&o.item), o.id, makers.into_iter().map(|m| m.1).collect::<Vec<_>>().join(", ")))
+    }).collect();
+    if lines.is_empty() { return String::new() }
+    format!("Makers you know for your orders nobody has taken: {}. Ask one in talk, or name them as maker.\n", lines.join("; "))
 }
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs

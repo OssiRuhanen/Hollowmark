@@ -1393,8 +1393,15 @@
     "note": "A show building on plan_store_gone (won session 2015: deeds +3.0, 2% shorter): still the top failure was 'the stockpile holds no plank' x5 (Bennet at the Library's empty store; the League's hands at theirs), with 'holds no damask steel' and 'holds no stone', each failure then naming where the good is had (a sawpit and wood an hour off, a quarry here), which the day never did. Under the line of the plan's goods the store lacks, for up to two of them: the nearest three ways to come by it, as the failure tells. Do folk fail fewer withdrawals and gather, saw, buy or order the good at once?"
   },
   {
+    "id": "order_makers",
+    "born": 2040,
+    "show": ["order_makers"],
+    "note": "A show (session 2040): Bennet, Garrick and Mara failed on board orders for plank 'taken by nobody: ask a maker in talk or name one in the order', never told who makes plank, while Library folk bid each other 420-884 coins for plank none of them carried. NOW adds one line for one with an untaken board order: up to 3 folk they know who can make the good, by skill. hands_full ended even. Do orders find makers (named or asked in talk) more, and fail less on empty stores?"
+  },
+  {
     "id": "hands_full",
     "born": 2028,
+    "ended": "even (session 2040): failed 8.9% vs plain 8.6%, idle 12.5% vs 13.8%, deeds 49.7% vs 49.0%, with others 33.1% vs 32.2%, day prompt 1% longer, 3,090 decisions",
     "show": ["hands_full"],
     "note": "A show (session 2028): Bennet sent his people's second hand after flax 4 times for Vaelith's thirty-flax commission, each refused '1 of your people's 2 hands already gather flax, half of them'; the command option lists what each minion does, never that at most half the people's hands may gather one good unless the voice marks it. NOW adds one line for a master of minions: the goods already at that half. store_gone_where (where the plan's gone goods are had) ended even. Do masters fail fewer commands and send hands after other goods, or move their council to mark the good?"
   },
