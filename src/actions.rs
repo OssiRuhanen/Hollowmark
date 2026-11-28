@@ -620,9 +620,11 @@ fn stored_done(world: &mut World, content: &Content, cid: &str, items: &Bag) {
 /// Told twice today that what they would store is in already, storing leaves the menu until
 /// tomorrow: Will stored his eggs and tried 12 more times in a day, Pete his two ingots 13 (109
 /// such failures in sessions 961-972), each told "storing is done, do the next thing".
+/// The last 24 hours, not since midnight: Pete stored the same saw and bread at 23:00, 01:00,
+/// 17:00, 21:00, 03:00 and 04:00, each pair split by midnight, so it never left (session 2044).
 fn stored_twice(world: &World, c: &Character) -> bool {
-    let day_start = world.tick - hour_of(world.tick);
-    c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.as_deref().is_some_and(|f| f.contains("stored it earlier today"))).count() >= 2
+    let day_start = world.tick.saturating_sub(24);
+    c.thoughts.iter().filter(|t| t.tick > day_start && t.failed.as_deref().is_some_and(|f| f.contains("stored it earlier today"))).count() >= 2
 }
 
 /// What failed three times today leaves the menu until tomorrow.
@@ -7779,9 +7781,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let held: Bag = items.keys().filter(|k| *k != COINS && own.get(*k).is_none_or(|n| *n == 0)).filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
             // Told it was done, Rufus, Pete and Mikey stored the same goods again 3-6 times a day (sessions 692-693):
             // a second time it fails, so three such leave the choice until tomorrow.
-            let day_start = world.tick - hour_of(world.tick);
+            let day_start = world.tick.saturating_sub(24);
             let again = |b: &Bag| {
-                let mut args = c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with("deposit")).filter_map(|t| t.action.find("{\"items\"").map(|i| &t.action[i..]));
+                let mut args = c.thoughts.iter().filter(|t| t.tick > day_start && t.action.starts_with("deposit")).filter_map(|t| t.action.find("{\"items\"").map(|i| &t.action[i..]));
                 args.any(|a| b.keys().any(|k| a.contains(&format!("\"{k}\"")) || a.contains(&format!("\"{}\"", content.item_name(k)))))
             };
             // Pete read "you carry none of 78 iron ore" as 3 still in his pack and stored them 5 more times (session 957).
