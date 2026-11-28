@@ -2137,7 +2137,7 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     };
     // The treasury buys from its own folk what the store holds under STORE_WANTS of (store_buys):
     // named with its price among what one's aims and trades want, and what it holds none of.
-    let buys = if fid != c.faction || f.treasury == 0 { String::new() } else {
+    let buys = if fid != c.faction { String::new() } else {
         // And what one's best skills gather: Will the Farmer was not told his people's store bought wheat.
         let gathers: BTreeSet<&String> = world.places.values().flat_map(|q| &q.resources).filter(|r| top.contains(&&r.def.skill)).map(|r| &r.def.item).collect();
         let mut low: Vec<(&String, u32)> = content.items.keys().filter(|k| wanted(k) || named(k) || gathers.contains(k)).map(|k| (k, f.stockpile.get(k).copied().unwrap_or(0)))
@@ -2145,7 +2145,9 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
         // What one's plan names, then what one gathers; what it holds a little of is in use, so before what it never held.
         low.sort_by_key(|(k, n)| (!named(k), !gathers.contains(k), *n == 0, *n));
         let low: Vec<String> = low.iter().take(6).map(|(k, n)| format!("{} ({n}, {}c)", content.item_name(k), actions::going_price(world, content, k))).collect();
-        if low.is_empty() { String::new() } else { format!(" The treasury buys from any of you, at the going price, what the store holds under {} of, as it comes in: {}.", actions::STORE_WANTS, low.join(", ")) }
+        // And sells it back so (store_sells): the taker pays as it goes out.
+        let pays = if f.treasury == 0 { "the taker pays as it goes out" } else { "the treasury pays as it comes in, the taker as it goes out" };
+        if low.is_empty() { String::new() } else { format!(" What the store holds under {} of goes at the going price, {pays}: {}.", actions::STORE_WANTS, low.join(", ")) }
     };
     format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins{whose}.{lacks}{buys}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
 }

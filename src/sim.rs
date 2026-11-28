@@ -723,6 +723,9 @@ impl<'a> Sim<'a> {
     }
 
     fn daily(&mut self) {
+        for c in self.world.characters.values_mut() {
+            c.paid.clear();
+        }
         crate::creatures::daily(&mut self.world, self.content, &mut self.log);
         crate::loot::dawn(&mut self.world, self.content, &mut self.log);
         crate::creatures::herds(&mut self.world, self.content, &mut self.log);

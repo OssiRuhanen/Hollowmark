@@ -1733,6 +1733,10 @@ pub struct Character {
     /// does not buy them (it buys only what the store lacks and one brings in).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub drawn: Bag,
+    /// What one paid one's people's treasury today for goods taken from a store short of them:
+    /// item -> (pieces, coins). Put back or into one's people's building, the coins come back; cleared at midnight.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub paid: BTreeMap<String, (u32, u32)>,
     /// Gear one put back that the armoury lent: it lends one none of it again until one takes it out
     /// oneself. Beard and Ted stored their lent greataxes for the Pact's reserve and dawn handed them
     /// back, seven times in session 1557 (chat notes 348.1, 350.1).
@@ -2005,6 +2009,7 @@ impl Character {
             chest: Bag::new(),
             lent: Bag::new(),
             drawn: Bag::new(),
+            paid: BTreeMap::new(),
             declined: Vec::new(),
             guise: None,
             faith: String::new(),

@@ -3079,10 +3079,14 @@ pub fn where_to_get_for(world: &World, content: &Content, c: &Character, item: &
 /// A foundation costs nothing to lay: the builder puts in what they have of its cost and the
 /// rest comes as people work on it. With packs of weight 100 a new quarter's 1600 stone can
 /// only come a load at a time, and building must not become carrying goods about (the user, session 150).
-fn lay(world: &mut World, content: &Content, cid: &str, cost: &Bag, private: bool) -> Bag {
+fn lay(world: &mut World, content: &Content, cid: &str, cost: &Bag, private: bool, common: bool) -> Bag {
     let usable = if private { own_goods(world, &world.characters[cid]) } else { usable_bag(world, &world.characters[cid]) };
     let (give, covered) = cover(content, &usable, cost);
+    let packed = in_pack(&world.characters[cid], &give);
     consume(world, cid, &give);
+    if common {
+        refund_paid(world, cid, &packed);
+    }
     bag_missing(&covered, cost)
 }
 
@@ -3152,7 +3156,8 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
     let def = &content.buildings[kind];
     // A commission takes from its host's store first, then from the builder's pack.
     let covered = host.map(|h| host_draw(world, content, h, &here, cost).1).unwrap_or_default();
-    let needed = lay(world, content, cid, &bag_missing(&covered, cost), owner.is_some() && !def.common());
+    let private = owner.is_some() && !def.common();
+    let needed = lay(world, content, cid, &bag_missing(&covered, cost), private, !private && host.is_none());
     let id = world.new_id();
     let mut purse = 0;
     let mine = |p: &crate::state::Pass| p.to == cid || world.characters.get(cid).is_some_and(|c| c.faction == p.to);
@@ -3227,7 +3232,12 @@ fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64,
     // The purse pays for what comes out of one's own pack or home, not the common store.
     let own = own_goods(world, &world.characters[cid]);
     let worth: u32 = got.iter().map(|(k, v)| (*v).min(own.get(k).copied().unwrap_or(0)) * site_pays(world, content, s, k)).sum();
+    let common = s.faction.as_deref() == Some(world.characters[cid].faction.as_str()) && !own_site(content, s);
+    let packed = in_pack(&world.characters[cid], &got);
     consume(world, cid, &got);
+    if common {
+        refund_paid(world, cid, &packed);
+    }
     let s = world.places.get_mut(here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
     for (k, v) in &covered {
         bag_take(&mut s.needed, k, *v);
@@ -6739,6 +6749,7 @@ pub const STORE_WANTS: u32 = 10;
 /// treasuries of 3,000-22,000 coins sat idle and the stores held no wheat or bread (w1, session 1986).
 /// Called after the goods are in; returns the coins paid.
 fn store_buys(world: &mut World, content: &Content, cid: &str, fid: &str, items: &Bag) -> u32 {
+    let back = if world.characters[cid].faction == fid { refund_paid(world, cid, items) } else { 0 };
     let mut paid = 0;
     // Nor what the home's own spring gives all for nothing.
     let bought: Vec<(&String, &u32)> = items.iter().filter(|(k, _)| store_buys_kind(content, k) && !world.drawn_at_home(fid, k, content)).collect();
@@ -6760,7 +6771,73 @@ fn store_buys(world: &mut World, content: &Content, cid: &str, fid: &str, items:
         f.flow("store buys", -(paid as i64));
         world.characters.get_mut(cid).unwrap().coins += paid;
     }
-    paid
+    paid + back
+}
+
+/// The store sells back what it buys: a good it holds fewer than STORE_WANTS of (counted before the
+/// take) costs its taker the going price a piece into the treasury, as far as the purse goes; the
+/// rest goes free. Treasuries paid their folk 80,000 coins in 22 sessions for goods taken out again
+/// free (Bloodbriar: 533 plank sold to its store, 2,550 taken), and the Pact's fell to 58. Returns the coins paid.
+fn store_sells(world: &mut World, content: &Content, cid: &str, goods: &Bag) -> u32 {
+    let c = &world.characters[cid];
+    let fid = c.faction.clone();
+    let mut purse = c.coins;
+    let mut paid = Vec::new();
+    for (k, n) in goods {
+        if !store_buys_kind(content, k) || world.drawn_at_home(&fid, k, content) || world.factions[&fid].stockpile.get(k).copied().unwrap_or(0) >= STORE_WANTS {
+            continue;
+        }
+        let price = going_price(world, content, k);
+        let m = (*n).min(purse.checked_div(price).unwrap_or(0));
+        if m > 0 {
+            purse -= m * price;
+            paid.push((k.clone(), m, m * price));
+        }
+    }
+    let total = world.characters[cid].coins - purse;
+    if total > 0 {
+        let c = world.characters.get_mut(cid).unwrap();
+        c.coins = purse;
+        for (k, m, coins) in paid {
+            let e = c.paid.entry(k).or_default();
+            (e.0, e.1) = (e.0 + m, e.1 + coins);
+        }
+        let f = world.factions.get_mut(&fid).unwrap();
+        f.treasury += total;
+        f.flow("store sells", total as i64);
+    }
+    total
+}
+
+/// What of `goods` comes out of one's pack (consume spends the pack first).
+fn in_pack(c: &Character, goods: &Bag) -> Bag {
+    goods.iter().map(|(k, n)| (k.clone(), (*n).min(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect()
+}
+
+/// What one paid today for goods taken from one's store (store_sells) comes back from the treasury
+/// when they go back into the store or into one's people's building, repair or great work.
+fn refund_paid(world: &mut World, cid: &str, goods: &Bag) -> u32 {
+    let c = world.characters.get_mut(cid).unwrap();
+    if c.paid.is_empty() {
+        return 0;
+    }
+    let mut back = 0;
+    for (k, n) in goods {
+        if let Some(e) = c.paid.get_mut(k).filter(|e| e.0 > 0) {
+            let m = (*n).min(e.0);
+            let coins = e.1 * m / e.0;
+            (e.0, e.1) = (e.0 - m, e.1 - coins);
+            back += coins;
+        }
+    }
+    c.paid.retain(|_, e| e.0 > 0);
+    let fid = c.faction.clone();
+    let Some(f) = world.factions.get_mut(&fid) else { return 0 };
+    let back = back.min(f.treasury);
+    f.treasury -= back;
+    f.flow("store sells", -(back as i64));
+    world.characters.get_mut(cid).unwrap().coins += back;
+    back
 }
 
 /// Working goods only: no coins, treasures, relics or one-of-a-kind things.
@@ -10399,6 +10476,8 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         return Err(e);
     }
     let goods = content.fit(&c.inventory, &goods)?;
+    let sold = store_sells(world, content, cid, &goods);
+    let f = world.factions.get_mut(&c.faction).unwrap();
     let mut items = goods.clone();
     if coins > 0 {
         items.insert(COINS.into(), coins);
@@ -10429,7 +10508,8 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     }
     let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
     let taken = [(!items.is_empty()).then(|| format!("{} from the stockpile{short}{kept}", bag_text_coins(content, &items))), (!own_text.is_empty()).then_some(own_text)];
-    log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {}.", taken.into_iter().flatten().collect::<Vec<_>>().join(" and ")));
+    let paid = if sold > 0 { format!(", and paid {sold} coins into its treasury, as the store held few") } else { String::new() };
+    log.push_data(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {}{paid}.", taken.into_iter().flatten().collect::<Vec<_>>().join(" and ")), json!({"paid": sold}));
     Ok(())
 }
 
@@ -10931,7 +11011,11 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
         return Err(format!("mending the {} {:.0} points takes {}{}{lack}", def.name, mended, content.bag_text(&need), if b.owner.is_some() { " from your pack or home (it is its owner's, not your people's store)" } else { "" }));
     }
     let (need, spare) = mend_spend(content, &held, &need);
+    let packed = in_pack(&c, &need);
     consume(world, cid, &need);
+    if b.owner.is_none() {
+        refund_paid(world, cid, &packed);
+    }
     // Left at home in the people's store for a common building, else in the pack.
     let store = b.owner.is_none() && world.factions[&c.faction].home == here;
     for (k, n) in &spare {
@@ -17348,7 +17432,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let purse = if world.rules(c) && f.treasury > 0 { format!("; you alone may take coins from its treasury of {}", f.treasury) } else { String::new() };
             if (!f.stockpile.is_empty() || !purse.is_empty()) && pack > 0 && world.tick >= c.barred {
                 out.push(Choice {
-                    label: format!("take items from {the}{} stockpile as your own (pack room {pack}{purse})", f.name),
+                    label: format!("take items from {the}{} stockpile (pack room {pack}; under {STORE_WANTS} held costs its price{purse})", f.name),
                     template: json!({"verb":"withdraw","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
@@ -22415,6 +22499,29 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Deposit { items: bread() }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["bread"], 5);
         assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).is_err());
+    }
+
+    // Rule (trial, Nov 28 2026): the store sells back what it buys: a good it holds under STORE_WANTS of costs
+    // its taker the going price, as far as the purse goes, and put back the same day the coins come back.
+    #[test]
+    fn the_store_sells_what_it_holds_few_of() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("edda").unwrap().place = home;
+        w.characters.get_mut("edda").unwrap().coins = 1000;
+        w.factions.get_mut("ashford").unwrap().treasury = 0;
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("plank".into(), 5);
+        let price = going_price(&w, &c, "plank");
+        let plank = || Bag::from([("plank".into(), 2)]);
+        begin(&mut w, &c, "edda", Action::Withdraw { items: plank() }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.factions["ashford"].treasury), (1000 - 2 * price, 2 * price));
+        begin(&mut w, &c, "edda", Action::Deposit { items: plank() }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.factions["ashford"].treasury), (1000, 0));
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("plank".into(), 30);
+        w.characters.get_mut("edda").unwrap().mind.stocked.clear();
+        begin(&mut w, &c, "edda", Action::Withdraw { items: plank() }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].coins, 1000, "plenty goes free");
     }
 
     // Bug seen in session 1056: Iven was told to leave a stored arch in the store after a
