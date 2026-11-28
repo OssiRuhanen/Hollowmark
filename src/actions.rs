@@ -10260,7 +10260,14 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, mut pric
 /// three times more to the store (session 1056).
 fn stock_back(world: &World, content: &Content, c: &Character, items: &mut Bag) -> Bag {
     let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
+    // A private building here takes only carried goods, so taking out what it still wants undoes nothing:
+    // Artefici stored 3 bought stone, then the lighthouse option "take 3 stone from your people's stores"
+    // failed twice on this rule (session 2048), as it had some 18 times since session 1900.
+    let sites = world.places.get(&c.place).map(|p| p.sites.as_slice()).unwrap_or(&[]);
     let back = |k: &String| {
+        if sites.iter().any(|s| own_site(content, s) && s.needed.contains_key(k)) {
+            return 0;
+        }
         let food = content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0);
         let m = c.mind.stocked.get(k).filter(|m| k != COINS && (!food || m.3) && m.1 && world.tick < m.0 + 6);
         m.map_or(0, |m| m.2).min(store.and_then(|s| s.get(k)).copied().unwrap_or(0))

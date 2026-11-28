@@ -1496,6 +1496,7 @@
   {
     "id": "no_goal_needs_2",
     "born": 2036,
+    "ended": "won (session 2048): failed 10.2% vs plain 9.6%, idle 11.4% vs 11.7%, deeds 51.1% vs 50.3%, with others 32.4% vs 32.4%, 6% shorter (15,402 vs 16,441 chars), 3,198 decisions; plays as well and shorter, the second time (no_goal_needs won at 1999): the next fix wake writes it in",
     "cut": ["What your goals still need:", "  - "],
     "note": "A cut, tried again (session 2036, day median 17,747, past the 15,000 warning): no_goal_needs ended won at session 1999 (deeds +2.4, failed +1.4, 6% shorter) but no fix wake ever wrote it in, and since then wakes have grown the block (wake 2035: a fence goal planned where one stands). Velora's block at Ashford ran some 1,500 chars: two sites each with their goods and stand-in crafts, a path-locked recipe, a repair she cannot make. The night plans with the same hints and the build, craft and order options name inputs. Does the day act as well without the block 37 sessions on, and is it still 5% shorter?"
   },
@@ -1503,6 +1504,19 @@
     "id": "swap_for_want",
     "born": 2037,
     "note": "Free, building on kin_give_parts (ended won session 2037: with others +3.1 among kin): the same between peoples. 'The stockpile holds no plank' led the failures (8 of 102) while the Brotherhood's store held 174 plank and the Pact's 17, the Library's none; of 41 trades between folk only 3 stall buys crossed peoples. One line: what your people lacks and another has spare, ask them for in talk and pay in goods or coin. Do folk trade across peoples more, and fail less on an empty store, with no fall in deeds?",
-    "system": "What your people lacks and another people has spare, ask them for in talk and pay in goods or coin: it comes sooner than making it."
+    "system": "What your people lacks and another people has spare, ask them for in talk and pay in goods or coin: it comes sooner than making it.",
+    "ended": "even (mixed, session 2048): with others 38.1% vs plain 32.4% (+5.7), idle 9.3% vs 11.7%, but deeds 46.4% vs 50.3% (-3.9) and failed 9.9% vs 9.6%, 1% shorter, 3,157 decisions; as kin_ask_talk: more dealing, fewer deeds"
+  },
+  {
+    "id": "no_site_lines",
+    "born": 2048,
+    "cut": ["Under construction:"],
+    "note": "A cut (session 2048, day median 16,976, past the 15,000 warning): Handyman Pete's HERE lists four sites at Bloodbriar in some 2,300 chars, plank's two sources (a race saw mill, pit_saw) told three times over, while the work options name each site, its work and what it still wants, and goal needs tell where to get it. no_sites (1369) and bare_sites (1414) ended even long ago, before HERE grew the stores' sources. Does the day build and fail as well without the lines, and is it 5% shorter?"
+  },
+  {
+    "id": "many_hands_haul",
+    "born": 2048,
+    "note": "Free (session 2048): Velori's Great Lighthouse stood at 976 of 1000 work wanting 341 stone, and Artefici fed it by buying 3 stone at a time from Fuocanti and Aurelia (12-15 coins), twice failing to take back 3 he had just stored; Vittoria raised her board order for 30 plank three times in a day; Beard's Great Foundry wants 386 charcoal and 255 stone. One line: a site wanting hundreds is fed by many hands at once. Do great sites get their goods sooner (minion gathers, store orders in lots, kin hauling), with no fall in deeds?",
+    "system": "A site that still wants hundreds of a good is fed by many hands at once, not a few bought at a time: set your minions to gather it, order it for your store in one large lot, ask kin to haul it."
   }
 ]
