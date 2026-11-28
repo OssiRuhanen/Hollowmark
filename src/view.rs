@@ -3276,8 +3276,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
-    if trying(world, content, c, false, "order_makers") {
-        s.push_str(&order_makers(world, content, c));
+    if trying(world, content, c, false, "root_lack") {
+        s.push_str(&root_lack(world, content, c));
     }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
@@ -3411,22 +3411,43 @@ fn plan_store_gone(world: &World, content: &Content, c: &Character) -> String {
 // 12.5% vs 13.8%, deeds 49.7% vs 49.0%, with others 33.1% vs 32.2%, +1% length, 3,090 decisions
 // (session 2040); code taken out.
 
-/// Day show on trial: for one's own board orders nobody has taken, folk one knows who can make the
-/// good. Bennet, Garrick and Mara failed on their orders for plank "on the board, taken by nobody: ask
-/// a maker in talk", never told who one is, while Library folk bid each other 420-884 coins for plank
-/// none of them carried (session 2040).
-fn order_makers(world: &World, content: &Content, c: &Character) -> String {
-    let lines: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.maker.is_empty() && !o.ready).filter_map(|o| {
-        let skills: BTreeMap<&str, u32> = content.recipes.values().filter(|r| r.outputs.contains_key(&o.item) && r.creature.is_none())
-            .fold(BTreeMap::new(), |mut m, r| { let e = m.entry(r.skill.as_str()).or_insert(r.min_skill); *e = (*e).min(r.min_skill); m });
-        let mut makers: Vec<(u32, String)> = c.mind.relations.keys().filter_map(|id| world.characters.get(id)).filter(|o| o.alive && o.id != c.id)
-            .filter_map(|o| skills.iter().filter(|(k, min)| actions::skill_level(o, k) >= **min).map(|(k, _)| (actions::skill_level(o, k), format!("{} [{}] ({k} {})", o.name, o.id, actions::skill_level(o, k)))).max()).collect();
-        makers.sort_by(|a, b| b.0.cmp(&a.0));
-        makers.truncate(3);
-        (!makers.is_empty()).then(|| format!("{} (#{}): {}", content.item_name(&o.item), o.id, makers.into_iter().map(|m| m.1).collect::<Vec<_>>().join(", ")))
-    }).collect();
+// order_makers (who one knows can make one's untaken board orders) ended lost: deeds 48.0% vs 50.2%,
+// failed 11.0% vs 10.0%, with others 33.9% vs 32.7%, 2% shorter, 3,111 decisions (session 2051); code taken out.
+
+/// Day show on trial: for one's own open orders, the raw good at the root of the making that neither
+/// one nor one's people's store holds, and a known store that keeps it. The Pact ordered damask bow
+/// saws and damask of each other some 40 times, each failure naming the next maker, never the star
+/// iron none of them held while the Brotherhood's store kept 134 (session 2051).
+fn root_lack(world: &World, content: &Content, c: &Character) -> String {
+    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
+    let mut have = actions::own_goods(world, c);
+    for (k, v) in &f.stockpile {
+        crate::state::bag_add(&mut have, k, *v);
+    }
+    let held = |k: &str| have.get(k).copied().unwrap_or(0);
+    let made = |k: &str| content.recipes.values().filter(|r| r.outputs.contains_key(k) && r.creature.is_none()).min_by_key(|r| r.min_skill);
+    let mut lines: Vec<String> = Vec::new();
+    for o in world.orders.iter().filter(|o| o.by == c.id && !o.ready && held(&o.item) < o.count) {
+        let mut stack = vec![(o.item.as_str(), 0)];
+        while let Some((item, depth)) = stack.pop() {
+            let Some(r) = made(item) else { continue };
+            for (k, n) in r.inputs.iter().filter(|(k, n)| *k != COINS && held(k) < **n) {
+                if made(k).is_some() {
+                    if depth < 2 { stack.push((k.as_str(), depth + 1)) }
+                    continue;
+                }
+                if held(k) > 0 { continue }
+                let keeps = world.factions.iter().filter(|(fid, g)| **fid != c.faction && !world.is_hostile(fid, &c.faction) && world.knows_way(&c.id, &g.home))
+                    .filter_map(|(_, g)| Some((*g.stockpile.get(k).filter(|m| **m >= *n)?, g))).max_by_key(|x| x.0)
+                    .map_or(String::new(), |(m, g)| format!("; {} keeps {m} at {}", g.name, world.place_name(&g.home)));
+                let line = format!("{} waits on {} (none with you or in your store{keeps})", content.item_name(&o.item), content.item_name(k));
+                if !lines.contains(&line) { lines.push(line) }
+            }
+        }
+    }
     if lines.is_empty() { return String::new() }
-    format!("Makers you know for your orders nobody has taken: {}. Ask one in talk, or name them as maker.\n", lines.join("; "))
+    lines.truncate(2);
+    format!("At the root of your orders: {}.\n", lines.join("; "))
 }
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs

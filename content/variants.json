@@ -1396,6 +1396,7 @@
     "id": "order_makers",
     "born": 2040,
     "show": ["order_makers"],
+    "ended": "lost: deeds 48.0% vs plain 50.2% (-2.2), failed 11.0% vs 10.0%, idle 10.8% vs 11.0%, with others 33.9% vs 32.7% (+1.2, not enough), 2% shorter, 3,111 decisions (session 2051); code taken out",
     "note": "A show (session 2040): Bennet, Garrick and Mara failed on board orders for plank 'taken by nobody: ask a maker in talk or name one in the order', never told who makes plank, while Library folk bid each other 420-884 coins for plank none of them carried. NOW adds one line for one with an untaken board order: up to 3 folk they know who can make the good, by skill. hands_full ended even. Do orders find makers (named or asked in talk) more, and fail less on empty stores?"
   },
   {
@@ -1518,5 +1519,11 @@
     "born": 2048,
     "note": "Free (session 2048): Velori's Great Lighthouse stood at 976 of 1000 work wanting 341 stone, and Artefici fed it by buying 3 stone at a time from Fuocanti and Aurelia (12-15 coins), twice failing to take back 3 he had just stored; Vittoria raised her board order for 30 plank three times in a day; Beard's Great Foundry wants 386 charcoal and 255 stone. One line: a site wanting hundreds is fed by many hands at once. Do great sites get their goods sooner (minion gathers, store orders in lots, kin hauling), with no fall in deeds?",
     "system": "A site that still wants hundreds of a good is fed by many hands at once, not a few bought at a time: set your minions to gather it, order it for your store in one large lot, ask kin to haul it."
+  },
+  {
+    "id": "root_lack",
+    "born": 2051,
+    "show": ["root_lack"],
+    "note": "A show (session 2051): the Pact's wrights' lodge stood finished but for 4 damask bow saws, and Nick, Archeon, Jack, Mikey and Ted ordered saws and damask of each other some 40 times, each failure naming the next maker down ('order it from Beard the Blacksmith'), never that every damask takes a star iron none of them held, while the Brotherhood's store kept 134; only Beard, the smith, learnt it at night. NOW adds one line for one with open orders: the raw good at the root of their making that neither they nor their store holds, and a known store that keeps it. order_makers (who can make one's untaken orders) ended lost. Do folk order or trade for the root good across peoples, and fail fewer orders down the chain?"
   }
 ]
