@@ -73,5 +73,6 @@
   "bounty_hunter": {"glory": 20, "name": "bounty hunter", "strength": 45, "aggressive": true, "bounty": true, "haunts": [], "loot": {"coins": 60, "rope": 2}, "drops": {"fetters": 40, "bola": 40, "brigand_map": 20}},
   "sea_wolf": {"name": "sea-wolf", "strength": 18, "aggressive": true, "roams": true, "plunders": true, "craves": ["drink"], "pillage": 60, "haunts": [], "loot": {"coins": 10, "sea_wolf_silver": 1}, "drops": {"hand_axe": 20, "shield": 15, "sea_chart": 8}},
   "cottar_rebel": {"name": "rebel cottar", "strength": 10, "aggressive": true, "roams": true, "plunders": true, "craves": ["food"], "pillage": 20, "haunts": [], "loot": {"coins": 3}, "drops": {"sickle": 30, "brigand_map": 2}},
-  "slave_taker": {"name": "slave-taker", "strength": 16, "aggressive": true, "roams": true, "plunders": true, "craves": ["food"], "pillage": 80, "haunts": [], "loot": {"coins": 16, "rope": 2}, "drops": {"fetters": 35, "rowers_oath": 15, "sea_chart": 6}}
+  "thief_taker": {"name": "thief-taker", "strength": 20, "aggressive": true, "roams": true, "plunders": true, "pillage": 150, "haunts": [], "loot": {"coins": 10, "fetters": 1}, "drops": {"casebook": 25, "tracing_glass": 4}},
+  "slave_taker": {"name": "slave-taker","strength": 16, "aggressive": true, "roams": true, "plunders": true, "craves": ["food"], "pillage": 80, "haunts": [], "loot": {"coins": 16, "rope": 2}, "drops": {"fetters": 35, "rowers_oath": 15, "sea_chart": 6}}
 }

@@ -2109,6 +2109,10 @@ pub struct RaidDef {
     pub richest: bool,
     #[serde(default)]
     pub richest_floor: u32,
+    /// Only the home of the people owing most in refused claims (grievances); on leaving, the coin
+    /// it took goes alike to the peoples holding them.
+    #[serde(default)]
+    pub wanted: bool,
     /// It lies in wait on the roads for that people's wagons where they call, never at a home's walls:
     /// thirteen Free Companies in 20 sessions fell on Spice Isle and Isola and were slain at once (session 1758).
     #[serde(default)]

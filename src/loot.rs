@@ -254,7 +254,23 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
                 bag_add(&mut took, k, *v);
             }
         }
-        let took = if took.is_empty() { String::new() } else { format!(", taking {} with them", actions::bag_text_coins(content, &took)) };
+        // Thief-takers pay the coin they took to the peoples whose claims the preyed council refused, alike.
+        let mut paid = String::new();
+        if let (true, Some(prey), Some(&coins)) = (r.wanted, first.preys.as_ref(), took.get(COINS)) {
+            let mut sworn: Vec<String> = world.wrongs.iter().filter(|w| &w.against == prey && w.until > 0 && world.factions.contains_key(&w.from)).map(|w| w.from.clone()).collect();
+            sworn.sort();
+            sworn.dedup();
+            let each = coins / sworn.len().max(1) as u32;
+            if each > 0 {
+                for f in &sworn {
+                    world.factions.get_mut(f).expect("checked").treasury += each;
+                }
+                bag_take(&mut took, COINS, each * sworn.len() as u32);
+                let names: Vec<&str> = sworn.iter().map(|f| world.factions[f].name.as_str()).collect();
+                paid = format!("; {each} coins of it each go to the treasuries of {} for what was stolen from them", names.join(", "));
+            }
+        }
+        let took = if took.is_empty() { String::new() } else { format!(", taking {} with them", actions::bag_text_coins(content, &took)) } + &paid;
         let text = r.gone.replace("{name}", &content.wild[&r.kind].name).replace("{took}", &took);
         log.push(tick, "world_event", Some(&first.place), &[], text);
     }
@@ -276,6 +292,13 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             homes.retain(|(f, _)| world.factions[f].treasury >= r.richest_floor);
             let top = homes.iter().map(|(f, _)| key(f)).max();
             homes.retain(|(f, _)| Some(key(f)) == top);
+        }
+        // Thief-takers come for the people owing most in claims its council refused: four peoples held
+        // grievances of some 25,000 coins against the Brotherhood and none raided (session 2042).
+        if r.wanted {
+            let owed = |f: &String| world.wrongs.iter().filter(|w| &w.against == f && w.until > 0).map(|w| w.coins).sum::<u32>();
+            let top = homes.iter().map(|(f, _)| owed(f)).max().unwrap_or(0);
+            homes.retain(|(f, _)| top > 0 && owed(f) == top);
         }
         let Some((fid, home)) = homes.choose(&mut rng).cloned() else { continue };
         let n = between(&mut rng, r.count);
