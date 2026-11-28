@@ -1847,7 +1847,7 @@ fn grieve(world: &mut World, i: usize, how: &str, log: &mut Log) {
     }
     world.relate(&w.from, &w.against, -10);
     let (us, them, t) = (people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string(), world.true_name(&w.thief));
-    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for up to {} coins' worth, war or none, alone or in a band with any other people {them} wronged, and all will know {t} as a thief for a week.", w.coins, day_of(w.until), w.by_force()), json!({"grievance": w.from, "answer": how}));
+    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for up to {} coins' worth, war or none, and all will know {t} as a thief for a week.", w.coins, day_of(w.until), w.by_force()), json!({"grievance": w.from, "answer": how}));
     // An ally's claim refused breaks the alliance, as a call to defense refused does: the Brotherhood
     // refused its allies Ashford's and the Library's claims some 16 times in 10 sessions and both
     // alliances stood as if nothing had happened (sessions 2023-2033). Every people hears of it.
@@ -8703,7 +8703,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     return Err(format!("{}'s band is not for you", world.char_name(&lead)));
                 }
                 if !band_foe(world, &foe, &c.faction) {
-                    return Err(format!("your people are neither at war with {} nor hold a grievance against them", world.foe_name(&foe)));
+                    return Err(format!("your people are not at war with {}", world.foe_name(&foe)));
                 }
                 // A band's days run from its last new member or gathering: Raivo's broke up the day after
                 // it gathered four, ten days from its raising (lab band).
@@ -8715,7 +8715,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             // The wyrm's hoard is no band's: its lair is fought, not raided.
             if !band_foe(world, &target, &c.faction) {
-                return Err(format!("'{target}' is no enemy of your people (an enemy's id, the id of a people you are at war with or hold a grievance against for its store, an outsider with {OUTLAW} coins or more on their head, or creature:<id> of a beast keeping coins in its nest)"));
+                return Err(format!("'{target}' is no enemy of your people (an enemy's id, an enemy people's id for its store, an outsider with {OUTLAW} coins or more on their head, or creature:<id> of a beast keeping coins in its nest)"));
             }
             if let Some(b) = world.bands.iter().find(|b| b.target == target) {
                 return Err(format!("{} leads a band against them already: join #{}", world.char_name(&b.leader), b.id));
@@ -8724,8 +8724,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let id = world.new_id();
             world.bands.push(Band { id, leader: cid.to_string(), target: target.clone(), members: vec![], rally: false, at: String::new(), since: tick, march: 0 });
             let all: Vec<&str> = std::iter::once(cid).chain(world.characters.contains_key(&target).then_some(target.as_str())).collect();
-            let who = if world.factions.contains_key(&target) && !world.is_hostile(&target, &c.faction) { "anyone whose people hold a grievance against them" } else { "anyone at war with them" };
-            log.push(tick, "band", Some(&here), &all, format!("{me} raises a band against {name} (#{id}): {who} may join."));
+            log.push(tick, "band", Some(&here), &all, format!("{me} raises a band against {name} (#{id}): anyone at war with them may join."));
         }
         Action::Follow { target } => {
             if held(world, &c) && !c.follows.is_empty() {
@@ -12786,49 +12785,6 @@ impl Feud {
     }
 }
 
-/// Whether `fid` holds a grievance against `against` with something still to take.
-pub fn grieved(world: &World, fid: &str, against: &str) -> bool {
-    world.wrongs.iter().any(|w| w.from == fid && w.against == against && w.until > world.tick && w.taken < w.by_force())
-}
-
-/// What a raid on `fid`'s store by `raiders` is made under, none if its leader `me` is at war with
-/// it: each raiding people's blood feud and every grievance it holds, as (people, feud). Four
-/// peoples held grievances of some 25,000 coins against the Brotherhood, each its folk could take
-/// only alone, and no raid under one was made (session 2042): a band of them takes for them all.
-pub fn raid_feuds(world: &World, me: &Character, raiders: &[String], fid: &str) -> Vec<(String, Feud)> {
-    if world.is_hostile(fid, &me.faction) {
-        return vec![];
-    }
-    let mut peoples: Vec<&str> = vec![];
-    let mut out = vec![];
-    for r in raiders.iter().filter_map(|r| world.characters.get(r)).chain(std::iter::once(me)) {
-        if r.faction.is_empty() || r.faction == fid || peoples.contains(&r.faction.as_str()) {
-            continue;
-        }
-        peoples.push(&r.faction);
-        if let Some(g @ Feud::Blood(_)) = feud(world, r, fid) {
-            out.push((r.faction.clone(), g));
-        }
-        out.extend(world.wrongs.iter().filter(|w| w.from == r.faction && w.against == fid && w.until > world.tick && w.taken < w.by_force()).map(|w| (r.faction.clone(), Feud::Claim(w.clone()))));
-    }
-    out
-}
-
-/// What is left to take under all of a raid's feuds.
-pub fn feuds_left(feuds: &[(String, Feud)]) -> u32 {
-    feuds.iter().map(|(_, g)| g.left()).sum()
-}
-
-/// What a raid's feuds are taken for: "the claim for Alban's thefts", "the grievances of Ashford Folk and the Crimson Pact".
-pub fn feuds_what(world: &World, feuds: &[(String, Feud)]) -> String {
-    if let [(_, g)] = feuds {
-        return g.what(world);
-    }
-    let mut peoples: Vec<String> = feuds.iter().map(|(f, _)| people_name(world, f).to_string()).collect();
-    peoples.dedup();
-    format!("the grievances of {}", peoples.join(" and "))
-}
-
 /// May `me` raid `fid`'s store as an enemy's: at war, or in a feud.
 pub fn foe_of(world: &World, me: &Character, fid: &str) -> bool {
     world.is_hostile(fid, &me.faction) || feud(world, me, fid).is_some()
@@ -12841,9 +12797,8 @@ fn wergild_left(world: &World, by: &str, victim: &str) -> u32 {
 }
 
 /// A feud raid's haul cut to what is left of the wergild, the rest left in the store; the worth kept.
-fn feud_cap(world: &mut World, content: &Content, fid: &str, feuds: &[(String, Feud)], goods: &mut Bag, share: &mut u32, n: u32) -> u32 {
-    let all = feuds_left(feuds);
-    let mut left = all;
+fn feud_cap(world: &mut World, content: &Content, fid: &str, g: &Feud, goods: &mut Bag, share: &mut u32, n: u32) -> u32 {
+    let mut left = g.left();
     *share = (*share).min(left / n.max(1));
     left -= *share * n;
     let mut keep = Bag::new();
@@ -12859,21 +12814,7 @@ fn feud_cap(world: &mut World, content: &Content, fid: &str, feuds: &[(String, F
         }
     }
     *goods = keep;
-    all - left
-}
-
-/// A raid's worth booked across its feuds, alike to each, what one cannot take going to the rest.
-fn feuds_taken(world: &mut World, feuds: &[(String, Feud)], fid: &str, worth: u32, log: &mut Log) {
-    let mut order: Vec<&(String, Feud)> = feuds.iter().collect();
-    order.sort_by_key(|(_, g)| g.left());
-    let mut rest = worth;
-    for (i, (us, g)) in order.iter().enumerate() {
-        let part = (rest / (order.len() - i) as u32).min(g.left());
-        if part > 0 {
-            feud_taken(world, g, us, fid, part, log);
-        }
-        rest -= part;
-    }
+    g.left() - left
 }
 
 /// What a feud raid took counts toward the wergild for every holder (the whole taken, the blood
@@ -13015,9 +12956,7 @@ pub fn band_foe(world: &World, target: &str, fid: &str) -> bool {
     if world.characters.get(target).is_some_and(|o| crate::wyrm::is(o) && o.alive) {
         return crate::wyrm::of_people(world, fid).is_none();
     }
-    // A people's store is the band's of every people holding a grievance against it, war or none.
-    world.foe_people(target).is_some_and(|f| (world.is_hostile(f, fid) && (target != f || crate::wyrm::of_people(world, f).is_none())) || (target != f && f != fid && bounty_on(world, target) >= OUTLAW)
-        || (target == f && grieved(world, fid, f) && crate::wyrm::of_people(world, f).is_none()))
+    world.foe_people(target).is_some_and(|f| (world.is_hostile(f, fid) && (target != f || crate::wyrm::of_people(world, f).is_none())) || (target != f && f != fid && bounty_on(world, target) >= OUTLAW))
 }
 
 /// The bounties on one slain in a fight go to their killer (one's own comes back to oneself).
@@ -13264,14 +13203,8 @@ pub fn masked_raid(world: &World, me: &Character, fid: &str) -> bool {
 /// Who of my people here raid with me on `fid`'s store: at peace, only the masked, and at home as
 /// many unmasked as the store has masks for (they put them on as they set out, `steal_in`).
 fn raid_crew(world: &World, content: &Content, me: &Character, here: &str, fid: &str) -> Vec<String> {
-    let mut all = crew(world, me, here);
+    let all = crew(world, me, here);
     if foe_of(world, me, fid) {
-        // A band against this store raids as one, of whatever people each is who may raid it too.
-        if let Some(b) = world.band_of(&me.id).filter(|b| b.target == fid) {
-            all.extend(std::iter::once(&b.leader).chain(&b.members).filter_map(|m| world.characters.get(m)).filter(|x| {
-                x.id != me.id && x.faction != me.faction && x.place == here && !travelling(x) && able(world, x) && !holds_back(world, x) && foe_of(world, x, fid)
-            }).map(|x| x.id.clone()));
-        }
         return all;
     }
     let mut spare = if here == me.place { home_kit(world, content, me, |d| d.disguises).map_or(0, |(_, n)| n) } else { 0 };
@@ -13484,9 +13417,8 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     }
     let mut all = steal(world, content, &fid, want, 8 * raiders.len() as u32);
     let mut share = world.factions[&fid].treasury * RAID_TAKE / 100 / raiders.len() as u32;
-    let feuds = raid_feuds(world, &me, &raiders, &fid);
-    let feud = Some(()).filter(|_| !feuds.is_empty());
-    let worth = feud.map(|_| feud_cap(world, content, &fid, &feuds, &mut all, &mut share, raiders.len() as u32));
+    let feud = feud(world, &me, &fid).filter(|_| !world.is_hostile(&fid, &me.faction));
+    let worth = feud.as_ref().map(|g| feud_cap(world, content, &fid, g, &mut all, &mut share, raiders.len() as u32));
     char_give(world.characters.get_mut(cid).unwrap(), &all);
     let f = world.factions.get_mut(&fid).unwrap();
     f.treasury -= share * raiders.len() as u32;
@@ -13499,8 +13431,8 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     let took = if all.is_empty() { "nothing of value".to_string() } else { bag_text_coins(content, &all) };
     let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
     log.push_data(tick, "raid", Some(&here), &[cid], format!("{name}{with} slips into {fname}'s store at {at} by dark, unseen, and carries off {took}!"), json!({"success": true, "quiet": true, "feud": feud.is_some()}));
-    if let Some(w) = worth {
-        feuds_taken(world, &feuds, &fid, w, log);
+    if let (Some(g), Some(w)) = (&feud, worth) {
+        feud_taken(world, g, &me.faction, &fid, w, log);
     }
     if feud.is_none() {
         log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}."), json!({"news_for": fid}));
@@ -13739,8 +13671,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     // Masked at peace: the blame falls on the people the mask names, unless a defender awake sees
     // through one of the masks; then on the raiders' own.
     let masked = !foe_of(world, &me, &fid);
-    let feuds = raid_feuds(world, &me, &raiders, &fid);
-    let feud = Some(()).filter(|_| !feuds.is_empty());
+    let feud = feud(world, &me, &fid).filter(|_| !world.is_hostile(&fid, &me.faction));
     let seen = masked && defenders.iter().any(|d| raiders.iter().any(|r| world.masked(&world.characters[d], &world.characters[r]).is_none()));
     let blamed = if !masked || seen { Some(me.faction.clone()) } else { world.guise(&me).map(|g| g.faction.clone()).filter(|f| !f.is_empty() && *f != fid) };
     let me = Character { name: if masked && !seen { world.char_name(cid) } else { me.name.clone() }, ..me };
@@ -13773,7 +13704,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         // took it all, and the Pact, its members saving private purses, would join no band without
         // "agreed equal shares" (no raid in 20 sessions, w1 session 1253).
         let mut share = world.factions[&fid].treasury * RAID_TAKE / 100 / raiders.len() as u32;
-        let worth = feud.map(|_| feud_cap(world, content, &fid, &feuds, &mut stolen, &mut share, raiders.len() as u32));
+        let worth = feud.as_ref().map(|g| feud_cap(world, content, &fid, g, &mut stolen, &mut share, raiders.len() as u32));
         let f = world.factions.get_mut(&fid).unwrap();
         f.treasury -= share * raiders.len() as u32;
         char_give(world.characters.get_mut(cid).unwrap(), &stolen);
@@ -13787,8 +13718,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         for r in &raiders {
             hurt(world, content, r, toll as f32, &format!("the defenders of {fname}"), log);
         }
-        let band = raiders.iter().any(|r| world.characters[r].faction != me.faction);
-        let with = if raiders.len() > 1 { format!(" with {} of their {}", raiders.len() - 1, if band { "band" } else { "people" }) } else { String::new() };
+        let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
         let each = if raiders.len() > 1 { format!(", and each raider pockets {share} coins of their treasury") } else { String::new() };
         let mut all = stolen;
         if share > 0 {
@@ -13800,10 +13730,10 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
             Some(&here),
             &[cid],
             format!("{}{with} raids {} and carries off {}{each}!", me.name, fname, if all.is_empty() { "nothing of value".into() } else { bag_text_coins(content, &all) }),
-            json!({"success": true, "attack": atk, "defense": def, "feud": feud.is_some(), "peoples": band}),
+            json!({"success": true, "attack": atk, "defense": def, "feud": feud.is_some()}),
         );
-        if let Some(w) = worth {
-            feuds_taken(world, &feuds, &fid, w, log);
+        if let (Some(g), Some(w)) = (&feud, worth) {
+            feud_taken(world, g, &me.faction, &fid, w, log);
         }
         honour_blow(world, content, &raiders, &fid, blamed.as_deref() == Some(me.faction.as_str()), "raided", log);
         // Those at home are afraid of whom they blame; those away, furious.
@@ -17832,11 +17762,7 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                 out.push(Choice { label: format!("join a band, wherever its leader is: {}", open.join(", ")), template: json!({"verb":"band","join":one}), args: "join (its #)" });
             }
             let (named, peoples) = named_foes_and_peoples(world, content, c);
-            // A people one's own holds a grievance against: who else holds one may band with one.
-            let wronged: Vec<(&String, Vec<&str>)> = world.factions.keys().filter(|f| !world.is_hostile(f, &c.faction) && band_foe(world, f, &c.faction)).map(|f| {
-                (f, world.factions.keys().filter(|o| **o != c.faction && grieved(world, o, f)).map(|o| o.as_str()).collect())
-            }).collect();
-            let stores = peoples.into_iter().filter(|f| crate::wyrm::of_people(world, f).is_none()).chain(wronged.iter().map(|w| w.0));
+            let stores = peoples.into_iter().filter(|f| crate::wyrm::of_people(world, f).is_none());
             // One who knows what wounds the wyrm, or bears the chart to its lair, may raise a band on it.
             let wyrm = world.characters.values().find(|o| crate::wyrm::is(o) && o.alive && o.faction != c.faction).filter(|_| crate::wyrm::knows_bane(c) || crate::wyrm::whole_chart(world, &c.id)).map(|o| &o.id);
             // An enemy store near enough to steal in on but too strong for one's side alone is the band's,
@@ -17855,9 +17781,7 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             if !foes.is_empty() {
                 let alone: Vec<&str> = alone.iter().filter(|(f, _)| foes.contains(&f.as_str())).map(|(_, t)| t.as_str()).collect();
                 let alone = if alone.is_empty() { String::new() } else { format!(" (too strong alone: {})", alone.join("; ")) };
-                let wronged: Vec<String> = wronged.iter().filter(|w| foes.contains(&w.0.as_str())).map(|(f, o)| if o.is_empty() { f.to_string() } else { format!("{f}, any of {} may join", o.join(", ")) }).collect();
-                let wronged = if wronged.is_empty() { String::new() } else { format!(" (by grievance, war or none: {})", wronged.join("; ")) };
-                out.push(Choice { label: format!("raise and lead a band against an enemy or their people's store: {}{alone}{wronged}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
+                out.push(Choice { label: format!("raise and lead a band against an enemy or their people's store: {}{alone}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
             }
             let kin: Vec<&Character> = crate::creatures::band(world, &c.faction, &c.place).iter().filter(|x| **x != c.id).map(|x| &world.characters[x]).chain(std::iter::once(c)).collect();
             let lords: Vec<String> = hoarders_near(world, c).into_iter().filter(|(m, _)| !world.bands.iter().any(|b| b.target == format!("creature:{}", m.id))).map(|(m, h)| {
@@ -18261,9 +18185,9 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if let Some(r) = ram(c, content).filter(|_| world.strongest_wall(&c.place, content).is_some()) {
             over += &format!(" (your {} batters their strongest wall a level down, win or lose, and splits)", content.item_name(&r));
         }
-        let feuds = raid_feuds(world, c, &raid_crew(world, content, c, &c.place, &fid), &fid);
-        if !feuds.is_empty() {
-            over += &format!(" (no war needed: it takes at most {} coins' worth, what is left of {})", feuds_left(&feuds), feuds_what(world, &feuds));
+        let feud = feud(world, c, &fid).filter(|_| !world.is_hostile(&fid, &c.faction));
+        if let Some(g) = &feud {
+            over += &format!(" (no war needed: it takes at most {} coins' worth, what is left of {})", g.left(), g.what(world));
         } else if !world.is_hostile(&fid, &c.faction) {
             over += " (masked, no war needed: only your masked people here join; the blame falls on your mask's people unless one awake sees through)";
         }
@@ -18303,8 +18227,10 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let seen = if war { format!("you fight: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100; {}", raid_chance(atk, asleep), raid_chance(atk, def), raid_cost(world, content, c, &home, atk, asleep)) } else { "the masks come off, you take nothing and are known as thieves a week, held where a gaol stands".into() };
         // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
-        let feuds = raid_feuds(world, c, &raid_crew(world, content, c, &c.place, &fid), &fid);
-        let prize = if feuds.is_empty() { raid_prize(world, content, &fid) } else { format!("you carry off at most {} coins' worth, what is left of {} (no war needed)", feuds_left(&feuds), feuds_what(world, &feuds)) };
+        let prize = match feud(world, c, &fid).filter(|_| !world.is_hostile(&fid, &c.faction)) {
+            Some(g) => format!("you carry off at most {} coins' worth, what is left of {} (no war needed)", g.left(), g.what(world)),
+            None => raid_prize(world, content, &fid),
+        };
         out.push(Choice {
             label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home): you creep in unseen {slip} times in 100 if its folk sleep, and with no blow struck {prize}{pot}; seen, {seen}", if war { "" } else { "masked " }, world.factions[&fid].name),
             template: json!({"verb":"raid","on":home,"want":{}}),
@@ -24161,9 +24087,9 @@ mod tests {
         let g = feud(&w, &w.characters["brann"], &fid).expect("a feud on the killer's people");
         let mut goods = Bag::from([(COINS.to_string(), 900)]);
         let mut share = 400;
-        let us = w.characters["brann"].faction.clone();
-        let worth = feud_cap(&mut w, &c, &fid, &[(us.clone(), g.clone())], &mut goods, &mut share, 1);
+        let worth = feud_cap(&mut w, &c, &fid, &g, &mut goods, &mut share, 1);
         assert_eq!((worth, share + goods[COINS]), (BLOOD_PRICE, BLOOD_PRICE));
+        let us = w.characters["brann"].faction.clone();
         feud_taken(&mut w, &g, &us, &fid, worth, &mut log);
         assert!(w.characters.values().all(|o| o.grudges.is_empty()));
         lay_wergilds(&mut w, &mut log);
@@ -24183,39 +24109,11 @@ mod tests {
         let g = feud(&w, &w.characters["brann"], &fid).expect("a grievance opens the thief's people's store");
         let mut goods = Bag::from([(COINS.to_string(), 900)]);
         let mut share = 100;
-        let worth = feud_cap(&mut w, &c, &fid, &[(us.clone(), g.clone())], &mut goods, &mut share, 1);
+        let worth = feud_cap(&mut w, &c, &fid, &g, &mut goods, &mut share, 1);
         assert_eq!((worth, share + goods[COINS]), (450, 450), "the claim and half again");
         feud_taken(&mut w, &g, &us, &fid, worth, &mut log);
         assert!(w.wrongs.is_empty());
         assert!(feud(&w, &w.characters["brann"], &fid).is_none());
-    }
-
-    // Rule (session 2042: four peoples held grievances of some 25,000 coins against the Brotherhood,
-    // raids under them 0): a grievance is cause for a band against the store, which any other
-    // people's folk holding one too may join, and its raid takes what is left of all their claims,
-    // booked to each.
-    #[test]
-    fn a_grievance_band_of_two_peoples_takes_for_both() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let (us, fid) = (w.characters["brann"].faction.clone(), w.characters["mordekai"].faction.clone());
-        let other = w.factions.keys().find(|f| **f != us && **f != fid).cloned().expect("a third people");
-        let them = w.characters.values().find(|o| o.faction == other && o.alive).map(|o| o.id.clone()).expect("one of the third people");
-        for f in w.factions.values_mut() {
-            f.hostile.clear();
-        }
-        assert!(!band_foe(&w, &fid, &us));
-        w.wrongs.push(crate::state::Wrong { from: us.clone(), against: fid.clone(), thief: "mordekai".into(), coins: 100, tick: w.tick, until: w.tick + 100, taken: 0 });
-        w.wrongs.push(crate::state::Wrong { from: other.clone(), against: fid.clone(), thief: "mordekai".into(), coins: 200, tick: w.tick, until: w.tick + 100, taken: 0 });
-        assert!(band_foe(&w, &fid, &us) && band_foe(&w, &fid, &other), "a grievance is cause for a band against the store");
-        let feuds = raid_feuds(&w, &w.characters["brann"], &[them], &fid);
-        assert_eq!(feuds_left(&feuds), 150 + 300);
-        let mut goods = Bag::from([(COINS.to_string(), 900)]);
-        let mut share = 1000;
-        let worth = feud_cap(&mut w, &c, &fid, &feuds, &mut goods, &mut share, 2);
-        assert_eq!(worth, 450);
-        feuds_taken(&mut w, &feuds, &fid, worth, &mut log);
-        assert!(w.wrongs.is_empty(), "both claims taken: {:?}", w.wrongs);
     }
 
     // Bug (w1, sessions 1880-1892): a raid under a grievance by dark left a theft trail, and every

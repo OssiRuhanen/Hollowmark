@@ -3937,7 +3937,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             });
             let prize = world.factions[&b.target].treasury * actions::RAID_TAKE / 100;
             let prize = if prize < 50 { String::new() } else { format!(" A won raid takes about {prize} coins of their treasury, shared among the raiders.") };
-            let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your band and your people there raid as one. You alone decide.{fed}", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
+            let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your people there raid as one. You alone decide.{fed}", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
         }
         Some(b) if b.leader == c.id && world.characters.get(&b.target).is_some_and(crate::wyrm::is) => {
             // Roadman bore the whole chart into the lair alone (24 of 3000) while nine of his people
@@ -5024,9 +5024,9 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         let (t, day) = (thieves.join(", "), day_of(at));
         wrongs += &match (ours, grieved) {
             (true, false) => format!(" Your claim: {} owe {coins} coins for the thefts of {t} (their council answers on Day {day}).", name(other)),
-            (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none, alone or in a band with any people they wronged (a war on them has cause too).", name(other)),
+            (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none (a war on them has cause too).", name(other)),
             (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they may take up to {} by force (their folk may raid your store for it, war or none){}.", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }, coins + coins / 2, if f.allies.iter().any(|a| a == other) { ", and your alliance with them ends" } else { "" }),
-            (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none, banded with all you wronged.", name(other)),
+            (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none.", name(other)),
         };
     }
     // Claims our council paid for our own thieves: what they cost us, what they owe back.
