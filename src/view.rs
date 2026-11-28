@@ -1933,8 +1933,13 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
     // A trap one's own folk can make: Ashford's store was emptied by dark past nothing (craft wake 2001).
     let trap = content.recipes.iter().filter(|(_, r)| world.characters.values().any(|o| o.alive && o.faction == fid && actions::skill_level(o, &r.skill) >= r.min_skill))
         .filter_map(|(rid, r)| r.outputs.keys().find_map(|k| content.items.get(k).filter(|d| d.trap > 0.0).map(|d| (d.trap as u32, rid, k)))).max_by_key(|x| x.0);
+    // Ashford, robbed 4 times in session 2019, heard of the hornet skep by id only, its makings
+    // (none in its store) never named, and none was ever set (uptake wake 2019).
     if let Some((harm, rid, k)) = trap {
-        sworn += &format!(" A {} set in the store stings the first hand in, a company's by dark too, for {harm} ({rid}).", content.item_name(k));
+        let r = &content.recipes[rid];
+        let lack: crate::content::Bag = r.inputs.iter().filter_map(|(i, n)| { let has = f.stockpile.get(i).copied().unwrap_or(0); (has < *n).then(|| (i.clone(), n - has)) }).collect();
+        let lack = if lack.is_empty() { "all in your store".to_string() } else { format!("your store lacks {}", content.bag_text(&lack)) };
+        sworn += &format!(" A {} set in the store stings the first hand in, a company's by dark too, for {harm} ({rid}: {}; {lack}).", content.item_name(k), content.bag_text(&r.inputs));
     }
     format!(
         "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.{sworn}\n",

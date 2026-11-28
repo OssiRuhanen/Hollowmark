@@ -160,7 +160,7 @@
   "loose_war_swarm": {"inputs": {"hive_frame": 3, "honeycomb": 3, "linen": 1}, "outputs": {}, "rite": {"sting": 10}, "hours": 1, "skill": "beekeeping", "min_skill": 45},
   "pour_paschal_candle": {"inputs": {"candle": 30, "beeswax": 6, "dye": 1, "grave_gold": 1}, "outputs": {"paschal_candle": 1}, "hours": 5, "skill": "beekeeping", "min_skill": 40},
   "brew_queens_mead": {"inputs": {"royal_jelly": 1, "honeycomb": 8, "water": 4}, "outputs": {"queens_mead": 3}, "hours": 4, "skill": "beekeeping", "station": "inn", "min_skill": 80},
-  "madden_hornet_skep": {"inputs": {"hive_frame": 2, "honeycomb": 4, "belladonna": 4, "pitch": 1}, "outputs": {"hornet_skep": 1}, "hours": 4, "skill": "beekeeping", "min_skill": 85},
+  "madden_hornet_skep": {"inputs": {"honeycomb": 4, "herbs": 3, "hide": 1}, "outputs": {"hornet_skep": 1}, "hours": 2, "skill": "beekeeping", "min_skill": 40},
   "hang_war_scythe": {"inputs": {"sickle": 1, "plank": 2, "iron_ingot": 1, "leather": 1}, "outputs": {"war_scythe": 1}, "hours": 3, "skill": "farming", "station": "farm", "min_skill": 20},
   "bloom_iron": {"inputs": {"iron_ore": 5, "charcoal": 2}, "outputs": {"iron_ingot": 3}, "hours": 3, "skill": "mining", "station": "forge", "min_skill": 5},
   "daub_wattle": {"inputs": {"wood": 3, "wheat": 2, "water": 2}, "outputs": {"wattle_daub": 1}, "hours": 1, "skill": "building"},
