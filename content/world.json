@@ -3,8 +3,9 @@
   "start_hour": 6,
   "places": {
     "ashford":   { "name": "Ashford", "x": 0, "y": 0, "kind": "village", "plots": 8,
-                   "description": "A small human village of thatched roofs around a muddy square.",
+                   "description": "A small human village of thatched roofs around a muddy square. Below it the ford that named it catches the ash trunks the spring floods tear from the high woods, and the village's old saw-pit on the bank, cleared again, turns them into boards: Ashford's own, sawn only by its folk and its allies, sold to the rest.",
                    "resources": [ { "item": "water", "stock": 30, "max": 30, "regen_per_day": 20, "hours_per_unit": 0.25, "skill": "foraging", "source": "village well" },
+                                  { "item": "plank", "stock": 60, "max": 90, "regen_per_day": 12, "hours_per_unit": 0.3, "skill": "woodcutting", "held": true, "source": "the saw-pit at the ford, sawing the flood's ash trunks (Ashford's own, 12 a day)" },
                                   { "item": "bones", "stock": 14, "max": 20, "regen_per_day": 0.5, "hours_per_unit": 1, "skill": "digging", "source": "old churchyard (Ashford's dead)" } ],
                    "buildings": ["hearth", "house"] },
     "fields":    { "name": "Ashford Fields", "x": 2, "y": -2, "kind": "fields", "plots": 3,

@@ -623,6 +623,9 @@ fn source_rank(x: &str) -> u8 {
         _ if x.starts_with("pick up") && x.contains(" lay there") => 7,
         _ if x.starts_with("craft") => 6,
         _ if here && x.contains("stockpile") => 2,
+        // Ashford's saw-pit beside the Pact's and the Brotherhood's sites there, 425 plank short, went unnamed
+        // under "craft saw_planks" and the Raft-Jam 3h off (wake 2038): a held source here says whom to ally or buy from.
+        _ if here && x.contains(" is held by ") => 3,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
         _ if x.starts_with("pick up") && x.contains(" lying there") => 3,
         _ if x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("build a ") => 4,

@@ -4940,7 +4940,8 @@ fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> 
     }
     for (pid, p) in &world.places {
         let Some(h) = hours.get(pid).copied().or((*pid == c.place).then_some(0)) else { continue };
-        for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && world.factions.get(&c.faction).is_some_and(|f| wanted(f, &r.def.item))) {
+        // Nor another people's held land: Stellari's hands were offered Ashford's saw-pit plank, theirs and their allies' alone (wake 2038).
+        for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && held_from(world, c, pid, r).is_none() && world.factions.get(&c.faction).is_some_and(|f| wanted(f, &r.def.item))) {
             if mine.iter().any(|m| world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(&r.def.skill))) && beyond_leash(world, content, c, pid).is_ok() {
                 let short = asked.get(r.def.item.as_str()).copied().unwrap_or(0);
                 found.insert((std::cmp::Reverse(short), h as u64, format!("{} at {} [{pid}]", r.def.item, p.name), r.def.item.as_str()));
@@ -19870,7 +19871,7 @@ mod tests {
             && crate::view::sources(w, &c, &w.characters[who], "bread").iter().any(|s| s.starts_with("buy at Bread"));
         w.look();
         assert!(!knows(&w, a));
-        assert!(!choices(&w, &c, a).iter().any(|x| x.label.contains("plank")));
+        assert!(!choices(&w, &c, a).iter().any(|x| x.label.contains("plank") && x.label.contains(&w.places[&far].name)));
         w.characters.get_mut(a).unwrap().place = far.clone();
         w.look();
         assert!(knows(&w, a));
