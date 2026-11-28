@@ -17881,14 +17881,16 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 let rest = if rest.is_empty() { String::new() } else { format!("; or up to {i} items or {m} coins from {}", rest.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")) };
                 format!("steal up to {} coins or {i} items a lift here from {fid}, the wyrm's hoard ({t} coins{chart}; a lift may wake it, a great one no likelier than a small){rest}{picked}", hoard_cut(c, content, t))
             }
-            None => format!("steal up to {i} items or {m} coins here from {}{picked}", from.join(", ")),
+            // Thieves reached for coins in some 20 of 25 thefts (6-77 each) while the 3 blind reaches
+            // for goods took masterworks (chat note 501.1, Days 6759-6819).
+            None => format!("steal up to {i} goods ({{}} lifts the dearest there, mostly worth far more than coins) or {m} coins here from {}{picked}", from.join(", ")),
         };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
             // How often and how one is caught is the night's to tell (253 characters a prompt, 0.3% picked, w1 sessions 740-746).
             label,
             template: json!({"verb":"steal","from":"","items":{}}),
-            args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n} ({} takes the dearest)",
+            args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n} or {}",
         });
     }
     // In sessions 440-441 the Brotherhood drugged its own Velora 14 times, then could not rob her.
