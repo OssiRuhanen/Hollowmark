@@ -1453,14 +1453,30 @@
     "night": true,
     "born": 2014,
     "show": ["road_larder"],
-    "note": "A show (session 2014): Alban, Corvin and Adanneon camped at Ashford Fields, 12h from their home at Spice Isle, and failed 5 times begging water or meat from each other ('you don't have 1 water'); the living's top food lesson was 'carry plain water alongside sale stock'. The night lists the pack and never how long its food and drink last on the road. One line for one away from home: the days what they carry feeds and quenches them. grievance_might ended even (mixed). Do folk away from home fail fewer times for food and water, and spend fewer hours fetching it?"
+    "ended": "even: failed 7.9% vs plain 7.9%, idle 12.8% vs 13.3%, deeds 48.2% vs 47.9%, with others 34.2% vs 33.8% (all within 2), +1% longer, 607 nights, 6,036 decisions (session 2033); its code taken out",
+    "note":"A show (session 2014): Alban, Corvin and Adanneon camped at Ashford Fields, 12h from their home at Spice Isle, and failed 5 times begging water or meat from each other ('you don't have 1 water'); the living's top food lesson was 'carry plain water alongside sale stock'. The night lists the pack and never how long its food and drink last on the road. One line for one away from home: the days what they carry feeds and quenches them. grievance_might ended even (mixed). Do folk away from home fail fewer times for food and water, and spend fewer hours fetching it?"
   },
   {
     "id": "no_finds_roll",
     "night": true,
     "born": 2014,
     "cut": ["Rare finds of your gathering", "Your people's watch posts and troops see"],
-    "note": "A cut (session 2014, night median some 79,700 chars): Velora's night carries a 1,026-char roll of the rare finds of her gathering (ambergris at fishing 50, angelica at foraging 40...), most far past her levels or for gathering she never does, and an 851-char roll of strangers her people's watch posts see. short_land_rule (the occupation rule) ended even at 1% shorter. Does the night plan as well without both?"
+    "ended": "even: failed 9.5% vs plain 7.9% (+1.6, within 2), idle 12.5% vs 13.3%, deeds 48.0% vs 47.9%, with others 34.2% vs 33.8%, 1% shorter (78,961 vs 80,144, not 5%), 615 nights, 6,685 decisions (session 2033)",
+    "note":"A cut (session 2014, night median some 79,700 chars): Velora's night carries a 1,026-char roll of the rare finds of her gathering (ambergris at fishing 50, angelica at foraging 40...), most far past her levels or for gathering she never does, and an 851-char roll of strangers her people's watch posts see. short_land_rule (the occupation rule) ended even at 1% shorter. Does the night plan as well without both?"
+  },
+  {
+    "id": "hideouts_known",
+    "night": true,
+    "born": 2033,
+    "show": ["hideouts_known"],
+    "note": "A show (session 2033): Father Cain failed 4 times in one session to pay Iven a loaf owed at the Obsidian Athenaeum ('Iven Sable is nowhere to be seen: The Black Library keep out of outsiders' sight at their hideout'), Vaelith once to reach Bob at the Pact's, each night planning the meeting anew. The night never says where another people hides its folk. One line: the hideouts one knows the way to, unseen there by outsiders. road_larder ended even. Do fewer days fail on 'nowhere to be seen', and do folk deal with those peoples' stores or meet them elsewhere?"
+  },
+  {
+    "id": "no_minion_roll",
+    "night": true,
+    "born": 2033,
+    "cut": ["Your faction's minions ("],
+    "note": "A cut (session 2033, night median some 80,100 chars): Handyman Pete's night reads a 2,400-char roll of each of the Pact's 36 minions, whose they are, where and at what ('1 sworn_lance (Roadman George's) at Bloodbriar: idle'), most not his to command, while the day's command option lists his own. no_finds_roll ended even at 1% shorter. Does the night plan as well without the roll, and do minion masters command as often?"
   },
   {
     "id": "no_board_line",

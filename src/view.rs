@@ -3421,16 +3421,23 @@ fn hands_full(world: &World, content: &Content, c: &Character) -> String {
 // vs 9.4%, idle 11.5% vs 12.1%, deeds 44.2% vs 43.5%, with others 38.8% vs 38.7%, +0% length, 626
 // nights (session 1994); code taken out.
 
-/// Night show on trial: away from home, how many days the food and drink one carries last (awake
-/// some 16h a day: 48 hunger, 56 thirst). Alban, Corvin and Adanneon camped at the Fields, 12h
-/// from Spice Isle, and failed 5 times begging water and meat from each other (session 2014).
-fn road_larder(world: &World, content: &Content, c: &Character) -> String {
-    if !world.has_needs(c) || world.factions.get(&c.faction).is_none_or(|f| f.home == c.place) {
+// road_larder (away from home, the days one's pack feeds and quenches) ended even: failed 7.9% vs
+// 7.9%, idle 12.8% vs 13.3%, deeds 48.2% vs 47.9%, with others 34.2% vs 33.8%, +1% longer, 607
+// nights (session 2033); code taken out.
+
+/// Night show on trial: the hideouts one knows the way to, where another people's folk go unseen
+/// by outsiders. Father Cain failed 4 times in one session to pay Iven a loaf owed at the
+/// Athenaeum ("Iven Sable is nowhere to be seen: The Black Library keep out of outsiders' sight
+/// at their hideout"), each night planning it anew (session 2033).
+fn hideouts_known(world: &World, c: &Character) -> String {
+    let hid: Vec<String> = world.factions.iter().filter(|(fid, _)| **fid != c.faction).filter_map(|(fid, f)| {
+        let at: Vec<&str> = world.places.iter().filter(|(pid, _)| world.hideout(fid, pid) && world.knows_way(&c.id, pid)).map(|(_, p)| p.name.as_str()).collect();
+        (!at.is_empty()).then(|| format!("{} at {}", f.name, at.join(", ")))
+    }).collect();
+    if hid.is_empty() {
         return String::new();
     }
-    let sum = |f: fn(&crate::content::ItemDef) -> i32| c.inventory.iter().filter_map(|(k, n)| content.items.get(k).map(|d| f(d).max(0) as f32 * *n as f32)).sum::<f32>();
-    let (food, drink) = (sum(|d| d.hunger) / 48.0, sum(|d| d.thirst) / 56.0);
-    format!("Away from home, what you carry feeds you {food:.1} days and quenches you {drink:.1} days on the road.\n")
+    format!("Hideouts: {}. There their folk are unseen by outsiders, so you cannot find, talk with or pay one of them; deal with their store, or meet them elsewhere.\n", hid.join("; "))
 }
 
 // grievance_might (the wronging people's home and might beside a grievance) ended even (mixed):
@@ -3592,6 +3599,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "Recipes (inputs -> outputs; station) for your goals and study; your best skills: {}:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
     let mut other: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut beyond: Vec<String> = vec![];
+    let home = world.factions.get(&c.faction).map(|f| f.home.as_str());
+    let mut places: Vec<(&String, &crate::state::Place)> = world.places.iter().collect();
+    places.sort_by_key(|(pid, _)| (**pid != c.place, Some(pid.as_str()) != home));
     let mut by_name: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     // A treasure within one's hand whose rare find one's people hold stands in full: the Pact kept 4
     // star sapphires in Ted's home, Roadman's chest and the store, Ted, Roadman and Beard at mining
@@ -3650,7 +3660,15 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             m if m >= 30 => format!(" ; master work, {} {m}", r.skill),
             m => format!(" ; needs {} {m}", r.skill),
         };
-        let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
+        // A station another kind of building serves is named where one's people has it, here or at
+        // home first: the faith path's confessor's tincture was never made, read as wanting a "chapel"
+        // none had raised, while the Pact and the Library each kept wayside altars at home that serve
+        // as one (craft wake 2033).
+        let st =r.station.as_deref().map_or("anywhere".to_string(), |st| places.iter()
+            .find_map(|(pid, p)| p.buildings.iter().find(|b| b.kind != st && b.faction.as_ref() == Some(&c.faction) && content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st))
+                .map(|b| format!("{st} (your people's {} {} serves)", content.building_name(&b.kind).replace('_', " "), if **pid == c.place { "here".to_string() } else { format!("at {}", p.name) })))
+            .unwrap_or_else(|| st.to_string()));
+        let _ = writeln!(s, "- {rid}: {} -> {} ; {st}{master}", content.bag_text(&r.inputs), outp);
     }
     if !by_name.is_empty() {
         let _ = writeln!(s, "Your trades' work (the day shows each one's inputs where you can make it): {}.", by_name.iter().map(|(k, v)| format!("{k}{}: {}", if crate::actions::marked_down(c, k) { " ▼" } else { "" }, v.join(", "))).collect::<Vec<_>>().join("; "));
@@ -4156,8 +4174,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&whisper_line(world, content, c, false));
     s.push_str(&patrol_line(world, content, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
-    if trying(world, content, c, true, "road_larder") {
-        s.push_str(&road_larder(world, content, c));
+    if trying(world, content, c, true, "hideouts_known") {
+        s.push_str(&hideouts_known(world, c));
     }
     s.push_str(&crate::mood::kin_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, false));
