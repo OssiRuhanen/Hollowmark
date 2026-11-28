@@ -7435,10 +7435,25 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if crate::wyrm::of_people(world, &to).is_some() {
                 return Err("the Old Wyrm's hoard takes no gifts: what is laid there buys nothing; tribute is paid to the wyrm itself while it circles over a people's home".into());
             }
+            // Corvin paid Bob his 143 coins three times in twelve hours, and Aki gave Gareth the same
+            // 3 firepots twice more, told only he carried none (session 696): the same gift is made once.
+            let since = tick.saturating_sub(GIVEN_HOURS);
+            let wanted = norm_bag(content, &asked);
+            let gave = |like: &dyn Fn(&Bag) -> bool| c.thoughts.iter().rev().filter(|t| t.tick >= since && t.failed.is_none() && t.action.starts_with("give"))
+                .find(|t| t.action.find("{\"items\"").and_then(|i| serde_json::from_str::<Value>(&t.action[i..]).ok())
+                    .is_some_and(|v| v["to"].as_str() == Some(to.as_str()) && serde_json::from_value::<Bag>(v["items"].clone()).is_ok_and(|b| like(&norm_bag(content, &b)))));
+            let given = gave(&|b| *b == wanted);
             if world.factions.contains_key(&to) {
                 // Aki "gave" the Pact's store 5 plank four times, carrying none, to take them from it (session 1056).
                 if items.iter().all(|(k, _)| k != COINS && c.inventory.get(k).is_none_or(|n| *n == 0)) {
                     let f = &world.factions[&to];
+                    // Jack gave Ashford's store his tell-bells and biscuits, then gave them again four times,
+                    // told only that a gift never takes out (session 2016): a gift made is told as made.
+                    if let Some(t) = gave(&|b| wanted.keys().all(|k| b.contains_key(k))) {
+                        let msg = format!("you gave {} to {} at {}:00 already: it is theirs now; giving is done, do the next thing", bag_text_coins(content, &asked), stockpile_of(&f.name), hour_of(t.tick));
+                        stored_done(world, content, cid, &asked);
+                        return Err(msg);
+                    }
                     return Err(format!("you carry none of it: a gift puts into {}, never takes out; to get goods from it, offer one of their people a trade or order it of them (maker \"{to}\")", stockpile_of(&f.name)));
                 }
                 store(world, content, cid, &to, &items)?;
@@ -7480,12 +7495,6 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     None => Err(format!("you cannot give to yourself, and you have no home to keep goods only you open (a storehouse is only room for your people's stockpile): {}", home_blocker(world, content, &c).err().unwrap_or("take an empty house of your people's, or lay the foundations of a house with yourself as owner".into()))),
                 };
             }
-            // Corvin paid Bob his 143 coins three times in twelve hours, and Aki gave Gareth the same
-            // 3 firepots twice more, told only he carried none (session 696): the same gift is made once.
-            let since = tick.saturating_sub(GIVEN_HOURS);
-            let given = c.thoughts.iter().rev().filter(|t| t.tick >= since && t.failed.is_none() && t.action.starts_with("give"))
-                .find(|t| t.action.find("{\"items\"").and_then(|i| serde_json::from_str::<Value>(&t.action[i..]).ok())
-                    .is_some_and(|v| v["to"].as_str() == Some(to.as_str()) && serde_json::from_value::<Bag>(v["items"].clone()).is_ok_and(|b| norm_bag(content, &b) == asked)));
             // Jack gave Nick a casualty litter, took a second from the store for him and was told three
             // times he had given it already (session 1320): what was fetched from the store since is a new gift.
             let fetched = |at: u64| asked.keys().all(|k| c.mind.stocked.get(k).is_some_and(|m| !m.1 && m.0 > at));
