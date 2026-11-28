@@ -352,7 +352,12 @@
                  "description": "Between Ashford, the Sunk Meadow and the Eel-Garth lie the old common fields every village once reaped together on Lammas Day, long fallen out of anyone's ploughing; this year the Mirelake's spill drained off them and left a black silt where wheat comes up thick and self-sown, and along the old retting ditches the commoners' flax has come back blue, the only flax in the valley but Mirelake's, while a rope fetches forty times its worth. Its wheat and flax are the land's own: anyone may reap them while no people holds it, and once a people's watch post stands here with a road to its land, only they and their allies. The rats came first.",
                  "resources": [ { "item": "wheat", "stock": 60, "max": 90, "regen_per_day": 12, "hours_per_unit": 0.4, "skill": "farming", "held": true, "source": "self-sown wheat on the old common fields (the land's own, 12 a day)" },
                                 { "item": "flax", "stock": 40, "max": 40, "regen_per_day": 12, "hours_per_unit": 0.5, "skill": "farming", "held": true, "source": "flax run wild along the old retting ditches, to twist into rope or spin into linen (the land's own, 12 a day)" },
-                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "the old dew-pond" } ] }
+                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "the old dew-pond" } ] },
+    "windthrow": { "name": "The Fir Windthrow", "x": -3.2, "y": 12.6, "kind": "deepwood", "plots": 2,
+                 "description": "West of the Thornwold, on the road the Whispering Fen's folk take into the valley, the winter's blizzards threw down a whole fir-wood in one night, trunk on trunk across the beck. A far timber-lord's sawyers came over the hills to work it, set their water-driven frame-saw on the beck, then fled the thorn spiders and left it turning: whoever feeds it the fallen firs saws them into boards, while every great work in the valley waits on plank. Its boards are the land's own: anyone may saw them while no people holds it, and once a people's watch post stands here with a road to its land (the Thornwold, the Black Oak Moss and the Giants' Delf lie a road off), only they and their allies.",
+                 "resources": [ { "item": "plank", "stock": 120, "max": 120, "regen_per_day": 16, "hours_per_unit": 0.3, "skill": "woodcutting", "held": true, "source": "the sawyers' abandoned water-saw on the fallen firs (the land's own, 16 a day)" },
+                                { "item": "wood", "stock": 80, "max": 80, "regen_per_day": 8, "hours_per_unit": 0.5, "skill": "woodcutting", "source": "fir limbs and tops the blizzard broke" },
+                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "the beck" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -402,6 +407,7 @@
     ["giantsdelf", "wendleford"], ["splitcrag", "wendleford"], ["eelgarth", "wendleford"],
     ["ashford", "greyhanger"], ["greenwood", "greyhanger"], ["eelgarth", "greyhanger"],
     ["ashford", "lammas"], ["sunkmeadow", "lammas"], ["eelgarth", "lammas"],
+    ["thornwold", "windthrow"], ["oakmoss", "windthrow"], ["giantsdelf", "windthrow"],
     ["whalefall", "drownedcarrack"], ["pearlshoals", "drownedcarrack"], ["pearlshoals", "princesargosy"], ["drownedcarrack", "princesargosy"]
   ],
   "factions": {
