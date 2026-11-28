@@ -1687,7 +1687,19 @@ fn relic_line(world: &World, content: &Content, c: &Character) -> String {
     let end = if found { "; every relic of the tales is found, and they change hands only by trade, theft, raid or treaty" } else { "" };
     // Tales still unfound, told to explorers who stand near their level, wherever they sleep.
     let lvl = actions::skill_level(c, "exploring");
-    let tales: Vec<String> = content.explore.relics.iter().filter(|r| !world.relics_found.contains(&r.item) && lvl + 10 >= r.min_skill).map(|r| format!("{} in {} country (exploring {})", content.item_name(&r.item), r.kinds.join(" or "), r.min_skill)).collect();
+    // Seraphine (exploring 60) read "the Last Marshal's Spear in battlefield country" for many sessions
+    // and never searched Crowfield, the valley's one battlefield: name the places one knows and the prize.
+    let tales: Vec<String> = content.explore.relics.iter().filter(|r| !world.relics_found.contains(&r.item) && lvl + 10 >= r.min_skill).map(|r| {
+        let at: Vec<String> = world.places.iter().filter(|(id, p)| r.kinds.contains(&p.kind) && world.knows_way(&c.id, id)).map(|(id, _)| world.place_name(id)).collect();
+        let at = if at.is_empty() { format!("in {} country", r.kinds.join(" or ")) } else { format!("at {}", at.join(" or ")) };
+        let d = content.items.get(&r.item);
+        let what = d.map_or(String::new(), |d| match d.kind.as_str() {
+            "weapon" | "armor" => format!("power {}, ", d.power),
+            _ if d.work > 0.0 => format!("{} x{} for {}, ", d.kind, d.work, d.skills.join(" and ")),
+            _ => String::new(),
+        });
+        format!("{} ({what}renown {}) {at} (exploring {})", content.item_name(&r.item), d.map_or(0, |d| d.renown), r.min_skill)
+    }).collect();
     let tales = if tales.is_empty() { String::new() } else { format!(" Tales tell of relics no one has found, for the explorer who searches there: {}.", tales.join(", ")) };
     format!("Relics (each adds its renown to its people's){end}: {}.{tales}\n", out.join(". "))
 }
