@@ -1485,7 +1485,15 @@
     "night": true,
     "born": 2033,
     "cut": ["Your faction's minions ("],
-    "note": "A cut (session 2033, night median some 80,100 chars): Handyman Pete's night reads a 2,400-char roll of each of the Pact's 36 minions, whose they are, where and at what ('1 sworn_lance (Roadman George's) at Bloodbriar: idle'), most not his to command, while the day's command option lists his own. no_finds_roll ended even at 1% shorter. Does the night plan as well without the roll, and do minion masters command as often?"
+    "note": "A cut (session 2033, night median some 80,100 chars): Handyman Pete's night reads a 2,400-char roll of each of the Pact's 36 minions, whose they are, where and at what ('1 sworn_lance (Roadman George's) at Bloodbriar: idle'), most not his to command, while the day's command option lists his own. no_finds_roll ended even at 1% shorter. Does the night plan as well without the roll, and do minion masters command as often?",
+    "ended": "even: failed 10.7% vs plain 10.7%, idle 10.2% vs 10.6%, deeds 50.0% vs 49.0%, with others 34.0% vs 35.1% (all within 2), -1% length (under 5%), 611 nights, 7,451 decisions (session 2052)"
+  },
+  {
+    "id": "no_far_trade_rolls",
+    "night": true,
+    "born": 2052,
+    "cut": ["Your trades' work (the day shows", "Beyond your building skill or your people's path rank yet"],
+    "note": "A cut (session 2052, night median some 79,800 chars): Handyman Pete's night reads a 3,000-char roll of every recipe id in each of his 19 skills, from bless_tapers to set_star_pick, none with its inputs (the day shows each where he can make it), and a roll of some 55 buildings past his hand or his people's rank, which he cannot lay. no_minion_roll ended even at 1% shorter; own_rites and packs_here (other lines near the roll) ended even. Does the night plan as well without the rolls, craft as widely, and is it shorter?"
   },
   {
     "id": "no_board_line",

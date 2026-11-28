@@ -83,12 +83,24 @@ fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String 
     // eight times (up to 120 coins) and Stellari of the Pact at 200, told Will could make it,
     // while no people stood at land rank 15 (session 1677).
     let path = content.path_of(&r.skill).filter(|_| r.path_rank > 0);
-    let mut who: Vec<(u32, String)> = world.characters.values()
+    // One's own people's makers lacking an input even with the store are named with the lack, not as
+    // makers to order of: told "order it from Beard", Pact folk ordered damask of Beard 18 times,
+    // and each time he lacked the 1 star iron (session 2052).
+    let store = world.factions.get(&c.faction).map(|f| f.stockpile.clone()).unwrap_or_default();
+    let lack_of = |o: &Character| -> String {
+        if o.faction != c.faction { return String::new(); }
+        r.inputs.iter().filter(|(k, n)| *k != COINS && store.get(*k).copied().unwrap_or(0) + o.inventory.get(*k).copied().unwrap_or(0) < **n)
+            .map(|(k, _)| content.item_name(k)).collect::<Vec<_>>().join(", ")
+    };
+    let mut who: Vec<(u32, String, String)> = world.characters.values()
         .filter(|o| o.alive && o.id != c.id && skill_level(o, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == o.faction) && (r.species.is_empty() || r.species.contains(&o.species)))
         .filter(|o| path.is_none_or(|p| world.path_rank(content, &o.faction, p) >= r.path_rank))
-        .map(|o| (skill_level(o, &r.skill), format!("{} [{}] ({} {})", o.name, o.id, r.skill, skill_level(o, &r.skill))))
+        .map(|o| (skill_level(o, &r.skill), format!("{} [{}] ({} {})", o.name, o.id, r.skill, skill_level(o, &r.skill)), lack_of(o)))
         .collect();
     who.sort_by(|a, b| b.0.cmp(&a.0));
+    let (short, who): (Vec<_>, Vec<_>) = who.into_iter().partition(|m| !m.2.is_empty());
+    let short = short.first().map_or(String::new(), |f| format!("; {} of your people could make it but lack {} even with your store: get that first",
+        short.iter().take(3).map(|m| m.1.as_str()).collect::<Vec<_>>().join(", "), f.2));
     // Only crafts one may do now: Mordekai, told to practise by call_wraith with no room for
     // another minion, tried it ten times (sessions 405-410).
     // Those one has the goods for come first, the rest say what they take: Corvin, told to
@@ -104,11 +116,13 @@ fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String 
     learn.sort();
     let learn: Vec<String> = learn.into_iter().take(3).map(|l| l.1).collect();
     let learn = if learn.is_empty() { String::new() } else { format!("; or practise {} by {}", r.skill, learn.join(", ")) };
-    if who.is_empty() {
+    if who.is_empty() && !short.is_empty() {
+        format!("{}{learn}", &short[2..])
+    } else if who.is_empty() {
         let rank = path.map_or(String::new(), |p| format!(" (it opens at a people's {} path rank {})", content.paths[p].name, r.path_rank));
         format!("nobody in the valley can make it yet{rank}{learn}")
     } else {
-        format!("order it from {}{learn}", who.into_iter().take(3).map(|m| m.1).collect::<Vec<_>>().join(", "))
+        format!("order it from {}{short}{learn}", who.iter().take(3).map(|m| m.1.as_str()).collect::<Vec<_>>().join(", "))
     }
 }
 
