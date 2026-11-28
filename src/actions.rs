@@ -8142,6 +8142,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // him held 64 (session 1344): what one's people's store here holds is taken up too, as a withdrawal.
             let stocked: Bag = world.factions.get(&c.faction).filter(|f| f.home == here).map(|f| prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k))
                 .map(|(k, _)| (k.clone(), f.stockpile.get(k).copied().unwrap_or(0).min(pack_room_for(content, &c, k)))).filter(|(_, n)| *n > 0).collect()).unwrap_or_default();
+            // Father Cain stored his altarpiece, then cried it at 120 twice and was barred twice from taking it
+            // out as "stored within the last few hours" (session 2032): taking it up to sell is no undoing.
+            let m = &mut world.characters.get_mut(cid).unwrap().mind.stocked;
+            stocked.keys().for_each(|k| { m.remove(k); });
             if !stocked.is_empty() && withdraw(world, content, cid, stocked.clone(), log).is_ok() && stocked.keys().any(|k| world.characters[cid].inventory.contains_key(k)) {
                 return begin(world, content, cid, Action::Hawk { prices }, why, log);
             }
