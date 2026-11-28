@@ -5302,8 +5302,10 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
     let tars = if ashore == 0 { String::new() } else { format!(" and the {ashore} sailors ashore") };
     let tars = if drove == 0 { tars } else { format!("{tars} and {drove} caravan drovers") };
     if performed < 2 && (ashore + drove > 0 || others.iter().any(|o| !o.asleep)) {
+        let stage = world.places[&c.place].buildings.iter().filter_map(|b| content.buildings.get(&b.kind)).map(|d| d.loosens).max().unwrap_or(0);
+        let stage = if stage == 0 { String::new() } else { format!(" and, on the stage here, talk freely {stage}h after") };
         out.push(Choice {
-            label: format!("perform for those here{tars}, for trust and other peoples' tips; visitors it moves tire at half pace {}h (2h; performing {}{})", cheer_hours(c), skill_level(c, "performing"), match instrument(c, content) {
+            label: format!("perform for those here{tars}, for trust and other peoples' tips; visitors it moves tire at half pace {}h{stage} (2h; performing {}{})", cheer_hours(c), skill_level(c, "performing"), match instrument(c, content) {
                 Some((k, w)) => format!("; your {} plays {w}-fold", content.item_name(k)),
                 None => String::new(),
             }),
@@ -9686,6 +9688,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // A flute or lute moves more of the crowd and fills the hat; a great hall carries it further.
             let horn = instrument(&c, content).map_or(1.0, |t| t.1 as f64);
             let sway = sway(world, content, &here);
+            // A stage holds every eye: strangers moved by the show talk freely after (uptake wake 2023:
+            // the players' stage stood nowhere, worth only tips at home, where few strangers come).
+            let stage = world.places[&here].buildings.iter().filter_map(|b| content.buildings.get(&b.kind)).map(|d| d.loosens).max().unwrap_or(0);
+            let mut loosened = 0;
             let odds = (0.5 + 0.05 * lvl as f64 + 0.1 * (horn - 1.0)).min(0.95);
             let mut rng = rand::thread_rng();
             let (mut liked, mut tips, mut cheered) = (0, 0, 0);
@@ -9700,6 +9706,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 if fan.faction != c.faction {
                     crate::sim::boon(fan, &Bag::from([("vigour".to_string(), cheer_hours(&c))]));
                     cheered += 1;
+                    if stage > 0 {
+                        fan.loose_until = fan.loose_until.max(tick + stage);
+                        loosened += 1;
+                    }
                 }
                 // A hungry fan tips nothing and no one more than a tenth of their purse: Viihdyttäjä Aki's
                 // shows took Brother Malachias's last 16 coins while he bought bread (session 260).
@@ -9741,6 +9751,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 wear(world, content, cid, Some("performing"), log);
             }
             let cheer = if cheered == 0 { String::new() } else { format!("; {cheered} visitors leave cheered (tire at half pace for {}h)", cheer_hours(&c)) };
+            let cheer = if loosened == 0 { cheer } else { format!("{cheer}, {loosened} of them talking freely {stage}h: pry into them now") };
             let tars = if sailors == 0 { String::new() } else { format!(" ({tars} of {sailors} sailors ashore)") };
             let tars = if drovers == 0 { tars } else { format!("{tars} ({drove} of {drovers} caravan drovers, from its purse)") };
             let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {}{tars} enjoy it and tip {tips} coins{cheer}", crowd.len() + (sailors + drovers) as usize) };

@@ -1403,6 +1403,7 @@
   {
     "id": "bare_set_out",
     "born": 2011,
+    "ended": "lost: deeds 45.0% vs plain 48.1% (-3.1), idle 12.9% vs 11.4%, failed 9.0% vs 8.8%, with others 34.9% vs 35.8%, no shorter (+0%), 3,058 decisions (session 2023); the steal-in option's dusk and minion words stay",
     "note": "A cut (session 2011, day median 14,518; 'set out now' the longest option at 457 chars a prompt): every steal-in and raid option, one per people in reach (three in Beard's), repeats 'with any wait for dusk' and 'your minions stay on guard at home', the same words in each, which the engine does by itself. bare_keep (the how of minion upkeep) ended even at 1% shorter. Do folk steal in and raid as often told only the road, the odds and the haul?",
     "replace": [
       [" with any wait for dusk", ""],
@@ -1446,5 +1447,11 @@
     "born": 2014,
     "cut": ["Rare finds of your gathering", "Your people's watch posts and troops see"],
     "note": "A cut (session 2014, night median some 79,700 chars): Velora's night carries a 1,026-char roll of the rare finds of her gathering (ambergris at fishing 50, angelica at foraging 40...), most far past her levels or for gathering she never does, and an 851-char roll of strangers her people's watch posts see. short_land_rule (the occupation rule) ended even at 1% shorter. Does the night plan as well without both?"
+  },
+  {
+    "id": "no_board_line",
+    "born": 2023,
+    "cut": ["Orders on the board (bring the goods here"],
+    "note": "A cut (session 2023, day median 17,620, past the 15,000 warning; HERE 2,625 chars a prompt): Rufus, fettered at the Athenaeum, read an 'Orders on the board' line of some 1,100 chars, eight orders for linen, plank, flax and nightshade he neither carried nor could make, while one who carries an order's goods is offered its delivery among the options anyway. bare_set_out (the steal-in's dusk and minion words) ended lost. Do folk deliver and fill orders as often without the board read out?"
   }
 ]

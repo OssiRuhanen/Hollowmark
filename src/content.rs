@@ -978,6 +978,9 @@ pub struct BuildingDef {
     /// A performance, ballad or sermon here carries this many times as far (a great hall, a cathedral).
     #[serde(default)]
     pub sway: f32,
+    /// A stage: a stranger moved by a show here talks freely this many hours (actions perform).
+    #[serde(default)]
+    pub loosens: u64,
     /// A market court: each sale from another's stall or pack at its place pays it its fee.
     #[serde(default)]
     pub rent: bool,
