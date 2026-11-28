@@ -654,7 +654,9 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     let pack: Vec<Creature> = world
         .creatures
         .iter()
-        .filter(|x| x.faction.is_none() && x.busy_until <= tick && (x.heading.as_deref() == Some(place) || (x.place == place && x.heading.is_none())))
+        // A company of the roads lying in wait for a wagon at a home is no part of a beast's assault on it:
+        // swept in, the defenders slew the lances by lot before the wagon came (flaky gate, Nov 28).
+        .filter(|x| x.faction.is_none() && x.preys.is_none() && x.busy_until <= tick && (x.heading.as_deref() == Some(place) || (x.place == place && x.heading.is_none())))
         .filter(|x| content.wild.get(&x.kind).is_some_and(|d| d.aggressive))
         .cloned()
         .collect();

@@ -1200,6 +1200,8 @@ mod tests {
         assert!(lances.len() >= 4 && lances.iter().all(|m| m.place == home && m.preys.as_deref() == Some(rich.as_str())));
         // Rule: it rides to where the richest's wagon calls and robs it there, not the walls (session 1758),
         // even at another people's market: kept off every home, it never found a stop (session 1802).
+        // Bug: the pay-chest lance stormed that market each hour and swept the waiting company into its
+        // assault, where the defenders slew it by lot before the wagon came (failed gate, Nov 28).
         let stop = homes[0].1.clone();
         w.factions.get_mut(&rich).unwrap().wagons = vec![crate::state::Wagon { id: 1, place: home.clone(), heading: Some(stop.clone()), busy_until: w.tick + 200, purse: 300, ..Default::default() }];
         for _ in 0..48 {
