@@ -273,7 +273,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             if actions::build_blocker(world, content, c, pid, bid).is_none() {
                 let regen = d.resource.as_ref().map(|r| r.regen_per_day).unwrap_or_default();
                 let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
-                pits.push((dist, format!("build a {} at {} ({at}; {}; +{regen} {item} a day)", d.name, p.name, content.bag_text(&d.cost))));
+                let price = World::price_text(content, d, &world.top_paths(content, &c.faction));
+                pits.push((dist, format!("build a {} at {} ({at}; {price}; +{regen} {item} a day)", d.name, p.name)));
             }
         }
     }
@@ -3516,7 +3517,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     // Costs and needs are for builders, who raise them, and for one's goal: a minstrel read
     // 42 buildings' costs a night only to learn that builders build (session 471).
     if builder {
-    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter. A foundation costs nothing to lay: whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow. Hands on one site build faster together: each a quarter more for every other there, half for one of another people, up to four others (five at one site build ten times one alone). Parts other trades make (glass, paint, leather, salves, parchment) come best from them: order or buy them.");
+    let _ = writeln!(s, "Buildings (cost to your people, x2 off your own paths; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter. A foundation costs nothing to lay: whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow. Hands on one site build faster together: each a quarter more for every other there, half for one of another people, up to four others (five at one site build ten times one alone). Parts other trades make (glass, paint, leather, salves, parchment) come best from them: order or buy them.");
     } else {
         // 15 of 25 took up building, saying "ask one, or take up building", and used its verbs in
         // 1% of their days, while no one was a tanner, herbalist, carver, goldsmith or brewer (Oct 27 2026).
@@ -3541,6 +3542,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     if !beyond_b.is_empty() {
         let _ = writeln!(s, "Beyond your building skill or your people's path rank yet: {}.", beyond_b.join(", "));
     }
+    let top = world.top_paths(content, &c.faction);
     for (bid, b) in content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && (goal_build(bid) || builder && !standing.contains(&bid.as_str()) && b.min_skill <= hand && !shut(b))) {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
@@ -3552,7 +3554,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         // A builder read 13,800 characters of them (session 471): one's goal in full, a building new
         // to one's people by its first clause, which says what it is for.
         let note = if goal_build(bid) { format!(" ; {}", b.note) } else if !owned.contains(&bid.as_str()) { format!(" ; {}", clip(b.note.split(';').next().unwrap_or_default(), 140)) } else { String::new() };
-        let _ = writeln!(s, "- {bid}: {} ; {}h{req}{note}", content.bag_text(&b.cost), b.work);
+        // Off one's people's own paths a building costs double, as the day's build option asks.
+        let off = if World::off_path(b, &top) { " (x2)" } else { "" };
+        let _ = writeln!(s, "- {bid}: {}{off} ; {}h{req}{note}", content.bag_text(&World::priced(content, b, 0, &top)), b.work);
     }
     // Spells, for those with the skill for one: the night must say what a new verb does.
     // How many casts lie to hand: Ilyra stood at necromancy 30 with 69 bones and 21 grave gold in

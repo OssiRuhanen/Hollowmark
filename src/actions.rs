@@ -3874,7 +3874,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
                 }).collect();
                 let rare = if rare.is_empty() { String::new() } else { format!("; {}", rare.join("; ")) };
                 let short = builders.first().filter(|b| skill_level(b, "building") < d.min_skill).map_or(String::new(), |b| format!(" (none of yours yet: best {} {})", b.name, skill_level(b, "building")));
-                format!("{} is open to your people and laid nowhere ({}; {}h, laid by a builder of {}{short}, then all may help; laid free, its goods go in as they come{rare}): {what}; its first level counts {} ranks ({} {}{opens}) and {} renown", d.name, content.bag_text(&d.cost), d.work, d.min_skill, d.ranks, p.name, rank + d.ranks, d.renown)
+                format!("{} is open to your people and laid nowhere ({}; {}h, laid by a builder of {}{short}, then all may help; laid free, its goods go in as they come{rare}): {what}; its first level counts {} ranks ({} {}{opens}) and {} renown", d.name, World::price_text(content, d, &top), d.work, d.min_skill, d.ranks, p.name, rank + d.ranks, d.renown)
             });
         // Openings already passed and raised nowhere of theirs: the Library stood at faith 30 for
         // sessions and never raised the stillroom opened at 20 (all it asks in its store or a smith's
@@ -3886,7 +3886,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
                 let what = d.note.split_once("): ").map_or(d.note.as_str(), |(_, w)| w).split("; ").next().unwrap_or("");
                 let what = if what.len() <= 220 { what.to_string() } else { what[..what.floor_char_boundary(220)].rsplit_once(", ").map_or(what, |(a, _)| a).to_string() };
                 let needs = if d.requires.is_empty() { String::new() } else { format!(", needs {}", d.requires.iter().map(|k| content.buildings.get(k).map_or(k.as_str(), |b| b.name.as_str())).collect::<Vec<_>>().join(", ")) };
-                format!("{} ({}; a builder of {}{needs}; each level adds one to the rank): {what}", d.name, content.bag_text(&d.cost), d.min_skill)
+                format!("{} ({}; a builder of {}{needs}; each level adds one to the rank): {what}", d.name, World::price_text(content, d, &top), d.min_skill)
             }).collect();
         let r = rank as f32;
         json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost), "cheap": cheap,

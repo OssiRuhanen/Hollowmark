@@ -4157,6 +4157,13 @@ impl World {
         if Self::off_path(def, top) { format!(" (x2: off your own paths, {})", top.join(", ")) } else { String::new() }
     }
 
+    /// What laying one costs a people, told as the build option asks it: the need's sources quoted
+    /// the race saw mill at 40 wood, 2 hoops, 4 rope while the Pact, off the craft path, owed twice
+    /// that, and Ted's goal named both (session 2020).
+    pub fn price_text(content: &crate::content::Content, def: &crate::content::BuildingDef, top: &[String]) -> String {
+        format!("{}{}", content.bag_text(&Self::priced(content, def, 0, top)), Self::off_note(def, top))
+    }
+
     pub fn defense_at(&self, place: &str, content: &crate::content::Content) -> i32 {
         self.places[place]
             .buildings
