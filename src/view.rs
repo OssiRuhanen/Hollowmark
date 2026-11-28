@@ -3256,6 +3256,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
+    if trying(world, content, c, false, "hands_full") {
+        s.push_str(&hands_full(world, content, c));
+    }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
     // An order of a named maker: till when it stands and what the maker's recipe takes (variant
@@ -3378,17 +3381,28 @@ fn plan_store_gone(world: &World, content: &Content, c: &Character) -> String {
     });
     let gone: Vec<(&String, &str)> = content.items.iter().filter(|(k, d)| f.stockpile.get(*k).copied().unwrap_or(0) == 0 && word(&d.name.to_lowercase())).map(|(k, d)| (k, d.name.as_str())).collect();
     if gone.is_empty() { return String::new() }
-    let mut s = format!("Your plan names {}: your people's store holds none now.\n", gone.iter().map(|(_, n)| *n).collect::<Vec<_>>().join(", "));
-    // Day show on trial: where each gone good is nearest had, which only the failed withdrawal told
-    // ("the stockpile holds no plank" x5 and "holds no damask steel", session 2015).
-    if trying(world, content, c, false, "store_gone_where") {
-        for (k, _) in gone.iter().take(2) {
-            if let Some(w) = crate::actions::where_to_get(world, content, c, k, false).strip_prefix("; ") {
-                let _ = writeln!(s, "  {w}");
-            }
-        }
+    format!("Your plan names {}: your people's store holds none now.\n", gone.iter().map(|(_, n)| *n).collect::<Vec<_>>().join(", "))
+}
+
+// store_gone_where (where each gone good of the plan is nearest had) ended even: deeds 49.8% vs
+// 47.7%, failed 7.8% vs 8.6%, with others 32.6% vs 34.5%, +2% length, 3,201 decisions (session 2028); code taken out.
+
+/// Day show on trial: goods half one's people's hands already gather, so no more may be sent after
+/// them unless the voice marks them. Bennet sent his second hand after flax 4 times, each refused
+/// "1 of your people's 2 hands already gather flax, half of them" (session 2028).
+fn hands_full(world: &World, content: &Content, c: &Character) -> String {
+    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
+    if !world.creatures.iter().any(|m| m.owner.as_deref() == Some(c.id.as_str())) { return String::new() }
+    let hand = |m: &&crate::state::Creature| m.faction.as_deref() == Some(c.faction.as_str()) && world.creature_kinds.get(&m.kind).is_some_and(|k| k.gathers.is_some() && k.gather_rate > 0.0);
+    let all = world.creatures.iter().filter(hand).count();
+    let mut on: BTreeMap<&str, usize> = BTreeMap::new();
+    for m in world.creatures.iter().filter(hand) {
+        if let crate::state::Order::Gather { item, mend: false, .. } = &m.order { *on.entry(item.as_str()).or_default() += 1; }
     }
-    s
+    let full: Vec<String> = on.iter().filter(|(i, n)| **n >= all.div_ceil(2) && !f.produce.get(**i).is_some_and(|w| *w > 0))
+        .map(|(i, n)| format!("{} ({n} of {all})", content.item_name(i))).collect();
+    if full.is_empty() { return String::new() }
+    format!("Half your people's hands already gather {}: no more may be sent after these unless your people's voice marks one more.\n", full.join(", "))
 }
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs

@@ -600,8 +600,15 @@ pub fn waiting_since(c: &Character, since: u64) -> u32 {
 /// sword 13 more times in session 729 at his goal "put the finished silver-edged sword into stock".
 /// The id is matched as words too: Ted's goal "put my newly acquired greataxe into the Pact's
 /// reserve" never matched "valley-steel greataxe", so he stored it 7 more times (session 1560).
+/// And by its last word: Jack's goal "freely deposit my songbook" never matched "unfading songbook",
+/// Mikey's "supply fresh bread" kept, and "stored it earlier today" led the failures in 6 of
+/// sessions 2021-2028.
 fn stored_done(world: &mut World, content: &Content, cid: &str, items: &Bag) {
-    let names: Vec<String> = items.keys().filter(|k| *k != COINS).flat_map(|k| [content.item_name(k).to_lowercase(), k.replace('_', " ")]).collect();
+    let names: Vec<String> = items.keys().filter(|k| *k != COINS).flat_map(|k| {
+        let name = content.item_name(k).to_lowercase();
+        let last = name.rsplit([' ', '-']).next().filter(|w| w.len() >= 4 && *w != name).map(str::to_string);
+        [Some(name.clone()), Some(k.replace('_', " ")), last].into_iter().flatten()
+    }).collect();
     let c = world.characters.get_mut(cid).unwrap();
     c.mind.goals.retain(|g| !names.iter().any(|n| g.text.to_lowercase().contains(n.as_str())));
     c.mind.plan.clear();

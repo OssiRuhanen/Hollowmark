@@ -1389,7 +1389,14 @@
     "id": "store_gone_where",
     "born": 2015,
     "show": ["store_gone_where"],
+    "ended": "even: deeds 49.8% vs plain 47.7% (+2.1), failed 7.8% vs 8.6%, idle 12.0% vs 12.8%, with others 32.6% vs 34.5% (-1.9), but 2% longer, so short of the 3 points a longer arm needs, 3,201 decisions (session 2028); code taken out",
     "note": "A show building on plan_store_gone (won session 2015: deeds +3.0, 2% shorter): still the top failure was 'the stockpile holds no plank' x5 (Bennet at the Library's empty store; the League's hands at theirs), with 'holds no damask steel' and 'holds no stone', each failure then naming where the good is had (a sawpit and wood an hour off, a quarry here), which the day never did. Under the line of the plan's goods the store lacks, for up to two of them: the nearest three ways to come by it, as the failure tells. Do folk fail fewer withdrawals and gather, saw, buy or order the good at once?"
+  },
+  {
+    "id": "hands_full",
+    "born": 2028,
+    "show": ["hands_full"],
+    "note": "A show (session 2028): Bennet sent his people's second hand after flax 4 times for Vaelith's thirty-flax commission, each refused '1 of your people's 2 hands already gather flax, half of them'; the command option lists what each minion does, never that at most half the people's hands may gather one good unless the voice marks it. NOW adds one line for a master of minions: the goods already at that half. store_gone_where (where the plan's gone goods are had) ended even. Do masters fail fewer commands and send hands after other goods, or move their council to mark the good?"
   },
   {
     "id": "bare_keep",
