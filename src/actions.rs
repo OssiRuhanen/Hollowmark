@@ -3891,6 +3891,9 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
             .filter(|(k, _)| !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid)))
             .map(|(_, d)| {
                 let what = d.note.split_once("): ").map_or(d.note.as_str(), |(_, w)| w).split("; ").next().unwrap_or("");
+                // A note opening "a land people's wax-house, opened at land rank 30, ...: <what it does>" was cut
+                // at 220 to its preamble, and the Library at land 33 never laid it in 20 sessions (craft wake 2029).
+                let what = what.split_once(": ").filter(|(pre, _)| pre.contains(" rank ")).map_or(what, |(_, w)| w);
                 let what = if what.len() <= 220 { what.to_string() } else { what[..what.floor_char_boundary(220)].rsplit_once(", ").map_or(what, |(a, _)| a).to_string() };
                 let needs = if d.requires.is_empty() { String::new() } else { format!(", needs {}", d.requires.iter().map(|k| content.buildings.get(k).map_or(k.as_str(), |b| b.name.as_str())).collect::<Vec<_>>().join(", ")) };
                 format!("{} ({}; a builder of {}{needs}; each level adds one to the rank): {what}", d.name, World::price_text(content, d, &top), d.min_skill)
