@@ -1412,6 +1412,7 @@
     "id": "grievance_might",
     "night": true,
     "born": 1994,
+    "ended": "even (mixed): with others 36.0% vs plain 33.9% (+2.1), failed 8.4% vs 9.0%, but idle 13.4% vs 11.4% (+2.0) and deeds 48.0% vs 49.6%, -0% length, raids under a grievance still 0, 608 nights, 6,271 decisions (session 2014); its code taken out",
     "show": ["grievance_might"],
     "note": "A show (session 1994): the Pact held a grievance against the Brotherhood licensing a raid on its store for 20,115 coins' worth, the Library one for 5,671, and raids under a grievance stood at 0 in 20 sessions, while masked thefts on Ashford, the Pact and the Library came near every night. The night's grievance line says the folk may raid, war or none, and never where the wronging people's store stands or how its might weighs against one's own (told only of a people held as enemies). One clause beside each grievance one's people holds: their home, their might in folk and guards to yours. runner_due (filled orders on the road) ended even. Do wronged peoples raid under their grievance, or band and arm for it?"
   },
@@ -1419,9 +1420,24 @@
     "id": "short_land_rule",
     "night": true,
     "born": 1994,
+    "ended": "even: failed 8.7% vs plain 9.0%, idle 12.4% vs 11.4%, deeds 48.3% vs 49.6%, with others 34.3% vs 33.9% (all within 2), 1% shorter (78,537 vs 79,666, not 5%), 602 nights, 6,483 decisions (session 2014)",
     "note": "A cut (session 1994, night median some 79,200 chars; Velora's relations line 4,044 chars, the night's longest): every night's land paragraph carries the occupation rule (how a land is occupied at war in 10 days, watch posts burned, homes taken, what peace gives back), some 450 chars, the same for all, though no people is at war and the war motion names its stakes. short_treaty_rule (the treaty sentence in one clause) ended even at 1% shorter. Does the night plan as well with the occupation rule gone?",
     "replace": [
       [". At war you occupy an enemy's land, not a home while one of them lives, by holding it 10 days with none of theirs or their allies there: your folk, minions or a standing watch post of yours hold it, and one of theirs coming starts it over, so burn their watch posts there. You rule what you occupy till peace, which gives it back unless the treaty asks it of them; taking the home of a people none of whose folk lives ends them, and its stores and treasury are yours).", ")."]
     ]
+  },
+  {
+    "id": "road_larder",
+    "night": true,
+    "born": 2014,
+    "show": ["road_larder"],
+    "note": "A show (session 2014): Alban, Corvin and Adanneon camped at Ashford Fields, 12h from their home at Spice Isle, and failed 5 times begging water or meat from each other ('you don't have 1 water'); the living's top food lesson was 'carry plain water alongside sale stock'. The night lists the pack and never how long its food and drink last on the road. One line for one away from home: the days what they carry feeds and quenches them. grievance_might ended even (mixed). Do folk away from home fail fewer times for food and water, and spend fewer hours fetching it?"
+  },
+  {
+    "id": "no_finds_roll",
+    "night": true,
+    "born": 2014,
+    "cut": ["Rare finds of your gathering", "Your people's watch posts and troops see"],
+    "note": "A cut (session 2014, night median some 79,700 chars): Velora's night carries a 1,026-char roll of the rare finds of her gathering (ambergris at fishing 50, angelica at foraging 40...), most far past her levels or for gathering she never does, and an 851-char roll of strangers her people's watch posts see. short_land_rule (the occupation rule) ended even at 1% shorter. Does the night plan as well without both?"
   }
 ]
