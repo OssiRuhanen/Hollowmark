@@ -1229,7 +1229,11 @@ pub fn keep_line(world: &World, content: &Content, fid: &str) -> Option<String> 
     if cost == 0 || !world.markets.contains_key(&f.home) || f.treasury >= cost * 30 {
         return None;
     }
-    let lodge = content.buildings.values().find(|d| d.keeps > 0).map_or(String::new(), |d| format!(", or raise a {} (craft rank {}), whose wrights keep {} of them a level for nothing", d.name, d.path_rank, d.keeps));
+    // Of the keepers, the one on the people's own paths: the wrights' lodge (craft) or the sea's careening dock (craft wake 2017).
+    let top = world.top_paths(content, fid);
+    let mut keepers: Vec<_> = content.buildings.values().filter(|d| d.keeps > 0).collect();
+    keepers.sort_by_key(|d| (!d.path.as_ref().is_some_and(|p| top.contains(p)), d.path_rank));
+    let lodge = keepers.first().map_or(String::new(), |d| format!(", or raise a {} ({} rank {}), whose hands keep {} of them a level for nothing", d.name, d.path.as_deref().unwrap_or(""), d.path_rank, d.keeps));
     Some(format!("Keeping your people's buildings costs {cost} coins a day: your market's townsfolk take it first in the store's surplus at their price (raw goods past {HAUL_KEEP}, made goods {UNUSED_DAYS} days untouched; nothing a site needs), then from the treasury, which holds {} ({} days). What neither pays for wears: tear down what stands idle{lodge}.", f.treasury, f.treasury / cost))
 }
 
