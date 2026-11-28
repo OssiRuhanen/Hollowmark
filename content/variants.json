@@ -1478,7 +1478,15 @@
     "night": true,
     "born": 2033,
     "show": ["hideouts_known"],
-    "note": "A show (session 2033): Father Cain failed 4 times in one session to pay Iven a loaf owed at the Obsidian Athenaeum ('Iven Sable is nowhere to be seen: The Black Library keep out of outsiders' sight at their hideout'), Vaelith once to reach Bob at the Pact's, each night planning the meeting anew. The night never says where another people hides its folk. One line: the hideouts one knows the way to, unseen there by outsiders. road_larder ended even. Do fewer days fail on 'nowhere to be seen', and do folk deal with those peoples' stores or meet them elsewhere?"
+    "note": "A show (session 2033): Father Cain failed 4 times in one session to pay Iven a loaf owed at the Obsidian Athenaeum ('Iven Sable is nowhere to be seen: The Black Library keep out of outsiders' sight at their hideout'), Vaelith once to reach Bob at the Pact's, each night planning the meeting anew. The night never says where another people hides its folk. One line: the hideouts one knows the way to, unseen there by outsiders. road_larder ended even. Do fewer days fail on 'nowhere to be seen', and do folk deal with those peoples' stores or meet them elsewhere?",
+    "ended": "even: failed 9.7% vs plain 10.7%, idle 10.3% vs 10.8%, deeds 49.1% vs 49.0%, with others 35.9% vs 35.2% (all within 2), +0% length, 608 nights, 7,164 decisions (session 2053); code taken out"
+  },
+  {
+    "id": "works_starved",
+    "night": true,
+    "born": 2053,
+    "show": ["works_starved"],
+    "note": "A show (session 2053): the Pact's great foundries, tilt-hammer and wished-for crucible house all work the store at dawn and all burn charcoal, and its store held 3 charcoal with its kiln at 1 of 30, 6 iron ingots and 5 steel, while Jack and Ted (blades 94, building 92) hammered cold-iron nails by hand and Jaquki ordered damask of Beard again and again. The night never says which of one's people's dawn works stand idle for want of an input. One line for those whose people keep such works: each one short, and what it holds of a full dawn's need. hideouts_known ended even. Do folk gather, buy or order the starved input (charcoal, ore, comb, hides) into the store, and do the works' dawn news (vats) grow?"
   },
   {
     "id": "no_minion_roll",

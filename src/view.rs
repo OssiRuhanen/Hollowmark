@@ -3484,19 +3484,37 @@ fn root_lack(world: &World, content: &Content, c: &Character) -> String {
 // 7.9%, idle 12.8% vs 13.3%, deeds 48.2% vs 47.9%, with others 34.2% vs 33.8%, +1% longer, 607
 // nights (session 2033); code taken out.
 
-/// Night show on trial: the hideouts one knows the way to, where another people's folk go unseen
-/// by outsiders. Father Cain failed 4 times in one session to pay Iven a loaf owed at the
-/// Athenaeum ("Iven Sable is nowhere to be seen: The Black Library keep out of outsiders' sight
-/// at their hideout"), each night planning it anew (session 2033).
-fn hideouts_known(world: &World, c: &Character) -> String {
-    let hid: Vec<String> = world.factions.iter().filter(|(fid, _)| **fid != c.faction).filter_map(|(fid, f)| {
-        let at: Vec<&str> = world.places.iter().filter(|(pid, _)| world.hideout(fid, pid) && world.knows_way(&c.id, pid)).map(|(_, p)| p.name.as_str()).collect();
-        (!at.is_empty()).then(|| format!("{} at {}", f.name, at.join(", ")))
-    }).collect();
-    if hid.is_empty() {
+// hideouts_known (the hideouts one knows the way to, unseen there by outsiders) ended even:
+// failed 9.7% vs 10.7%, idle 10.3% vs 10.8%, deeds 49.1% vs 49.0%, with others 35.9% vs 35.2%,
+// +0% length, 608 nights (session 2053); code taken out.
+
+/// Night show on trial: one's people's dawn works (a building that `cures`) held short by an input
+/// the store lacks. The Pact's great foundries, tilt-hammer and wished-for crucible house all burn
+/// charcoal, and its store held 3 with its kiln at 1 of 30 while its folk hammered nails by hand
+/// and ordered damask of each other (session 2053).
+fn works_starved(world: &World, content: &Content, c: &Character) -> String {
+    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
+    let Some(home) = world.places.get(&f.home) else { return String::new() };
+    let mut lacks: Vec<String> = vec![];
+    for b in home.buildings.iter().filter(|b| b.faction.as_deref() == Some(c.faction.as_str())) {
+        let Some(d) = content.buildings.get(&b.kind) else { continue };
+        for (rid, per) in &d.cures {
+            let Some(r) = content.recipes.get(rid) else { continue };
+            if r.outputs.keys().all(|k| f.stockpile.get(k).copied().unwrap_or(0) >= crate::creatures::STOCK_ENOUGH) {
+                continue;
+            }
+            let short: Vec<String> = r.inputs.iter().filter(|(k, n)| f.stockpile.get(*k).copied().unwrap_or(0) < *n * per * b.level.max(1))
+                .map(|(k, n)| format!("{} {} of {}", content.item_name(k), f.stockpile.get(k).copied().unwrap_or(0), n * per * b.level.max(1))).collect();
+            let line = format!("{} ({})", d.name, short.join(", "));
+            if !short.is_empty() && !lacks.contains(&line) {
+                lacks.push(line);
+            }
+        }
+    }
+    if lacks.is_empty() {
         return String::new();
     }
-    format!("Hideouts: {}. There their folk are unseen by outsiders, so you cannot find, talk with or pay one of them; deal with their store, or meet them elsewhere.\n", hid.join("; "))
+    format!("Your people's works at home that work the store at dawn stand short of (held of a full dawn's need): {}.\n", lacks.join("; "))
 }
 
 // grievance_might (the wronging people's home and might beside a grievance) ended even (mixed):
@@ -4233,8 +4251,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&whisper_line(world, content, c, false));
     s.push_str(&patrol_line(world, content, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
-    if trying(world, content, c, true, "hideouts_known") {
-        s.push_str(&hideouts_known(world, c));
+    if trying(world, content, c, true, "works_starved") {
+        s.push_str(&works_starved(world, content, c));
     }
     s.push_str(&crate::mood::kin_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, false));
