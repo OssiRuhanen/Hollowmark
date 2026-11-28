@@ -1171,7 +1171,10 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, by_se
         folk.extend(more);
     }
     // A company of the roads lying in wait for this people's wagons (loot.rs `roads`).
-    let wild: Vec<u64> = world.creatures.iter().filter(|m| m.place == here && m.busy_until <= world.tick && m.faction.is_none() && m.preys.as_deref() == Some(fid)).map(|m| m.id).collect();
+    // Standing there (no heading), not idle by the clock: lying in wait sets busy_until an hour on
+    // in creatures::step just before this hour's wagons come in, so no company of the roads ever fell
+    // on a wagon (Free Company since session 1758, thief-takers twice, sessions 2043-2046).
+    let wild: Vec<u64> = world.creatures.iter().filter(|m| m.place == here && m.heading.is_none() && m.faction.is_none() && m.preys.as_deref() == Some(fid)).map(|m| m.id).collect();
     if foes.is_empty() && folk.is_empty() && wild.is_empty() {
         return false;
     }

@@ -1232,6 +1232,9 @@ mod tests {
             w.tick += 1;
         }
         w.factions.get_mut(&rich).unwrap().wagons[0].busy_until = w.tick;
+        // Bug: the creatures' step runs in the same hour as the wagons', and its waiting company
+        // never robbed a wagon in the live world (session 2046).
+        crate::creatures::step(&mut w, &content, &mut Log::default());
         crate::economy::step(&mut w, &content, &mut Log::default());
         assert_eq!(w.factions[&rich].wagons[0].purse, 0);
         assert!(w.creatures.iter().any(|m| m.carrying.get(COINS) == Some(&300)));
