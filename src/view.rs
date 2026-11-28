@@ -802,6 +802,12 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
             .filter_map(|p| hours.get(p).map(|&h| (h, p.clone())))
             .min() { home = p; }
     }
+    // A fence pays only where none stands: Velora planned an Ashford fence 3 nights, told to raise it
+    // at Spice Isle, where the Brotherhood's den already fences at full worth (session 2035).
+    let fenced = |p: &str| world.places[p].buildings.iter().any(|x| content.buildings.get(&x.kind).is_some_and(|d| d.fence));
+    if def.fence && !fenced(&c.place) && blocker(&c.place).is_none() {
+        home = c.place.clone();
+    }
     if let Some(why) = blocker(&home) {
         let _ = writeln!(out, "  - {}: not yet - {why}.", def.name);
         return true;
