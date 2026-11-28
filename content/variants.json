@@ -1295,6 +1295,7 @@
   {
     "id": "fill_orders",
     "born": 2000,
+    "ended": "even (session 2013): failed 8.2% vs plain 8.1%, idle 13.1% vs 12.5%, deeds 48.5% vs 48.4%, with others 36.2% vs 34.5% (+1.7, under 2), 1% shorter, 3,190 decisions",
     "note": "Free (session 2000): 6 store orders posted and 2 filled, 5 called off or lapsed; stone orders stood on the boards at the Athenaeum (50 for 546 coins, 28, 16), Bloodbriar (50) and Isola Ardente (35) taken by nobody, while 24 withdrawals of stone and 13 of bread from stores holding none failed in sessions 1998-2000. order_is_a_hope (told to the one who orders) lost; this tells the one who could fill it. Do folk deliver to others' orders more, and do sites get their stone?",
     "system": "An order on the board where you stand is coins waiting for whoever brings its goods: when you hold, can gather or can make what one asks, bring it and deliver it."
   },
@@ -1400,6 +1401,12 @@
       [" with any wait for dusk", ""],
       ["; your minions stay on guard at home)", ")"]
     ]
+  },
+  {
+    "id": "kin_ask_talk",
+    "born": 2013,
+    "note": "Free (session 2013): the top failure was 'Beard the Blacksmith is of your own people, who fill the store by depositing, unpaid: ask them in talk' x5, and 'Beard of your people carries no damask steel' x4: the Pact's folk ordered and paid their own smith for damask steel, rocks and saws again and again, as the board is told as the way to have a thing made. fill_orders (orders told to those who could fill them) ended even. One sentence in the system text: own folk are asked in talk, the board and pay are for strangers. Do fewer orders of one's own fail, and do kin hand each other parts more?",
+    "system": "Your own people's folk make for you unpaid: to have one of them make or bring a thing, ask them in talk or give them its parts; orders and pay are for other peoples."
   },
   {
     "id": "grievance_might",
