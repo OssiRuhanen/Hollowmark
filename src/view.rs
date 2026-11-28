@@ -1882,18 +1882,10 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let side: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && !crate::actions::travelling(o) && world.factions.keys().any(|f| crate::creatures::holders(world, f, &c.place).len() > 0 && world.is_hostile(f, &c.faction) && world.is_hostile(f, &o.faction))).map(|o| o.id.clone()).collect();
         let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on one of you a day, who may fight, flee or yield, and anyone here may join in. A band wins far more often than one alone ({} here against them). Bring others and break them, carry a scribe's forged safe-conduct or a toll-token of their own necromancers' mark (either lets its bearer pass once), or go.", held.trim_start_matches(';'), side.len());
     }
-    // Aurelia's 4 linen stood on the Bloodbriar board beside Archeon, the valley's best weaver, who
-    // himself ordered 12 linen for 600c while Mirelake's flax (2h) stood full and ungathered and the
-    // League's galley waited on 6 linen (session 1980): an order one's own trade makes says how.
-    let trade: Vec<&String> = c.professions.iter().filter_map(|p| content.professions.get(p)).flat_map(|d| d.skills.iter()).collect();
-    let makes = |item: &str| content.recipes.iter().find(|(_, r)| !r.drill() && r.outputs.contains_key(item) && trade.contains(&&r.skill) && actions::skill_level(c, &r.skill) >= r.min_skill).map(|(id, r)| {
-        let how = sources(world, content, c, item).into_iter().find(|s| s.starts_with(&format!("craft {id} "))).unwrap_or_else(|| format!("craft {id} from {}", content.bag_text(&r.inputs)));
-        format!(" (your trade: {how})")
-    }).unwrap_or_default();
-    let board: Vec<String> = world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id && o.store != c.faction).map(|o| format!("#{} {} wants {} {} for {}{}", o.id, orderer(world, o), o.count, content.item_name(&o.item), actions::order_pay(content, o), makes(&o.item))).collect();
-    if !board.is_empty() {
-        let _ = writeln!(s, "Orders on the board (bring the goods here and deliver): {}.", board.join("; "));
-    }
+    // The board's orders are no longer read out here: one who carries an order's goods is offered
+    // its delivery, and "Wanted of your trade" names what one makes. Variant no_board_line won
+    // (session 2036, 3,273 decisions): failed 8.0% vs plain 8.7%, idle 12.6 vs 13.4, deeds 49.8 vs
+    // 48.8, with others 32.8 vs 32.5, day prompt 3% shorter.
     // Old notices fade from the board after a day (they stay in the archive).
     let attests = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(1) {

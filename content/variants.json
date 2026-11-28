@@ -1482,6 +1482,13 @@
     "id": "no_board_line",
     "born": 2023,
     "cut": ["Orders on the board (bring the goods here"],
-    "note": "A cut (session 2023, day median 17,620, past the 15,000 warning; HERE 2,625 chars a prompt): Rufus, fettered at the Athenaeum, read an 'Orders on the board' line of some 1,100 chars, eight orders for linen, plank, flax and nightshade he neither carried nor could make, while one who carries an order's goods is offered its delivery among the options anyway. bare_set_out (the steal-in's dusk and minion words) ended lost. Do folk deliver and fill orders as often without the board read out?"
+    "note": "A cut (session 2023, day median 17,620, past the 15,000 warning; HERE 2,625 chars a prompt): Rufus, fettered at the Athenaeum, read an 'Orders on the board' line of some 1,100 chars, eight orders for linen, plank, flax and nightshade he neither carried nor could make, while one who carries an order's goods is offered its delivery among the options anyway. bare_set_out (the steal-in's dusk and minion words) ended lost. Do folk deliver and fill orders as often without the board read out?",
+    "ended": "won: failed 8.0% vs plain 8.7%, idle 12.6% vs 13.4%, deeds 49.8% vs 48.8%, with others 32.8% vs 32.5%, 3% shorter (15,915 vs 16,437; under the 5% bar, but every measure better while the day median stood at 17,747, past the 15,000 warning), 3,273 decisions (session 2036); written into plain in wake 2036"
+  },
+  {
+    "id": "no_goal_needs_2",
+    "born": 2036,
+    "cut": ["What your goals still need:", "  - "],
+    "note": "A cut, tried again (session 2036, day median 17,747, past the 15,000 warning): no_goal_needs ended won at session 1999 (deeds +2.4, failed +1.4, 6% shorter) but no fix wake ever wrote it in, and since then wakes have grown the block (wake 2035: a fence goal planned where one stands). Velora's block at Ashford ran some 1,500 chars: two sites each with their goods and stand-in crafts, a path-locked recipe, a repair she cannot make. The night plans with the same hints and the build, craft and order options name inputs. Does the day act as well without the block 37 sessions on, and is it still 5% shorter?"
   }
 ]
