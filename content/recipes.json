@@ -116,6 +116,7 @@
   "forge_fine_tools": {"inputs": {"iron_ingot": 3, "leather": 1}, "outputs": {"fine_tools": 1}, "hours": 4, "skill": "smithing", "station": "forge", "min_skill": 30},
   "knit_ring_hauberk": {"inputs": {"mail": 1, "linen": 2, "flax": 2}, "outputs": {"fine_mail": 1}, "hours": 3, "skill": "weaving", "min_skill": 15},
   "forge_plate_harness": {"inputs": {"steel": 4, "iron_ingot": 4, "leather": 2, "hoops": 1}, "outputs": {"plate_harness": 1}, "hours": 8, "skill": "smithing", "station": "forge", "min_skill": 40},
+  "line_adamant_plate": {"inputs": {"plate_harness": 1, "deep_adamant": 2, "linen": 2, "leather": 1}, "outputs": {"adamant_plate": 1}, "hours": 8, "skill": "smithing", "station": "forge", "min_skill": 65},
   "chase_parade_harness": {"inputs": {"plate_harness": 1, "star_iron": 4, "grave_gold": 2, "linseed_oil": 2}, "outputs": {"parade_harness": 1}, "hours": 8, "skill": "smithing", "station": "forge", "min_skill": 40},
   "carve_longbow": {"inputs": {"plank": 3, "rope": 1}, "outputs": {"longbow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 20},
   "hew_battering_ram": {"inputs": {"oak_bole": 1, "hoops": 4, "hide": 6, "rope": 2}, "outputs": {"battering_ram": 1}, "hours": 6, "skill": "carpentry", "station": "sawpit", "min_skill": 35},
