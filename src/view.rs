@@ -3247,9 +3247,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Who turned down one's offer lately (variant refused_by won: deeds 45.9% vs plain 42.2%, failed
     // 7.9% vs 9.2%, with others 37.6% vs 38.7%, as long, 3,197 decisions, session 1990).
     s.push_str(&refused_by(world, c));
-    if trying(world, content, c, false, "plan_store_gone") {
-        s.push_str(&plan_store_gone(world, content, c));
-    }
+    // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
+    // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
+    s.push_str(&plan_store_gone(world, content, c));
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
     // An order of a named maker: till when it stands and what the maker's recipe takes (variant
@@ -3358,7 +3358,7 @@ fn refused_by(world: &World, c: &Character) -> String {
 // sites_nearest (of one's people's sites here, which is nearest done) ended lost: failed 10.3% vs
 // 7.9%, with others 30.6% vs 32.8%, deeds 49.1% vs 48.3%, +4% length, 3,061 decisions (session 2002); code taken out.
 
-/// Day show on trial: goods a plan leaning on the store names that the store holds none of now.
+/// Goods a plan leaning on the store names that the store holds none of now (won, session 2015).
 /// The League's hands tried 18 times to take bread and ale for its harvest hall from a store that
 /// held none, as the night had planned ("goods already in our store", session 2002).
 fn plan_store_gone(world: &World, content: &Content, c: &Character) -> String {
@@ -3370,9 +3370,19 @@ fn plan_store_gone(world: &World, content: &Content, c: &Character) -> String {
         let rest = plan[i + n.len()..].strip_prefix('s').unwrap_or(&plan[i + n.len()..]);
         edge(plan[..i].chars().last()) && edge(rest.chars().next())
     });
-    let gone: Vec<String> = content.items.iter().filter(|(k, d)| f.stockpile.get(*k).copied().unwrap_or(0) == 0 && word(&d.name.to_lowercase())).map(|(_, d)| d.name.clone()).collect();
+    let gone: Vec<(&String, &str)> = content.items.iter().filter(|(k, d)| f.stockpile.get(*k).copied().unwrap_or(0) == 0 && word(&d.name.to_lowercase())).map(|(k, d)| (k, d.name.as_str())).collect();
     if gone.is_empty() { return String::new() }
-    format!("Your plan names {}: your people's store holds none now.\n", gone.join(", "))
+    let mut s = format!("Your plan names {}: your people's store holds none now.\n", gone.iter().map(|(_, n)| *n).collect::<Vec<_>>().join(", "));
+    // Day show on trial: where each gone good is nearest had, which only the failed withdrawal told
+    // ("the stockpile holds no plank" x5 and "holds no damask steel", session 2015).
+    if trying(world, content, c, false, "store_gone_where") {
+        for (k, _) in gone.iter().take(2) {
+            if let Some(w) = crate::actions::where_to_get(world, content, c, k, false).strip_prefix("; ") {
+                let _ = writeln!(s, "  {w}");
+            }
+        }
+    }
+    s
 }
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs

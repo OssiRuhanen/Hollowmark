@@ -1381,8 +1381,15 @@
   {
     "id": "plan_store_gone",
     "born": 2002,
+    "ended": "won (session 2015): deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, idle 12.4% vs 12.3%, with others 34.0% vs 35.5%, day prompt 2% shorter, 3,212 decisions; its line stays for all",
     "show": ["plan_store_gone"],
     "note": "A show (session 2002): the top failures were 'the stockpile holds no bread' x9 and 'holds no ale' x5, 18 withdrawals in all, most by the League's hands (Velori 3, Artefici 4, Stellari 2) taking bread and ale for their harvest hall from a store that held none, as the night had planned it ('goods already in our store'); the store line lists what it holds, never that a good the plan counts on is gone. Under the plan, for one whose plan leans on the store: the goods it names that the store holds none of now. sites_nearest (which site is nearest done) lost. Do folk fail fewer withdrawals and bake, brew, buy or order the gone goods instead?"
+  },
+  {
+    "id": "store_gone_where",
+    "born": 2015,
+    "show": ["store_gone_where"],
+    "note": "A show building on plan_store_gone (won session 2015: deeds +3.0, 2% shorter): still the top failure was 'the stockpile holds no plank' x5 (Bennet at the Library's empty store; the League's hands at theirs), with 'holds no damask steel' and 'holds no stone', each failure then naming where the good is had (a sawpit and wood an hour off, a quarry here), which the day never did. Under the line of the plan's goods the store lacks, for up to two of them: the nearest three ways to come by it, as the failure tells. Do folk fail fewer withdrawals and gather, saw, buy or order the good at once?"
   },
   {
     "id": "bare_keep",
