@@ -23745,7 +23745,7 @@ mod tests {
         w.places.get_mut(&home).unwrap().buildings.push(Building { id: bid, kind: "barracks".into(), faction: Some("ashford".into()), condition: 100.0, level: 1, ..Default::default() });
         let f = w.factions.get_mut("ashford").unwrap();
         f.treasury = 10_000;
-        f.stockpile = Bag::from([("hardened_spear".into(), 2), ("gambeson".into(), 2), ("bread".into(), 20)]);
+        f.stockpile = Bag::from([("hardened_spear".into(), 2), ("jerkin".into(), 2), ("bread".into(), 20)]);
         let said = hire_guards(&mut w, &c, "ashford", 2, "militia", true);
         assert!(said.contains("patrol"), "{said}");
         let troops: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == "militia").collect();
