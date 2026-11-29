@@ -4933,6 +4933,16 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "No gloves on your hands: {id} ({}; your store: {}) makes {}, carried as +{d} stealing: more carried off, locks picked surer.{stored}", actions::bag_text_coins(content, &r.inputs), held.join(", "), content.item_name(k));
         }
     }
+    // Dice were thrown 0 times in 20 sessions: the loaded dice asked a carver's boxwood dice no thief
+    // made, and no taker's night ever named the con while they stood among rich strangers (w1, 2079).
+    let dicing = |k: &String| content.items.get(k).map_or(0.0, |d| d.dice);
+    if taker(c) && actions::dice(world, c, content).is_none() && !f.stockpile.iter().any(|(k, n)| *n > 0 && dicing(k) > 0.0) {
+        let best = content.recipes.iter().filter(|(_, r)| actions::skill_level(c, &r.skill) >= r.min_skill).filter_map(|(id, r)| r.outputs.keys().find(|k| dicing(k) > 0.5).map(|k| (id, r, k))).next();
+        if let Some((id, r, k)) = best {
+            let held: Vec<String> = r.inputs.keys().map(|i| format!("{} {}", f.stockpile.get(i).copied().unwrap_or(0), content.item_name(i))).collect();
+            let _ = writeln!(s, "A con: {id} ({}; your store: {}) makes {}; carried, throw dice wherever strangers stand awake (an inn, a market, their home): each stakes up to a tenth of their purse and you win {:.0} in 100 throws, unless one spots the loading (their investigation against your stealth), when you pay every stake and stand a cheat for a week.", actions::bag_text_coins(content, &r.inputs), held.join(", "), content.item_name(k), dicing(k) * 100.0);
+        }
+    }
     // Trades no one of one's own keeps are what to buy, hire or win from others.
     let ours: BTreeSet<&String> = members.iter().flat_map(|o| &o.professions).collect();
     let mut theirs: BTreeMap<&String, BTreeSet<&str>> = BTreeMap::new();
