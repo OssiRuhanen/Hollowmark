@@ -167,11 +167,11 @@ followup() {
 }
 
 # With the queue empty, Opus thinks up a trial itself from the world, the past trials and players'
-# feedback (logos/TRIAL_IDEAS.md), at most once in TRIAL_THINK_MIN minutes (4 h; 2 h until Nov 22 2026) (the user, Nov 16
+# feedback (logos/TRIAL_IDEAS.md), at most once in TRIAL_THINK_MIN minutes (12 h; 4 h until Nov 29, 2 h until Nov 22 2026; the user short of tokens Nov 29) (the user, Nov 16
 # 2026: the loop as free as it can be; ideas self-*). Off while <world>/trials/NOTHINK exists.
 think() {
   [ -e "$T/NOTHINK" ] && return
-  [ -n "$(find "$T/thought" -mmin -"${TRIAL_THINK_MIN:-240}" 2>/dev/null)" ] && return
+  [ -n "$(find "$T/thought" -mmin -"${TRIAL_THINK_MIN:-720}" 2>/dev/null)" ] && return
   touch "$T/thought"; fresh
   local o=$tree.think bin=$main/target/release/hollowmark; rm -rf "$o"; mkdir -p "$o"
   "$bin" site feedback 2>/dev/null | tail -60 > "$o/feedback.txt" || true
@@ -205,10 +205,11 @@ while [ ! -e "$T/STOP" ]; do
   if ! scripts/gate.sh "$world" > "$run/gate.txt" 2>&1; then record "$id" "not built" "failed the gate"; continue; fi
   git log --format='%h %s%n%n%b' "$before"..HEAD > "$run/commits.txt"; git diff "$before" HEAD > "$run/change.diff"
 
-  # 2. Shadows: the last 2 sessions, played with the change (3 until Nov 22 2026: the shadows then took ~70% of the Codex week, and no verdict had turned on the third).
-  # A quick change's signs (plan.md) must show in the first shadow, or the other two are not played.
+  # 2. Shadows: the last session, played with the change (2 until Nov 29 2026, 3 until Nov 22: the shadows took most of the Codex week,
+  # and verdicts turned on uptake, which one session shows; the user short of tokens Nov 29).
+  # A quick change's signs (plan.md) must show in the first shadow, or the rest are not played.
   probe=$(grep -qx 'Pace: quick' "$run/plan.md" 2>/dev/null && sed -n 's/^Signs: *//p' "$run/plan.md" | head -1 | tr -d '`')
-  SHADOW_PROBE=$probe SHADOW_WAIT=1 scripts/shadow.sh "trial-$id" "${TRIAL_SESSIONS:-2}" HEAD > "$run/shadow.txt" 2>&1
+  SHADOW_PROBE=$probe SHADOW_WAIT=1 scripts/shadow.sh "trial-$id" "${TRIAL_SESSIONS:-1}" HEAD > "$run/shadow.txt" 2>&1
   sh=$main/worlds/lab/shadow/trial-$id
   if [ -e "$sh/stopped" ]; then record "$id" rejected "Ei käytetty ensimmäisessä varjossa: $(cat "$sh/stopped")"; continue; fi
   cp "$sh/compare.md" "$run/" 2>/dev/null || { record "$id" "not judged" "no shadow finished"; continue; }
