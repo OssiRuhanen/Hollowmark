@@ -260,11 +260,16 @@ pub fn roll_drops(content: &Content, kind: &str, rng: &mut impl Rng) -> Bag {
 
 /// What may turn up on a kill, for the fight option: "; maybe mail coat 10%, dagger 25%".
 pub fn drops_text(content: &Content, kind: &str) -> String {
-    let d = &content.wild[kind].drops;
+    let w = &content.wild[kind];
+    let mut d: Vec<String> = w.drops.iter().map(|(k, p)| format!("{} {p}%", content.item_name(k))).collect();
+    // A beast of renown always leaves a piece of magic gear (actions::spoils_gear).
+    if w.glory > 0 {
+        d.push("magic gear 100%".into());
+    }
     if d.is_empty() {
         return String::new();
     }
-    format!("; maybe {}", d.iter().map(|(k, p)| format!("{} {p}%", content.item_name(k))).collect::<Vec<_>>().join(", "))
+    format!("; maybe {}", d.join(", "))
 }
 
 /// Days of its minions' coins a people keeps in hand: past that, the newest hired leaves.
@@ -751,7 +756,8 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         // a wight's coins lay unclaimed at the Crossroads (w1, day 95).
         let mut loot = Bag::new();
         for x in &slain {
-            for (k, v) in content.wild[&x.kind].loot.iter().chain(&x.carrying).chain(&roll_drops(content, &x.kind, &mut rng)) {
+            let dropped = actions::spoils_gear(world, content, &x.kind, roll_drops(content, &x.kind, &mut rng));
+            for (k, v) in content.wild[&x.kind].loot.iter().chain(&x.carrying).chain(&dropped) {
                 bag_add(&mut loot, k, *v);
             }
         }

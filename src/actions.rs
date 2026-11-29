@@ -15642,7 +15642,7 @@ fn masterworks(world: &mut World, content: &Content, cid: &str, recipe: &str, ma
         let pooled = !affixes_for(content, &content.items[&k]).is_empty();
         for _ in 0..n {
             let w = if pooled {
-                roll_gear(world, content, &k, lvl, r.min_skill, &maker)
+                roll_gear(world, content, &k, lvl, r.min_skill, &maker, false)
             } else if lvl < NAMED_FROM || (lvl < GRANDMASTER && rand::random::<u32>() % 100 >= named_in_100(lvl)) {
                 None
             } else {
@@ -15650,16 +15650,12 @@ fn masterworks(world: &mut World, content: &Content, cid: &str, recipe: &str, ma
                 let tier = if lvl < GRANDMASTER { 1 } else if roll < 0.02 { 3 } else if roll < 0.12 { 2 } else { 1 };
                 Some(crate::content::Work { item: k.clone(), maker: maker.clone(), tier, tick: world.tick, ..Default::default() })
             };
-            let Some(mut w) = w else {
+            let Some(w) = w else {
                 bag_add(&mut out, &k, 1);
                 continue;
             };
-            w.tick = world.tick;
             let (rarity, tier, unique) = (w.rarity, w.tier, w.unique.clone());
-            // Past the highest number: spent goods' works folded back to plain leave gaps.
-            let id = format!("{}@{}", w.item, world.works.keys().filter_map(|w| w.rsplit_once('@')?.1.parse::<usize>().ok()).max().unwrap_or(0) + 1);
-            world.works.insert(id.clone(), w);
-            crate::content::know_works(&world.works);
+            let id = add_work(world, w);
             bag_add(&mut out, &id, 1);
             let what = match (rarity, tier) {
                 (3, _) => format!(": one of a kind, {}", content.uniques[&unique].about),
@@ -15687,31 +15683,92 @@ fn affixes_for<'a>(content: &'a Content, d: &crate::content::ItemDef) -> Vec<(&'
         .collect()
 }
 
-/// A made piece's roll: None stays plain; else its rarity, affixes and name (masterworks).
-fn roll_gear(world: &World, content: &Content, item: &str, lvl: u32, least: u32, maker: &str) -> Option<crate::content::Work> {
+/// A work into the world, known everywhere by "<item>@<n>"; its id.
+pub fn add_work(world: &mut World, mut w: crate::content::Work) -> String {
+    w.tick = world.tick;
+    // Past the highest number: spent goods' works folded back to plain leave gaps.
+    let id = format!("{}@{}", w.item, world.works.keys().filter_map(|w| w.rsplit_once('@')?.1.parse::<usize>().ok()).max().unwrap_or(0) + 1);
+    world.works.insert(id.clone(), w);
+    crate::content::know_works(&world.works);
+    id
+}
+
+/// Gear a slain beast leaves (the user, Nov 25 2026: loot drops from lords, the wyrm and strong
+/// beasts): each piece of its drops rolls as made by a hand of twice its strength; a beast of
+/// renown (glory) leaves one piece more, rolled at least magic, and a lord (glory 100) now and then
+/// one of the world's uniques. Spoils give fighting a reason beyond coin.
+pub fn spoils_gear(world: &mut World, content: &Content, kind: &str, dropped: Bag) -> Bag {
+    let Some(d) = content.wild.get(kind) else { return dropped };
+    let lvl = (2 * d.strength.max(0) as u32).min(GRANDMASTER);
+    let pooled = |k: &str| content.items.get(k).is_some_and(|i| !i.treasure && !affixes_for(content, i).is_empty());
+    let mut out = Bag::new();
+    let mut found: Vec<crate::content::Work> = vec![];
+    for (k, n) in dropped {
+        for _ in 0..n {
+            match roll_gear(world, content, &k, lvl, 0, "", false).filter(|_| pooled(&k)) {
+                Some(w) => found.push(w),
+                None => bag_add(&mut out, &k, 1),
+            }
+        }
+    }
+    if d.glory > 0 {
+        found.extend(hoard_piece(world, content, lvl, if d.glory >= 100 { 10 } else { 0 }));
+    }
+    for w in found {
+        let id = add_work(world, w);
+        bag_add(&mut out, &id, 1);
+    }
+    out
+}
+
+/// A piece of gear lying in a hoard, rolled at least magic as by a hand of `lvl`, or now and then
+/// (`unique` in a hundred) one of the world's uniques.
+pub fn hoard_piece(world: &World, content: &Content, lvl: u32, unique: u32) -> Option<crate::content::Work> {
+    use rand::seq::SliceRandom;
+    if rand::random::<u32>() % 100 < unique {
+        if let Some(w) = unique_work(world, content, None, "") {
+            return Some(w);
+        }
+    }
+    let gear: Vec<&String> = content.items.iter().filter(|(k, i)| i.power > 0 && i.kind != "tool" && i.kind != "ammo" && !i.treasure
+        && !affixes_for(content, i).is_empty() && content.recipes.values().any(|r| r.outputs.contains_key(*k))).map(|(k, _)| k).collect();
+    roll_gear(world, content, gear.choose(&mut rand::thread_rng())?, lvl, 0, "", true)
+}
+
+/// One of the world's uniques not yet come into it, of `base`'s kind (any gear when None), as a work.
+fn unique_work(world: &World, content: &Content, base: Option<&crate::content::ItemDef>, maker: &str) -> Option<crate::content::Work> {
+    use rand::seq::SliceRandom;
+    let free: Vec<&String> = content.uniques.iter()
+        .filter(|(id, u)| !world.works.values().any(|w| &w.unique == *id)
+            && content.items.get(&u.base).is_some_and(|b| base.is_none_or(|d| b.kind == d.kind && b.arm == d.arm) && (base.is_some() || b.kind != "tool")))
+        .map(|(id, _)| id).collect();
+    let id = free.choose(&mut rand::thread_rng())?;
+    let u = &content.uniques[*id];
+    let mut mods = u.mods.clone();
+    if !u.gift.is_empty() {
+        mods.insert(format!("gift_{}", u.gift), 1);
+    }
+    Some(crate::content::Work { item: u.base.clone(), maker: maker.into(), rarity: 3, name: u.name.clone(), mods, grand: true, unique: (*id).clone(), ..Default::default() })
+}
+
+/// A made or found piece's roll: None stays plain; else its rarity, affixes and name (masterworks,
+/// drops). `lvl` is its maker's skill (a beast's, for spoils); `sure` rolls it at least magic.
+pub(crate) fn roll_gear(world: &World, content: &Content, item: &str, lvl: u32, least: u32, maker: &str, sure: bool) -> Option<crate::content::Work> {
     use rand::seq::SliceRandom;
     let mut rng = rand::thread_rng();
     let d = &content.items[item];
     let grand = lvl >= GRANDMASTER;
     let pct = rand::random::<u32>() % 100;
     let rarity = if grand {
-        let free: Vec<&String> = content.uniques.iter()
-            .filter(|(id, u)| !world.works.values().any(|w| &w.unique == *id)
-                && content.items.get(&u.base).is_some_and(|b| b.kind == d.kind && b.arm == d.arm))
-            .map(|(id, _)| id).collect();
-        if pct < 2 && !free.is_empty() {
-            let id = free.choose(&mut rng)?;
-            let u = &content.uniques[*id];
-            let mut mods = u.mods.clone();
-            if !u.gift.is_empty() {
-                mods.insert(format!("gift_{}", u.gift), 1);
+        if pct < 2 {
+            if let Some(w) = unique_work(world, content, Some(d), maker) {
+                return Some(w);
             }
-            return Some(crate::content::Work { item: u.base.clone(), maker: maker.into(), rarity: 3, name: u.name.clone(), mods, grand, unique: (*id).clone(), ..Default::default() });
         }
         if pct < 42 { 2 } else { 1 }
     } else if lvl >= 80 && pct < 10 + (lvl - 80) * 15 / 19 {
         2
-    } else if pct < (lvl.saturating_sub(least) / 2).min(30) {
+    } else if sure || pct < (lvl.saturating_sub(least) / 2).min(30) {
         1
     } else {
         return None;
@@ -15743,7 +15800,7 @@ fn roll_gear(world: &World, content: &Content, item: &str, lvl: u32, least: u32,
     if mods.is_empty() {
         return None;
     }
-    let mine = if grand || rarity == 2 { format!("{maker}'s ") } else { String::new() };
+    let mine = if (grand || rarity == 2) && !maker.is_empty() { format!("{maker}'s ") } else { String::new() };
     let name = if rarity == 2 {
         let r = &content.affixes.rare_names;
         let second = r.second.get(crate::content::slot(d).unwrap_or("")).and_then(|s| s.choose(&mut rng)).cloned().unwrap_or_default();
@@ -27934,6 +27991,19 @@ mod tests {
         assert_eq!((s.purse, w.passes[0].site, w.passes[0].purse), (50, s.id, 0));
         let (k, n) = cost.iter().next().unwrap();
         assert_eq!(w.factions[&hf].stockpile.get(k).copied().unwrap_or(0) + n, before[k], "its materials came from the giver's store");
+    }
+
+    // Rule: a beast of renown leaves a piece of rolled gear, and gear among a beast's drops rolls by
+    // its strength (the user, Nov 25 2026: loot drops from lords, the wyrm and strong beasts).
+    #[test]
+    fn a_beast_of_renown_leaves_rolled_gear() {
+        let (mut w, c) = world();
+        let lord = c.wild.iter().find(|(_, d)| d.glory >= 100).unwrap().0.clone();
+        for _ in 0..20 {
+            let got = spoils_gear(&mut w, &c, &lord, Bag::new());
+            assert!(got.keys().any(|k| w.works.get(k).is_some_and(|x| x.rarity > 0)), "{got:?}");
+        }
+        assert!(w.works.values().filter(|x| x.rarity == 3).count() <= c.uniques.len(), "each unique once");
     }
 
     // Rule: made gear rolls (the user, Nov 16 and 25 2026): plain at the recipe's least skill, magic

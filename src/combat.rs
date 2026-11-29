@@ -991,7 +991,8 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 }
                 world.creatures.retain(|x| x.id != mid);
                 let mut loot = crate::creatures::drops(content, &m);
-                for (k, v) in crate::creatures::roll_drops(content, &m.kind, &mut rng) {
+                let dropped = crate::creatures::roll_drops(content, &m.kind, &mut rng);
+                for (k, v) in actions::spoils_gear(world, content, &m.kind, dropped) {
                     bag_add(&mut loot, &k, v);
                 }
                 let mut shared = String::new();

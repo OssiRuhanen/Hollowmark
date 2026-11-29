@@ -1251,13 +1251,20 @@ fn slain(world: &mut World, content: &Content, id: &str, band: &[String], log: &
             *f.glory.entry(format!("slew {name}")).or_default() += SLAYER_GLORY;
         }
     }
-    if let Some(first) = band.iter().find(|d| world.characters.get(*d).is_some_and(|o| o.alive)) {
-        bag_add(&mut world.characters.get_mut(first).unwrap().inventory, EGG, 1);
+    // Among its bones lies the best gear of those it ate: a rare piece or one of the world's uniques.
+    let mut found = String::new();
+    if let Some(first) = band.iter().find(|d| world.characters.get(*d).is_some_and(|o| o.alive)).cloned() {
+        bag_add(&mut world.characters.get_mut(&first).unwrap().inventory, EGG, 1);
+        if let Some(w) = actions::hoard_piece(world, content, actions::GRANDMASTER, 50) {
+            let k = actions::add_work(world, w);
+            bag_add(&mut world.characters.get_mut(&first).unwrap().inventory, &k, 1);
+            found = format!(" and {}", content.item_name(&k));
+        }
     }
     let who: Vec<String> = band.iter().map(|d| world.char_name(d)).collect();
     let folk: Vec<String> = peoples.iter().map(|f| people(world, f)).collect();
     actions::hurt(world, content, id, 1.0e6, &who.join(" and "), log);
-    let text = format!("The Old Wyrm is slain! In its lair {} bring {name} down at last, as the kings' wardens could not. Its hoard of {hoard} coins goes to {}, {share} each{}, and {SLAYER_GLORY} renown for good; among the bones and gold lies {}, warm.", who.join(", "), folk.join(" and "), if goods.is_empty() { String::new() } else { format!(", and the goods it tore from stores ({}) to {}", content.bag_text(&goods), folk[0]) }, content.item_name(EGG));
+    let text = format!("The Old Wyrm is slain! In its lair {} bring {name} down at last, as the kings' wardens could not. Its hoard of {hoard} coins goes to {}, {share} each{}, and {SLAYER_GLORY} renown for good; among the bones and gold lie {}, warm{found}.", who.join(", "), folk.join(" and "), if goods.is_empty() { String::new() } else { format!(", and the goods it tore from stores ({}) to {}", content.bag_text(&goods), folk[0]) }, content.item_name(EGG));
     log.push(tick, "world_event", Some(&here), &[], text);
 }
 
