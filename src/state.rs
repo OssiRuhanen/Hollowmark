@@ -795,6 +795,9 @@ pub const OCCUPY_DAYS: u32 = 10;
 /// Two peoples' standing below which each one's market is shut to the other, and from which they ask each other no toll.
 pub const SHUT: i32 = -40;
 pub const WARM: i32 = 50;
+/// How far trade and gifts warm two peoples without a treaty or alliance between them: they rose
+/// freely to 100 and no treaty was offered (the user, Nov 29 2026: give diplomacy something to offer).
+pub const WARM_CAP: i32 = 60;
 
 /// How a people may hold another, and what its night is told each means.
 pub const STANCES: [&str; 4] = ["friend", "neutral", "rival", "enemy"];
@@ -3634,7 +3637,8 @@ impl World {
     /// market brought the Brotherhood and Ashford to 100 in ten days (lab, Nov 10 2026).
     pub fn warm(&mut self, a: &str, b: &str) {
         let (k, day) = (if a < b { format!("{a}|{b}") } else { format!("{b}|{a}") }, self.tick / 24);
-        if a != b && self.warmed.get(&k) != Some(&day) {
+        let pact = self.treaty(a, b).is_some() || self.factions.get(a).is_some_and(|f| f.allies.iter().any(|x| x == b));
+        if a != b && self.warmed.get(&k) != Some(&day) && (pact || self.relation(a, b) < WARM_CAP) {
             self.warmed.insert(k, day);
             self.relate(a, b, 1);
         }
@@ -3950,6 +3954,12 @@ impl World {
         for o in self.characters.values_mut().filter(|o| o.faction == fid && o.in_pay.as_ref().is_some_and(|(by, until)| by == cid && tick < *until)) {
             o.in_pay = None;
         }
+    }
+
+    /// May `a`'s folk strike at `b` as at a foe (raid unmasked, steal in, burn): at war, or holding
+    /// them enemy. Raids followed wealth, not enmity, while "enemy" was only a word (the user, Nov 29 2026).
+    pub fn at_odds(&self, a: &str, b: &str) -> bool {
+        self.is_hostile(a, b) || self.stance(a, b) == "enemy"
     }
 
     pub fn is_hostile(&self, a: &str, b: &str) -> bool {

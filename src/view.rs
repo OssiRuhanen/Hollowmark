@@ -493,7 +493,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             out.push(format!("{} stockpile at {}{at} has {n}", f.name, world.place_name(&f.home)));
         }
         // The House of Vel starved for bones beside Ashford's 24 and never thought to take them.
-        for (fid, o) in world.factions.iter().filter(|(fid, o)| (f.hostile.contains(fid) || o.hostile.contains(&c.faction)) && world.knows_way(&c.id, &o.home)) {
+        for (fid, o) in world.factions.iter().filter(|(fid, o)| world.at_odds(&c.faction, fid) && world.knows_way(&c.id, &o.home)) {
             // One held to defence neither steals nor raids: an enemy's store is no source to them.
             if let Some(n) = o.stockpile.get(item).filter(|n| **n > 0 && (actions::can_command(world, c) || !actions::holds_back(world, c))) {
                 let raid = if actions::can_command(world, c) {
@@ -1605,7 +1605,7 @@ fn rich_purse(world: &World, content: &Content, c: &Character) -> String {
     // every taker who knew the way (the user, Nov 20 2026: teleported).
     let counted = |fid: &str| world.characters.values().filter(|m| m.id == c.id || (m.alive && m.faction == c.faction))
         .flat_map(|m| m.intel.iter()).filter(|i| i.about == fid).filter_map(|i| Some((i.tick, i.guard.as_ref()?))).max_by_key(|(t, _)| *t);
-    let purse = world.factions.iter().filter(|(fid, o)| world.is_hostile(fid, &c.faction) && world.knows_way(&c.id, &o.home))
+    let purse = world.factions.iter().filter(|(fid, o)| world.at_odds(&c.faction, fid) && world.knows_way(&c.id, &o.home))
         .filter(|(fid, o)| actions::raid_sides(world, content, c, &o.home).is_some_and(|x| &x.0 == *fid))
         .filter_map(|(fid, o)| Some((o, counted(fid).filter(|(_, g)| g.treasury >= 1000)?))).max_by_key(|(_, (_, g))| g.treasury);
     // Only a raid in person takes coins; minions carry off goods.
@@ -2562,7 +2562,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         // How the people stands with the others: what moves it and what it opens.
         let stands: Vec<String> = world.factions.keys().filter(|o| **o != c.faction).filter_map(|o| Some((o, world.relation(&c.faction, o))).filter(|(_, r)| *r != 0)).map(|(o, r)| format!("{} {r:+}", world.people_name(o))).collect();
         if !stands.is_empty() {
-            let _ = writeln!(s, "How your people stands with others (-100 to 100): {}. Killing, burning and robbing theirs lowers it, war most; trade at their market, gifts, peace and alliance raise it; it fades with time. Below {} their market is shut to you and yours to them; from {} neither asks the other a toll.", stands.join(", "), crate::state::SHUT, crate::state::WARM);
+            let _ = writeln!(s, "How your people stands with others (-100 to 100): {}. Killing, burning and robbing theirs lowers it, war most; trade at their market and gifts raise it to {} at most without a treaty or alliance, peace and alliance more; it fades with time. Below {} their market is shut to you and yours to them; from {} neither asks the other a toll.", stands.join(", "), crate::state::WARM_CAP, crate::state::SHUT, crate::state::WARM);
         }
         if let Some(line) = crate::spy::line(world, content, &c.faction) {
             let _ = writeln!(s, "{line}");
@@ -4533,7 +4533,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         format!(",\n  \"people_aim\": \"your people have room for an aim: one deed first, then why in a sentence (\\\"hall:forge: ...\\\"); one of {}; {how}\"", actions::AIM_KINDS.replace('"', "'"))
     });
     let stances = if actions::chancellor(world, c) && world.factions.len() > 1 {
-        ",\n  \"stances\": {\"<people id>\": \"friend, neutral, rival or enemy: how your people hold them from now; only those you would change\"}"
+        ",\n  \"stances\": {\"<people id>\": \"friend, neutral, rival or enemy (enemy: your folk may raid them, war or none): how your people hold them from now; only those you would change\"}"
     } else { "" };
     // A flaw can be fought: the night swears it, the engine holds one to it.
     let vow = if c.flaw.is_empty() || c.vowed { "" } else {
@@ -4850,7 +4850,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     // days old and no one spied in 20 sessions (w1, session 1205): a watch post at an enemy home or
     // a road from it sees its defense every night, and the night says where one would stand.
     let watched = world.sees(&c.faction);
-    for (fid, o) in world.factions.iter().filter(|(k, o)| **k != c.faction && world.is_hostile(k, &c.faction) && world.places.contains_key(&o.home)) {
+    for (fid, o) in world.factions.iter().filter(|(k, o)| **k != c.faction && world.at_odds(&c.faction, k) && world.places.contains_key(&o.home)) {
         let road = world.route(&c.place, &o.home, &c.id).map_or(String::new(), |r| format!(", {}h away", r.0));
         let mut near: Vec<(u32, String)> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p) && world.free_plots(p, content) > 0).map(|p| (world.route(&c.place, &p, &c.id).map_or(999, |r| r.0 as u32), world.place_name(&p))).collect();
         near.sort();
@@ -5088,7 +5088,7 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
     let stance: Vec<String> = f.stance.iter().filter(|(h, _)| world.factions.contains_key(h.as_str())).map(|(h, s)| format!("{} as {}", name(h), if s == "friend" { "friends (seek their trade and treaties, stand by them)".to_string() } else if s == "rival" { "rivals (outdo them, spy on them, drive hard bargains)".to_string() } else {
         // Nick, a Pact soldier who wants war, saw nothing of the Brotherhood but this word (Nov 2026): what they stand on.
         let e = &world.factions[h.as_str()];
-        format!("enemies (weaken them: raid, steal, war; their might {} to yours {}, {} coins in their treasury, home {})", crate::war::power(world, content, h), crate::war::power(world, content, fid), e.treasury, world.place_name(&e.home))
+        format!("enemies (weaken them: your folk may raid, steal in on and burn their home unmasked, war or none; their might {} to yours {}, {} coins in their treasury, home {})", crate::war::power(world, content, h), crate::war::power(world, content, fid), e.treasury, world.place_name(&e.home))
     })).collect();
     let stance = if stance.is_empty() { String::new() } else { format!(" Your people hold {}; the rest neutral.", stance.join(", ")) };
     // Deaths one's folk hold against another people's: a cause of war, or a blood price asked in a treaty.

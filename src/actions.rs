@@ -9135,7 +9135,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             start(world, cid, action, "in sanctuary".into(), SANCTUARY_HOURS, why, Bag::new());
         }
         Action::Arson => {
-            let fid = arson_target(world, content, &c).ok_or("you can set fire only to an enemy people's home where you stand (masked, any people's), with a firepot in your pack, where no fire burns yet")?;
+            let fid = arson_target(world, content, &c).ok_or("you can set fire only to the home where you stand of a people you are at war with or hold enemy (masked, any people's), with a firepot in your pack, where no fire burns yet")?;
             let pot = firepot(&c, content).unwrap_or_default();
             let p = slip_chance(world, content, &[&c], &fid, &here, &crate::creatures::band(world, &fid, &here));
             let smoke = smoke_pot(&[&c], content).map(|(_, k, _)| k.to_string());
@@ -10882,8 +10882,8 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         "raid" => {
             let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
             match target {
-                Some(t) if world.is_hostile(&t, &c.faction) => Order::Raid { place: place.clone() },
-                _ => return Err(format!("'{place}' is not an enemy settlement")),
+                Some(t) if world.at_odds(&c.faction, &t) => Order::Raid { place: place.clone() },
+                _ => return Err(format!("'{place}' is not the home of a people you are at war with or hold enemy")),
             }
         }
         _ => return Err("order must be gather, guard, mend, patrol, raid, idle or dismiss".into()),
@@ -13008,9 +13008,9 @@ impl Feud {
     }
 }
 
-/// May `me` raid `fid`'s store as an enemy's: at war, or in a feud.
+/// May `me` raid `fid`'s store as an enemy's: at war, held enemy, or in a feud.
 pub fn foe_of(world: &World, me: &Character, fid: &str) -> bool {
-    world.is_hostile(fid, &me.faction) || feud(world, me, fid).is_some()
+    world.at_odds(&me.faction, fid) || feud(world, me, fid).is_some()
 }
 
 /// What is left of the wergild for `victim`, slain by `by`, once feud raids took their share.
@@ -13406,7 +13406,7 @@ fn crew(world: &World, me: &Character, here: &str) -> Vec<String> {
 pub fn honour_blow(world: &mut World, content: &Content, doers: &[String], foe: &str, known: bool, what: &str, log: &mut Log) {
     for d in doers {
         let Some(own) = world.characters.get(d).map(|c| c.faction.clone()).filter(|f| !f.is_empty() && f != foe) else { continue };
-        if !world.is_hostile(&own, foe) && world.stance(&own, foe) != "enemy" {
+        if !world.at_odds(&own, foe) {
             continue;
         }
         feel(world, content, d, "pride", 55.0, "", format!("{what} {}", world.people_name(foe)), log);
@@ -13640,7 +13640,7 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     }
     let mut all = steal(world, content, &fid, want, 8 * raiders.len() as u32);
     let mut share = world.factions[&fid].treasury * RAID_TAKE / 100 / raiders.len() as u32;
-    let feud = feud(world, &me, &fid).filter(|_| !world.is_hostile(&fid, &me.faction));
+    let feud = feud(world, &me, &fid).filter(|_| !world.at_odds(&me.faction, &fid));
     let worth = feud.as_ref().map(|g| feud_cap(world, content, &fid, g, &mut all, &mut share, raiders.len() as u32));
     char_give(world.characters.get_mut(cid).unwrap(), &all);
     let f = world.factions.get_mut(&fid).unwrap();
@@ -13744,7 +13744,7 @@ fn noticed(world: &mut World, content: &Content, fid: &str, raiders: &[String], 
 /// Where `c` may set fire to a people's home: at an enemy home (masked, any people's) with a
 /// firepot in their pack, where no fire burns yet; the wyrm's lair does not burn.
 fn arson_target(world: &World, content: &Content, c: &Character) -> Option<String> {
-    let (fid, _) = world.factions.iter().find(|(fid, f)| f.home == c.place && **fid != c.faction && (world.is_hostile(fid, &c.faction) || masked_raid(world, c, fid)) && crate::wyrm::of_people(world, fid).is_none())?;
+    let (fid, _) = world.factions.iter().find(|(fid, f)| f.home == c.place && **fid != c.faction && (world.at_odds(&c.faction, fid) || masked_raid(world, c, fid)) && crate::wyrm::of_people(world, fid).is_none())?;
     (firepot(c, content).is_some() && !world.fires.iter().any(|b| b.place == c.place)).then(|| fid.clone())
 }
 
@@ -13753,7 +13753,7 @@ fn arson_target(world: &World, content: &Content, c: &Character) -> Option<Strin
 fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str, want: &Bag, why: &str, log: &mut Log) -> Result<(), String> {
     let c = &world.characters[cid];
     let Some((_, road)) = steal_in_targets(world, content, c).into_iter().find(|t| t.0 == on) else {
-        return Err(format!("you can steal in only on an enemy home (or, masked, any people's) at most {STEAL_IN_ROAD}h away; {} is not one from here now", world.place_name(on)));
+        return Err(format!("you can steal in only on the home of a people you are at war with or hold enemy (or, masked, any people's) at most {STEAL_IN_ROAD}h away; {} is not one from here now", world.place_name(on)));
     };
     if world.tick < steal_again(content, c) {
         return Err("you stole or raided too lately; your nerve has not come back".into());
@@ -13896,7 +13896,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     let tick = world.tick;
     let me = world.characters[cid].clone();
     let here = me.place.clone();
-    let (fid, atk, def, my_minions, defenders) = raid_sides(world, content, &me, &here).ok_or("this is not an enemy settlement")?;
+    let (fid, atk, def, my_minions, defenders) = raid_sides(world, content, &me, &here).ok_or("this is not the home of a people you are at war with or hold enemy (masked, any people's)")?;
     if tick < steal_again(content, &me) {
         return Err("you stole or raided too lately; your nerve has not come back".into());
     }
@@ -13908,7 +13908,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     // Masked at peace: the blame falls on the people the mask names, unless a defender awake sees
     // through one of the masks; then on the raiders' own.
     let masked = !foe_of(world, &me, &fid);
-    let feud = feud(world, &me, &fid).filter(|_| !world.is_hostile(&fid, &me.faction));
+    let feud = feud(world, &me, &fid).filter(|_| !world.at_odds(&me.faction, &fid));
     let seen = masked && defenders.iter().any(|d| raiders.iter().any(|r| world.masked(&world.characters[d], &world.characters[r]).is_none()));
     let blamed = if !masked || seen { Some(me.faction.clone()) } else { world.guise(&me).map(|g| g.faction.clone()).filter(|f| !f.is_empty() && *f != fid) };
     let me = Character { name: if masked && !seen { world.char_name(cid) } else { me.name.clone() }, ..me };
@@ -14005,6 +14005,8 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         if let Some(b) = &blamed {
             world.relate(b, &fid, -15);
         }
+    } else if !world.is_hostile(&me.faction, &fid) {
+        world.relate(&me.faction, &fid, -15);
     }
     if !masked || seen {
         for c in world.characters.values_mut().filter(|c| c.faction == fid && c.alive) {
@@ -18455,10 +18457,10 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if let Some(r) = ram(c, content).filter(|_| world.strongest_wall(&c.place, content).is_some()) {
             over += &format!(" (your {} batters their strongest wall a level down, win or lose, and splits)", content.item_name(&r));
         }
-        let feud = feud(world, c, &fid).filter(|_| !world.is_hostile(&fid, &c.faction));
+        let feud = feud(world, c, &fid).filter(|_| !world.at_odds(&c.faction, &fid));
         if let Some(g) = &feud {
             over += &format!(" (no war needed: it takes at most {} coins' worth, what is left of {})", g.left(), g.what(world));
-        } else if !world.is_hostile(&fid, &c.faction) {
+        } else if !world.at_odds(&c.faction, &fid) {
             over += " (masked, no war needed: only your masked people here join; the blame falls on your mask's people unless one awake sees through)";
         }
         out.push(Choice {
@@ -18497,7 +18499,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let seen = if war { format!("you fight: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100; {}", raid_chance(atk, asleep), raid_chance(atk, def), raid_cost(world, content, c, &home, atk, asleep)) } else { "the masks come off, you take nothing and are known as thieves a week, held where a gaol stands".into() };
         // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
         // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
-        let prize = match feud(world, c, &fid).filter(|_| !world.is_hostile(&fid, &c.faction)) {
+        let prize = match feud(world, c, &fid).filter(|_| !world.at_odds(&c.faction, &fid)) {
             Some(g) => format!("you carry off at most {} coins' worth, what is left of {} (no war needed)", g.left(), g.what(world)),
             None => raid_prize(world, content, &fid),
         };
@@ -20709,6 +20711,27 @@ mod tests {
         assert!(crate::economy::open_to(&w, &a, &there), "not friends, but they deal");
         crate::war::points(&mut w, &a, &b, 25);
         assert!(w.relation(&b, &a) < crate::state::SHUT && !crate::economy::open_to(&w, &a, &there), "harm enough shuts the market");
+    }
+
+    // Rules (the user, Nov 29 2026): holding a people enemy opens raids on it without a war, and
+    // trade warms two peoples only to WARM_CAP unless a treaty or alliance binds them.
+    #[test]
+    fn enemy_stance_opens_raids_and_trade_warms_to_a_cap() {
+        let (mut w, _c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let me = w.characters["edda"].clone();
+        let b = w.factions.keys().find(|f| **f != me.faction && w.markets.contains_key(&w.factions[*f].home)).unwrap().clone();
+        w.peace(&me.faction, &b, 0);
+        assert!(!foe_of(&w, &me, &b));
+        w.factions.get_mut(&me.faction).unwrap().stance.insert(b.clone(), "enemy".into());
+        assert!(foe_of(&w, &me, &b), "held enemy, its store is open to raids");
+        w.relations.insert(if me.faction < b { format!("{}|{b}", me.faction) } else { format!("{b}|{}", me.faction) }, crate::state::WARM_CAP);
+        w.warm(&me.faction, &b);
+        assert_eq!(w.relation(&me.faction, &b), crate::state::WARM_CAP, "no treaty, no warmer");
+        w.factions.get_mut(&me.faction).unwrap().allies.push(b.clone());
+        w.warm(&me.faction, &b);
+        assert_eq!(w.relation(&me.faction, &b), crate::state::WARM_CAP + 1);
     }
 
     // Rule (trial, Nov 29 2026): a robbery by force seen is claimed of the robber's people, but not
