@@ -1587,7 +1587,15 @@
     "night": true,
     "born": 2072,
     "show": ["minion_wits"],
-    "note": "A show (session 2072): Vittoria sent her freed oarsmen 7 times for the lighthouse's stone at Isola Ardente, quarried there only from a ship (seafaring), and her night planned 'put my crew on stone here' again; the night's minion roll says where each stands and at what, never what each kind can gather by. One line for those who command minions: each kind and its gathering skills. works_starved ended even. Do fewer commands fail on 'the wits to gather', and do minions gather more?"
+    "note": "A show (session 2072): Vittoria sent her freed oarsmen 7 times for the lighthouse's stone at Isola Ardente, quarried there only from a ship (seafaring), and her night planned 'put my crew on stone here' again; the night's minion roll says where each stands and at what, never what each kind can gather by. One line for those who command minions: each kind and its gathering skills. works_starved ended even. Do fewer commands fail on 'the wits to gather', and do minions gather more?",
+    "ended": "even (session 2091): failed 7.8% vs plain 7.1%, idle 12.8% vs 13.6%, deeds 54.5% vs 52.1%, with others 40.8% vs 37.6%, +0% length (84,403 vs 84,222 chars), 600 nights, 6,029 decisions; deeds and with others rose but failed did too, so not won"
+  },
+  {
+    "id": "idle_guard",
+    "night": true,
+    "born": 2091,
+    "show": ["idle_guard"],
+    "note": "A show (session 2091): masked strangers stole into the Pact's store at Bloodbriar 4 times in the session (2,980 coins, 3 sapphire diadems) and some 40 steal-ins struck the valley's stores in 20 sessions, while 8 of the Pact's sworn lances and men-at-arms stood idle at Bloodbriar; only a minion set to guard watches the store, and the night's minion roll says 'idle' without saying so. minion_wits ended even. One line for one whose people's store was stolen into these 3 days and whose own minions stand idle at home: how many, and what one set to guard would watch. Do more minions guard home, and are fewer steal-ins unseen?"
   },
   {
     "id": "no_repair_need",

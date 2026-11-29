@@ -2463,7 +2463,17 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         store.filter(|_| trade && !ours).and_then(|b| b.get(&o.item)).copied().unwrap_or(0)
     };
     // Store orders are not carried to their board: they are filled from a store at home (the night names them).
-    let mut wanted: Vec<_> = world.orders.iter().filter(|o| o.maker.is_empty() && !o.ready && o.by != c.id && o.store.is_empty() && o.place != c.place && held(&o.item) + pooled(o) >= o.count).collect();
+    // Mikey asked 100 coins for a tanned leather twice while the League's store held 23 hides and
+    // Artefici tanned at any hearth, told only of the 1 leather it held (session 2091): an order one's
+    // trade makes of what one and one's people hold is named with the recipe.
+    let mut goods = actions::own_goods(world, c);
+    for (k, v) in store.into_iter().flatten() {
+        crate::state::bag_add(&mut goods, k, *v);
+    }
+    let makes = |o: &WorkOrder| content.recipes.iter().find(|(_, r)| r.outputs.contains_key(&o.item) && r.creature.is_none() && top.contains(&&r.skill) && skill_level(c, &r.skill) >= r.min_skill
+        && actions::path_short(world, content, &c.faction, content.path_of(&r.skill), r.path_rank).is_none()
+        && r.inputs.iter().all(|(k, n)| goods.get(k).copied().unwrap_or(0) >= *n)).map(|(id, r)| format!(" (make them: {id}, {} a batch, which you and your people's store hold)", content.bag_text(&r.inputs)));
+    let mut wanted: Vec<_> = world.orders.iter().filter(|o| o.maker.is_empty() && !o.ready && o.by != c.id && o.store.is_empty() && o.place != c.place && (held(&o.item) + pooled(o) >= o.count || makes(o).is_some())).collect();
     wanted.sort_by_key(|o| std::cmp::Reverse(o.pay));
     if !wanted.is_empty() {
         let dist = world.distances(&c.place, &c.id);
@@ -2472,7 +2482,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let pool = match pooled(o) {
                 0 => String::new(),
                 n => format!(", your people's stockpile {n} (take them out to sell)"),
-            };
+            } + &makes(o).filter(|_| held(&o.item) + pooled(o) < o.count).unwrap_or_default();
             let _ = writeln!(s, "WANTED AT {}{at}: #{} {} wants {} {} for {} coins on the board; you hold {} (pack and home){pool}: bring them there and deliver.", world.place_name(&o.place), o.id, world.char_name(&o.by), o.count, content.item_name(&o.item), o.pay, held(&o.item));
         }
     }
@@ -3506,17 +3516,20 @@ fn wagon_guard(world: &World, content: &Content, c: &Character) -> String {
 // failed 9.6% vs 8.3%, idle 13.0% vs 14.0%, deeds 51.2% vs 52.4%, with others 36.2% vs 35.0%,
 // +0% length, 603 nights (session 2072); code taken out.
 
-/// Night show on trial: the skills each kind of minion one commands gathers by. Vittoria sent her
-/// oarsmen 7 times for the lighthouse's stone at Isola Ardente, quarried there only from a ship,
-/// and her night planned it again (session 2072).
-fn minion_wits(world: &World, c: &Character) -> String {
-    let kinds: BTreeSet<String> = world.creatures.iter().filter(|m| actions::commands(world, c, m)).filter_map(|m| world.creature_kinds.get(&m.kind))
-        .map(|k| format!("{} {}", k.name, k.gathers.as_ref().map_or("anything".into(), |g| if g.is_empty() { "nothing".into() } else { g.join(", ") }))).collect();
-    if kinds.is_empty() {
-        return String::new();
-    }
-    format!("Your minions gather only by these skills (a good worked by another, as from a ship, is not theirs to fetch): {}.\n", kinds.into_iter().collect::<Vec<_>>().join("; "))
+/// Night show on trial: one's own minions idle at home while thieves steal into the store. The Pact
+/// was stolen into 4 times (2,980 coins) while 8 of its sworn lances and men-at-arms stood idle at
+/// Bloodbriar, watching nothing, as only a guard watches (session 2091).
+fn idle_guard(world: &World, c: &Character) -> String {
+    let Some(f) = world.factions.get(&c.faction).filter(|_| actions::bolted(world, &c.faction).0 > 0) else { return String::new() };
+    let idle: Vec<_> = world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str()) && m.place == f.home && m.order == crate::state::Order::Idle && m.busy_until <= world.tick)
+        .filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.strength > 0).collect();
+    let Some(eye) = idle.iter().map(|k| k.eye()).max() else { return String::new() };
+    format!("Thieves stole into your people's store by dark these 3 days while {} of your minions stood idle at {}, watching nothing: one set to guard home (command) watches the store by night (eye {eye}, each other guard +5) and fights beside your people there.\n", idle.len(), world.place_name(&f.home))
 }
+
+// minion_wits (the skills each kind of minion one commands gathers by) ended even: failed 7.8%
+// vs 7.1%, idle 12.8% vs 13.6%, deeds 54.5% vs 52.1%, with others 40.8% vs 37.6%, +0% length,
+// 600 nights (session 2091); code taken out.
 
 // grievance_might (the wronging people's home and might beside a grievance) ended even (mixed):
 // with others 36.0% vs 33.9%, failed 8.4% vs 9.0%, but idle 13.4% vs 11.4%, deeds 48.0% vs 49.6%,
@@ -4254,8 +4267,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&whisper_line(world, content, c, false));
     s.push_str(&patrol_line(world, content, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
-    if trying(world, content, c, true, "minion_wits") {
-        s.push_str(&minion_wits(world, c));
+    if trying(world, content, c, true, "idle_guard") {
+        s.push_str(&idle_guard(world, c));
     }
     s.push_str(&crate::mood::kin_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, false));
