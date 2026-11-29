@@ -192,9 +192,9 @@ koskematta koodiin.
    modifiereista. GM-tasot (masterwork/exceptional/legendary) korvataan.
 2. **(tehty 25.11.)** Rollit valmistuksessa (`actions::masterworks` → yleinen `roll_item`) kaikille
    kestotavaroille kohdan 2 todennäköisyyksillä.
-3. Combat: vahinkolajit, resistanssit, uudet Fighter-kentät, olentojen elementit ja hp-skaalaus.
-4. Replay ja tapahtumadata objekteiksi, sivuston esinekortti väreineen.
-5. Saaliit lordeilta, lohikäärmeeltä ja vahvoilta pedoilta.
+3. **(tehty 26.11.)** Combat: vahinkolajit, resistanssit, uudet Fighter-kentät, olentojen elementit ja hp-skaalaus.
+4. **(tehty 26.–29.11.)** Replay ja tapahtumadata objekteiksi, sivuston esinekortti väreineen.
+5. **(tehty 29.11.)** Saaliit lordeilta, lohikäärmeeltä ja vahvoilta pedoilta.
 6. Labi: w1:n kopio uudella koodilla. Mitataan taistelujen kesto, aseiden ja panssarien kauppa,
    seppien tilaukset ja raidit.
 
@@ -217,6 +217,36 @@ salamaa, peikot regen). Kalibrointi: voittotodennäköisyydet ihmisten kesken en
 tasaväkinen taistelu 6–9 kierrosta (hp:tä ei tarvinnut vielä nostaa), peikko ja forge-wight
 hieman vaikeampia. Auki: `stealth`- ja `heal_h`-modit, lahjat raise_fallen, teach, draw_crowd,
 no_toll ja unseen, gear():n kunnon pisteytys (nyt tasatilanteessa arvokkaampi), saaliit (kohta 5).
+
+Tila 29.11.: branch rebasattu mainin päälle (f4f2be40), ja loput tehty:
+- **Saaliit (kohta 5):** pedon dropeissa oleva varuste rollataan kuin sen olisi tehnyt kaksi kertaa
+  pedon voiman taitoinen käsi (`actions::spoils_gear`). Renown-pedot (glory: wyrmit, jättiläiset,
+  warlordit, lordit) jättävät aina yhden magic-esineen lisää, ja taisteluvaihtoehto kertoo sen
+  ("magic gear 100%"). Lordi (glory 100) jättää 10 %:lla löytymättömän uniquen, ja vanhan
+  lohikäärmeen (Vharrun) luiden seasta löytyy rollattu esine, puolet kerroista unique (`hoard_piece`).
+- **Gear score:** `actions::gear_score` punnitsee modit voimaksi (hit ja dmg kuin 1 power, elementin
+  noppa viidennes huipustaan, resistit 1/50). Se valitsee käytettävän aseen ja panssarin, "better than
+  yours" -merkinnän ja myytävien teosten vertailun. Resistejä ei vielä painoteta uhkien mukaan.
+- **Modit `stealth` ja `heal_h`:** puettu stealth lasketaan stealth-tasoiksi kiinnijäämistä vastaan
+  (`sly`), ja Hearth-varuste parantaa pisteensä tunnissa (`worn_mod`).
+- **Uniquejen lahjat:** `teach` (kantajan työssä oleva crew oppii kuin mestarin vieressä) ja
+  `no_toll` (kantaja ei maksa tullia) toimivat. **Ei tehty:** `raise_fallen` (vaatisi taistelijan
+  lisäämistä kesken taistelun, ja replay ja tulosten käsittely olettavat kiinteän joukon),
+  `draw_crowd` (markkinalla ei ole ostajien virtaa, johon sen voisi kytkeä) ja `unseen` (kiinni
+  jäänyt varas nimetään monessa kohdassa, ja naamio putoaa kiinni jäädessä). Nämä joko uutena
+  mekaniikkana tai lahjat vaihdetaan contentissa olemassa oleviin voimiin; Ossin päätös.
+- **Sivusto:** rollatut esineet näkyvät sinisenä (magic), keltaisena (rare) ja kultaisena (unique)
+  kaikkialla, missä ne mainitaan, ja kortti listaa jokaisen voiman sanoin, uniquen lahjan, tekijän tai
+  "found as spoils" sekä haltijat. `fog.rs` ei suodata `works`-luetteloa: kaikki näkevät, mitä
+  rollattuja esineitä maailmassa on (nimi, voimat, tekijä), mutta haltijat noudattavat fogia
+  (inventaariot ja varastot).
+- **Promptit:** päivä näyttää vain nimen. Yö listaa kannettujen rollattujen esineiden voimat ja
+  60+-taidon vieressä, kuinka usein oma varuste tulee magic- tai rare-tasoisena. Päiväpromptin
+  mediaani w1:n kopiolla on 13 576 merkkiä (main 13 608). Gate meni läpi w1:n kopiolla.
+
+Kauden 1 avoimet asiat: kolme lahjaa (yllä), labi (kohta 6) ja resistien painotus uhkien mukaan.
+Päivän taisteluriville ei ole lisätty resistejä (kohta 7). Branch täytyy rebasata uudelleen ennen
+mergeä, koska main liikkuu päivittäin.
 
 Kohdat 1–2 ja 4 ovat matalan riskin töitä ja onnistuvat agenteilla. Kohta 3 on suunnittelun ydin,
 ja se kannattaa tehdä yhdessä replay auki.
