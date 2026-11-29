@@ -10872,7 +10872,13 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             // Ted and Jaquki sent sellswords for wood to spent Bloodbriar, Corvin for clay to the Swarm-Elm
             // and Bennet for fish to "the_weirs" (session 1680), each refused and told where it lay: the
             // order goes to the nearest place that holds it, as a minion finding its source spent goes on.
-            let holds = |pid: &String| world.places[pid].resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0 && held_from(world, &c, pid, r).is_none());
+            // Adanneon's oarsmen were sent from the held saw-pits of Ashford and the Raft-Jam to the mill's
+            // carpentry plank, and refused 7 times as lacking "the wits" while the Fir Windthrow lay open to
+            // their woodcutting (session 2104): they go where they can gather it, if any such place there is.
+            let theirs = |s: &str| world.creatures.iter().any(|m| commands(world, &c, m) && (kind.is_empty() || m.kind == kind) && world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(s)));
+            let open = |pid: &String, wits: bool| world.places[pid].resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0 && held_from(world, &c, pid, r).is_none() && (!wits || theirs(&r.def.skill)));
+            let anywhere = world.places.keys().any(|pid| open(pid, true) && beyond_leash(world, content, &c, pid).is_ok());
+            let holds = |pid: &String| open(pid, anywhere);
             let place = if world.places.contains_key(&place) && holds(&place) { place } else {
                 let hours = world.distances(&here, &c.id);
                 let near = world.places.keys().filter(|pid| holds(pid) && beyond_leash(world, content, &c, pid).is_ok())
@@ -10891,7 +10897,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             let grows_at = |ok: &dyn Fn(&str) -> bool| {
                 let hours = world.distances(&here, &c.id);
                 let mut at: Vec<(u64, String)> = world.places.iter()
-                    .filter(|(pid, q)| **pid != place && q.resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0 && ok(&r.def.skill)))
+                    .filter(|(pid, q)| **pid != place && q.resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0 && held_from(world, &c, pid, r).is_none() && ok(&r.def.skill)))
                     .filter_map(|(pid, q)| hours.get(pid).copied().or((*pid == here).then_some(0)).filter(|_| beyond_leash(world, content, &c, pid).is_ok()).map(|h| (h, format!("{} [{pid}] {h}h", q.name))))
                     .collect();
                 at.sort();
@@ -10965,7 +10971,6 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 let can: Vec<String> = world.creatures.iter().filter(|m| commands(world, &c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).map(|k| format!("a {} {}", k.name, k.gathers.as_ref().map_or("gathers anything".into(), |g| if g.is_empty() { "gathers nothing".into() } else { format!("gathers only by {}", g.join(", ")) }))).collect::<BTreeSet<_>>().into_iter().collect();
                 // Vittoria sent oarsmen 7 times for the lighthouse's stone at Isola Ardente, quarried there
                 // only from a ship, never told where stone lay for their mining (session 2072).
-                let theirs = |s: &str| world.creatures.iter().any(|m| commands(world, &c, m) && (kind.is_empty() || m.kind == kind) && world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(s)));
                 let at = grows_at(&theirs);
                 let there = if at.is_empty() { String::new() } else { format!("; they can gather {} at {at}", content.item_name(&item)) };
                 return Err(format!("none of your minions has the wits to gather {item} ({skill}): {}{there}", can.join("; ")));
