@@ -10939,8 +10939,10 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         } else {
             String::new()
         };
-        log.push(tick, "command", Some(&here), &[cid], format!("{me}'s orders stand: {have} minions already {}{more}.", order_text(world, content, &new)));
-        return Ok(());
+        // Yet a restated order that stood took the hour: 70 of 148 commands in session 2092 were
+        // restatements, Velora's 25 among them while her site waited on dripping. It is refused, so
+        // the hour goes to a deed and three a day take the choice away; a deed named next still goes on.
+        return Err(format!("your orders stand already: {have} minions {}{more}; they keep at it unasked while you do other work", order_text(world, content, &new)));
     }
     if ids.is_empty() {
         return Err(format!("every minion you command already has that order: {}{}", order_text(world, content, &new), theirs()));
@@ -21482,7 +21484,8 @@ mod tests {
 
     // Bug: Severine repeated "3 to hold Old Barrow" with her one skeleton there, never told the
     // rest were Mordekai's (session 207). Since session 1569 such an order stands, as count was mostly
-    // a goods amount (Artefici's "count 20" wood with one quarryman), and says so.
+    // a goods amount (Artefici's "count 20" wood with one quarryman), and says so; since session 2092
+    // it is refused, as 70 of 148 commands restated orders and each took the hour.
     #[test]
     fn a_repeated_order_names_who_commands_the_rest() {
         let (mut w, c) = world();
@@ -21492,8 +21495,7 @@ mod tests {
         w.creatures.push(Creature { order: Order::Hold { place: "barrow".into() }, owner: Some("edda".into()), ..Creature::new(id, "skeleton", Some("vel"), "barrow") });
         let id = w.new_id();
         w.creatures.push(Creature { owner: Some("mordekai".into()), ..Creature::new(id, "skeleton", Some("vel"), "necropolis") });
-        command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap();
-        let e = &log.events.last().unwrap().text;
+        let e = command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap_err();
         assert!(e.contains("not how much they bring") && e.contains("1 answer to Lord Mordekai Vel [mordekai]"), "{e}");
     }
 
@@ -21509,8 +21511,9 @@ mod tests {
             let order = if hold { Order::Hold { place: "barrow".into() } } else { Order::Guard };
             w.creatures.push(Creature { order, owner: Some("edda".into()), ..Creature::new(id, "skeleton", Some("vel"), "barrow") });
         }
-        // A restated order stands and moves no one; refusing it dropped Nagash's next deed 55 times (sessions 801-810).
-        command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 2, String::new(), &mut log).unwrap();
+        // A restated order stands and moves no one; it is refused, the next deed kept (sim.rs), as refusing
+        // it once dropped Nagash's next deed 55 times (sessions 801-810).
+        command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 2, String::new(), &mut log).unwrap_err();
         assert_eq!(w.creatures.iter().filter(|m| m.order == Order::Guard).count(), 2);
         command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap();
         assert_eq!(w.creatures.iter().filter(|m| m.order == Order::Guard).count(), 1);

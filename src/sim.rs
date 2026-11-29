@@ -1856,7 +1856,8 @@ impl<'a> Sim<'a> {
                             };
                             // 85% of day choices were already offered the hour before (session 802): a deed
                             // named as the next goes on without asking, as steady work does (keep_steady).
-                            let then = d.then.as_ref().filter(|_| r.is_ok()).and_then(|(i, a)| {
+                            // A refused order of minions stands as it was, so the deed named next still goes on.
+                            let then = d.then.as_ref().filter(|_| r.is_ok() || matches!(action, Action::Command { .. })).and_then(|(i, a)| {
                                 let ch = &choices[*i];
                                 let mut a = a.clone();
                                 actions::name_building(&self.world, self.content, c, ch, &mut a);
@@ -1919,7 +1920,9 @@ impl<'a> Sim<'a> {
             match &failed_reason {
                 Some(f) => {
                     c.last_failure = Some(format!("{action_text} -> {f}"));
-                    failed.push(id.clone());
+                    if !c.steady.as_ref().is_some_and(|s| s.once && s.since == tick) {
+                        failed.push(id.clone());
+                    }
                     self.log.push(tick, "failed", None, &[&id], format!("{} tried: {} - but {f}", c.name, action_text));
                 }
                 None => c.last_failure = None,
