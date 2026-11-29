@@ -13590,7 +13590,11 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
         feud_taken(world, g, &me.faction, &fid, w, log);
     }
     if feud.is_none() {
-        log.push_data(tick, "notice", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}."), json!({"news_for": fid}));
+        let f = world.factions.get_mut(&fid).unwrap();
+        f.bolted.retain(|t| tick < t + BOLT_HOURS);
+        f.bolted.push(tick);
+        let bolt = bolted(world, &fid).1;
+        log.push_data(tick, "bolt", None, &[], format!("{fname} find their store at {at} lighter: thieves came by dark, unseen, and took {took}. They bolt the doors and keep a wakeful hand by it (watch +{bolt}, fading over 3 days)."), json!({"news_for": fid, "bolted": bolt}));
     }
     honour_blow(world, content, &raiders, &fid, false, "robbed the store of", log);
     // Arson was chosen 0 times in 20 sessions (to 1747): offered only to one already masked at a
@@ -13665,7 +13669,7 @@ fn noticed(world: &mut World, content: &Content, fid: &str, raiders: &[String], 
     }
     let held = if held.is_empty() { String::new() } else { format!("; {}", held.join("; ")) };
     let actors: Vec<&str> = raiders.iter().map(String::as_str).collect();
-    log.push_data(tick, "steal", Some(&here), &actors, format!("{} catches {}{theirs} stealing in on {fname}'s store at {at} by dark (unseen {p} in 100): the alarm goes up, the masks come off, nothing is taken, and all will know them as thieves for a week{held}!", cap_first(&seer), names.join(", ")), json!({"quiet": true, "caught": true}));
+    log.push_data(tick, "steal", Some(&here), &actors, format!("{} catches {}{theirs} stealing in on {fname}'s store at {at} by dark (unseen {p} in 100): the alarm goes up, the masks come off, nothing is taken, and all will know them as thieves for a week{held}!", cap_first(&seer), names.join(", ")), json!({"quiet": true, "caught": true, "bolted": bolted(world, fid).1}));
     log.push_data(tick, "notice", None, &[], format!("{fname}: thieves stole in on your store at {at} by dark and were seen and named: {}{theirs}. Nothing was taken.", names.join(", ")), json!({"news_for": fid}));
 }
 
@@ -14614,7 +14618,29 @@ fn home_watch(world: &World, content: &Content, fid: &str, home: &str, awake: &[
     }
     eyes.sort_by_key(|e| std::cmp::Reverse(e.0));
     let more = 5 * eyes.len().saturating_sub(1) as u32;
-    eyes.into_iter().next().map_or((0, String::new()), |(e, who)| (e + more, who))
+    let (_, bolt) = bolted(world, fid);
+    eyes.into_iter().next().map_or_else(|| (bolt, if bolt > 0 { "a wakeful hand behind the bolted doors".into() } else { String::new() }), |(e, who)| (e + more + bolt, who))
+}
+
+/// A robbed store watches harder: each unseen steal-in of the last BOLT_HOURS adds BOLT to its
+/// watch, fading as it ages, at most BOLT_MAX. 68 steal-ins in sessions 2022-2066, 2 seen;
+/// Ashford's store emptied 29 times running (Seraphine alone 14), its treasury at 4 coins, the
+/// same door costing a thief nothing more the tenth time than the first. (thefts, eye added)
+pub fn bolted(world: &World, fid: &str) -> (usize, u32) {
+    let Some(f) = world.factions.get(fid) else { return (0, 0) };
+    let fresh: Vec<u64> = f.bolted.iter().filter(|t| world.tick < **t + BOLT_HOURS).map(|t| world.tick - t).collect();
+    (fresh.len(), (fresh.iter().map(|a| BOLT * (BOLT_HOURS - a) / BOLT_HOURS).sum::<u64>() as u32).min(BOLT_MAX))
+}
+const BOLT: u64 = 12;
+const BOLT_HOURS: u64 = 72;
+const BOLT_MAX: u32 = 40;
+
+/// The line a thief's steal-in option carries of a store bolted after thefts.
+pub fn bolted_text(world: &World, fid: &str) -> String {
+    match bolted(world, fid) {
+        (0, _) | (_, 0) => String::new(),
+        (n, e) => format!(" ({} bolted its doors after {n} theft{} in 3 days: watch +{e})", world.factions[fid].name, if n == 1 { "" } else { "s" }),
+    }
 }
 
 /// The thickest smoke a company carries (who, item, smoke): broken as it creeps in, it hides the
@@ -18391,7 +18417,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             None => raid_prize(world, content, &fid),
         };
         out.push(Choice {
-            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home): you creep in unseen {slip} times in 100 if its folk sleep, and with no blow struck {prize}{pot}; seen, {seen}", if war { "" } else { "masked " }, world.factions[&fid].name),
+            label: format!("set out now with your {}people here to steal in on {} by dark ({road}h with any wait for dusk{wear}, past its guards' toll{kit}; your minions stay on guard at home): you creep in unseen {slip} times in 100 if its folk sleep{}, and with no blow struck {prize}{pot}; seen, {seen}", if war { "" } else { "masked " }, world.factions[&fid].name, bolted_text(world, &fid)),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -24002,6 +24028,14 @@ mod tests {
         assert!(slip_chance(&w, &c, &[&sly, &potted], &fid, "ashford", &watch) > pair, "a smoke pot hides them");
         w.fires.push(crate::state::Blaze { place: "ashford".into(), faction: fid.clone(), until: w.tick + 5, ..Default::default() });
         assert!(slip_chance(&w, &c, &[&sly, &clumsy], &fid, "ashford", &watch) > pair, "smoke hides them");
+        // Sessions 2022-2066: Ashford's store emptied 29 times running, 0 seen; a robbed store
+        // bolts its doors, a fresh theft watches hardest, an old one is forgotten.
+        w.fires.clear();
+        w.tick += 200;
+        let before = slip_chance(&w, &c, &[&sly], &fid, "ashford", &watch);
+        w.factions.get_mut(&fid).unwrap().bolted = vec![w.tick, w.tick, w.tick.saturating_sub(BOLT_HOURS)];
+        assert_eq!(bolted(&w, &fid).0, 2, "a theft 3 days old is forgotten");
+        assert!(slip_chance(&w, &c, &[&sly], &fid, "ashford", &watch) + 5 < before, "a robbed store watches harder");
     }
 
     // Rule: a steal-in seen at peace carries nothing off; the masks come off, the home wakes, and

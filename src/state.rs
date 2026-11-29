@@ -544,6 +544,10 @@ pub struct Faction {
     /// seizing the thief. Thieves hear it at night (the Brotherhood's proposal, session 1659).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<(u64, bool)>,
+    /// When thieves last slipped into its store unseen: its folk bolt the doors a few days after
+    /// (`actions::bolted`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bolted: Vec<u64>,
     /// Allies sworn in secret, both ways: no other people hears of it, and only those who spy
     /// or pry it out, or are told, know of it (Black Library's player, Oct 29 2026).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2573,6 +2577,7 @@ impl World {
                         hostile: f.hostile.clone(),
                         allies: vec![],
                         kept: vec![],
+                        bolted: vec![],
                         secret: vec![],
                         stance: BTreeMap::new(),
                         wish: BTreeMap::new(),
@@ -4350,6 +4355,7 @@ impl World {
                     hostile: g.hostile.clone(),
                     allies: vec![],
                     kept: vec![],
+                    bolted: vec![],
                     secret: vec![],
                     stance: BTreeMap::new(),
                     wish: BTreeMap::new(),

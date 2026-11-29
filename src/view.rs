@@ -1946,6 +1946,10 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
         Some(t) => format!("{slain}; the thieves' trail lies there till Day {}: investigate at home by day to learn who{}", day_of(t + actions::CLUE_DAYS * 24), trackers(world, fid, &f.home)),
         None => slain,
     };
+    let slain = match actions::bolted(world, fid) {
+        (n, e) if e > 0 => format!("{slain}; after {n} unseen theft(s) in 3 days your folk keep the store bolted, its watch +{e} and fading"),
+        _ => slain,
+    };
     // The Brotherhood, 122,575 coins in its treasury and its inn's one bed taken, proposed guards
     // five times in session 795, each refused for want of room.
     if world.minion_room(fid, content) == 0 {
