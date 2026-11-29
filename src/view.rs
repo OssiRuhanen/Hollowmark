@@ -341,6 +341,17 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             else { format!("asked of {}, who has not sent it yet; it may never come", world.char_name(&o.maker)) };
         out.insert(0, format!("your order #{} for {} is {state}", o.id, o.count));
     }
+    // Vaelith chased the granary's last sunwheat ear 8 times by orders of makers who had none and by
+    // the empty store, never told it turns up gathering wheat at farming 70, where Bennet stood at 91 (session 2084).
+    if let Some(f) = content.items.get(item).and_then(|d| d.found.as_ref()) {
+        let sk = if f.skill.is_empty() { world.places.values().flat_map(|p| &p.resources).find(|r| f.with.contains(&r.def.item)).map_or("", |r| r.def.skill.as_str()) } else { f.skill.as_str() };
+        let tool = if f.tool.is_empty() { String::new() } else { format!(", a {} carried", content.item_name(&f.tool)) };
+        let who = if skill_level(c, sk) >= f.min_skill { format!("you stand at {}", skill_level(c, sk)) } else {
+            world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction && skill_level(o, sk) >= f.min_skill).max_by_key(|o| skill_level(o, sk))
+                .map_or(format!("none of your people stands there (yours {})", skill_level(c, sk)), |o| format!("{} [{}] of your people stands at {}", o.name, o.id, skill_level(o, sk)))
+        };
+        out.push(format!("found now and then gathering {} at {sk} {}{tool} ({:.0} in 100 an hour): {who}", f.with.join(" or "), f.min_skill, f.chance * 100.0));
+    }
     if let Some(h) = actions::home_holds(world, content, c, item) {
         out.insert(0, h);
     }
@@ -642,7 +653,7 @@ fn source_rank(x: &str) -> u8 {
         _ if here && x.contains(" is held by ") => 3,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
         _ if x.starts_with("pick up") && x.contains(" lying there") => 3,
-        _ if x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("build a ") => 4,
+        _ if x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("build a ") || x.starts_with("found now") => 4,
         _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains("stockpile at") || x.contains(" in store at ") => 5,
         _ if x.starts_with("offer ") => 7,
         _ if x.starts_with("your enemy") => 9,
