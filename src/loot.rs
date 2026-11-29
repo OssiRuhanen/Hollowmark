@@ -75,6 +75,10 @@ pub struct Fleet {
     /// A fair come by road to an inn (FleetDef::road).
     #[serde(default)]
     pub road: bool,
+    /// It buys what lies idle where it lies: from the store of the home it draws up at, through
+    /// any of that people's folk standing there (FleetDef road and held).
+    #[serde(default)]
+    pub heap: bool,
 }
 
 impl Fleet {
@@ -449,7 +453,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
         log.push(tick, "world_event", Some(&place), &[], text);
         let hold = d.hold.iter().map(|(k, r)| (k.clone(), between(&mut rng, *r))).filter(|(_, n)| *n > 0).collect();
-        world.fleets.push(Fleet { place, until, wants, prices, pays, comes, crew, ashore, name: d.name.clone(), hold, guard: d.guard, boarded: false, road: d.road });
+        world.fleets.push(Fleet { place, until, wants, prices, pays, comes, crew, ashore, name: d.name.clone(), hold, guard: d.guard, boarded: false, road: d.road, heap: d.road && d.held });
     }
 }
 
@@ -727,6 +731,32 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
             }
             log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": worth}));
         }
+        // The tinkers buy the heap where it lies: they drew up before the Brotherhood's store at
+        // Spice Isle while Adanneon stood there, and bought nothing in 20 sessions, as no one carried
+        // its 300 broken pieces out to them in a pack (session 2098).
+        let home = world.factions.iter().find(|(_, p)| p.home == place).map(|(k, _)| k.clone());
+        let by = home.as_ref().and_then(|h| world.characters.values().find(|c| awake_here(c, &place) && c.faction == *h)).map(|c| c.id.clone());
+        if let (true, Some(h), Some(cid)) = (world.fleets[fi].heap, home, by) {
+            let (who, at) = (world.char_name(&cid), world.place_name(&place));
+            let (f, p) = (&mut world.fleets[fi], world.factions.get_mut(&h).unwrap());
+            let (mut sold, mut paid) = (Bag::new(), 0);
+            for (k, left) in f.wants.iter_mut() {
+                let n = p.stockpile.get(k).copied().unwrap_or(0).min(*left);
+                if n > 0 {
+                    bag_take(&mut p.stockpile, k, n);
+                    bag_add(&mut sold, k, n);
+                    *left -= n;
+                    paid += n * f.prices[k];
+                }
+            }
+            f.wants.retain(|_, n| *n > 0);
+            if !sold.is_empty() {
+                if f.pays.is_empty() { p.treasury += paid } else { bag_add(&mut p.stockpile, &f.pays, paid) }
+                let text = format!("{who} sells the {} at {at} {} out of {}'s store for {}, to its treasury.", f.called(), content.bag_text(&sold), p.name, f.paid(content, paid));
+                let worth = if f.pays.is_empty() { paid } else { paid * content.items.get(&f.pays).map_or(1, |i| i.value) };
+                log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": worth}));
+            }
+        }
         // Its sailors ashore drink a fifth of their number in cups an hour, at three times a cup's
         // worth, from the packs of those at the harbour, while their shore pay lasts.
         let mut cups = (world.fleets[fi].crew / 5).max(1);
@@ -952,7 +982,8 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
         if !pack.is_empty() { have.push(format!("you carry {}", content.bag_text(&pack))); }
         if let Some(p) = store.filter(|_| !kept.is_empty()) { have.push(format!("your people's store at {} holds {}", world.place_name(&p.home), content.bag_text(&kept))); }
         let have = if have.is_empty() { String::new() } else { format!(" Of these, {}: {} there.", have.join(" and "), f.paid(content, worth)) };
-        let _ = writeln!(s, "A {}: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.{have}{tars}", f.called(), wants_text(content, f));
+        let buys = if f.heap { "it buys from the pack of whoever stands there with them, and from the store of the home it stands at while one of its folk is there" } else { "it buys from the pack of whoever stands there with them, so carry them there in time" };
+        let _ = writeln!(s, "A {}: {when}, paying {}: {buys}.{have}{tars}", f.called(), wants_text(content, f));
     }
     for t in &world.tourneys {
         let far = world.route(&c.place, &t.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });

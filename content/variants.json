@@ -1613,12 +1613,14 @@
   },
   {
     "id": "bare_bounty",
+    "ended": "even (session 2098): failed 9.4% vs plain 9.0%, idle 13.2% vs 13.1%, deeds 52.7% vs 52.2%, with others 36.8% vs 37.5%, no shorter (15,851 vs 15,794 chars), 3,075 decisions",
     "born": 2085,
     "replace": [[" for whoever kills them in a fight; at 1500 on one head a bounty hunter rides in after them", ""]],
     "note": "A cut (session 2085, day median 15,210, past the 15,000 warning): 'set a bounty' is the third longest option (299 chars a prompt) and was chosen once in 20 sessions; Vittoria's names three thieves and then tells how a bounty works (whoever kills them, a hunter at 1500), which the night's rules and the bounty's own news already carry. no_repair_need ended lost (a goal-need line cut). The targets and the coins stay. Do folk act as well without the how, and is it shorter?"
   },
   {
     "id": "sells_only",
+    "ended": "lost (session 2098): with others 35.0% vs plain 37.5% (-2.5), deeds 51.3% vs 52.2%, failed 9.1% vs 9.0%, idle 13.4% vs 13.1%, 1% longer (16,016 vs 15,794 chars), 3,092 decisions",
     "born": 2085,
     "replace": [["; it sells you: ", "; it sells only: "]],
     "note": "Free (session 2085): 4 of 74 failures were buys at the Obsidian Athenaeum's market of tanned leather it did not hold, Library folk binding Ted's codex choosing the market again and again ('If this market cannot supply it, I'll stop chasing the empty stall'), while the option listed what it does sell. minions_where_able (a wording) ended lost. One word on the market option: only. Do fewer market buys fail, with no fall in deeds?"
@@ -1628,5 +1630,17 @@
     "born": 2090,
     "show": ["wagon_guard"],
     "note": "A show (session 2090): some 50 wagons were robbed in 20 sessions and none beaten off; the Pact's three rolled with no guard and 600 coins each, robbed again and again on the road at the Obsidian Athenaeum, and the League wrote a law that wagon guards escort its salt while one of its two wagons had none. A guard stands 30 now (world wake 2090), but the day never says what one's own wagons carry, how few guard them, or that a guard takes a sword and leather armor the store may lack (the League holds swords and no leather armor, the Pact leather and no swords). plan_pack_gone ended even. NOW adds one line for a leader, or one whose plan or goals speak of wagons, robbers, thieves or guards: the wagons with under 2 guards, what a guard costs and stands against. Do peoples guard their wagons, trade for the arms to, and do fewer wagons fall?"
+  },
+  {
+    "id": "bare_steal_in",
+    "born": 2098,
+    "replace": [[" with any wait for dusk", ""], ["; your minions stay on guard at home", ""]],
+    "note": "A cut (session 2098, day median 15,262, past the 15,000 warning): 'set out now' to steal in by dark is the longest option (576 chars a prompt), and tells how the march goes (the wait for dusk, the minions left on guard) besides its road, odds and prize. bare_bounty ended even, no shorter. The road, odds, prize and what being seen costs stay. Do thieves steal in as often without the how, and is it shorter?"
+  },
+  {
+    "id": "orders_kept",
+    "born": 2098,
+    "replace": [["; orders stand)", "; they keep these orders unbidden: choose this only to change one)"]],
+    "note": "Free (session 2098): 'your orders stand already' led the failures again (34 of 112), folk choosing the command option to restate the very orders their minions already work, after fix wakes 2092 and 2096 cut what the option names. sells_only (a one-word wording) ended lost. The command option's 'orders stand' made plain: they keep them unbidden, choose it only to change one. Do fewer commands fail, with no fall in deeds?"
   }
 ]
