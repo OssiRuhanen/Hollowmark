@@ -3748,9 +3748,11 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let tool = if f.tool.is_empty() { String::new() } else { format!(", a {} carried", content.item_name(&f.tool)) };
         // What it is made into: the one angelica root found in 17 sessions was sold at a market
         // for 35 coins, its finder never told it distils into a poison-turning water (session 1839).
-        let made: BTreeSet<String> = content.recipes.values().filter(|r| r.inputs.contains_key(k)).flat_map(|r| r.outputs.keys()).filter(|o| *o != k).map(|o| match content.items.get(o).filter(|d| d.treasure) {
-            Some(d) => format!("{} (a treasure, {} renown)", d.name, d.value),
-            None => content.item_name(o),
+        let made: BTreeSet<String> = content.recipes.values().filter(|r| r.inputs.contains_key(k)).flat_map(|r| r.outputs.keys()).filter(|o| *o != k).map(|o| match content.items.get(o) {
+            Some(d) if d.treasure => format!("{} (a treasure, {} renown)", d.name, d.value),
+            // A relic's renown too: Aki's swarm-queen sat in Ashford's store unreared (session 2067).
+            Some(d) if d.renown > 0 => format!("{} ({} renown)", d.name, d.renown),
+            _ => content.item_name(o),
         }).take(2).collect();
         let made = if made.is_empty() { String::new() } else { format!("; makes {}", made.into_iter().collect::<Vec<_>>().join(", ")) };
         // Foraging is no profession's, so its finds were told to nobody, at foraging 40-53 or not.
