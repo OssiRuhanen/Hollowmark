@@ -724,6 +724,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = writeln!(s, "\n## Faiths (believers, mean conviction, in doubt; canon; legends)\n");
     let preach = |w: &str| events.iter().filter(|e| e.kind == "preach" && e.text.contains(w)).count();
     let _ = writeln!(s, "- sermons {}, souls won in churches {}, faiths taken up by choice {}, words entering a canon {}", events.iter().filter(|e| e.kind == "preach").count(), preach(" Moved, "), preach(" takes up the faith of "), preach("enter the faith's canon"));
+    // Ossi, Nov 29 2026: schisms, scandals and churches' offering boxes.
+    let offered: Vec<_> = events.iter().filter(|e| e.kind == "offering").collect();
+    let boxes: Vec<String> = world.places.values().flat_map(|p| &p.buildings).filter(|b| !b.faith.is_empty()).map(|b| format!("{} {}", b.faith, b.offerings)).collect();
+    let _ = writeln!(s, "- branches founded {}, scandals {}, offerings {} ({} coins), hungry fed from boxes by sermons {}; consecrated churches (box): {}", preach(" breaks from "), events.iter().filter(|e| e.kind == "scandal").count(), offered.len(), offered.iter().filter_map(|e| e.data["coins"].as_u64()).sum::<u64>(), preach("The offering box feeds"), if boxes.is_empty() { "none".into() } else { boxes.join(", ") });
     for (name, f) in &world.faiths {
         let flock: Vec<&crate::state::Character> = world.characters.values().filter(|c| c.alive && c.faith == *name).collect();
         if flock.is_empty() {

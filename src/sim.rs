@@ -418,6 +418,8 @@ impl<'a> Sim<'a> {
         self.handshakes()?;
         self.fights()?;
         end_fallen_bands(&mut self.world, &mut self.log);
+        // A priest caught this hour shakes the faith of believers who see it.
+        actions::scandals(&mut self.world, &mut self.log);
         self.world.mark_trails();
         let first_event = self.dreams(first_event)?;
         self.witness(first_event);

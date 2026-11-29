@@ -405,6 +405,12 @@ pub struct Building {
     /// The last hour someone worked at it or mended it (a source counts its gathering too).
     #[serde(default)]
     pub used: u64,
+    /// A church consecrated to a faith by an offering of its people: only that faith's sermons win
+    /// souls in it, and its offering box (coins) feeds the hungry its preachers preach to.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub faith: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offerings: u32,
 }
 
 fn first_level() -> u32 {
@@ -424,7 +430,7 @@ pub const REPAIR_WAGE: u32 = 10;
 
 impl Default for Building {
     fn default() -> Self {
-        Building { id: 0, kind: String::new(), faction: None, level: 1, owner: None, rule: String::new(), fee: 0, condition: sound(), wage: REPAIR_WAGE, price: None, stash: Bag::new(), used: 0 }
+        Building { id: 0, kind: String::new(), faction: None, level: 1, owner: None, rule: String::new(), fee: 0, condition: sound(), wage: REPAIR_WAGE, price: None, stash: Bag::new(), used: 0, faith: String::new(), offerings: 0 }
     }
 }
 
@@ -1129,6 +1135,17 @@ pub fn faith_gifts(world: &World, content: &crate::content::Content, faith: &str
     v.sort();
     v.dedup();
     v
+}
+
+/// Fellow believers who trust `cid` more than their faith's elder, and that elder, when they are most
+/// of the flock (two at least): then `cid` may found a branch of it, and they follow (Ossi, Nov 29 2026).
+pub fn branch_followers(world: &World, content: &crate::content::Content, cid: &str) -> Option<(String, Vec<String>)> {
+    let c = world.characters.get(cid)?;
+    let elder = faith_elder(world, content, &c.faith).filter(|e| e != cid)?;
+    let trust = |o: &Character, x: &str| o.mind.relations.get(x).map_or(0, |r| r.trust);
+    let others: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faith == c.faith && o.id != cid && o.id != elder).collect();
+    let more: Vec<String> = others.iter().filter(|o| trust(o, cid) > trust(o, &elder)).map(|o| o.id.clone()).collect();
+    (more.len() >= 2 && more.len() * 2 > others.len()).then_some((elder, more))
 }
 
 /// A believer carrying a voice relic (the Tongueless Bell) leads it before any devotion.
