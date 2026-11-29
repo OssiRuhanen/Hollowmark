@@ -1804,10 +1804,10 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if !away.is_empty() {
         let _ = writeln!(s, "Your unfinished work elsewhere: {}.", away.join("; "));
     }
-    // Not another people's hidden store: Smugglers' Stair showed every visitor the Brotherhood's (Oct 29 2026).
-    for fid in world.factions.iter().filter(|(fid, f)| f.home == c.place && (**fid == c.faction || !world.hideout(fid, &c.place))).map(|(fid, _)| fid) {
-        s.push_str(&store_line(world, content, c, fid));
-    }
+    // No roll of the stores at home by day (variant no_store_roll won: with others 40.0% vs plain
+    // 35.3%, failed 8.8% vs 9.0%, deeds 52.2% vs 52.0%, 6% shorter, 3,140 decisions, session 2072):
+    // craft options name their makings and runs, and a failed take names what the store holds.
+    // The night keeps its own people's store line.
     s.push_str(&walls_line(world, content, c));
     s.push_str(&actions::untooled_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, true));
@@ -3294,8 +3294,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
-    if trying(world, content, c, false, "less_wanted") {
-        s.push_str(&less_wanted(world, content, c));
+    if trying(world, content, c, false, "plan_pack_gone") {
+        s.push_str(&plan_pack_gone(content, c));
     }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
@@ -3412,14 +3412,29 @@ fn plan_store_gone(world: &World, content: &Content, c: &Character) -> String {
     let plan = c.mind.plan.to_lowercase();
     let Some(f) = world.factions.get(&c.faction) else { return String::new() };
     if !(plan.contains("store") || plan.contains("stock")) { return String::new() }
-    let word = |n: &str| plan.match_indices(n).any(|(i, _)| {
+    let gone: Vec<(&String, &str)> = content.items.iter().filter(|(k, d)| f.stockpile.get(*k).copied().unwrap_or(0) == 0 && plan_names(&plan, &d.name.to_lowercase())).map(|(k, d)| (k, d.name.as_str())).collect();
+    if gone.is_empty() { return String::new() }
+    format!("Your plan names {}: your people's store holds none now.\n", gone.iter().map(|(_, n)| *n).collect::<Vec<_>>().join(", "))
+}
+
+/// Whether `plan` (lowercased) names `n` as a word, or its plural.
+fn plan_names(plan: &str, n: &str) -> bool {
+    plan.match_indices(n).any(|(i, _)| {
         let edge = |ch: Option<char>| !ch.is_some_and(|x| x.is_alphanumeric());
         let rest = plan[i + n.len()..].strip_prefix('s').unwrap_or(&plan[i + n.len()..]);
         edge(plan[..i].chars().last()) && edge(rest.chars().next())
-    });
-    let gone: Vec<(&String, &str)> = content.items.iter().filter(|(k, d)| f.stockpile.get(*k).copied().unwrap_or(0) == 0 && word(&d.name.to_lowercase())).map(|(k, d)| (k, d.name.as_str())).collect();
+    })
+}
+
+/// Day show on trial: goods a plan to hand over names that one's own pack holds none of now.
+/// Vittoria gave and offered 38 stone she did not carry to settle a debt, Velora and Seraphine
+/// 6 and 4 fish, Beard stored 50 stone: some 15 such refusals in session 2076.
+fn plan_pack_gone(content: &Content, c: &Character) -> String {
+    let plan = c.mind.plan.to_lowercase();
+    if !["give", "pay", "deliver", "store", "deposit", "hand", "offer", "settle"].iter().any(|w| plan.contains(w)) { return String::new() }
+    let gone: Vec<&str> = content.items.iter().filter(|(k, d)| *k != COINS && c.inventory.get(*k).copied().unwrap_or(0) == 0 && plan_names(&plan, &d.name.to_lowercase())).map(|(_, d)| d.name.as_str()).take(3).collect();
     if gone.is_empty() { return String::new() }
-    format!("Your plan names {}: your people's store holds none now.\n", gone.iter().map(|(_, n)| *n).collect::<Vec<_>>().join(", "))
+    format!("Your plan hands on {}: you carry none now, so fetch, make or buy it first.\n", gone.join(", "))
 }
 
 // store_gone_where (where each gone good of the plan is nearest had) ended even: deeds 49.8% vs
@@ -3436,21 +3451,9 @@ fn plan_store_gone(world: &World, content: &Content, c: &Character) -> String {
 // lost: idle 13.6% vs 11.1%, failed 9.8% vs 10.7%, deeds 49.5% vs 49.3%, with others 33.3% vs 34.2%,
 // as long, 3,155 decisions (session 2064); code taken out.
 
-/// Day show on trial: goods one's own unfinished work wants that one's people's voice marks less, so
-/// minions sent for them quit. Adanneon sent his oarsmen for wood for his harbour (55 wood short) some
-/// 30 times in sessions 2052-2064, each time told the voice wants less wood gathered.
-fn less_wanted(world: &World, content: &Content, c: &Character) -> String {
-    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
-    let mut want: Vec<String> = Vec::new();
-    for s in world.places.values().flat_map(|p| &p.sites).filter(|s| s.started_by == c.id || s.owner.as_deref() == Some(c.id.as_str())) {
-        for (k, n) in s.needed.iter().filter(|(k, _)| f.produce.get(*k).is_some_and(|w| *w < 0)) {
-            want.push(format!("{n} {} for your {} #{}", content.item_name(k), content.building_name(&s.kind), s.id));
-        }
-    }
-    if want.is_empty() { return String::new() }
-    want.truncate(2);
-    format!("Your people's voice wants less gathered of what your work needs, so minions sent for it quit: {}; buy or order it, or move in council to lift the less.\n", want.join("; "))
-}
+// less_wanted (goods one's own sites want that the voice marks less) ended even: failed 7.9% vs 8.6%,
+// idle 12.1% vs 12.9%, deeds 52.6% vs 54.0%, with others 37.6% vs 37.3%, 1% shorter, 3,096 decisions
+// (session 2076); code taken out.
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs
 // 46.7%, 3,050 decisions (session 1920); code taken out.

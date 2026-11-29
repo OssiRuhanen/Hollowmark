@@ -17539,7 +17539,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // option (357 characters a prompt, session 552).
             // Handyman Pete of the Pact gave 12 stone "into the common store" at Ashford: it was
             // Ashford Folk's, and he hunted for it at Bloodbriar after (session 915): a gift says so.
-            label: format!("give items or coins to someone here ({}{})", whom(&givable, others.len()), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}{}", stockpile_of(&f.name), if *fid == c.faction { ", coins into its treasury" } else { ", a gift: theirs, not your people's" }))),
+            // "From your own pack": variant own_pack_gift won (deeds 55.0% vs plain 52.0%, failed 8.8%
+            // vs 9.0%, 1% shorter, 3,105 decisions, session 2072), as gifts of stone not carried led failures.
+            label: format!("give items or coins from your own pack to someone here ({}{})", whom(&givable, others.len()), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}{}", stockpile_of(&f.name), if *fid == c.faction { ", coins into its treasury" } else { ", a gift: theirs, not your people's" }))),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: "to, items {\"<item>\": n, \"coins\": n}",

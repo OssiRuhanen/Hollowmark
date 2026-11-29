@@ -1551,20 +1551,27 @@
     "born": 2059,
     "cut": ["Ashford Folk stockpile at ", "Brotherhood of Thieves stockpile at ", "The Black Library stockpile at ", "The Crimson Pact stockpile at ", "The Marevanti League stockpile at "],
     "note": "A cut (session 2059, day median 16,675, past the 15,000 warning; HERE 2,434 chars a prompt): Velori's HERE reads the League's whole store at Isola Ardente in some 860 chars (bones, dye, holy water, pearls...), while each craft option names its makings and how many times the store lets it run, 'craft another recipe' counts what more can be made, goal needs say 'even with your store', and a failed take names what the store holds. no_chest_list (one's own chest) ended lost; the people's store was never tried. Does the day craft, build and fail as well without the roll, and is it 5% shorter?",
-    "ended": "won (session 2072): with others 40.0% vs plain 35.3% (+4.7), failed 8.8% vs 9.0%, deeds 52.2% vs 52.0%, idle 13.7% vs 12.9%, 6% shorter (15,087 vs 15,971 chars), 3,140 decisions: the next fix wake writes it in"
+    "ended": "won (session 2072): with others 40.0% vs plain 35.3% (+4.7), failed 8.8% vs 9.0%, deeds 52.2% vs 52.0%, idle 13.7% vs 12.9%, 6% shorter (15,087 vs 15,971 chars), 3,140 decisions: written in (session 2076), the day's HERE no longer rolls the stores at home"
   },
   {
     "id": "own_pack_gift",
     "born": 2059,
     "replace": [["give items or coins to someone here (", "give items or coins from your own pack to someone here ("]],
     "note": "Free (session 2059): 'you carry none of it' led the failures (9 of 107), most of them League folk choosing give to the_marevanti_league with 10 stone they did not carry, as if a gift to one's people took the stone out to a site or a lance; the failure says a gift only puts in. stored_not_carried (a system line) ended even. One wording on the give option itself: from your own pack. Do fewer gifts fail, with no fall in deeds?",
-    "ended": "won (session 2072): deeds 55.0% vs plain 52.0% (+3.0), failed 8.8% vs 9.0%, idle 12.5% vs 12.9%, with others 36.7% vs 35.3%, 1% shorter (15,835 vs 15,971 chars), 3,105 decisions: the next fix wake writes it into the give label in src/actions.rs"
+    "ended": "won (session 2072): deeds 55.0% vs plain 52.0% (+3.0), failed 8.8% vs 9.0%, idle 12.5% vs 12.9%, with others 36.7% vs 35.3%, 1% shorter (15,835 vs 15,971 chars), 3,105 decisions: written into the give label in src/actions.rs (session 2076)"
   },
   {
     "id": "less_wanted",
     "born": 2064,
     "show": ["less_wanted"],
-    "note": "A show (session 2064): the Brotherhood's voice marks wood less, and Adanneon, his harbour at the Pearl Shoals 55 wood short, sent his oarsmen for wood at Tidewood some 30 times in sessions 2052-2064, each time told they would quit within the hour; his night still planned 'gather timber'. The day never says which goods one's own unfinished work wants that the voice marks less. NOW adds one line for one whose own sites want such a good: what, for which site, and the ways left (buy, order, a council motion). root_lack ended lost. Do fewer commands fail on a less, and do such sites get their goods?"
+    "note": "A show (session 2064): the Brotherhood's voice marks wood less, and Adanneon, his harbour at the Pearl Shoals 55 wood short, sent his oarsmen for wood at Tidewood some 30 times in sessions 2052-2064, each time told they would quit within the hour; his night still planned 'gather timber'. The day never says which goods one's own unfinished work wants that the voice marks less. NOW adds one line for one whose own sites want such a good: what, for which site, and the ways left (buy, order, a council motion). root_lack ended lost. Do fewer commands fail on a less, and do such sites get their goods?",
+    "ended": "even (session 2076): failed 7.9% vs plain 8.6%, idle 12.1% vs 12.9%, deeds 52.6% vs 54.0%, with others 37.6% vs 37.3%, 1% shorter (15,555 vs 15,719 chars), 3,096 decisions"
+  },
+  {
+    "id": "plan_pack_gone",
+    "born": 2076,
+    "show": ["plan_pack_gone"],
+    "note": "A show (session 2076): some 15 gifts, offers and deposits failed on goods the giver did not carry, as the plan had named them: Vittoria gave and offered 38 stone to settle her debt to Aki, Velora and Seraphine gave 6 and 4 fish, Beard stored 50 stone, Jaquki and Roadman gave stone they had already given. plan_store_gone (the plan's goods the store holds none of) won; the pack was never tried. NOW adds one line for one whose plan hands goods on (give, pay, deliver, store, offer, settle): the goods it names that the pack holds none of. Do fewer gifts and deposits fail, with no fall in deeds?"
   },
   {
     "id": "minion_wits",
