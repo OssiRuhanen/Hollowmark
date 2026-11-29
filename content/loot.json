@@ -81,7 +81,11 @@
     { "id": "trapped_delvers", "chance": 0.05, "men": [2, 5], "pay": [20, 45], "gives": "delvers_plan", "days": 3, "foes": ["troll", [1, 2]],
       "called": "the far guild's delvers", "kinds": ["quarry", "mine", "crag"],
       "news": "Dust over {place} at dawn: delvers of a far masons' guild, cutting a new face in the night, broke into a cave troll's den, and the roof came down behind them; {n} of them lie crushed and spent at the face, where the {foes} trolls of the den still crouch over them: no one lifts a delver there while one of them stands. The delvers will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the guild's wage-purse and {gives}: each kept his gang's plan of a stone-gallery the guild cut and sealed near a home of this valley, its dressed stone and ore stacked inside, and every builder short of stone will want what lies there.",
-      "gone": "The last of the far guild's delvers at {place} die under the fallen roof, unborne, and the trolls drag them into the dark." }
+      "gone": "The last of the far guild's delvers at {place} die under the fallen roof, unborne, and the trolls drag them into the dark." },
+    { "id": "star_readers", "chance": 0.05, "men": [2, 5], "pay": [20, 40], "gives": "star_iron", "days": 3, "foes": ["drake", [1, 2]],
+      "called": "the far king's star-readers", "kinds": ["crater"],
+      "news": "A green glare in the night sky and a roar after it: the star-readers of a far king, sent to dig the heart of the star that fell at {place}, were set on in their camp by the ember drakes that nest in its glassy pit, and {n} of them lie burnt among their picks, the {foes} drakes still coiled over them: no one lifts a reader there while one of them stands. The readers will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the king's purse and {gives}: each kept the black lump he cut from the star's heart, the root every damask steel is poured from.",
+      "gone": "The last of the far king's star-readers at {place} die in the glassy pit, unborne, and the drakes settle back over their picks." }
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
