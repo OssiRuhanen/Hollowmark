@@ -10504,6 +10504,28 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         }
         return Err(e);
     }
+    // Beard and Will, packs full of stone, failed 4 times to take the store's clay for the Pact's great
+    // foundries beside it (session 2064; 19 site takes so in 20 sessions): what a site of one's people
+    // here wants goes into it straight from the store when the pack has no room for it.
+    if coins == 0 && content.cut(content.room(&c.inventory), &goods) != goods
+        && let Some(s) = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.faction.as_ref() == Some(&c.faction) && goods.keys().all(|k| s.needed.contains_key(k)))
+    {
+        let put: Bag = goods.iter().map(|(k, v)| (k.clone(), (*v).min(s.needed[k]))).collect();
+        for (k, v) in &put {
+            bag_take(&mut s.needed, k, *v);
+        }
+        if !s.hands.iter().any(|h| h == cid) {
+            s.hands.push(cid.to_string());
+        }
+        let rest = if s.needed.is_empty() { String::new() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
+        let text = format!("{me}, their pack full, has {} carried from the stockpile straight into the {} #{}{rest}.", content.bag_text(&put), content.building_name(&s.kind), s.id);
+        let f = world.factions.get_mut(&c.faction).unwrap();
+        for (k, v) in &put {
+            bag_take(&mut f.stockpile, k, *v);
+        }
+        log.push(tick, "supply", Some(&here), &[cid], text);
+        return Ok(());
+    }
     let goods = content.fit(&c.inventory, &goods)?;
     let sold = store_sells(world, content, cid, &goods);
     let f = world.factions.get_mut(&c.faction).unwrap();
@@ -20855,6 +20877,23 @@ mod tests {
 
     // Rule: with no trade set, a people's wagons buy at other markets what its folk asked their store
     // for in vain, with coin from its treasury: in a copy of w1 wagons only sold and the markets ran dry.
+    // Bug: Beard, pack full of stone, could not take the store's clay for the foundry beside it (session 2064).
+    #[test]
+    fn a_full_pack_takes_store_goods_straight_into_a_site_here() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home.clone();
+        e.inventory = Bag::from([("stone".to_string(), 200)]);
+        w.factions.get_mut(&f).unwrap().stockpile.insert("plank".into(), 10);
+        w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("plank".into(), 16)]), materials: 16, hands: vec![], purse: 0 });
+        begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("plank".to_string(), 10)]) }, "", &mut log).unwrap();
+        assert_eq!(w.places[&home].sites.iter().find(|s| s.id == 901).unwrap().needed.get("plank"), Some(&6));
+        assert!(!w.factions[&f].stockpile.contains_key("plank"));
+    }
+
     #[test]
     fn wagons_buy_what_folk_asked_the_store_for_in_vain() {
         let (mut w, c) = world();

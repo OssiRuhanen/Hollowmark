@@ -1540,6 +1540,7 @@
   },
   {
     "id": "root_lack",
+    "ended": "lost (session 2064): idle 13.6% vs plain 11.1% (+2.5), failed 9.8% vs 10.7%, deeds 49.5% vs 49.3%, with others 33.3% vs 34.2%, as long (16,288 vs 16,269 chars), 3,155 decisions",
     "born": 2051,
     "show": ["root_lack"],
     "note": "A show (session 2051): the Pact's wrights' lodge stood finished but for 4 damask bow saws, and Nick, Archeon, Jack, Mikey and Ted ordered saws and damask of each other some 40 times, each failure naming the next maker down ('order it from Beard the Blacksmith'), never that every damask takes a star iron none of them held, while the Brotherhood's store kept 134; only Beard, the smith, learnt it at night. NOW adds one line for one with open orders: the raw good at the root of their making that neither they nor their store holds, and a known store that keeps it. order_makers (who can make one's untaken orders) ended lost. Do folk order or trade for the root good across peoples, and fail fewer orders down the chain?"
@@ -1555,5 +1556,11 @@
     "born": 2059,
     "replace": [["give items or coins to someone here (", "give items or coins from your own pack to someone here ("]],
     "note": "Free (session 2059): 'you carry none of it' led the failures (9 of 107), most of them League folk choosing give to the_marevanti_league with 10 stone they did not carry, as if a gift to one's people took the stone out to a site or a lance; the failure says a gift only puts in. stored_not_carried (a system line) ended even. One wording on the give option itself: from your own pack. Do fewer gifts fail, with no fall in deeds?"
+  },
+  {
+    "id": "less_wanted",
+    "born": 2064,
+    "show": ["less_wanted"],
+    "note": "A show (session 2064): the Brotherhood's voice marks wood less, and Adanneon, his harbour at the Pearl Shoals 55 wood short, sent his oarsmen for wood at Tidewood some 30 times in sessions 2052-2064, each time told they would quit within the hour; his night still planned 'gather timber'. The day never says which goods one's own unfinished work wants that the voice marks less. NOW adds one line for one whose own sites want such a good: what, for which site, and the ways left (buy, order, a council motion). root_lack ended lost. Do fewer commands fail on a less, and do such sites get their goods?"
   }
 ]

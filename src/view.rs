@@ -3290,8 +3290,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
-    if trying(world, content, c, false, "root_lack") {
-        s.push_str(&root_lack(world, content, c));
+    if trying(world, content, c, false, "less_wanted") {
+        s.push_str(&less_wanted(world, content, c));
     }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
@@ -3428,40 +3428,24 @@ fn plan_store_gone(world: &World, content: &Content, c: &Character) -> String {
 // order_makers (who one knows can make one's untaken board orders) ended lost: deeds 48.0% vs 50.2%,
 // failed 11.0% vs 10.0%, with others 33.9% vs 32.7%, 2% shorter, 3,111 decisions (session 2051); code taken out.
 
-/// Day show on trial: for one's own open orders, the raw good at the root of the making that neither
-/// one nor one's people's store holds, and a known store that keeps it. The Pact ordered damask bow
-/// saws and damask of each other some 40 times, each failure naming the next maker, never the star
-/// iron none of them held while the Brotherhood's store kept 134 (session 2051).
-fn root_lack(world: &World, content: &Content, c: &Character) -> String {
+// root_lack (the raw good at the root of one's open orders, and a known store that keeps it) ended
+// lost: idle 13.6% vs 11.1%, failed 9.8% vs 10.7%, deeds 49.5% vs 49.3%, with others 33.3% vs 34.2%,
+// as long, 3,155 decisions (session 2064); code taken out.
+
+/// Day show on trial: goods one's own unfinished work wants that one's people's voice marks less, so
+/// minions sent for them quit. Adanneon sent his oarsmen for wood for his harbour (55 wood short) some
+/// 30 times in sessions 2052-2064, each time told the voice wants less wood gathered.
+fn less_wanted(world: &World, content: &Content, c: &Character) -> String {
     let Some(f) = world.factions.get(&c.faction) else { return String::new() };
-    let mut have = actions::own_goods(world, c);
-    for (k, v) in &f.stockpile {
-        crate::state::bag_add(&mut have, k, *v);
-    }
-    let held = |k: &str| have.get(k).copied().unwrap_or(0);
-    let made = |k: &str| content.recipes.values().filter(|r| r.outputs.contains_key(k) && r.creature.is_none()).min_by_key(|r| r.min_skill);
-    let mut lines: Vec<String> = Vec::new();
-    for o in world.orders.iter().filter(|o| o.by == c.id && !o.ready && held(&o.item) < o.count) {
-        let mut stack = vec![(o.item.as_str(), 0)];
-        while let Some((item, depth)) = stack.pop() {
-            let Some(r) = made(item) else { continue };
-            for (k, n) in r.inputs.iter().filter(|(k, n)| *k != COINS && held(k) < **n) {
-                if made(k).is_some() {
-                    if depth < 2 { stack.push((k.as_str(), depth + 1)) }
-                    continue;
-                }
-                if held(k) > 0 { continue }
-                let keeps = world.factions.iter().filter(|(fid, g)| **fid != c.faction && !world.is_hostile(fid, &c.faction) && world.knows_way(&c.id, &g.home))
-                    .filter_map(|(_, g)| Some((*g.stockpile.get(k).filter(|m| **m >= *n)?, g))).max_by_key(|x| x.0)
-                    .map_or(String::new(), |(m, g)| format!("; {} keeps {m} at {}", g.name, world.place_name(&g.home)));
-                let line = format!("{} waits on {} (none with you or in your store{keeps})", content.item_name(&o.item), content.item_name(k));
-                if !lines.contains(&line) { lines.push(line) }
-            }
+    let mut want: Vec<String> = Vec::new();
+    for s in world.places.values().flat_map(|p| &p.sites).filter(|s| s.started_by == c.id || s.owner.as_deref() == Some(c.id.as_str())) {
+        for (k, n) in s.needed.iter().filter(|(k, _)| f.produce.get(*k).is_some_and(|w| *w < 0)) {
+            want.push(format!("{n} {} for your {} #{}", content.item_name(k), content.building_name(&s.kind), s.id));
         }
     }
-    if lines.is_empty() { return String::new() }
-    lines.truncate(2);
-    format!("At the root of your orders: {}.\n", lines.join("; "))
+    if want.is_empty() { return String::new() }
+    want.truncate(2);
+    format!("Your people's voice wants less gathered of what your work needs, so minions sent for it quit: {}; buy or order it, or move in council to lift the less.\n", want.join("; "))
 }
 
 // board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs
