@@ -17461,8 +17461,12 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // lack (what others carry is seen, as a need's sources say; what they lack is their own).
     let mine = goal_short(world, content, c);
     // Seraphine Voss offered to Corvin Thorne four times while he would hear none from her (session 1245): who turned one down stays off it till they will.
+    // Kin bid for each other's goods that both their goals lack, the holder putting them into the same
+    // works first: 60 offers failed "carries only 0" so in sessions 2048-2068, most of them the Pact's
+    // wax candles for its envoys' court. A kinsman's goods his own goals want are not named.
     let deals: Vec<String> = others.iter().filter(|o| !o.asleep && turned_down(world, c, &o.id).is_none()).filter_map(|o| {
-        let has: Vec<String> = mine.keys().filter_map(|k| o.inventory.get(k).filter(|n| **n > 0).map(|n| format!("{n} {}", content.item_name(k)))).collect();
+        let theirs = if o.faction == c.faction { goal_short(world, content, o) } else { Bag::new() };
+        let has: Vec<String> = mine.keys().filter(|k| !theirs.contains_key(*k)).filter_map(|k| o.inventory.get(k).filter(|n| **n > 0).map(|n| format!("{n} {}", content.item_name(k)))).collect();
         (!has.is_empty()).then(|| format!("{} ({})", o.id, has.join(", ")))
     }).collect();
     if !deals.is_empty() {
