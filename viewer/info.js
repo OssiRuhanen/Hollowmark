@@ -4,16 +4,32 @@
 
 const info = { stack: [] };
 
-// A grandmaster's work ("greataxe@3"): its maker's name and tier, and it glows by its tier (src/content.rs Work).
+// A work ("greataxe@3", src/content.rs Work): a grandmaster's of the old kind, named by its maker and
+// glowing by its tier, or a rolled piece (magic, rare, unique) named for its powers, coloured by its rarity.
 const TIERS = ["", "masterwork", "exceptional", "legendary"];
+const RARITY = ["", "magic", "rare", "unique"];
 const work = (k) => (k.includes("@") ? state?.works?.[k] : null);
-const iname = (k) => work(k) ? `${work(k).maker}'s ${TIERS[work(k).tier]} ${iname(work(k).item)}` : wiki?.items?.[k]?.name || (k.startsWith("broken_") ? "broken " + iname(k.slice(7)) : k.replace(/_/g, " "));
+const iname = (k) => work(k)?.name || (work(k) ? `${work(k).maker}'s ${TIERS[work(k).tier]} ${iname(work(k).item)}` : wiki?.items?.[k]?.name || (k.startsWith("broken_") ? "broken " + iname(k.slice(7)) : k.replace(/_/g, " ")));
+const shine = (w) => (w.rarity ? " rar" + w.rarity : " glow" + w.tier);
+// What each rolled power does, in the engine's words (content/affixes.json stat, src/combat.rs).
+const STATS = {
+  power_pct: (v) => `+${v}% strength`, power: (v) => `+${v} strength`, dmg: (v) => `+${v} harm`, hit: (v) => `+${v} to hit`,
+  fire: (v) => `+1–${v} fire harm`, cold: (v) => `+1–${v} cold harm`, lightning: (v) => `+1–${v} lightning harm`, holy: (v) => `+1–${v} holy harm to the dead`,
+  poison: (v) => `poisons 1–${v} a round for 3 rounds`, bleed: (v) => `wounds bleed 1–${v} a round for 3 rounds`, pierce: (v) => `goes through ${v} of armour`,
+  drains_pct: (v) => `drinks ${v}% of the harm as life`, crit: (v) => `telling blows ${v} sooner`, crit_pct: (v) => `+${v}% harm on a telling blow`, double: (v) => `${v}% a second blow`,
+  slay_beast: (v) => `+${v}% harm to beasts`, slay_undead: (v) => `+${v}% harm to the dead`, slay_man: (v) => `+${v}% harm to people`, reach: () => "strikes in the opening round",
+  resist_fire: (v) => `resists fire ${v}%`, resist_cold: (v) => `resists cold ${v}%`, resist_lightning: (v) => `resists lightning ${v}%`, resist_poison: (v) => `resists poison ${v}%`, resist_all: (v) => `resists all ${v}%`,
+  hp: (v) => `+${v} health in a fight`, regen: (v) => `heals ${v} a round`, thorns: (v) => `thorns 1–${v} to who strikes close`, deflect: (v) => `−${v} harm from each blow`, evade: (v) => `dodges ${v}% of blows`,
+  bulk: (v) => `${v} lighter to wear`, heal_h: (v) => `heals ${v} an hour`, stealth: (v) => `+${v} stealth`, deft: (v) => `+${v} stealing`, charm: (v) => `+${v} charm`, haggle: (v) => `+${v} haggling`,
+  carry: (v) => `+${v} carrying`, work_pct: (v) => `works ${v}% faster`, wear_pct: (v) => (v >= 100 ? "never wears" : `wears ${v}% slower`),
+};
+const statLine = (w, k, v) => (k.startsWith("gift_") ? `✦ ${esc(wiki?.uniques?.[w.unique]?.about || k.slice(5).replace(/_/g, " "))}` : STATS[k] ? STATS[k](v) : `${esc(k.replace(/_/g, " "))} ${v}`);
 const bname = (k) => wiki?.buildings?.[k]?.name || k.replace(/_/g, " ");
 const cname = (k) => wiki?.creatures?.[k]?.name || k.replace(/_/g, " ");
 const NAMES = { item: iname, building: bname, creature: cname, person: (k) => state.characters[k]?.name || k, people: (k) => state.factions[k]?.name || k, place: (k) => state.places[k]?.name || k };
 // A relic wears its 🏆 wherever it is named: the four of Nagash looked like any armour and blade.
 const relicMark = (k) => wiki?.items?.[k]?.renown ? ` <span title="relic: ${wiki.items[k].renown} renown">🏆</span>` : "";
-const ref = (kind, id, label) => `<a class="ref${kind === "item" && work(id) ? " glow" + work(id).tier : ""}" data-info="${kind}:${esc(id)}">${label ?? esc(NAMES[kind](id))}${kind === "item" ? relicMark(id) : ""}</a>`;
+const ref = (kind, id, label) => `<a class="ref${kind === "item" && work(id) ? shine(work(id)) : ""}" data-info="${kind}:${esc(id)}">${label ?? esc(NAMES[kind](id))}${kind === "item" ? relicMark(id) : ""}</a>`;
 const pref = (k, label) => ref("person", k, label);
 const fref = (k, label) => ref("people", k, label);
 const plref = (k, label) => ref("place", k, label);
@@ -98,6 +114,13 @@ const more = (list, n) => list.slice(0, n).join("") + (list.length > n ? `<li cl
 
 function itemInfo(k) {
   const w = work(k);
+  if (w?.rarity) {
+    const day = Math.floor(w.tick / 24) + 1;
+    return `<h4 class="${shine(w).trim()}">${esc(iname(k))}</h4><div class="muted">${RARITY[w.rarity]}${w.grand ? ", a treasure" : ""} · ${w.maker ? `made by ${esc(w.maker)}` : "found as spoils"} on Day ${day}</div>
+      <ul class="plain affixes">${Object.entries(w.mods || {}).map(([s, v]) => `<li>${statLine(w, s, v)}</li>`).join("")}</ul>
+      <div>Of its kind: ${iref(w.item)}</div>
+      <h5>Held by</h5><ul class="plain">${holders(k).map(([n, who]) => `<li>${n} · ${who}</li>`).join("") || "<li class='muted'>no one known</li>"}</ul>`;
+  }
   if (w) {
     const day = Math.floor(w.tick / 24) + 1;
     return `<h4 class="glow${w.tier}">${esc(iname(k))}</h4><div class="muted">a master's work, made on Day ${day}</div>

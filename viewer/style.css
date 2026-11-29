@@ -374,6 +374,11 @@ table.diplo tr th:first-child { text-align: left; }
 .glow3 { color: #ffb347; text-shadow: 0 0 8px rgba(255, 170, 60, 0.85), 0 0 2px rgba(255, 220, 150, 0.9); animation: glow3 2.4s ease-in-out infinite; }
 @keyframes glow3 { 50% { text-shadow: 0 0 14px rgba(255, 150, 40, 1), 0 0 3px rgba(255, 230, 170, 1); } }
 @media (prefers-reduced-motion: reduce) { .glow3 { animation: none; } }
+/* Rolled gear by its rarity, as in Diablo: magic blue, rare yellow, unique gold. */
+.rar1 { color: #8f9dff; }
+.rar2 { color: #f2e05a; }
+.rar3 { color: #c9a25e; font-weight: 600; text-shadow: 0 0 6px rgba(201, 162, 94, 0.6); }
+.affixes li { color: #8f9dff; }
 
 /* A fight played back blow by blow (fight.js), over whatever is open. */
 .fight-link { color: var(--gold); cursor: pointer; white-space: nowrap; font-size: .92em; }

@@ -1,7 +1,7 @@
 // The wiki: how the valley works. The tables are read from the game's own
 // content files, so what Logos adds shows here at once; the rules are in rules.md.
 
-const WIKI_FILES = ["items", "recipes", "buildings", "explore", "creeds", "sigils", "world", "caravan", "professions", "creatures", "looks", "spells", "natures"];
+const WIKI_FILES = ["items", "recipes", "buildings", "explore", "creeds", "sigils", "world", "caravan", "professions", "creatures", "looks", "spells", "natures", "uniques"];
 let wiki = null;
 
 async function loadWiki() {
