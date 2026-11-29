@@ -1579,7 +1579,8 @@
     "id": "plan_pack_gone",
     "born": 2076,
     "show": ["plan_pack_gone"],
-    "note": "A show (session 2076): some 15 gifts, offers and deposits failed on goods the giver did not carry, as the plan had named them: Vittoria gave and offered 38 stone to settle her debt to Aki, Velora and Seraphine gave 6 and 4 fish, Beard stored 50 stone, Jaquki and Roadman gave stone they had already given. plan_store_gone (the plan's goods the store holds none of) won; the pack was never tried. NOW adds one line for one whose plan hands goods on (give, pay, deliver, store, offer, settle): the goods it names that the pack holds none of. Do fewer gifts and deposits fail, with no fall in deeds?"
+    "note": "A show (session 2076): some 15 gifts, offers and deposits failed on goods the giver did not carry, as the plan had named them: Vittoria gave and offered 38 stone to settle her debt to Aki, Velora and Seraphine gave 6 and 4 fish, Beard stored 50 stone, Jaquki and Roadman gave stone they had already given. plan_store_gone (the plan's goods the store holds none of) won; the pack was never tried. NOW adds one line for one whose plan hands goods on (give, pay, deliver, store, offer, settle): the goods it names that the pack holds none of. Do fewer gifts and deposits fail, with no fall in deeds?",
+    "ended": "even (session 2090): failed 6.8% vs plain 7.5%, idle 11.8% vs 12.4%, deeds 55.6% vs 54.6%, with others 40.2% vs 41.3%, 1% shorter (15,538 vs 15,705 chars), 3,191 decisions"
   },
   {
     "id": "minion_wits",
@@ -1613,5 +1614,11 @@
     "born": 2085,
     "replace": [["; it sells you: ", "; it sells only: "]],
     "note": "Free (session 2085): 4 of 74 failures were buys at the Obsidian Athenaeum's market of tanned leather it did not hold, Library folk binding Ted's codex choosing the market again and again ('If this market cannot supply it, I'll stop chasing the empty stall'), while the option listed what it does sell. minions_where_able (a wording) ended lost. One word on the market option: only. Do fewer market buys fail, with no fall in deeds?"
+  },
+  {
+    "id": "wagon_guard",
+    "born": 2090,
+    "show": ["wagon_guard"],
+    "note": "A show (session 2090): some 50 wagons were robbed in 20 sessions and none beaten off; the Pact's three rolled with no guard and 600 coins each, robbed again and again on the road at the Obsidian Athenaeum, and the League wrote a law that wagon guards escort its salt while one of its two wagons had none. A guard stands 30 now (world wake 2090), but the day never says what one's own wagons carry, how few guard them, or that a guard takes a sword and leather armor the store may lack (the League holds swords and no leather armor, the Pact leather and no swords). plan_pack_gone ended even. NOW adds one line for a leader, or one whose plan or goals speak of wagons, robbers, thieves or guards: the wagons with under 2 guards, what a guard costs and stands against. Do peoples guard their wagons, trade for the arms to, and do fewer wagons fall?"
   }
 ]

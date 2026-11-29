@@ -14,8 +14,11 @@ pub const CART_LOAD: u32 = 100;
 pub const WAGONS_MAX: usize = 3;
 /// A share of each good a market's townsfolk use up each dawn: what keeps its prices alive.
 const MARKET_EATS: f32 = 0.05;
-/// Strength each guard upgrade gives a wagon, and its drivers' own.
-pub const GUARD: i32 = 12;
+/// Strength each guard upgrade gives a wagon, and its drivers' own. At 12 a guard (world wake 2090)
+/// some 50 wagons were robbed in 20 sessions and none beaten off: a lone robber stood at 50-55,
+/// the most guarded wagon at 42, and the League's law "Wagon guards shall escort League salt
+/// exports" was worth nothing. At 30 two guards turn a lone robber; a band of three still wins.
+pub const GUARD: i32 = 30;
 pub const DRIVERS: i32 = 6;
 /// With no trade set, a people's wagons sell what its store holds past this.
 pub const SURPLUS: u32 = 300;
