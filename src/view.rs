@@ -4724,6 +4724,14 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let cheap = p["cheap"].as_str().map_or(String::new(), |c| format!("; a rank sooner: {c}"));
             let _ = writeln!(s, "Your people stand deepest on the {} path (rank {}{next}): its {} at level {} rises a level for {}{cheap}.", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"], p["next_cost"].as_str().unwrap_or(""));
         }
+        // The path an aim names, when it is neither made for nor deepest: the Pact's aim of trade +5 stood
+        // 0/5 while 7 of its folk planned the merchants' guild night after night (320 stone, 61 in store),
+        // its night never naming a caravanserai (60 stone), raised nowhere 150 sessions (uptake wake 2071).
+        for p in v["paths"].as_array().into_iter().flatten().filter(|p| p["suited"] != true && deep.is_none_or(|d| d["path"] != p["path"])
+            && f.aims.iter().any(|a| a.deed.strip_prefix("path:") == p["path"].as_str())) {
+            let cheap = p["cheap"].as_str().map_or(String::new(), |c| format!("; a rank sooner: {c}"));
+            let _ = writeln!(s, "Your aim's {} path (rank {}): its {} at level {} rises a level for {}{cheap}.", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"], p["next_cost"].as_str().unwrap_or(""));
+        }
         // The great works their own paths have opened, the suited, the deepest (uptake wake 1719) and the
         // one whose hall they raised highest: the Pact's smiths' guildhall stood at 7 and its Great
         // Foundry was never named, as forge was neither its folk's path nor its deepest (uptake wake 1811).
