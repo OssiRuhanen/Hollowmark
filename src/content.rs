@@ -2159,6 +2159,9 @@ pub struct FleetDef {
     /// treasures, each one of its kind).
     #[serde(default)]
     pub held: bool,
+    /// A good it pays in instead of coin, its prices so many of it (the herring busses' fish).
+    #[serde(default)]
+    pub pays: String,
     /// Told to the valley at dawn: {place}, {comes}, {until}, {wants}.
     pub news: String,
     /// What its hold gives a pirate who beats its crew, so many of each between the two, and how

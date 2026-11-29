@@ -46,8 +46,11 @@ pub struct Fleet {
     pub until: u64,
     /// What it still buys, and how many.
     pub wants: Bag,
-    /// Coins it pays for one of each.
+    /// Coins it pays for one of each, or so many of `pays`.
     pub prices: Bag,
+    /// The good it pays in instead of coin (FleetDef::pays).
+    #[serde(default)]
+    pub pays: String,
     /// When it puts in: sighted two days before, so inland folk can carry goods down to the quay.
     #[serde(default)]
     pub comes: u64,
@@ -86,6 +89,11 @@ impl Fleet {
 
     fn folk(&self) -> &str {
         if self.road { "fair-goers" } else { "sailors" }
+    }
+
+    /// "12 coins" or "12 fish": what it pays.
+    fn paid(&self, content: &Content, n: u32) -> String {
+        if self.pays.is_empty() { format!("{n} coins") } else { format!("{n} {}", content.item_name(&self.pays)) }
     }
 }
 
@@ -408,21 +416,24 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             pool.swap(0, i);
         }
         let (mut wants, mut prices) = (Bag::new(), Bag::new());
+        let unit = content.items.get(&d.pays).map_or(1, |i| i.value.max(1));
         for k in pool.into_iter().take(d.pick) {
             wants.insert(k.clone(), between(&mut rng, d.most));
-            prices.insert(k.clone(), content.items[k].value.max(1) * between(&mut rng, d.times));
+            prices.insert(k.clone(), (content.items[k].value.max(1) * between(&mut rng, d.times)).div_ceil(unit));
         }
         let comes = tick + SIGHTED;
         let until = comes + (d.stays_days + best as u64) * 24;
         let crew = between(&mut rng, d.crew);
         let ashore = crew * d.shore_pay;
-        let mut text = d.news.replace("{place}", &world.place_name(&place)).replace("{comes}", &clock(comes)).replace("{until}", &clock(until)).replace("{wants}", &wants_text(content, &wants, &prices));
+        let pays = if content.items.contains_key(&d.pays) { d.pays.clone() } else { String::new() };
+        let shown = Fleet { wants: wants.clone(), prices: prices.clone(), pays: pays.clone(), ..Default::default() };
+        let mut text = d.news.replace("{place}", &world.place_name(&place)).replace("{comes}", &clock(comes)).replace("{until}", &clock(until)).replace("{wants}", &wants_text(content, &shown));
         if ashore > 0 {
             let _ = write!(text, " {crew} of its {} will come with {ashore} coins to spend on shows, dice and drink.", if d.road { "fair-goers" } else { "sailors" });
         }
         log.push(tick, "world_event", Some(&place), &[], text);
         let hold = d.hold.iter().map(|(k, r)| (k.clone(), between(&mut rng, *r))).filter(|(_, n)| *n > 0).collect();
-        world.fleets.push(Fleet { place, until, wants, prices, comes, crew, ashore, name: d.name.clone(), hold, guard: d.guard, boarded: false, road: d.road });
+        world.fleets.push(Fleet { place, until, wants, prices, pays, comes, crew, ashore, name: d.name.clone(), hold, guard: d.guard, boarded: false, road: d.road });
     }
 }
 
@@ -534,8 +545,9 @@ fn gate_people(world: &World, content: &Content, place: &str) -> Option<String> 
     world.places.get(place)?.buildings.iter().find(|b| content.buildings.get(&b.kind).is_some_and(|d| d.berths > 0)).and_then(|b| b.faction.clone())
 }
 
-fn wants_text(content: &Content, wants: &Bag, prices: &Bag) -> String {
-    wants.iter().map(|(k, n)| format!("{}c a {} (up to {n})", prices[k], content.item_name(k))).collect::<Vec<_>>().join(", ")
+fn wants_text(content: &Content, f: &Fleet) -> String {
+    let unit = if f.pays.is_empty() { "c".to_string() } else { format!(" {}", content.item_name(&f.pays)) };
+    f.wants.iter().map(|(k, n)| format!("{}{unit} a {} (up to {n})", f.prices[k], content.item_name(k))).collect::<Vec<_>>().join(", ")
 }
 
 /// A map held at dawn, in a pack or a people's store, is read: its cache is laid down with its
@@ -680,13 +692,17 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
                 continue;
             }
             let due = match &gate { Some(g) if *g != c.faction => paid / 10, _ => 0 };
-            c.coins += paid - due;
-            let mut text = format!("{} sells the {} at {} {} for {paid} coins.", c.name, f.called(), world.places[&place].name, content.bag_text(&sold));
+            // The herring fleet pays in the catch it cannot cure (the League's lighthouse ate every
+            // fish and the busses, paying coin, bought nothing in 30 sessions).
+            if f.pays.is_empty() { c.coins += paid - due } else { bag_add(&mut c.inventory, &f.pays, paid - due) }
+            let mut text = format!("{} sells the {} at {} {} for {}.", c.name, f.called(), world.places[&place].name, content.bag_text(&sold), f.paid(content, paid));
+            let worth = if f.pays.is_empty() { paid } else { paid * content.items.get(&f.pays).map_or(1, |i| i.value) };
             if let Some(g) = gate.as_ref().filter(|_| due > 0) {
-                world.factions.get_mut(g).unwrap().treasury += due;
+                let p = world.factions.get_mut(g).unwrap();
+                if f.pays.is_empty() { p.treasury += due } else { bag_add(&mut p.stockpile, &f.pays, due) }
                 text = format!("{text} {due} of it are the scour-gate's dues to {}.", world.factions[g].name);
             }
-            log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": paid}));
+            log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": worth}));
         }
         // Its sailors ashore drink a fifth of their number in cups an hour, at three times a cup's
         // worth, from the packs of those at the harbour, while their shore pay lasts.
@@ -912,8 +928,8 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
         let mut have = Vec::new();
         if !pack.is_empty() { have.push(format!("you carry {}", content.bag_text(&pack))); }
         if let Some(p) = store.filter(|_| !kept.is_empty()) { have.push(format!("your people's store at {} holds {}", world.place_name(&p.home), content.bag_text(&kept))); }
-        let have = if have.is_empty() { String::new() } else { format!(" Of these, {}: {worth} coins there.", have.join(" and ")) };
-        let _ = writeln!(s, "A {}: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.{have}{tars}", f.called(), wants_text(content, &f.wants, &f.prices));
+        let have = if have.is_empty() { String::new() } else { format!(" Of these, {}: {} there.", have.join(" and "), f.paid(content, worth)) };
+        let _ = writeln!(s, "A {}: {when}, paying {}: it buys from the pack of whoever stands there with them, so carry them there in time.{have}{tars}", f.called(), wants_text(content, f));
     }
     for t in &world.tourneys {
         let far = world.route(&c.place, &t.place, &c.id).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h from you)") });
@@ -991,7 +1007,7 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
     }
     for f in world.fleets.iter().filter(|f| f.place == c.place && f.comes <= world.tick) {
         let tars = if f.ashore > 0 { format!(" {} of its {} are here with {} coins left to spend on shows, dice and drink (ale, mead, kilju from your pack).", f.crew, f.folk(), f.ashore) } else { String::new() };
-        let _ = writeln!(s, "A {} lies here until {}, paying {}: it buys them from your pack within the hour.{tars}", f.called(), clock(f.until), wants_text(content, &f.wants, &f.prices));
+        let _ = writeln!(s, "A {} lies here until {}, paying {}: it buys them from your pack within the hour.{tars}", f.called(), clock(f.until), wants_text(content, f));
     }
     for t in world.tourneys.iter().filter(|t| t.place == c.place) {
         let held = t.champion.as_ref().map_or(String::new(), |ch| format!(" ({} holds the field)", world.char_name(ch)));
