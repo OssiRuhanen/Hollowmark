@@ -598,7 +598,7 @@ pub fn flee_chance(c: &Character, content: &Content) -> f64 {
     let load = content.weight(&c.inventory) as f64 / (0.8 * crate::content::PACK as f64);
     let smoke = smoke(c, content).map_or(0.0, |(_, s)| s as f64);
     let heavy = 0.1 * actions::burden(c, content).0 as f64;
-    ((0.65 - 0.35 * load.min(1.0) - heavy + 0.2 * (actions::sly(c) - 1.0)).min(0.9).max(0.05) + smoke).min(0.97)
+    ((0.65 - 0.35 * load.min(1.0) - heavy + 0.2 * (actions::sly(c, content) - 1.0)).min(0.9).max(0.05) + smoke).min(0.97)
 }
 
 /// The thickest smoke carried.

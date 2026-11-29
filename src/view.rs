@@ -4234,8 +4234,9 @@ fn named_for_sale(world: &World, content: &Content, c: &Character) -> String {
             let mut t = c.clone();
             bag_add(&mut t.inventory, k, 1);
             let then = actions::gear(&t, content);
-            let old = actions::gear(c, content).into_iter().find(|g| !then.contains(g)).map_or(0, |g| g.1);
-            (d.power as f32 / old.max(1) as f32, format!("strength {}, yours {old}", d.power))
+            let old = actions::gear(c, content).into_iter().find(|g| !then.contains(g)).map_or(0, |g| actions::gear_score(&content.items[g.0]));
+            let new = actions::gear_score(d);
+            (new as f32 / old.max(1) as f32, format!("strength {}, yours {}", (new + 5) / 10, (old + 5) / 10))
         } else {
             let s = d.skills.iter().filter(|s| c.profession_skills.contains(*s) && actions::skill_level(c, s) >= d.handles).max_by(|a, b| actions::tool_mult(c, content, a).total_cmp(&actions::tool_mult(c, content, b)))?;
             let now = actions::tool_mult(c, content, s);

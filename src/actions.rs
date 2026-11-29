@@ -2451,7 +2451,7 @@ pub fn weapons<'a>(c: &Character, content: &'a Content) -> [Option<&'a str>; 2] 
     [false, true].map(|far| {
         c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
             .filter(|(_, i)| i.kind == "weapon" && i.power > 0 && i.ranged == far && serves(i, c))
-            .max_by_key(|(_, i)| (skill_level(c, &i.arm), i.power, i.value)).map(|(id, _)| id.as_str())
+            .max_by_key(|(_, i)| (skill_level(c, &i.arm), gear_score(i), i.value)).map(|(id, _)| id.as_str())
     })
 }
 
@@ -2520,6 +2520,32 @@ fn unwielded(c: &Character, content: &Content, k: &str) -> String {
     }
 }
 
+/// What a piece of gear is worth in a fight, in tenths of a point of strength: its strength and
+/// its rolled powers by what each adds to a blow or takes off one (fire 1-20 adds some 10 harm a
+/// blow at most, a point of strength 2-4). Picks what one fights with and what is "better than
+/// yours", so a Fiery sword of Swiftness beats a plain one as strong (docs/items.md, gear score).
+pub fn gear_score(d: &crate::content::ItemDef) -> i32 {
+    let w = |k: &str, v: i32| match k {
+        "hit" | "dmg" | "deflect" => 10 * v,
+        "crit" | "regen" | "bleed" | "poison" => 8 * v,
+        "fire" | "cold" | "lightning" => 2 * v,
+        "holy" | "thorns" | "evade" | "double" => v,
+        "hp" => v / 2,
+        k if k.starts_with("gift_") => 20,
+        _ => v / 5, // resists, slaying, telling-blow harm
+    };
+    10 * d.power + 4 * d.pierce + (d.drains * 100.0) as i32 + d.mods.iter().map(|(k, v)| w(k, *v)).sum::<i32>()
+}
+
+/// A rolled power one bears outside a fight (stealth of the Shadow, healing of the Hearth, a
+/// unique's gift): the sum over the gear one fights with, and the best of anything else carried.
+pub fn worn_mod(c: &Character, content: &Content, stat: &str) -> i32 {
+    let worn = gear(c, content);
+    let of = |k: &str| content.items.get(k).and_then(|d| d.mods.get(stat)).copied().unwrap_or(0);
+    worn.iter().map(|g| of(g.0)).sum::<i32>()
+        + c.inventory.iter().filter(|(k, n)| **n > 0 && k.contains('@') && !worn.iter().any(|g| g.0 == k.as_str())).map(|(k, _)| of(k)).max().unwrap_or(0)
+}
+
 /// What one fights with: one's own weapon first, the other one, then the best armor, shield,
 /// ammo (for a weapon fought with) and ward carried.
 pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
@@ -2534,7 +2560,7 @@ pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
                 .filter(|(_, n)| **n > 0)
                 .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
                 .filter(|(_, i)| i.kind == *kind && i.power > 0 && fits(i) && serves(i, c))
-                .max_by_key(|(_, i)| (i.power, i.value))
+                .max_by_key(|(_, i)| (gear_score(i), i.value))
                 .map(|(id, i)| (id.as_str(), i.power))
         })
         .collect();
@@ -2578,7 +2604,7 @@ pub fn upgrades<'a>(c: &Character, content: &Content, wares: impl Iterator<Item 
     let mut best: BTreeMap<&str, (f32, &String)> = BTreeMap::new();
     for k in wares.filter(|k| betters(c, content, k)) {
         let d = &content.items[k.as_str()];
-        let score = d.power as f32 + d.work;
+        let score = gear_score(d) as f32 / 10.0 + d.work;
         if best.get(d.kind.as_str()).is_none_or(|b| score > b.0) {
             best.insert(d.kind.as_str(), (score, k));
         }
@@ -2792,18 +2818,22 @@ fn crew_up(world: &mut World, content: &Content, cid: &str, skill: &str, log: &m
         wear(world, content, cid, Some(b), log);
     }
     let mine = skill_level(&world.characters[cid], skill);
+    // The Hand of the Hearth (a unique's gift, teach): a crew at its bearer's work learns as beside a master.
+    let teaches = |o: &Character| worn_mod(o, content, "gift_teach") > 0;
     let others: Vec<String> = present(world, cid).into_iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
+    let taught = others.iter().any(|o| teaches(&world.characters[o]) && world.characters[o].activity.as_ref().is_some_and(|a| a.practice.as_deref() == Some(skill)));
+    let teacher = teaches(&world.characters[cid]);
     for o in others {
         let o = world.characters.get_mut(&o).unwrap();
         let theirs = skill_level(o, skill);
         if let Some(a) = o.activity.as_mut().filter(|a| a.practice.as_deref() == Some(skill)) {
             a.crew = true;
             a.crew_size = a.crew_size.max(crew);
-            a.mentor |= leads(mine, theirs);
+            a.mentor |= leads(mine, theirs) || teacher;
         }
     }
     if let Some(a) = world.characters.get_mut(cid).unwrap().activity.as_mut() {
-        (a.practice, a.crew, a.crew_size, a.mentor) = (Some(skill.to_string()), crew > 0, crew, mentor);
+        (a.practice, a.crew, a.crew_size, a.mentor) = (Some(skill.to_string()), crew > 0, crew, mentor || taught);
     }
 }
 
@@ -10239,7 +10269,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 if bet == 0 {
                     break;
                 }
-                if p > 0.5 && spotted.is_none() && rng.gen_bool((0.15 / sly(&c)).min(0.9)) {
+                if p > 0.5 && spotted.is_none() && rng.gen_bool((0.15 / sly(&c, content)).min(0.9)) {
                     spotted = Some("a sailor".to_string());
                 }
                 let win = rng.gen_bool(p as f64);
@@ -10263,7 +10293,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 if bet == 0 {
                     continue;
                 }
-                if p > 0.5 && spotted.is_none() && rng.gen_bool(((0.05 + 0.02 * eye as f64) / sly(&c)).min(0.9)) {
+                if p > 0.5 && spotted.is_none() && rng.gen_bool(((0.05 + 0.02 * eye as f64) / sly(&c, content)).min(0.9)) {
                     spotted = Some(world.char_name(o));
                 }
                 let win = rng.gen_bool(p as f64);
@@ -14749,8 +14779,8 @@ fn shows(world: &World, content: &Content, cid: &str) -> usize {
 
 /// Stealth, learnt by stealing and slipping doses, divides the chance of
 /// being caught: 1.5-fold at level 5, 2-fold at 10 (a players' proposal, session 171).
-pub fn sly(c: &Character) -> f64 {
-    1.0 + 0.1 * skill_level(c, "stealth") as f64
+pub fn sly(c: &Character, content: &Content) -> f64 {
+    1.0 + 0.1 * (skill_level(c, "stealth") as i32 + worn_mod(c, content, "stealth")).max(0) as f64
 }
 
 /// How much a cloak and one's stealth divide the chance of being caught; the
@@ -14759,7 +14789,7 @@ fn hood(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> f64 {
     let tick = world.tick;
     let c = world.characters.get_mut(cid).unwrap();
     // The dark of night hides a thief half again as well.
-    let s = sly(c) * if crate::sim::is_night(tick) { 1.5 } else { 1.0 };
+    let s = sly(c, content) * if crate::sim::is_night(tick) { 1.5 } else { 1.0 };
     let s = s / clank(c, content);
     practice(tick, c, "stealth", 2.0);
     wear(world, content, cid, Some("deft"), log);
@@ -14781,7 +14811,7 @@ fn sentry(world: &World, content: &Content, fid: &str, here: &str, reeve: bool, 
 
 /// How well one moves unseen: stealth, less in clanking armor, more under a cloak.
 fn quiet(c: &Character, content: &Content) -> f64 {
-    sly(c) / clank(c, content) * cloak(c, content).map_or(1.0, |(_, w)| w as f64)
+    sly(c, content) / clank(c, content) * cloak(c, content).map_or(1.0, |(_, w)| w as f64)
 }
 
 /// In how many of 100 a company comes unseen to `fid`'s store at `home` by dark: its folk `awake`
@@ -16660,7 +16690,8 @@ pub fn finish_practice(tick: u64, c: &mut Character) {
 /// tolls" on the roads, and they took nothing anywhere but the Stair (session 1202).
 fn pay_toll(world: &mut World, content: &Content, cid: &str, to: &str) -> String {
     // The wyrm on the wing pays no gate: a toll came off what it was paid in tribute.
-    if crate::wyrm::is(&world.characters[cid]) {
+    // Nor the Wanderer's Wain (a unique's gift, no_toll).
+    if crate::wyrm::is(&world.characters[cid]) || worn_mod(&world.characters[cid], content, "gift_no_toll") > 0 {
         return String::new();
     }
     let mine = world.characters[cid].faction.clone();

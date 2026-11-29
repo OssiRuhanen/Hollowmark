@@ -705,7 +705,9 @@ impl<'a> Sim<'a> {
                 let c = self.world.characters.get_mut(&id).unwrap();
                 let mend = if c.boons.contains_key("mend") { 2.0 } else { 0.0 };
                 let rest = if !sick && c.hunger < 70.0 && c.thirst < 70.0 { if c.asleep { 2.0 } else { 0.5 } } else { 0.0 };
-                c.health = (c.health + mend + rest).min(100.0);
+                // Worn gear of the Hearth heals by the hour, fed or not (content/affixes.json heal_h).
+                let hearth = actions::worn_mod(c, self.content, "heal_h") as f32;
+                c.health = (c.health + mend + rest + hearth).min(100.0);
             }
         }
     }
