@@ -1914,7 +1914,11 @@ fn stall_key(content: &Content, goods: &Bag, k: &str) -> String {
     if goods.contains_key(k) {
         return k.into();
     }
-    goods.keys().find(|g| content.sold_as(g) == k).cloned().unwrap_or_else(|| k.into())
+    // A pack crying only "Raivo Marko's masterwork valley-steel greataxe" sells it to one asking for a
+    // valley-steel greataxe: Ilyra was told twice his pack had only that (session 2056).
+    goods.keys().find(|g| content.sold_as(g) == k)
+        .or_else(|| goods.keys().find(|g| g.split_once('@').is_some_and(|(b, _)| b == k)))
+        .cloned().unwrap_or_else(|| k.into())
 }
 
 /// What `c` may buy here: the stalls, then the packs of those here who cry their wares (true), by owner.
