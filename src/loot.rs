@@ -403,7 +403,12 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         // A fair by road goes to any open place with an inn: the Brotherhood's revels at the Stair's
         // 13 inns drew 1-4 listeners, mostly brothers (chat note 61.1), and every fleet put in at Isola.
         let inns: Vec<&String> = world.places.iter().filter(|(p, x)| !x.hidden && stands(p)).map(|(p, _)| p).collect();
-        let Some(place) = (if d.road { inns.choose(&mut rng).copied() } else if d.cove { coves.choose(&mut rng) } else if !sought.is_empty() { sought.choose(&mut rng).copied() } else { harbours.choose(&mut rng) }).cloned() else { continue };
+        // A buyer of what lies idle comes to the store it lies in, by its heap: the tinkers sought a
+        // forge, drew up at Isola's and the Athenaeum's 3 times in 20 sessions and bought once, while
+        // 336 broken pieces (69 swords, 22 longbows) lay in the Brotherhood's store at Spice Isle (2082).
+        let heap = |f: &&crate::state::Faction| d.wants.iter().map(|k| f.stockpile.get(k).copied().unwrap_or(0)).sum::<u32>();
+        let heaps: Vec<_> = world.factions.values().filter(|f| d.road && d.held && heap(f) > 0 && world.places.get(&f.home).is_some_and(|x| !x.hidden)).collect();
+        let Some(place) = (if let Ok(f) = heaps.choose_weighted(&mut rng, heap) { Some(&f.home) } else if d.road { inns.choose(&mut rng).copied() } else if d.cove { coves.choose(&mut rng) } else if !sought.is_empty() { sought.choose(&mut rng).copied() } else { harbours.choose(&mut rng) }).cloned() else { continue };
         let best = if d.cove || d.road { 0 } else { berths(world, content, &place) };
         let mut pool: Vec<&String> = d.wants.iter().filter(|k| content.items.contains_key(*k)).collect();
         pool.shuffle(&mut rng);
