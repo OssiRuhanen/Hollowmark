@@ -1528,10 +1528,12 @@
     "id": "no_site_lines",
     "born": 2048,
     "cut": ["Under construction:"],
-    "note": "A cut (session 2048, day median 16,976, past the 15,000 warning): Handyman Pete's HERE lists four sites at Bloodbriar in some 2,300 chars, plank's two sources (a race saw mill, pit_saw) told three times over, while the work options name each site, its work and what it still wants, and goal needs tell where to get it. no_sites (1369) and bare_sites (1414) ended even long ago, before HERE grew the stores' sources. Does the day build and fail as well without the lines, and is it 5% shorter?"
+    "note": "A cut (session 2048, day median 16,976, past the 15,000 warning): Handyman Pete's HERE lists four sites at Bloodbriar in some 2,300 chars, plank's two sources (a race saw mill, pit_saw) told three times over, while the work options name each site, its work and what it still wants, and goal needs tell where to get it. no_sites (1369) and bare_sites (1414) ended even long ago, before HERE grew the stores' sources. Does the day build and fail as well without the lines, and is it 5% shorter?",
+    "ended": "even (session 2059): failed 10.7% vs plain 10.7%, idle 12.4% vs 11.0%, deeds 48.1% vs 49.1%, with others 35.1% vs 32.8%, 5% shorter by the report's rounding but 4.5% in fact (15,423 vs 16,152 chars), 3,074 decisions"
   },
   {
     "id": "many_hands_haul",
+    "ended": "won (session 2059): with others 38.8% vs plain 32.8% (+6.0, past the 3 a longer arm needs), deeds 50.4% vs 49.1%, failed 10.3% vs 10.7%, idle 12.1% vs 11.0%, 2% longer (16,459 vs 16,152 chars), 3,041 decisions: the next fix wake writes its line into DAY_SYSTEM",
     "born": 2048,
     "note": "Free (session 2048): Velori's Great Lighthouse stood at 976 of 1000 work wanting 341 stone, and Artefici fed it by buying 3 stone at a time from Fuocanti and Aurelia (12-15 coins), twice failing to take back 3 he had just stored; Vittoria raised her board order for 30 plank three times in a day; Beard's Great Foundry wants 386 charcoal and 255 stone. One line: a site wanting hundreds is fed by many hands at once. Do great sites get their goods sooner (minion gathers, store orders in lots, kin hauling), with no fall in deeds?",
     "system": "A site that still wants hundreds of a good is fed by many hands at once, not a few bought at a time: set your minions to gather it, order it for your store in one large lot, ask kin to haul it."
@@ -1541,5 +1543,17 @@
     "born": 2051,
     "show": ["root_lack"],
     "note": "A show (session 2051): the Pact's wrights' lodge stood finished but for 4 damask bow saws, and Nick, Archeon, Jack, Mikey and Ted ordered saws and damask of each other some 40 times, each failure naming the next maker down ('order it from Beard the Blacksmith'), never that every damask takes a star iron none of them held, while the Brotherhood's store kept 134; only Beard, the smith, learnt it at night. NOW adds one line for one with open orders: the raw good at the root of their making that neither they nor their store holds, and a known store that keeps it. order_makers (who can make one's untaken orders) ended lost. Do folk order or trade for the root good across peoples, and fail fewer orders down the chain?"
+  },
+  {
+    "id": "no_store_roll",
+    "born": 2059,
+    "cut": ["Ashford Folk stockpile at ", "Brotherhood of Thieves stockpile at ", "The Black Library stockpile at ", "The Crimson Pact stockpile at ", "The Marevanti League stockpile at "],
+    "note": "A cut (session 2059, day median 16,675, past the 15,000 warning; HERE 2,434 chars a prompt): Velori's HERE reads the League's whole store at Isola Ardente in some 860 chars (bones, dye, holy water, pearls...), while each craft option names its makings and how many times the store lets it run, 'craft another recipe' counts what more can be made, goal needs say 'even with your store', and a failed take names what the store holds. no_chest_list (one's own chest) ended lost; the people's store was never tried. Does the day craft, build and fail as well without the roll, and is it 5% shorter?"
+  },
+  {
+    "id": "own_pack_gift",
+    "born": 2059,
+    "replace": [["give items or coins to someone here (", "give items or coins from your own pack to someone here ("]],
+    "note": "Free (session 2059): 'you carry none of it' led the failures (9 of 107), most of them League folk choosing give to the_marevanti_league with 10 stone they did not carry, as if a gift to one's people took the stone out to a site or a lance; the failure says a gift only puts in. stored_not_carried (a system line) ended even. One wording on the give option itself: from your own pack. Do fewer gifts fail, with no fall in deeds?"
   }
 ]
