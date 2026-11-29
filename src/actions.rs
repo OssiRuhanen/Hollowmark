@@ -15626,11 +15626,13 @@ pub fn bait_of<'a>(c: &Character, t: &'a crate::content::TameDef) -> Option<&'a 
     std::iter::once(&t.bait).chain(&t.or).find(|b| char_has(c, b))
 }
 
-/// Even odds four levels of husbandry above what a beast asks, more with tamer's gear; never sure,
-/// never hopeless. Old Dirty Bastard, out for a bear, tried 'craft tame_bear' (session 637).
+/// Even odds at the husbandry a beast asks, more with tamer's gear; never sure, never hopeless.
+/// Old Dirty Bastard, out for a bear, tried 'craft tame_bear' (session 637). Even odds stood four
+/// levels above it, and with the herders gone nobody held husbandry past 4: tame was chosen 0 times
+/// in sessions 2064-2083 at 8-26% while 7 wild horses and 6 boars grazed (session 2083).
 pub fn tame_odds(c: &Character, content: &Content, need: u32) -> f64 {
     let gear = halter(c, content).map_or(0.0, |h| h.1 as f64);
-    ((0.26 + 0.06 * skill_level(c, "husbandry") as f64 - 0.06 * need as f64).clamp(0.05, 0.9) + gear).min(0.95)
+    ((0.5 + 0.06 * skill_level(c, "husbandry") as f64 - 0.06 * need as f64).clamp(0.05, 0.9) + gear).min(0.95)
 }
 
 /// Win a wild beast over with bait. It becomes one's minion, if one's people have room for
@@ -15664,6 +15666,9 @@ fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut
         world.creatures.push(Creature { owner: Some(cid.to_string()), health: m.health, ..Creature::new(id, &t.into, Some(&c.faction), &c.place) });
         let into = world.creature_kinds.get(&t.into).map_or(t.into.clone(), |k| k.name.clone());
         log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: it follows them now, a {into} of {}.", c.name, w.name, content.bag_text(&bait), world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())));
+    } else if !w.aggressive {
+        // A grazing beast that will not be won shies off with the bait; only the fierce maul.
+        log.push(tick, "tame", Some(&c.place), &[cid], format!("{} tries to tame the {} #{id}; it takes the bait and shies off.", c.name, w.name));
     } else {
         let dmg = (w.strength as f32 * 1.5).min(c.health - 5.0).max(0.0);
         log.push(tick, "tame", Some(&c.place), &[cid], format!("{} tries to tame the {} #{id}; it takes the bait and turns on them.", c.name, w.name));
@@ -18153,7 +18158,7 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                     None => world.creature_kinds.get(&t.into).map_or(String::new(), |k| format!("it fights, guards and holds for you{}, carries {}, and eats {}{} a dawn", k.gathers.as_ref().filter(|g| !g.is_empty() && k.gather_rate > 0.0).map_or(String::new(), |g| format!(", and works your people's land by {} like a hand", g.join(", "))), if k.carry == 0 { "nothing".to_string() } else { k.carry.to_string() }, content.bag_text(&k.upkeep), k.upkeep_or.first().map_or(String::new(), |o| format!(" or {}", content.bag_text(o))))),
                 };
                 out.push(Choice {
-                    label: format!("tame the {} #{} with {} as bait (2h; your husbandry {}: about {:.0}%; failing, it mauls you; tamed, {does})", d.name, m.id, content.bag_text(bait_of(c, t).unwrap()), skill_level(c, "husbandry"), 100.0 * tame_odds(c, content, t.skill)),
+                    label: format!("tame the {} #{} with {} as bait (2h; your husbandry {}: about {:.0}%; failing, {}; tamed, {does})", d.name, m.id, content.bag_text(bait_of(c, t).unwrap()), skill_level(c, "husbandry"), 100.0 * tame_odds(c, content, t.skill), if d.aggressive { "it mauls you" } else { "it eats the bait" }),
                     template: json!({"verb":"tame","target":format!("creature:{}", m.id)}),
                     args: "",
                 });
