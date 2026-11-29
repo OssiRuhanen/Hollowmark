@@ -752,5 +752,11 @@
   "distil_angelica_water": "compound_theriac",
   "angelica_water": "theriac",
   "gambeson": "jerkin",
-  "quilt_gambeson": "mould_jerkin"
+  "quilt_gambeson": "mould_jerkin",
+  "call_wraith": "bind_bone_knight",
+  "bind_chattering_skull": "lay_trip_cord",
+  "chattering_skull": "trip_cord",
+  "steep_hand_of_glory": "set_master_picks",
+  "light_hand_of_glory": "set_master_picks",
+  "hand_of_glory": "star_picks"
 }

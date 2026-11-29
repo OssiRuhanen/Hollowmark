@@ -1590,14 +1590,28 @@
   },
   {
     "id": "no_repair_need",
+    "ended": "lost (session 2085): deeds 50.1% vs plain 54.8% (-4.7), idle 14.4% vs 12.2% (+2.2), failed 8.1% vs 7.7%, with others 37.7% vs 39.4%, 1% shorter (15,356 vs 15,578 chars), 3,134 decisions",
     "born": 2072,
     "cut": ["  - repairing:"],
     "note": "A cut (session 2072, day median 17,623, past the 15,000 warning): Vittoria's goal needs carry a 'repairing' line of some 600 chars (the church's hour of wax candle, plank and stone, her untaken candle order, stone's three sources told again) while the store and site lines beside it name the same sources, and the repair option itself names its cost to whom it concerns. no_store_roll ended won at 6% shorter. Do folk repair and build as well without the line, and is it shorter?"
   },
   {
     "id": "minions_where_able",
+    "ended": "lost (session 2085): deeds 51.4% vs plain 54.8% (-3.4), failed 8.3% vs 7.7%, idle 13.2% vs 12.2%, with others 36.8% vs 39.4%, 1% shorter (15,395 vs 15,578 chars), 3,130 decisions",
     "born": 2072,
     "replace": [["gather (place+item; your stores lack", "gather (place+item, only where their own skills work it; your stores lack"]],
     "note": "Free (session 2072): 'none of your minions has the wits to gather stone' led the failures (7 of 89), Vittoria and Stellari sending oarsmen, hired hands and hounds for the stone at Isola Ardente, which is worked only from a ship. own_pack_gift (a wording on the give option) ended won. One wording on the command option's gather: only where their own skills work it. Do fewer commands fail, with no fall in deeds?"
+  },
+  {
+    "id": "bare_bounty",
+    "born": 2085,
+    "replace": [[" for whoever kills them in a fight; at 1500 on one head a bounty hunter rides in after them", ""]],
+    "note": "A cut (session 2085, day median 15,210, past the 15,000 warning): 'set a bounty' is the third longest option (299 chars a prompt) and was chosen once in 20 sessions; Vittoria's names three thieves and then tells how a bounty works (whoever kills them, a hunter at 1500), which the night's rules and the bounty's own news already carry. no_repair_need ended lost (a goal-need line cut). The targets and the coins stay. Do folk act as well without the how, and is it shorter?"
+  },
+  {
+    "id": "sells_only",
+    "born": 2085,
+    "replace": [["; it sells you: ", "; it sells only: "]],
+    "note": "Free (session 2085): 4 of 74 failures were buys at the Obsidian Athenaeum's market of tanned leather it did not hold, Library folk binding Ted's codex choosing the market again and again ('If this market cannot supply it, I'll stop chasing the empty stall'), while the option listed what it does sell. minions_where_able (a wording) ended lost. One word on the market option: only. Do fewer market buys fail, with no fall in deeds?"
   }
 ]
