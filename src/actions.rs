@@ -120,6 +120,8 @@ pub enum Action {
     Recall { who: String },
     /// Lay coins on the altar toward raising someone asked back.
     Pray { who: String, coins: u32 },
+    /// Answer a grievance over one's own theft: hand back what one still holds of it, and coins.
+    Amends { #[serde(default)] people: String, #[serde(default)] coins: u32 },
     /// Set coins from one's purse on someone's head, for whoever kills them in a fight.
     Bounty { target: String, coins: u32 },
     /// Forswear one's people and join the people whose home this is.
@@ -1803,6 +1805,81 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
         log.push_data(tick, "claim", None, &[&solver, &thief], format!("{us} lay a claim before {}: {t} stole {what} from them. Pay them {total} coins now{or}, or they may take up to {} by force: refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, {t} known to all as a thief, and their market and wagons close to you till paid.", council_of(&them), total + total / 2), json!({"news_for": against}));
         log.push_data(tick, "claim", None, &[&solver], format!("{} lays your people's claim before {} for {t}'s theft of {what}: {total} coins back{or}, answered at their council of Day {due}.", world.true_name(&solver), council_of(&them)), json!({"news_for": from}));
     }
+}
+
+/// What is still owed on a standing grievance: the claim, or what force may still take if less.
+pub fn grievance_owed(w: &crate::state::Wrong) -> u32 {
+    w.coins.min(w.by_force().saturating_sub(w.taken))
+}
+
+/// What a thief still carries of their thefts from `from`, handed back first in amends, at the
+/// claim's own worth, up to what is owed: the Brotherhood's council refused claims of 6,047 to
+/// 11,734 coins against a treasury of 1,830 while Velora kept Ashford's masterwork greataxe and
+/// psaltery in her pack (sessions 2057-2065).
+fn stolen_held(world: &World, content: &Content, c: &Character, from: &str, owed: u32) -> (Bag, u32) {
+    let (mut back, mut worth) = (Bag::new(), 0);
+    for k in world.clues.iter().filter(|k| k.thief == c.id && k.people == from && !k.poison) {
+        for (item, n) in k.items.iter().filter(|(i, _)| *i != COINS && !k.hot.contains_key(*i)) {
+            let v = content.items.get(item).map_or(0, |d| d.value);
+            let held = c.inventory.get(item).copied().unwrap_or(0).saturating_sub(back.get(item).copied().unwrap_or(0));
+            for _ in 0..(*n).min(held) {
+                if v == 0 || worth + v > owed {
+                    break;
+                }
+                bag_add(&mut back, item, 1);
+                worth += v;
+            }
+        }
+    }
+    (back, worth)
+}
+
+/// The thief answers a grievance over their own theft from their own pack: what they still hold
+/// of it goes back, then coins from their purse; covered, the grievance ends as one paid late.
+fn amends(world: &mut World, content: &Content, cid: &str, people: &str, coins: u32, log: &mut Log) -> Result<(u32, bool), String> {
+    let tick = world.tick;
+    let i = world.wrongs.iter().position(|w| w.thief == cid && w.until > tick && w.taken < w.by_force() && (people.is_empty() || w.from == people)).ok_or("no grievance stands over a theft of yours from that people")?;
+    let w = world.wrongs[i].clone();
+    let owed = grievance_owed(&w);
+    let c = world.characters[cid].clone();
+    let (back, worth) = stolen_held(world, content, &c, &w.from, owed);
+    let pay = coins.min(c.coins).min(owed.saturating_sub(worth));
+    if worth == 0 && pay == 0 {
+        return Err(format!("you hold none of what you stole from them and no coins to pay; {owed} coins are owed"));
+    }
+    let ch = world.characters.get_mut(cid).unwrap();
+    ch.coins -= pay;
+    for (k, n) in &back {
+        bag_take(&mut ch.inventory, k, *n);
+    }
+    if let Some(f) = world.factions.get_mut(&w.from) {
+        f.treasury += pay;
+        for (k, n) in &back {
+            bag_add(&mut f.stockpile, k, *n);
+        }
+    }
+    let paid = worth + pay;
+    let (t, us, them) = (world.true_name(cid), people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string());
+    let what = [content.bag_text(&back), if pay > 0 { format!("{pay} coins") } else { String::new() }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" and ");
+    let settled = paid >= owed;
+    if settled {
+        world.wrongs.remove(i);
+        world.factions.get_mut(&w.against).unwrap().proposals.retain(|q| !matches!(&q.motion, Motion::Redress { from, thief, .. } if *from == w.from && thief == cid));
+        log.push_data(tick, "claim", None, &[cid], format!("{t} makes amends to {us} for their theft with {what}: the claim is settled, the grievance ends, and {us}'s market and wagons open to {them} again."), json!({"news_for": w.from, "answer": "amends"}));
+    } else {
+        let left = owed - paid;
+        world.wrongs[i].coins = left;
+        for f in world.factions.get_mut(&w.against).unwrap().proposals.iter_mut() {
+            if let Motion::Redress { from, thief, coins, .. } = &mut f.motion {
+                if *from == w.from && thief == cid {
+                    *coins = left;
+                }
+            }
+        }
+    }
+    let rest = if settled { "the grievance ends".to_string() } else { format!("{} coins still owed", owed - paid) };
+    log.push_data(tick, "amends", None, &[cid], format!("{t} makes amends to {us} for their theft: {what} handed back ({paid} of {owed} owed; {rest})."), json!({"news_for": w.from, "worth": paid, "settled": settled, "against": w.against}));
+    Ok((paid, settled))
 }
 
 /// What a thief owes their people for claims paid, taken from their coins as far as they go
@@ -5272,6 +5349,24 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
             });
         }
     }
+    // Amends for one's own theft, to the thief alone, while the grievance shuts that market to their people.
+    for w in world.wrongs.iter().filter(|w| w.thief == c.id && w.until > world.tick && w.taken < w.by_force()) {
+        let owed = grievance_owed(w);
+        let (back, worth) = stolen_held(world, content, c, &w.from, owed);
+        if worth == 0 && c.coins == 0 {
+            continue;
+        }
+        let names: BTreeSet<String> = back.keys().map(|k| content.item_name(k)).collect();
+        let back = match back.values().sum::<u32>() {
+            0 => String::new(),
+            n => format!("{n} goods you stole and still hold ({}) back at {worth} coins, then ", names.into_iter().take(3).collect::<Vec<_>>().join(", ")),
+        };
+        out.push(Choice {
+            label: format!("make amends to {} ({owed} coins owed; their market and wagons are shut to your people till paid): {back}coins from your purse (you have {}); paid in full, the grievance ends", world.people_name(&w.from), c.coins),
+            template: json!({"verb":"amends","people":w.from,"coins":owed.saturating_sub(worth)}),
+            args: "coins",
+        });
+    }
     // A price on a foe's head: shown to one with the coins and someone they deeply distrust.
     // Named with ids, as `target` takes one: Rufus is [rufus_], not to be guessed (session 1041).
     // Offered some 500 times in sessions 1744-1751 and set 0: it named the first three foes by id,
@@ -6480,6 +6575,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Recall { who } => Action::Recall { who: find_spirit(world, &who) },
         Action::Pray { who, coins } => Action::Pray { who: find_spirit(world, &who), coins },
+        Action::Amends { people, coins } => Action::Amends { people: if people.is_empty() { people } else { find_faction(world, &people) }, coins },
         Action::Bounty { target, coins } => Action::Bounty { target: find_char(world, &target), coins },
         Action::Defect { to, oath } => Action::Defect { to: find_faction(world, &to), oath },
         Action::Command { order, place, item, count, kind } => {
@@ -6936,7 +7032,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
     let spends = match &action {
         Action::Give { items, .. } | Action::Sell { items } | Action::Tribute { items, .. } => items.clone(),
         Action::Offer { give, pay_later_hours: 0, .. } => give.clone(),
-        Action::Lend { coins, .. } | Action::Bribe { coins, .. } | Action::Pray { coins, .. } | Action::Bounty { coins, .. } => Bag::from([(COINS.to_string(), *coins)]),
+        Action::Lend { coins, .. } | Action::Bribe { coins, .. } | Action::Pray { coins, .. } | Action::Amends { coins, .. } | Action::Bounty { coins, .. } => Bag::from([(COINS.to_string(), *coins)]),
         Action::Deliver { order } => world.orders.iter().find(|o| o.id == *order).map(|o| Bag::from([(o.item.clone(), o.count)])).unwrap_or_default(),
         _ => Bag::new(),
     };
@@ -9378,6 +9474,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             };
             log.push(tick, "pray", Some(&here), &[cid, &who], text);
             start(world, cid, Action::Pray { who, coins: n }, "praying at the altar".into(), 1, why, Bag::new());
+        }
+        Action::Amends { people, coins } => {
+            let (paid, _) = amends(world, content, cid, &people, coins, log)?;
+            start(world, cid, Action::Amends { people, coins: paid }, "making amends".into(), 1, why, Bag::new());
         }
         Action::Bounty { target, coins } => {
             let t = world.characters.get(&target).filter(|t| t.alive && t.id != cid).cloned().ok_or("nobody living by that name to set a price on")?;
@@ -20506,6 +20606,31 @@ mod tests {
         let id =w.factions[&a].proposals.iter().find(|p| matches!(p.motion, Motion::Redress { .. })).expect("the late offer waits").id;
         settle_motions(&mut w, &c, &a, &BTreeMap::from([(id, (5, 0))]), &mut log);
         assert!(w.wrongs.is_empty() && crate::economy::open_to(&w, &a, &there), "paid late, it opens");
+    }
+
+    // Rule (trial, Nov 29 2026): the thief may make amends from their own purse; part of it lowers
+    // what is owed and the late offer, the rest ends the grievance and reopens the market.
+    #[test]
+    fn amends_from_the_thiefs_purse_end_a_grievance() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let a = w.characters["edda"].faction.clone();
+        let b = w.factions.keys().find(|f| **f != a && w.markets.contains_key(&w.factions[*f].home)).unwrap().clone();
+        let there = w.factions[&b].home.clone();
+        w.peace(&a, &b, 0);
+        w.relations.clear();
+        w.wrongs.push(crate::state::Wrong { from: b.clone(), against: a.clone(), thief: "edda".into(), coins: 300, tick: w.tick, until: 0, taken: 0 });
+        grieve(&mut w, 0, "refuse", &mut log);
+        claims_dawn(&mut w, &c, &mut log);
+        w.characters.get_mut("edda").unwrap().coins = 100;
+        begin(&mut w, &c, "edda", Action::Amends { people: b.clone(), coins: 300 }, "", &mut log).unwrap();
+        assert_eq!(w.wrongs[0].coins, 200);
+        assert!(w.factions[&a].proposals.iter().any(|p| matches!(p.motion, Motion::Redress { coins: 200, .. })));
+        assert!(!crate::economy::open_to(&w, &a, &there));
+        w.characters.get_mut("edda").unwrap().coins = 500;
+        begin(&mut w, &c, "edda", Action::Amends { people: b.clone(), coins: 500 }, "", &mut log).unwrap();
+        assert!(w.wrongs.is_empty() && crate::economy::open_to(&w, &a, &there) && w.characters["edda"].coins == 300);
     }
 
     // Rule: at war with no claim to the foe's land, a web of 60 forges one by itself (no council set the

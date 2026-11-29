@@ -607,7 +607,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let deeds = angers.iter().filter(|a| calls.iter().any(|k| k.tick >= a.tick && k.tick <= a.tick + 48 && k.actors.first() == a.actors.first() && k.data["target"] == a.data["target"])).count();
     let _ = writeln!(s, "- Grudges called out {} (anger at someone → called out within 2 days {deeds} of {})", calls.len(), angers.len());
     // A refused claim opens the thief's people's store to the robbed (trial of Nov 24 2026).
-    let answers: Vec<String> = ["paid", "given up", "refuse", "leave unanswered", "taken"].iter().map(|a| format!("{a} {}", events.iter().filter(|e| e.kind == "claim" && e.data["answer"] == *a).count())).collect();
+    let answers: Vec<String> = ["paid", "paid late", "amends", "given up", "refuse", "leave unanswered", "taken"].iter().map(|a| format!("{a} {}", events.iter().filter(|e| e.kind == "claim" && e.data["answer"] == *a).count())).collect();
     let distraint: Vec<&Event> = events.iter().filter(|e| e.kind == "distraint").collect();
     let _ = writeln!(s, "- Claims answered: {}; raids under a grievance {} ({} coins' worth)", answers.join(", "), distraint.len(), distraint.iter().map(|e| e.data["worth"].as_u64().unwrap_or(0)).sum::<u64>());
     // An ally's claim refused breaks the alliance (trial of Nov 28 2026).

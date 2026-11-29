@@ -5063,8 +5063,11 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
             (true, false) => format!(" Your claim: {} owe {coins} coins for the thefts of {t} (their council answers on Day {day}).", name(other)),
             (true, true) => format!(" Grievance till Day {day}: {} would not answer for the thefts of {t}: your folk may raid their store for {coins} coins' worth, war or none (a war on them has cause too), and your market and wagons are shut to them unless your word is to seek their trade.", name(other)),
             (false, false) => format!(" {} claim {coins} coins of you for the thefts of {t}: your council pays{} on Day {day}, or they may take up to {} by force (their folk may raid your store for it, war or none, and their market and wagons close to you){}.", name(other), if world.factions.get(other).is_some_and(|o| actions::gaol_at(world, content, &o.home).is_some()) { " or gives the thief up" } else { "" }, coins + coins / 2, if f.allies.iter().any(|a| a == other) { ", and your alliance with them ends" } else { "" }),
-            (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none, and their market and wagons are shut to you till your council pays it late (the offer waits).", name(other)),
+            (false, true) => format!(" {} hold a grievance against you till Day {day} for the thefts of {t}: their folk may raid your store for {coins} coins' worth, war or none, and their market and wagons are shut to you till your council pays it late (the offer waits) or the thief makes amends.", name(other)),
         };
+    }
+    for w in world.wrongs.iter().filter(|w| w.thief == who && w.until > world.tick && w.taken < w.by_force()) {
+        wrongs += &format!(" Your theft from {} shut their market and wagons to your people; make amends to reopen them: hand back what you still hold of it and pay the rest of {} coins from your purse, by day, from anywhere.", name(&w.from), actions::grievance_owed(w));
     }
     // Claims our council paid for our own thieves: what they cost us, what they owe back.
     for (t, d) in &f.thief_debts {
