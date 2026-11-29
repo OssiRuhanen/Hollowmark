@@ -4578,7 +4578,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         "\nReflect as {name}, then plan the coming day. Think like a person with ambitions: \
 what do you want in the long run, what is the next concrete step, who could help or trade with you, \
 whom do you trust, and who may be lying to you or stealing? Great deeds take many days and other people: \
-carry your schemes as threads, bind others with deals struck in talk (goods owed by an hour, only across peoples: kin share through the store; meetings, oaths), and keep or betray them as you see fit. A good plan names places, items and people.{fields}",
+carry your schemes as threads, bind others with deals struck in talk (goods owed by an hour, only across peoples: kin share through the store; meetings; oaths, which with another people's folk hold your standing there), and keep or betray them as you see fit. A good plan names places, items and people.{fields}",
         name = c.name,
     );
     s
