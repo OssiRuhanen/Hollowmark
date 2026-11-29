@@ -337,16 +337,23 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         // guests: at the fairest ground between the homes the heralds waited by empty lists three times
         // running (Bee-Oaks twice, Split Crag; sessions 1803-1817) while the Pact's armed folk stood 2h
         // off at their crafts, and the tourneys that drew riders stood at or by a home.
-        let homes: Vec<(String, usize)> = peopled_homes(world).into_iter()
-            .map(|(f, h)| { let n = world.characters.values().filter(|c| c.alive && c.faction == f && c.place == h).count(); (h, n) }).collect();
-        let Ok((place, _)) = homes.choose_weighted(&mut rng, |(_, n)| *n).cloned() else { continue };
+        // A fair goes to a home by lot as many of its own people may enter it, of a skill someone holds:
+        // drawn by folk standing at home alone, 5 of 9 contests in sessions 2058-2078 stood empty, a
+        // smiths' and a sailors' fair at the Library's Athenaeum, weaving and forgery at the League's
+        // Isola, hunting at Bloodbriar, while the Pact's smiths and the League's sailors were far off.
+        let skills: Vec<&String> = d.skills.iter().filter(|s| world.characters.values().any(|c| c.alive && actions::skill_level(c, s) >= d.floor)).collect();
+        let skill = if d.skills.is_empty() { String::new() } else { match skills.choose(&mut rng) { Some(s) => s.to_string(), None => continue } };
         // Noon two days on (the day's 00:00 now): at 06:00 the lists stood among sleepers, two of three empty.
         let at = tick + SIGHTED + 12;
         let purse = between(&mut rng, d.purse);
-        let skill = d.skills.choose(&mut rng).cloned().unwrap_or_default();
-        let text = d.news.replace("{place}", &world.place_name(&place)).replace("{when}", &lists_time(at)).replace("{purse}", &purse.to_string()).replace("{prize}", &content.item_name(&d.prize)).replace("{skill}", &skill).replace("{floor}", &d.floor.to_string());
+        let mut t = Tourney { place: String::new(), at, purse, prize: d.prize.clone(), champion: None, fought: vec![], skill, floor: d.floor, called: d.called.clone() };
+        let homes: Vec<(String, usize)> = peopled_homes(world).into_iter()
+            .map(|(f, h)| { let n = world.characters.values().filter(|c| c.alive && c.faction == f && t.enters(c, content)).count(); (h, n) }).collect();
+        let Ok((place, _)) = homes.choose_weighted(&mut rng, |(_, n)| *n).cloned() else { continue };
+        let text = d.news.replace("{place}", &world.place_name(&place)).replace("{when}", &lists_time(at)).replace("{purse}", &purse.to_string()).replace("{prize}", &content.item_name(&d.prize)).replace("{skill}", &t.skill).replace("{floor}", &d.floor.to_string());
         log.push(tick, "world_event", Some(&place), &[], text);
-        world.tourneys.push(Tourney { place, at, purse, prize: d.prize.clone(), champion: None, fought: vec![], skill, floor: d.floor, called: d.called.clone() });
+        t.place = place;
+        world.tourneys.push(t);
     }
     for d in &content.loot.fallen {
         if world.fallen.iter().any(|f| f.left > 0) || !rng.gen_bool(d.chance.clamp(0.0, 1.0)) {
