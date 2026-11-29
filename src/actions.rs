@@ -17681,7 +17681,18 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // With it gone no offer was made in w1's last 20 sessions, across peoples or within, while
     // stores overflowed: a trade paid at once is offered beside one who carries what one's goals
     // lack (what others carry is seen, as a need's sources say; what they lack is their own).
-    let mine = goal_short(world, content, c);
+    let mut mine = goal_short(world, content, c);
+    // Stellari, starving at Ashford, was told "bread: offer Velora Goldsmile a trade for it" with no offer
+    // here (bread was no goal's), and bought it of her stall as "has only kilju", 13 such in session 2100:
+    // food or drink the alarm names, carried by none of one's own, is wanted as a goal's goods are.
+    let needs: [(f32, fn(&crate::content::ItemDef) -> bool); 2] = [(c.hunger, |d| d.kind == "food" || d.kind == "raw_food"), (c.thirst, |d| d.thirst > 0)];
+    for (level, fits) in needs.into_iter().filter(|_| world.has_needs(c)) {
+        if level >= 60.0 && !c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| fits(d) && d.kind != "raw_food")) {
+            for k in others.iter().flat_map(|o| o.inventory.keys()).filter(|k| content.items.get(*k).is_some_and(fits)) {
+                mine.entry(k.clone()).or_insert(1);
+            }
+        }
+    }
     // Seraphine Voss offered to Corvin Thorne four times while he would hear none from her (session 1245): who turned one down stays off it till they will.
     // Kin bid for each other's goods that both their goals lack, the holder putting them into the same
     // works first: 60 offers failed "carries only 0" so in sessions 2048-2068, most of them the Pact's
