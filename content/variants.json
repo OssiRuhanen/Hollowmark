@@ -1502,7 +1502,15 @@
     "night": true,
     "born": 2052,
     "cut": ["Your trades' work (the day shows", "Beyond your building skill or your people's path rank yet"],
-    "note": "A cut (session 2052, night median some 79,800 chars): Handyman Pete's night reads a 3,000-char roll of every recipe id in each of his 19 skills, from bless_tapers to set_star_pick, none with its inputs (the day shows each where he can make it), and a roll of some 55 buildings past his hand or his people's rank, which he cannot lay. no_minion_roll ended even at 1% shorter; own_rites and packs_here (other lines near the roll) ended even. Does the night plan as well without the rolls, craft as widely, and is it shorter?"
+    "note": "A cut (session 2052, night median some 79,800 chars): Handyman Pete's night reads a 3,000-char roll of every recipe id in each of his 19 skills, from bless_tapers to set_star_pick, none with its inputs (the day shows each where he can make it), and a roll of some 55 buildings past his hand or his people's rank, which he cannot lay. no_minion_roll ended even at 1% shorter; own_rites and packs_here (other lines near the roll) ended even. Does the night plan as well without the rolls, craft as widely, and is it shorter?",
+    "ended": "even: failed 9.0% vs plain 7.6% (+1.4), idle 12.5% vs 13.5%, deeds 52.0% vs 53.6% (-1.6), with others 39.0% vs 36.8% (+2.2, but with more failed), all within 2 of worse, 2% shorter (81,331 vs 82,592, not 5%), 616 nights, 6,900 decisions (session 2080)"
+  },
+  {
+    "id": "no_fading",
+    "night": true,
+    "born": 2080,
+    "cut": ["Fading memory (", "Others you know (trust, feeling)"],
+    "note": "A cut (session 2080, night median some 82,600 chars): Jaquki's night reads 8 'Fading memory' lines of 3-4 days ago (a fur order filled, a bounty canceled, a smithing lesson) that his story and the 15 fresh memories below them already carry, and a roll of every other soul he ever met with a word of feeling. no_memories (all memories) ended even at 1% shorter, and no_far_trade_rolls even at 2%: this cuts only the older half. Does the night plan as well on fresh memories and close relations alone, and is it shorter?"
   },
   {
     "id": "no_board_line",

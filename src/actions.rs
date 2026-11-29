@@ -10950,18 +10950,21 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     // refused every gather as "0 of your people's 0 hands" (the bug hunt, Nov 20 2026).
     let hand = |id: u64| world.creatures.iter().find(|m| m.id == id).and_then(|m| world.creature_kinds.get(&m.kind)).is_some_and(|k| k.gathers.is_some() && k.gather_rate > 0.0);
     let mut room = usize::MAX;
+    // A hand already on the good, moved to another place, adds none to it: Bennet's one stone hand
+    // of two, sent from The Old Delving to stone nearer home, was refused 4 times in session 2080.
+    let on_good = |id: u64| world.creatures.iter().find(|m| m.id == id).is_some_and(|m| matches!((&m.order, &new), (Order::Gather { item: i, .. }, Order::Gather { item: j, .. }) if i == j));
     if let Order::Gather { item, mend: false, .. } = &new {
         let fac = &world.factions[&c.faction];
         if !fac.produce.get(item).is_some_and(|w| *w > 0) {
             let hands = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str()) && hand(m.id));
             let (all, on_it) = hands.fold((0usize, 0usize), |(a, o), m| (a + 1, o + matches!(&m.order, Order::Gather { item: i, .. } if i == item) as usize));
             room = all.div_ceil(2).saturating_sub(on_it);
-            if room == 0 && ids.iter().all(|&(_, _, id)| hand(id)) {
+            if room == 0 && ids.iter().all(|&(_, _, id)| hand(id) && !on_good(id)) {
                 return Err(format!("{on_it} of your people's {all} hands already gather {}, half of them; the rest go where your people's voice marks (a council motion produce, rule \"{item}=more\", lets more go)", content.item_name(item)));
             }
         }
     }
-    let chosen: Vec<u64> = ids.into_iter().map(|(_, _, id)| id).filter(|&id| !hand(id) || room.checked_sub(1).map(|r| room = r).is_some()).take(take).collect();
+    let chosen: Vec<u64> = ids.into_iter().map(|(_, _, id)| id).filter(|&id| !hand(id) || on_good(id) || room.checked_sub(1).map(|r| room = r).is_some()).take(take).collect();
     // Severine sent nine skeletons (36) at the Crossroads and all fell in one hour (lab).
     if let Order::Raid { place } = &new {
         let fid = world.factions.iter().find(|(_, f)| &f.home == place).map(|(k, _)| k.clone()).unwrap_or_default();
@@ -20501,6 +20504,13 @@ mod tests {
         let a = Action::Command { order: "gather".into(), place: "quarry".into(), item: "stone".into(), count: 0, kind: String::new() };
         let _ = begin(&mut w, &c, "edda", a.clone(), "", &mut log);
         assert_eq!(sent(&w), 2, "half of four");
+        // Bug (session 2080): Bennet's one stone hand of two, moved to stone nearer home, was refused 4 times.
+        let hours = w.distances(&w.factions[&f].home, "edda");
+        let p = near.iter().min_by_key(|p| hours.get(*p).copied().unwrap_or(u64::MAX)).unwrap().clone();
+        let b = Action::Command { order: "gather".into(), place: p.clone(), item: "stone".into(), count: 0, kind: String::new() };
+        begin(&mut w, &c, "edda", b, "", &mut log).unwrap();
+        assert_eq!(w.creatures.iter().filter(|m| matches!(&m.order, Order::Gather { place, .. } if *place == p)).count(), 2, "the half moves, none more");
+        assert_eq!(sent(&w), 2);
         // Bug (the bug hunt, Nov 20 2026): Ashford's eight sellswords were refused every gather as
         // "0 of your people's 0 hands": sellswords are no hands and are not held back.
         w.creatures.retain(|m| m.faction.as_deref() != Some(&f));
