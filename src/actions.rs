@@ -8963,6 +8963,32 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Those here hear it as talk; only the teller knows it was theirs.
             log.push(tick, "rumor", Some(&here), &[], format!("Word goes round {}: \"{text}\"", world.place_name(&here)));
             log.push(tick, "rumor", None, &[cid], format!("{me} sets a rumour going at {}: \"{text}\"", world.place_name(&here)));
+            if let Some((tid, tname)) = rumoured(world, cid, &text) {
+                // Uptake wake 2075: 2 rumours in 20 sessions, as one only reached the night of whoever
+                // slept at the inn and moved no one. Those awake here now take it in against the one it
+                // names, who stands lower among their peoples, unless their eye beats the teller's tongue.
+                let tongue = skill_level(&world.characters[cid], "performing");
+                let ears: Vec<(String, String, bool)> = present(world, cid).into_iter().filter(|o| !o.asleep && o.id != tid).map(|o| (o.id.clone(), o.faction.clone(), skill_level(o, "investigation") > tongue + 5)).collect();
+                let (mut fooled, mut sharp, mut peoples) = (0, 0, BTreeSet::new());
+                for (oid, of, eye) in ears {
+                    let o = world.characters.get_mut(&oid).unwrap();
+                    if eye {
+                        o.mind.relations.entry(cid.to_string()).or_default().shift(-1);
+                        sharp += 1;
+                    } else {
+                        o.mind.relations.entry(tid.clone()).or_default().shift(-1);
+                        fooled += 1;
+                        peoples.insert(of);
+                    }
+                }
+                let t = world.characters.get_mut(&tid).unwrap();
+                peoples.remove(&t.faction);
+                for f in &peoples {
+                    let s = t.trust.entry(f.clone()).or_default();
+                    *s = (*s - 3.0).max(0.0);
+                }
+                log.push(tick, "rumor", None, &[cid], format!("{fooled} awake here think worse of {tname} for it, who stands lower among {} of their peoples; {sharp} saw it was yours and think worse of you.", peoples.len()));
+            }
             start(world, cid, action, "spreading word".into(), 1, why, Bag::new());
         }
         Action::Preach { faith, teaching, gift } => {
@@ -18656,13 +18682,20 @@ fn coat_doses(world: &World, content: &Content, c: &Character) -> Vec<String> {
     bag.into_iter().filter(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect()
 }
 
+/// Whom a rumour names: a living soul other than its teller, by [id] or by name.
+fn rumoured(world: &World, cid: &str, text: &str) -> Option<(String, String)> {
+    let named = |c: &&Character| text.contains(&format!("[{}]", c.id)) || { let head = c.name.split(" — ").next().unwrap_or(""); head.len() >= 4 && text.contains(head) };
+    world.characters.values().filter(|c| c.alive && c.id != cid && !crate::wyrm::is(c)).find(named).map(|c| (c.id.clone(), c.name.clone()))
+}
+
 /// Blows from hiding, poisoned blades, burning enemy buildings, and tracing thieves.
 fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let others = present(world, &c.id);
     // Lies with no teller and faces that are not theirs: the valley believed everything it was shown.
     if talk_place(world, &c.place) && !world.places.values().flat_map(|p| &p.rumors).any(|r| r.by == c.id && world.tick < r.tick + 24) {
+        let ears = others.iter().filter(|o| !o.asleep).count();
         out.push(Choice {
-            label: "spread a rumour here, true or false, about anyone (1h; heard here for two days, not as yours)".into(),
+            label: format!("spread a rumour here, true or false, about anyone (1h; heard here two days, not as yours; one named [id] loses the trust of the {ears} awake here and 3 standing among their peoples, unless their investigation beats your performing by 5)"),
             template: json!({"verb":"rumor","text":""}),
             args: "text",
         });
@@ -23239,6 +23272,13 @@ mod tests {
         assert!(!heard(&w, "edda").contains("Word going round here"));
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", Action::Rumor { text: "again".into() }, "", &mut log).is_err());
+        // Uptake wake 2075: a rumour naming someone turns those awake against them and costs them
+        // standing among the listeners' peoples.
+        w.characters.get_mut("grist").unwrap().place = "crossroads".into();
+        w.characters.get_mut("edda").unwrap().trust.insert("vel".into(), 20.0);
+        begin(&mut w, &c, "brann", Action::Rumor { text: "Edda Marrow robs the dead".into() }, "", &mut log).unwrap();
+        assert_eq!(w.characters["grist"].mind.relations["edda"].trust, -1);
+        assert_eq!(w.characters["edda"].trust["vel"], 17.0);
     }
 
     // Rule: a deed a profession names (a builder's foundations) is that trade's alone.
