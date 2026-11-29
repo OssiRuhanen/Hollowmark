@@ -1,4 +1,8 @@
 {
+  "axe": "hand_axe",
+  "stone_hatchet": "hand_axe",
+  "forge_axe": "forge_hand_axe",
+  "lash_stone_hatchet": "forge_hand_axe",
   "saffron_stew": "pepperpot",
   "cook_saffron_stew": "cook_pepperpot",
   "boil_linseed_oil": "press_linseed",

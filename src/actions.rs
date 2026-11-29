@@ -21406,7 +21406,7 @@ mod tests {
         assert_eq!(find_item(&c, "wintering_hive_rack"), "hive_rack");
         // Sessions 1500-1533: "sea_silk" fit the bolt, the gloves and the calling bird, failed 14 times.
         assert_eq!(find_item(&c, "sea_silk"), "silk");
-        assert_eq!(find_item(&c, "hatchet"), "stone_hatchet");
+        assert_eq!(find_item(&c, "hand-axe"), "hand_axe");
         assert_eq!(find_item(&c, "pot"), "pot");
     }
 
@@ -25952,18 +25952,18 @@ mod tests {
     fn broken_gear_is_mended() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        let (r, need) = c.mend("axe", &Bag::new()).unwrap();
+        let (r, need) = c.mend("hand_axe", &Bag::new()).unwrap();
         let st = r.station.clone().unwrap();
         let kind = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
         let place = w.characters["edda"].place.clone();
         w.places.get_mut(&place).unwrap().buildings.push(Building { id: 990, kind, ..Default::default() });
         let e = w.characters.get_mut("edda").unwrap();
         e.inventory = need.clone();
-        e.inventory.insert("broken_axe".into(), 1);
+        e.inventory.insert("broken_hand_axe".into(), 1);
         e.skills.insert(r.skill.clone(), 10000.0);
-        begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Mend { item: "broken_hand_axe".into() }, "", &mut log).unwrap();
         let inv = &w.characters["edda"].inventory;
-        assert!(inv.get("axe") == Some(&1) && inv.get("broken_axe").copied().unwrap_or(0) == 0);
+        assert!(inv.get("hand_axe") == Some(&1) && inv.get("broken_hand_axe").copied().unwrap_or(0) == 0);
         assert!(need.keys().all(|k| inv.get(k).copied().unwrap_or(0) == 0));
     }
 
@@ -25973,20 +25973,20 @@ mod tests {
     fn two_broken_mend_one() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        let st = c.mend("axe", &Bag::new()).unwrap().0.station.clone().unwrap();
+        let st = c.mend("hand_axe", &Bag::new()).unwrap().0.station.clone().unwrap();
         let kind = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
         let (place, f) = (w.characters["edda"].place.clone(), w.characters["edda"].faction.clone());
         w.places.get_mut(&place).unwrap().buildings.push(Building { id: 990, kind, ..Default::default() });
         let store = w.factions.get_mut(&f).unwrap();
         store.home = place;
-        store.stockpile.insert("broken_axe".into(), 1);
+        store.stockpile.insert("broken_hand_axe".into(), 1);
         let e = w.characters.get_mut("edda").unwrap();
-        e.inventory = Bag::from([("broken_axe".into(), 1)]);
+        e.inventory = Bag::from([("broken_hand_axe".into(), 1)]);
         e.skills.insert("smithing".into(), 10000.0);
-        begin(&mut w, &c, "edda", Action::Scrap { item: "broken axe".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Scrap { item: "broken_hand_axe".into() }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
-        begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).unwrap();
-        assert!(w.characters["edda"].inventory.get("axe") == Some(&1));
+        begin(&mut w, &c, "edda", Action::Mend { item: "broken_hand_axe".into() }, "", &mut log).unwrap();
+        assert!(w.characters["edda"].inventory.get("hand_axe") == Some(&1));
     }
 
     #[test]
