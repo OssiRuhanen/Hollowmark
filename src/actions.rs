@@ -5067,9 +5067,13 @@ fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> 
         let (n, on) = hands.fold((0usize, 0usize), |(a, o), m| (a + 1, o + matches!(&m.order, Order::Gather { item: i, .. } if i == item) as usize));
         on >= n.div_ceil(2)
     };
+    // Nor what one's own minions fetch already: Vaelith's one guard gathered stone at the Ashen Ruins
+    // while the option said "your stores lack stone at The Ashen Ruins", and he restated it 4 times,
+    // Mikey, Corvin, Velora and Aurelia theirs too: 28 of 99 failures in session 2096.
+    let fetched: BTreeSet<&str> = world.creatures.iter().filter(|m| commands(world, c, m)).filter_map(|m| match &m.order { Order::Gather { item, mend: false, .. } => Some(item.as_str()), _ => None }).collect();
     let wanted =|f: &crate::state::Faction, item: &str| {
         let held = f.stockpile.get(item).copied().unwrap_or(0);
-        held < crate::creatures::STOCK_ENOUGH && !f.produce.get(item).is_some_and(|w| *w < 0) && !f.hold.get(item).is_some_and(|n| held >= *n) && !crowded(f, item)
+        !fetched.contains(item) && held < crate::creatures::STOCK_ENOUGH && !f.produce.get(item).is_some_and(|w| *w < 0) && !f.hold.get(item).is_some_and(|n| held >= *n) && !crowded(f, item)
     };
     // The Pact's store asked for 37 healing salve in vain while its hands were offered only the
     // nearest berries, wheat and fish; herbs grew 3h off and nobody sent them (session 1800). What
@@ -20924,6 +20928,9 @@ mod tests {
         let i = w.creatures.iter().position(|m| m.id == 9101).unwrap();
         w.creatures[i].order = Order::Gather { place: "quarry".into(), item: "bones".into(), mend: false };
         assert!(!minion_wants(&w, &c, &edda, "").iter().any(|s| s.starts_with("bones ")), "what half the hands gather is not named");
+        // Bug (session 2096): Vaelith was told his stores lacked the stone his one guard already gathered.
+        w.factions.get_mut(&f).unwrap().produce.insert("bones".into(), 1);
+        assert!(!minion_wants(&w, &c, &edda, "").iter().any(|s| s.starts_with("bones ")), "what one's own minions fetch is not named");
         w.creatures[i].order = Order::Idle;
         w.factions.get_mut(&f).unwrap().produce.insert("bones".into(), -1);
         assert!(!minion_wants(&w, &c, &edda, "").iter().any(|s| s.starts_with("bones ")), "what the voice wants less of is not named as lacking");
