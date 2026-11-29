@@ -16569,7 +16569,7 @@ fn complete_work(world: &mut World, content: &Content, cid: &str, act: Activity,
                 rite_done(world, content, cid, rite, log);
 
             } else if content.recipes.get(recipe).is_some_and(|r| r.feast) {
-                // A saga night rouses the host's people and minions as well as the guests: Aki
+                // A feast's rite (the war supper; the saga night until wake 2089) rouses the host's people and minions as well as the guests: Aki
                 // (performing 91, beekeeping 93) beat some 60 novice tabors for war drums in
                 // sessions 1135-1141 and never poured his queen's mead at one (session 1141).
                 if let Some(rite) = content.recipes[recipe].rite.as_ref().filter(|_| done > 0) {
