@@ -1745,7 +1745,7 @@ pub const GRIEVANCE_DAYS: u64 = 20;
 pub const CLAIM_MIN: u32 = 20;
 
 /// What a theft took, in coins.
-fn theft_worth(content: &Content, items: &Bag) -> u32 {
+pub fn theft_worth(content: &Content, items: &Bag) -> u32 {
     items.iter().map(|(i, n)| if i == COINS { *n } else { n * content.items.get(i).map_or(0, |d| d.value) }).sum()
 }
 
@@ -1755,7 +1755,6 @@ fn theft_worth(content: &Content, items: &Bag) -> u32 {
 /// (Roadman George laid "a masked stranger's" theft before the Brotherhood, trial of Nov 17 2026).
 /// Learning the truth was a dead end: Ashford named five thieves of three peoples for 80,815 coins taken, and arrest was chosen once in 20 sessions, a bounty never (sessions 1630-1649).
 pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
-    let tick = world.tick;
     for i in 0..world.clues.len() {
         let k = &world.clues[i];
         if k.claimed || k.poison || k.solved_by.is_empty() {
@@ -1770,10 +1769,34 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
         }
         let (thief, what, coins) = (k.thief.clone(), bag_text_coins(content, &owned), theft_worth(content, &owned));
         world.clues[i].claimed = true;
-        if coins < CLAIM_MIN {
-            continue;
-        }
-        // One claim a thief and people, growing with each theft proven while it waits.
+        let why = format!("{} worked out that {} stole {what}", world.true_name(&solver), world.true_name(&thief));
+        lay_claim(world, content, &from, &against, &thief, &solver, coins, &format!("stole {what} from them"), why, log);
+    }
+}
+
+/// A robbery by force seen face to face (a wagon waylaid, one beaten and robbed) is claimed as a
+/// proven theft is: Roadman George beat and robbed four of the League of 13,708 coins at Isola
+/// Ardente and 107 wagons were waylaid in ~93 sessions with no claim, while the Brotherhood's
+/// council faced 8 for stealth thefts (session 2071). Not at war, nor as distraint on a grievance.
+pub fn claim_robbery(world: &mut World, content: &Content, from: &str, robber: &str, coins: u32, deed: &str, log: &mut Log) {
+    let Some(against) = world.characters.get(robber).map(|t| t.faction.clone()) else { return };
+    if against == from || world.is_hostile(from, &against) || crate::economy::grievance_shut(world, &against, from) {
+        return;
+    }
+    let why = format!("{} {deed}", world.true_name(robber));
+    lay_claim(world, content, from, &against, robber, robber, coins, deed, why, log);
+}
+
+/// A claim of people `from` before `against`'s council for `thief`'s deed, laid by `by`.
+#[allow(clippy::too_many_arguments)]
+fn lay_claim(world: &mut World, content: &Content, from: &str, against: &str, thief: &str, by: &str, coins: u32, deed: &str, why: String, log: &mut Log) {
+    let tick = world.tick;
+    if coins < CLAIM_MIN || !world.factions.contains_key(from) || !world.factions.contains_key(against) {
+        return;
+    }
+    let (from, against, thief) = (from.to_string(), against.to_string(), thief.to_string());
+    {
+        // One claim a thief and people, growing with each deed while it waits.
         let total = match world.wrongs.iter_mut().find(|w| w.from == from && w.thief == thief && w.until == 0) {
             Some(w) => {
                 w.coins += coins;
@@ -1794,16 +1817,17 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
             match f.proposals.iter_mut().find(|q| matches!(&q.motion, Motion::Redress { from: x, thief: y, give_up: g, .. } if *x == from && *y == thief && *g == give_up)) {
                 Some(q) => q.motion = Motion::Redress { from: from.clone(), thief: thief.clone(), coins: total, give_up },
                 None => {
-                    let (id, why) = (world.new_id(), format!("{} worked out that {} stole {what}", world.true_name(&solver), world.true_name(&thief)));
-                    world.factions.get_mut(&against).unwrap().proposals.push(Proposal { id, by: solver.clone(), motion: Motion::Redress { from: from.clone(), thief: thief.clone(), coins: total, give_up }, why, tick, ballots: BTreeMap::new() });
+                    let id = world.new_id();
+                    world.factions.get_mut(&against).unwrap().proposals.push(Proposal { id, by: by.to_string(), motion: Motion::Redress { from: from.clone(), thief: thief.clone(), coins: total, give_up }, why: why.clone(), tick, ballots: BTreeMap::new() });
                 }
             }
         }
         let due = day_of(claim_due(world.wrongs.iter().find(|w| w.from == from && w.thief == thief && w.until == 0).map_or(tick, |w| w.tick)));
         let (t, us, them) = (world.true_name(&thief), people_name(world, &from).to_string(), people_name(world, &against).to_string());
         let or = if gaol { format!(" or give {t} up to their gaol") } else { String::new() };
-        log.push_data(tick, "claim", None, &[&solver, &thief], format!("{us} lay a claim before {}: {t} stole {what} from them. Pay them {total} coins now{or}, or they may take up to {} by force: refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, {t} known to all as a thief, and their market and wagons close to you till paid.", council_of(&them), total + total / 2), json!({"news_for": against}));
-        log.push_data(tick, "claim", None, &[&solver], format!("{} lays your people's claim before {} for {t}'s theft of {what}: {total} coins back{or}, answered at their council of Day {due}.", world.true_name(&solver), council_of(&them)), json!({"news_for": from}));
+        let actors: Vec<&str> = if by == thief { vec![&thief] } else { vec![by, &thief] };
+        log.push_data(tick, "claim", None, &actors, format!("{us} lay a claim before {}: {t} {deed}. Pay them {total} coins now{or}, or they may take up to {} by force: refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, {t} known to all as a thief, and their market and wagons close to you till paid.", council_of(&them), total + total / 2), json!({"news_for": against}));
+        log.push_data(tick, "claim", None, &actors[..actors.len() - 1], format!("{us} lay a claim before {}: {t} {deed}; {total} coins back{or}, answered at their council of Day {due}.", council_of(&them)), json!({"news_for": from}));
     }
 }
 
@@ -13816,6 +13840,16 @@ fn waylay(world: &mut World, content: &Content, cid: &str, fid: &str, log: &mut 
     let ids: Vec<&str> = company.iter().map(String::as_str).collect();
     honour_blow(world, content, &company, fid, world.characters.get(cid).is_some_and(|c| c.faction == blamed), "robbed a wagon of", log);
     log.push_data(tick, "wagon_robbed", Some(&here), &ids, format!("{name}{with} fall on {them}'s wagon {wid} on the road at {} and share its purse of {coins} coins{goods}.", world.place_name(&here)), json!({"news_for": fid}));
+    // Seen unmasked, it is claimed of the robbers' people as a theft is.
+    if world.characters.get(cid).is_some_and(|c| c.faction == blamed) {
+        let mut all = loot.clone();
+        if coins > 0 {
+            bag_add(&mut all, COINS, coins);
+        }
+        let crew = if company.len() > 1 { format!(" with {} of their people", company.len() - 1) } else { String::new() };
+        let deed = format!("fell{crew} on their wagon on the road at {} and took {}", world.place_name(&here), bag_text_coins(content, &all));
+        claim_robbery(world, content, fid, cid, theft_worth(content, &all), &deed, log);
+    }
     Ok(())
 }
 
@@ -18396,7 +18430,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let goods: u32 = w.cargo.values().chain(w.wares.values()).chain(w.sent.values()).sum();
         let side = if company.len() > 1 { "you and your people here" } else { "you" };
         out.push(Choice {
-            label: format!("waylay {}'s wagon on the road here ({} coins, {goods} goods; {side} {atk} vs its drivers and guards {def}: you win {} in 100): its purse shared among you, its goods left on the road; a loss costs each {RAID_LOSS} health; they learn whose people (or mask's) did it", world.factions[&fid].name, w.purse, waylay_chance(atk, def)),
+            label: format!("waylay {}'s wagon on the road here ({} coins, {goods} goods; {side} {atk} vs its drivers and guards {def}: you win {} in 100): its purse shared among you, its goods left on the road; a loss costs each {RAID_LOSS} health; they learn whose people (or mask's) did it (seen: claimed of your people)", world.factions[&fid].name, w.purse, waylay_chance(atk, def)),
             template: json!({"verb":"waylay","wagon":fid}),
             args: "",
         });
@@ -20615,6 +20649,28 @@ mod tests {
         assert!(crate::economy::open_to(&w, &a, &there), "not friends, but they deal");
         crate::war::points(&mut w, &a, &b, 25);
         assert!(w.relation(&b, &a) < crate::state::SHUT && !crate::economy::open_to(&w, &a, &there), "harm enough shuts the market");
+    }
+
+    // Rule (trial, Nov 29 2026): a robbery by force seen is claimed of the robber's people, but not
+    // at war, nor when the robbers' people hold a grievance against the robbed (distraint).
+    #[test]
+    fn a_seen_robbery_is_claimed_but_not_at_war_or_as_distraint() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let a = w.characters["edda"].faction.clone();
+        let b = w.factions.keys().find(|f| **f != a).unwrap().clone();
+        let redress = |w: &World| w.factions[&a].proposals.iter().filter(|p| matches!(p.motion, Motion::Redress { .. })).count();
+        w.peace(&a, &b, 0);
+        w.wrongs.push(crate::state::Wrong { from: a.clone(), against: b.clone(), thief: "x".into(), coins: 300, tick: 0, until: w.tick + 100, taken: 0 });
+        claim_robbery(&mut w, &c, &b, "edda", 600, "fell on their wagon", &mut log);
+        assert_eq!(redress(&w), 0, "distraint on a grievance");
+        w.wrongs.clear();
+        w.war(&a, &b);
+        claim_robbery(&mut w, &c, &b, "edda", 600, "fell on their wagon", &mut log);
+        assert_eq!(redress(&w), 0, "at war");
+        w.peace(&a, &b, 0);
+        claim_robbery(&mut w, &c, &b, "edda", 600, "fell on their wagon", &mut log);
+        assert!(redress(&w) > 0 && w.wrongs.iter().any(|x| x.from == b && x.thief == "edda" && x.coins == 600));
     }
 
     // Rule (trial, Nov 29 2026): a standing grievance shuts the robbed people's market to the thief's,

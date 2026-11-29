@@ -801,9 +801,16 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             }
             (Some((k, mercy)), _) if lost && mercy == "rob" => {
                 let purse = world.characters[&f.id].coins;
-                let took = rob(world, content, &f.id, k, &mut rng);
+                let (took, got) = rob(world, content, &f.id, k, &mut rng);
                 if purse - world.characters[&f.id].coins >= actions::ROBBED {
                     actions::afflict(world, content, &f.id, "robbed", log);
+                }
+                // One struck (side 1) and robbed by a face they know: claimed of the robber's people.
+                let (v, r) = (&world.characters[&f.id], &world.characters[k]);
+                if f.side == 1 && !got.is_empty() && world.masked(v, r).is_none() {
+                    let (from, worth) = (v.faction.clone(), actions::theft_worth(content, &got));
+                    let deed = format!("{} at {} and robbed them of {}", if f.out == Out::Down { format!("beat {} senseless", v.name) } else { format!("made {} yield", v.name) }, world.place_name(place), actions::bag_text_coins(content, &got));
+                    actions::claim_robbery(world, content, &from, k, worth, &deed, log);
                 }
                 fates.push(format!("{} {}{took}", f.name, if f.out == Out::Down { "falls" } else { "yields" }));
             }
@@ -971,7 +978,7 @@ pub fn capital(s: &str) -> String {
 /// A winner takes the loser's goods (not their gear) and coins, as much as their pack holds.
 /// A money belt they do not find keeps some coins back (a Brotherhood band took all 335 of
 /// Petra Bellweather's in session 418).
-fn rob(world: &mut World, content: &Content, victim: &str, winner: &str, rng: &mut impl Rng) -> String {
+fn rob(world: &mut World, content: &Content, victim: &str, winner: &str, rng: &mut impl Rng) -> (String, Bag) {
     let belt = world.characters[victim].inventory.keys().filter_map(|k| content.items.get(k).filter(|d| d.belt > 0).map(|d| (k.clone(), d))).max_by_key(|(_, d)| d.belt);
     let hid = belt.filter(|(_, d)| !rng.gen_bool(d.wear.clamp(0.0, 1.0) as f64));
     let pack: Bag = world.characters[victim].inventory.iter()
@@ -995,7 +1002,8 @@ fn rob(world: &mut World, content: &Content, victim: &str, winner: &str, rng: &m
     };
     world.characters.get_mut(winner).unwrap().coins += coins;
     bag_add(&mut got, COINS, coins);
-    if got.is_empty() { String::new() } else { format!(" and is robbed of {}{hidden}", actions::bag_text_coins(content, &got)) }
+    let text = if got.is_empty() { String::new() } else { format!(" and is robbed of {}{hidden}", actions::bag_text_coins(content, &got)) };
+    (text, got)
 }
 
 /// What a creature that wins takes from someone beaten: a hold's minions goods they can
