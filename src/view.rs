@@ -3476,33 +3476,20 @@ fn less_wanted(world: &World, content: &Content, c: &Character) -> String {
 // failed 9.7% vs 10.7%, idle 10.3% vs 10.8%, deeds 49.1% vs 49.0%, with others 35.9% vs 35.2%,
 // +0% length, 608 nights (session 2053); code taken out.
 
-/// Night show on trial: one's people's dawn works (a building that `cures`) held short by an input
-/// the store lacks. The Pact's great foundries, tilt-hammer and wished-for crucible house all burn
-/// charcoal, and its store held 3 with its kiln at 1 of 30 while its folk hammered nails by hand
-/// and ordered damask of each other (session 2053).
-fn works_starved(world: &World, content: &Content, c: &Character) -> String {
-    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
-    let Some(home) = world.places.get(&f.home) else { return String::new() };
-    let mut lacks: Vec<String> = vec![];
-    for b in home.buildings.iter().filter(|b| b.faction.as_deref() == Some(c.faction.as_str())) {
-        let Some(d) = content.buildings.get(&b.kind) else { continue };
-        for (rid, per) in &d.cures {
-            let Some(r) = content.recipes.get(rid) else { continue };
-            if r.outputs.keys().all(|k| f.stockpile.get(k).copied().unwrap_or(0) >= crate::creatures::STOCK_ENOUGH) {
-                continue;
-            }
-            let short: Vec<String> = r.inputs.iter().filter(|(k, n)| f.stockpile.get(*k).copied().unwrap_or(0) < *n * per * b.level.max(1))
-                .map(|(k, n)| format!("{} {} of {}", content.item_name(k), f.stockpile.get(k).copied().unwrap_or(0), n * per * b.level.max(1))).collect();
-            let line = format!("{} ({})", d.name, short.join(", "));
-            if !short.is_empty() && !lacks.contains(&line) {
-                lacks.push(line);
-            }
-        }
-    }
-    if lacks.is_empty() {
+// works_starved (one's people's dawn works held short by an input the store lacks) ended even:
+// failed 9.6% vs 8.3%, idle 13.0% vs 14.0%, deeds 51.2% vs 52.4%, with others 36.2% vs 35.0%,
+// +0% length, 603 nights (session 2072); code taken out.
+
+/// Night show on trial: the skills each kind of minion one commands gathers by. Vittoria sent her
+/// oarsmen 7 times for the lighthouse's stone at Isola Ardente, quarried there only from a ship,
+/// and her night planned it again (session 2072).
+fn minion_wits(world: &World, c: &Character) -> String {
+    let kinds: BTreeSet<String> = world.creatures.iter().filter(|m| actions::commands(world, c, m)).filter_map(|m| world.creature_kinds.get(&m.kind))
+        .map(|k| format!("{} {}", k.name, k.gathers.as_ref().map_or("anything".into(), |g| if g.is_empty() { "nothing".into() } else { g.join(", ") }))).collect();
+    if kinds.is_empty() {
         return String::new();
     }
-    format!("Your people's works at home that work the store at dawn stand short of (held of a full dawn's need): {}.\n", lacks.join("; "))
+    format!("Your minions gather only by these skills (a good worked by another, as from a ship, is not theirs to fetch): {}.\n", kinds.into_iter().collect::<Vec<_>>().join("; "))
 }
 
 // grievance_might (the wronging people's home and might beside a grievance) ended even (mixed):
@@ -4241,8 +4228,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&whisper_line(world, content, c, false));
     s.push_str(&patrol_line(world, content, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
-    if trying(world, content, c, true, "works_starved") {
-        s.push_str(&works_starved(world, content, c));
+    if trying(world, content, c, true, "minion_wits") {
+        s.push_str(&minion_wits(world, c));
     }
     s.push_str(&crate::mood::kin_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, false));

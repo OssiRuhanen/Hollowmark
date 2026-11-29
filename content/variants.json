@@ -1486,7 +1486,8 @@
     "night": true,
     "born": 2053,
     "show": ["works_starved"],
-    "note": "A show (session 2053): the Pact's great foundries, tilt-hammer and wished-for crucible house all work the store at dawn and all burn charcoal, and its store held 3 charcoal with its kiln at 1 of 30, 6 iron ingots and 5 steel, while Jack and Ted (blades 94, building 92) hammered cold-iron nails by hand and Jaquki ordered damask of Beard again and again. The night never says which of one's people's dawn works stand idle for want of an input. One line for those whose people keep such works: each one short, and what it holds of a full dawn's need. hideouts_known ended even. Do folk gather, buy or order the starved input (charcoal, ore, comb, hides) into the store, and do the works' dawn news (vats) grow?"
+    "note": "A show (session 2053): the Pact's great foundries, tilt-hammer and wished-for crucible house all work the store at dawn and all burn charcoal, and its store held 3 charcoal with its kiln at 1 of 30, 6 iron ingots and 5 steel, while Jack and Ted (blades 94, building 92) hammered cold-iron nails by hand and Jaquki ordered damask of Beard again and again. The night never says which of one's people's dawn works stand idle for want of an input. One line for those whose people keep such works: each one short, and what it holds of a full dawn's need. hideouts_known ended even. Do folk gather, buy or order the starved input (charcoal, ore, comb, hides) into the store, and do the works' dawn news (vats) grow?",
+    "ended": "even: failed 9.6% vs plain 8.3%, idle 13.0% vs 14.0%, deeds 51.2% vs 52.4%, with others 36.2% vs 35.0% (all within 2), +0% length, 603 nights, 6,533 decisions (session 2072); code taken out"
   },
   {
     "id": "no_minion_roll",
@@ -1549,18 +1550,39 @@
     "id": "no_store_roll",
     "born": 2059,
     "cut": ["Ashford Folk stockpile at ", "Brotherhood of Thieves stockpile at ", "The Black Library stockpile at ", "The Crimson Pact stockpile at ", "The Marevanti League stockpile at "],
-    "note": "A cut (session 2059, day median 16,675, past the 15,000 warning; HERE 2,434 chars a prompt): Velori's HERE reads the League's whole store at Isola Ardente in some 860 chars (bones, dye, holy water, pearls...), while each craft option names its makings and how many times the store lets it run, 'craft another recipe' counts what more can be made, goal needs say 'even with your store', and a failed take names what the store holds. no_chest_list (one's own chest) ended lost; the people's store was never tried. Does the day craft, build and fail as well without the roll, and is it 5% shorter?"
+    "note": "A cut (session 2059, day median 16,675, past the 15,000 warning; HERE 2,434 chars a prompt): Velori's HERE reads the League's whole store at Isola Ardente in some 860 chars (bones, dye, holy water, pearls...), while each craft option names its makings and how many times the store lets it run, 'craft another recipe' counts what more can be made, goal needs say 'even with your store', and a failed take names what the store holds. no_chest_list (one's own chest) ended lost; the people's store was never tried. Does the day craft, build and fail as well without the roll, and is it 5% shorter?",
+    "ended": "won (session 2072): with others 40.0% vs plain 35.3% (+4.7), failed 8.8% vs 9.0%, deeds 52.2% vs 52.0%, idle 13.7% vs 12.9%, 6% shorter (15,087 vs 15,971 chars), 3,140 decisions: the next fix wake writes it in"
   },
   {
     "id": "own_pack_gift",
     "born": 2059,
     "replace": [["give items or coins to someone here (", "give items or coins from your own pack to someone here ("]],
-    "note": "Free (session 2059): 'you carry none of it' led the failures (9 of 107), most of them League folk choosing give to the_marevanti_league with 10 stone they did not carry, as if a gift to one's people took the stone out to a site or a lance; the failure says a gift only puts in. stored_not_carried (a system line) ended even. One wording on the give option itself: from your own pack. Do fewer gifts fail, with no fall in deeds?"
+    "note": "Free (session 2059): 'you carry none of it' led the failures (9 of 107), most of them League folk choosing give to the_marevanti_league with 10 stone they did not carry, as if a gift to one's people took the stone out to a site or a lance; the failure says a gift only puts in. stored_not_carried (a system line) ended even. One wording on the give option itself: from your own pack. Do fewer gifts fail, with no fall in deeds?",
+    "ended": "won (session 2072): deeds 55.0% vs plain 52.0% (+3.0), failed 8.8% vs 9.0%, idle 12.5% vs 12.9%, with others 36.7% vs 35.3%, 1% shorter (15,835 vs 15,971 chars), 3,105 decisions: the next fix wake writes it into the give label in src/actions.rs"
   },
   {
     "id": "less_wanted",
     "born": 2064,
     "show": ["less_wanted"],
     "note": "A show (session 2064): the Brotherhood's voice marks wood less, and Adanneon, his harbour at the Pearl Shoals 55 wood short, sent his oarsmen for wood at Tidewood some 30 times in sessions 2052-2064, each time told they would quit within the hour; his night still planned 'gather timber'. The day never says which goods one's own unfinished work wants that the voice marks less. NOW adds one line for one whose own sites want such a good: what, for which site, and the ways left (buy, order, a council motion). root_lack ended lost. Do fewer commands fail on a less, and do such sites get their goods?"
+  },
+  {
+    "id": "minion_wits",
+    "night": true,
+    "born": 2072,
+    "show": ["minion_wits"],
+    "note": "A show (session 2072): Vittoria sent her freed oarsmen 7 times for the lighthouse's stone at Isola Ardente, quarried there only from a ship (seafaring), and her night planned 'put my crew on stone here' again; the night's minion roll says where each stands and at what, never what each kind can gather by. One line for those who command minions: each kind and its gathering skills. works_starved ended even. Do fewer commands fail on 'the wits to gather', and do minions gather more?"
+  },
+  {
+    "id": "no_repair_need",
+    "born": 2072,
+    "cut": ["  - repairing:"],
+    "note": "A cut (session 2072, day median 17,623, past the 15,000 warning): Vittoria's goal needs carry a 'repairing' line of some 600 chars (the church's hour of wax candle, plank and stone, her untaken candle order, stone's three sources told again) while the store and site lines beside it name the same sources, and the repair option itself names its cost to whom it concerns. no_store_roll ended won at 6% shorter. Do folk repair and build as well without the line, and is it shorter?"
+  },
+  {
+    "id": "minions_where_able",
+    "born": 2072,
+    "replace": [["gather (place+item; your stores lack", "gather (place+item, only where their own skills work it; your stores lack"]],
+    "note": "Free (session 2072): 'none of your minions has the wits to gather stone' led the failures (7 of 89), Vittoria and Stellari sending oarsmen, hired hands and hounds for the stone at Isola Ardente, which is worked only from a ship. own_pack_gift (a wording on the give option) ended won. One wording on the command option's gather: only where their own skills work it. Do fewer commands fail, with no fall in deeds?"
   }
 ]

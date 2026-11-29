@@ -5075,7 +5075,7 @@ fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> 
     found.into_iter().filter(|(.., i)| seen.insert(*i)).map(|(_, _, s, _)| s).take(4).collect()
 }
 
-fn commands(world: &World, c: &Character, m: &Creature) -> bool {
+pub(crate) fn commands(world: &World, c: &Character, m: &Creature) -> bool {
     if m.faction.as_deref() != Some(&c.faction) {
         return false;
     }
@@ -10721,10 +10721,10 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             let p = world.places.get(&place).ok_or(format!("'{place}' is not a place"))?;
             // Raivo sent his quarrymen for wood to Ashford and Ashford Fields 5 times in session 1248,
             // told where stone, clay and ore lay but never where wood grows, nor that his store held 85.
-            let grows_at = || {
+            let grows_at = |ok: &dyn Fn(&str) -> bool| {
                 let hours = world.distances(&here, &c.id);
                 let mut at: Vec<(u64, String)> = world.places.iter()
-                    .filter(|(pid, q)| **pid != place && q.resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0))
+                    .filter(|(pid, q)| **pid != place && q.resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0 && ok(&r.def.skill)))
                     .filter_map(|(pid, q)| hours.get(pid).copied().or((*pid == here).then_some(0)).filter(|_| beyond_leash(world, content, &c, pid).is_ok()).map(|h| (h, format!("{} [{pid}] {h}h", q.name))))
                     .collect();
                 at.sort();
@@ -10734,7 +10734,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 let held = world.factions.get(&c.faction).and_then(|f| f.stockpile.get(&item)).copied().unwrap_or(0);
                 let name = content.item_name(&item);
                 let mut s = format!("there is no {name} at {}", p.name);
-                let at = grows_at();
+                let at = grows_at(&|_| true);
                 if !at.is_empty() {
                     s += &format!("; {name} grows at {at}");
                 }
@@ -10783,7 +10783,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 });
                 // The Pact sent sellswords 3 times to the spent Split Crag for stone (session 1641), 293 lying
                 // at the Old Barrow, and were told only that an enemy stockpile may hold some.
-                let at = grows_at();
+                let at = grows_at(&|_| true);
                 let still = if at.is_empty() { String::new() } else { format!("; {} still lies at {at}", content.item_name(&item)) };
                 return Err(format!("{} has no {item} left to gather{still}{then}; an enemy stockpile may hold some", p.name));
             }
@@ -10796,7 +10796,12 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             let skill = skills.iter().copied().collect::<Vec<_>>().join(" or ");
             if !world.creatures.iter().any(|m| commands(world, &c, m) && (kind.is_empty() || m.kind == kind) && able(m)) {
                 let can: Vec<String> = world.creatures.iter().filter(|m| commands(world, &c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).map(|k| format!("a {} {}", k.name, k.gathers.as_ref().map_or("gathers anything".into(), |g| if g.is_empty() { "gathers nothing".into() } else { format!("gathers only by {}", g.join(", ")) }))).collect::<BTreeSet<_>>().into_iter().collect();
-                return Err(format!("none of your minions has the wits to gather {item} ({skill}): {}", can.join("; ")));
+                // Vittoria sent oarsmen 7 times for the lighthouse's stone at Isola Ardente, quarried there
+                // only from a ship, never told where stone lay for their mining (session 2072).
+                let theirs = |s: &str| world.creatures.iter().any(|m| commands(world, &c, m) && (kind.is_empty() || m.kind == kind) && world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(s)));
+                let at = grows_at(&theirs);
+                let there = if at.is_empty() { String::new() } else { format!("; they can gather {} at {at}", content.item_name(&item)) };
+                return Err(format!("none of your minions has the wits to gather {item} ({skill}): {}{there}", can.join("; ")));
             }
             Order::Gather { place: place.clone(), item: item.clone(), mend: false }
         }
