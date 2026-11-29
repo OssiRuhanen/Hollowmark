@@ -308,11 +308,17 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         let dusk = 20;
         // A company of the roads rides out from below the home to where its wagons call.
         let (heading, preys) = if r.roads { (None, Some(fid.clone())) } else { (Some(home.clone()), None) };
+        // A company of the roads sails no lanes: set down on an island home it sat its days there, no
+        // wagon stop nor folk at work in reach; the duke's thief-takers came on Spice Isle three times
+        // so and never struck (sessions 2042-2062). It lands on a shore across a lane that has roads.
+        let ashore = |p: &String| world.roads_from(p).iter().any(|n| !world.is_lane(p, n));
+        let shores: Vec<String> = world.roads_from(&home).into_iter().filter(|p| ashore(p) && !world.factions.values().any(|f| &f.home == p)).collect();
+        let start = if r.roads && !ashore(&home) { shores.choose(&mut rng).cloned().unwrap_or(home.clone()) } else { home.clone() };
         for _ in 0..n {
             let id = world.new_id();
-            world.creatures.push(Creature { busy_until: tick + if r.roads { 0 } else { dusk }, heading: heading.clone(), leaves: tick + r.stays_days * 24, preys: preys.clone(), ..Creature::new(id, &r.kind, None, &home) });
+            world.creatures.push(Creature { busy_until: tick + if r.roads { 0 } else { dusk }, heading: heading.clone(), leaves: tick + r.stays_days * 24, preys: preys.clone(), ..Creature::new(id, &r.kind, None, &start) });
         }
-        let text = r.news.replace("{n}", &n.to_string()).replace("{name}", &content.wild[&r.kind].name).replace("{home}", &world.place_name(&home)).replace("{days}", &r.stays_days.to_string());
+        let text = r.news.replace("{n}", &n.to_string()).replace("{name}", &content.wild[&r.kind].name).replace("{home}", &world.place_name(&home)).replace("{shore}", &world.place_name(&start)).replace("{days}", &r.stays_days.to_string());
         log.push_data(tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
     for d in &content.loot.tourneys {
