@@ -3318,8 +3318,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
-    if trying(world, content, c, false, "wagon_guard") {
-        s.push_str(&wagon_guard(world, content, c));
+    if trying(world, content, c, false, "aim_rank") {
+        s.push_str(&aim_rank(world, content, c));
     }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
@@ -3454,23 +3454,21 @@ fn plan_names(plan: &str, n: &str) -> bool {
 // 6.8% vs 7.5%, idle 11.8% vs 12.4%, deeds 55.6% vs 54.6%, with others 40.2% vs 41.3%, 1% shorter,
 // 3,191 decisions (session 2090); code taken out.
 
-/// Day show on trial: one's people's thin-guarded wagons, what a guard costs and stands against
-/// robbers, for the leader and whoever's plan or goals speak of wagons or robbers. Some 50 wagons
-/// were robbed in sessions 2070-2090 and none beaten off; the Pact's 3 rolled with no guard, the
-/// League's store held swords but no leather armor and the Pact's leather but no swords.
-fn wagon_guard(world: &World, content: &Content, c: &Character) -> String {
+// wagon_guard (one's people's thin-guarded wagons and what a guard costs) ended lost: deeds 45.7% vs
+// 48.1%, failed 10.3% vs 10.3%, idle 13.3% vs 14.3%, 2% shorter, 3,130 decisions (session 2103); code taken out.
+
+/// Day show on trial: for a builder whose people aim at a path's rank, that the rank rises only as
+/// the path's buildings are laid or raised, and the cheapest that adds one. Artefici and Stellari
+/// drew the tide register's salt some 12 times in session 2103 "so the sea rank answers", while
+/// the night alone named the buildings that add a rank.
+fn aim_rank(world: &World, content: &Content, c: &Character) -> String {
     let Some(f) = world.factions.get(&c.faction) else { return String::new() };
-    let mut text = c.mind.plan.to_lowercase();
-    for g in &c.mind.goals {
-        text = text + " " + &g.text.to_lowercase();
-    }
-    if !c.leader && !["wagon", "robb", "thie", "guard"].iter().any(|w| text.contains(w)) { return String::new() }
-    let thin: Vec<String> = f.wagons.iter().filter(|w| w.guards < 2).map(|w| format!("wagon {} has {} guards ({} coins aboard)", w.id, w.guards, w.purse)).collect();
-    if thin.is_empty() { return String::new() }
-    let held = |k: &str| f.stockpile.get(k).copied().unwrap_or(0);
-    let name = |k: &str| content.items.get(k).map_or(k.to_string(), |d| d.name.clone());
-    format!("Your people's {}. A guard (motion wagon, rule \"{}=guards\") takes a {} and a {} from your store (it holds {} and {}) and stands {} against robbers, a lone one some 50.\n",
-        thin.join("; "), f.wagons.iter().find(|w| w.guards < 2).map_or(1, |w| w.id), name("sword"), name("leather_armor"), held("sword"), held("leather_armor"), crate::economy::GUARD)
+    if actions::set_aside(content, c, "build").is_some() || !f.aims.iter().any(|a| a.deed.starts_with("path:")) { return String::new() }
+    let v = actions::build_view(world, content, &c.faction);
+    v["paths"].as_array().into_iter().flatten().filter(|p| f.aims.iter().any(|a| a.deed.strip_prefix("path:") == p["path"].as_str())).map(|p| {
+        let cheap = p["cheap"].as_str().map_or(String::new(), |c| format!("; cheapest: {c}"));
+        format!("Your people's aim's {} rank ({}) rises only when a building of that path is laid or raised a level, not by working one; its {} next for {}{cheap}.\n", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["next_cost"].as_str().unwrap_or(""))
+    }).collect()
 }
 
 // store_gone_where (where each gone good of the plan is nearest had) ended even: deeds 49.8% vs

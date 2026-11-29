@@ -1636,6 +1636,7 @@
   },
   {
     "id": "wagon_guard",
+    "ended": "lost (session 2103): deeds 45.7% vs plain 48.1% (-2.4), with others 35.7% vs 36.0%, failed 10.3% vs 10.3%, idle 13.3% vs 14.3%, 2% shorter (15,173 vs 15,431 chars), 3,130 decisions; code taken out",
     "born": 2090,
     "show": ["wagon_guard"],
     "note": "A show (session 2090): some 50 wagons were robbed in 20 sessions and none beaten off; the Pact's three rolled with no guard and 600 coins each, robbed again and again on the road at the Obsidian Athenaeum, and the League wrote a law that wagon guards escort its salt while one of its two wagons had none. A guard stands 30 now (world wake 2090), but the day never says what one's own wagons carry, how few guard them, or that a guard takes a sword and leather armor the store may lack (the League holds swords and no leather armor, the Pact leather and no swords). plan_pack_gone ended even. NOW adds one line for a leader, or one whose plan or goals speak of wagons, robbers, thieves or guards: the wagons with under 2 guards, what a guard costs and stands against. Do peoples guard their wagons, trade for the arms to, and do fewer wagons fall?"
@@ -1651,5 +1652,11 @@
     "born": 2098,
     "replace": [["; orders stand)", "; they keep these orders unbidden: choose this only to change one)"]],
     "note": "Free (session 2098): 'your orders stand already' led the failures again (34 of 112), folk choosing the command option to restate the very orders their minions already work, after fix wakes 2092 and 2096 cut what the option names. sells_only (a one-word wording) ended lost. The command option's 'orders stand' made plain: they keep them unbidden, choose it only to change one. Do fewer commands fail, with no fall in deeds?"
+  },
+  {
+    "id": "aim_rank",
+    "born": 2103,
+    "show": ["aim_rank"],
+    "note": "A show (session 2103): Artefici and Stellari drew the League's tide register's salt some 12 times 'before another sea rank will rise', as if working a building raised the path, while their people's aim (sea +5), the Pact's (craft +5) and the Library's (court) stood unmet; only the night names the buildings that add a rank. wagon_guard ended lost. NOW adds one line for a builder whose people aim at a path's rank: that it rises only as the path's buildings are laid or raised, the hall's next cost, and the cheapest that adds a rank. Do more path buildings go up, and fewer hours go into working them for rank?"
   }
 ]
