@@ -670,21 +670,28 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         let gate = gate_people(world, content, &place);
-        let sellers: Vec<String> = world.characters.values().filter(|c| awake_here(c, &place) && world.fleets[fi].wants.keys().any(|k| c.inventory.get(k).is_some_and(|n| *n > 0))).map(|c| c.id.clone()).collect();
+        // A master's work sells as its kind, at its worth over the kind's: Adanneon carried three
+        // masterwork builder's treatises (treatise_building@...) that the book-galley never bought.
+        let kind = |i: &String| i.split('@').next().unwrap_or(i).to_string();
+        let sellers: Vec<String> = world.characters.values().filter(|c| awake_here(c, &place) && c.inventory.iter().any(|(i, n)| *n > 0 && world.fleets[fi].wants.contains_key(&kind(i)))).map(|c| c.id.clone()).collect();
         for cid in sellers {
             let f = &mut world.fleets[fi];
             let c = world.characters.get_mut(&cid).unwrap();
             let mut sold = Bag::new();
             let mut paid = 0;
-            for (k, left) in f.wants.iter_mut() {
-                let n = c.inventory.get(k).copied().unwrap_or(0).min(*left);
+            let held: Vec<(String, u32)> = c.inventory.iter().filter(|(i, n)| **n > 0 && f.wants.contains_key(&kind(i))).map(|(i, n)| (i.clone(), *n)).collect();
+            for (i, have) in held {
+                let k = kind(&i);
+                let left = f.wants.get_mut(&k).unwrap();
+                let n = have.min(*left);
                 if n == 0 {
                     continue;
                 }
-                bag_take(&mut c.inventory, k, n);
+                let worth = |id: &str| content.items.get(id).map_or(1, |d| d.value.max(1));
+                bag_take(&mut c.inventory, &i, n);
                 *left -= n;
-                paid += n * f.prices[k];
-                bag_add(&mut sold, k, n);
+                paid += n * f.prices[&k] * (worth(&i) / worth(&k)).max(1);
+                bag_add(&mut sold, &i, n);
             }
             f.wants.retain(|_, n| *n > 0);
             // Those who came for goods an earlier seller this hour already filled sell nothing.
