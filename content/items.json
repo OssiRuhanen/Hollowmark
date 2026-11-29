@@ -457,6 +457,7 @@
   "champions_chaplet": {"name": "a tourney champion's gilt chaplet", "kind": "material", "value": 150, "weight": 0, "renown": 40},
   "guild_laurel": {"name": "a far guild's silver laurel", "kind": "material", "value": 150, "weight": 0, "renown": 40},
   "doctors_signet": {"name": "a far doctor's silver signet", "kind": "tool", "value": 200, "weight": 0, "work": 1.5, "skills": ["forgery", "exploring", "investigation"], "wear": 0, "renown": 40},
+  "synod_censer": {"name": "a far synod's silver censer", "kind": "tool", "value": 200, "weight": 1, "work": 1.5, "skills": ["devotion"], "wear": 0, "renown": 40},
   "reeve_knife": {"name": "a far reeve's silver harvest-knife", "kind": "tool", "value": 200, "weight": 1, "work": 1.5, "skills": ["farming", "mining", "woodcutting", "hunting"], "wear": 0, "renown": 40},
   "brigand_map": {"name": "brigand's map", "kind": "material", "value": 40, "weight": 0, "chart": "brigand_cache"},
   "fence_ledger": {"name": "fence's tally-book", "kind": "material", "value": 60, "weight": 0, "chart": "fence_hoard"},
