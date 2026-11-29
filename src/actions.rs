@@ -9075,7 +9075,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
                 // A branch carries its mother faith's canon.
                 let canon = old.map(|f| f.canon).unwrap_or_default();
-                world.faiths.insert(name.clone(), Faith { teaching: teaching.clone(), prophet: cid.to_string(), since: tick, canon, legends: vec![], gift });
+                world.faiths.insert(name.clone(), Faith { teaching: teaching.clone(), prophet: cid.to_string(), since: tick, canon, legends: vec![], gift, stirred: tick });
                 match branch {
                     Some((elder, more)) => {
                         let names: Vec<String> = more.iter().map(|o| world.char_name(o)).collect();
@@ -23385,7 +23385,7 @@ mod tests {
         assert_eq!((w.characters["edda"].coins, w.characters["brann"].conviction), (coins, conviction));
         assert_eq!(w.characters["brann"].sermon.as_ref().unwrap().tick, heard_at);
         // Rule: one leaves a faith only in doubt (Ted took up three faiths in an hour, w1 Nov 25 2026).
-        w.faiths.insert("The Old Ways".into(), Faith { teaching: "Keep the hearth.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "work".into() });
+        w.faiths.insert("The Old Ways".into(), Faith { teaching: "Keep the hearth.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "work".into(), stirred: 0 });
         w.characters.get_mut("brann").unwrap().activity = None;
         assert!(begin(&mut w, &c, "brann", preach("The Old Ways", ""), "", &mut log).is_err());
         w.characters.get_mut("brann").unwrap().conviction = 30.0;
@@ -23400,7 +23400,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         let ids: Vec<String> = w.characters.keys().take(5).cloned().collect();
-        w.faiths.insert("The Old Ways".into(), Faith { teaching: "Keep the hearth.".into(), prophet: ids[0].clone(), since: 0, canon: vec!["\"Hold.\" (x)".into()], legends: vec![], gift: "work".into() });
+        w.faiths.insert("The Old Ways".into(), Faith { teaching: "Keep the hearth.".into(), prophet: ids[0].clone(), since: 0, canon: vec!["\"Hold.\" (x)".into()], legends: vec![], gift: "work".into(), stirred: 0 });
         for id in &ids {
             let o = w.characters.get_mut(id).unwrap();
             (o.faith, o.conviction, o.activity) = ("The Old Ways".into(), 90.0, None);
@@ -23421,7 +23421,7 @@ mod tests {
     #[test]
     fn a_faith_named_like_one_preached_is_that_one() {
         let (mut w, _) = world();
-        w.faiths.insert("The Silent One's Quiet".into(), Faith { teaching: "Cherish silence.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "vigour".into() });
+        w.faiths.insert("The Silent One's Quiet".into(), Faith { teaching: "Cherish silence.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "vigour".into(), stirred: 0 });
         // And "the_silent_one's_quiet" and "The Silent One’s Quiet" split it again in three (w1, Oct 29).
         // And "The Quiet of the Silent One" kept 10 of 22 apart, its words turned about (w1, chat note 231.1).
         for name in ["the quiet", "The Silent One", "Silent One's Quiet", "the_silent_one's_quiet", "The Silent One’s Quiet", "The Quiet of the Silent One"] {

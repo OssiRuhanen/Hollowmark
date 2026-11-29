@@ -4253,6 +4253,14 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Your path, as the voice that guides your fate would have it (since {}): \"{}\"{gone} It is the long way you are to go; your goals are its steps: when one is reached, take up the next.", clock(p.tick), p.text);
     }
     s.push_str(&faith_line(world, content, c, false));
+    if !c.mind.belief.is_empty() {
+        let lines: Vec<String> = c.mind.belief.iter().enumerate().map(|(i, b)| format!("{}. {b}", i + 1)).collect();
+        let _ = writeln!(s, "What you believe, in your own words: {}", lines.join(" "));
+    }
+    let stir = crate::state::belief_stir(world, c);
+    if let Some(why) = &stir {
+        let _ = writeln!(s, "Tonight your belief stirs: {why}.");
+    }
     // A master's name tells whom to ask for their work, so skills can be traded.
     // Below 30 a best hand is nobody to seek out (brewing 17, spears 18 in w1, Nov 19 2026); the
     // room pays for saying what a master's hand is worth.
@@ -4572,7 +4580,13 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // The voice is near: one of its own may ask it something, as often as their player would be asked.
     let voice = c.may_ask(world.tick, "night").map_or(String::new(), |(_, what)| format!(",\n  \"ask_voice\": \"the voice that guides your fate is near tonight, and may answer: ask it one thing, {what}, in your own voice and manner, from what you have lived with it, under 300 characters\""));
     let mood = crate::mood::night_field(content);
-    let extra = [secret, whisper, path, &votes, stances, vow, &nature, &patrol, &share, ask, &voice, &mood].concat();
+    // One's belief is a living memory: a line at a time, and only when something stirs it.
+    let belief = crate::state::belief_stir(world, c).map_or(String::new(), |_| {
+        let of = if c.player { "the voice whose whispers you hear and whence it comes, " } else { "" };
+        let how = if c.mind.belief.is_empty() { "what you believe, in a sentence of your own under 240 characters, as \\\"+: your words\\\"".to_string() } else { format!("only if tonight changes what you believe, one line of it, a sentence under 240 characters: \\\"N: new words\\\" to reword line N, or \\\"+: words\\\" to add one (at most {}, the first then let go)", crate::state::BELIEF) };
+        format!(",\n  \"belief\": \"{how}; what you make of {of}the gods, your faith and what befell it, death and the valley; wonder, guesses and doubt are belief too; else leave this out\"")
+    });
+    let extra = [secret, whisper, path, &votes, stances, vow, &nature, &patrol, &share, ask, &voice, &mood, &belief].concat();
     let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,

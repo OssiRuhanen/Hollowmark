@@ -2322,6 +2322,7 @@ impl<'a> Sim<'a> {
                         }
                         actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                         actions::forgive(&mut self.world, &id, &v, &mut self.log);
+                        believe(&mut self.world, self.content, &mut self.log, &id, &v);
                         self.vow(tick, &id, vowed);
                     }
                     self.trace.push(json!({"tick": tick, "night": id, "variant": variant, "prompt": prompt, "reply": v}));
@@ -2388,6 +2389,7 @@ impl<'a> Sim<'a> {
                     }
                     actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                     actions::forgive(&mut self.world, &id, &v, &mut self.log);
+                    believe(&mut self.world, self.content, &mut self.log, &id, &v);
                     self.vow(tick, &id, vowed);
                     self.trace.push(json!({"tick": tick, "night": id, "variant": (!variant.is_empty()).then_some(&variant), "prompt": prompt, "reply": v}));
                 }
@@ -3477,6 +3479,49 @@ pub fn aside(dir: &Path, tick: u64, id: &str, v: &mut Value) {
 /// One of the voice's own asks it something, if their player would be asked now: it waits on
 /// their card for an answer (site::apply_message "answer"), the player's alone to read.
 /// `at`: the hour the prompt that offered the question was made.
+/// One's belief, reworded a line at a time when something stirs it; an elder's new line enters
+/// its faith's canon, and so its believers weigh theirs the night after (Ossi, Nov 30 2026).
+pub fn believe(world: &mut World, content: &Content, log: &mut Log, id: &str, v: &Value) {
+    let tick = world.tick;
+    let Some(c) = world.characters.get(id) else { return };
+    let word = v.get("belief").and_then(|b| b.as_str()).map(str::trim).filter(|b| !b.is_empty());
+    if crate::state::belief_stir(world, c).is_none() {
+        return;
+    }
+    let elder = !c.faith.is_empty() && crate::state::faith_elder(world, content, &c.faith).as_deref() == Some(id);
+    let c = world.characters.get_mut(id).unwrap();
+    c.mind.believed = tick;
+    let Some(word) = word else { return };
+    let (at, text) = match word.split_once(':') {
+        Some((n, t)) if n.trim() == "+" => (None, t),
+        Some((n, t)) if n.trim().parse::<usize>().is_ok_and(|n| n >= 1 && n <= c.mind.belief.len()) => (n.trim().parse::<usize>().ok(), t),
+        _ if c.mind.belief.is_empty() => (None, word),
+        _ => return,
+    };
+    let text: String = text.trim().trim_matches('"').chars().filter(|ch| !ch.is_control()).collect();
+    let text = crate::view::clip(&text, 240);
+    if text.is_empty() {
+        return;
+    }
+    match at {
+        Some(n) => c.mind.belief[n - 1] = text.clone(),
+        None => {
+            c.mind.belief.push(text.clone());
+            let n = c.mind.belief.len().saturating_sub(crate::state::BELIEF);
+            c.mind.belief.drain(..n);
+        }
+    }
+    let (name, faith, place) = (c.name.clone(), c.faith.clone(), c.place.clone());
+    if elder {
+        let f = world.faiths.get_mut(&faith).unwrap();
+        f.canon.push(format!("\"{text}\" ({name}, by night)"));
+        let n = f.canon.len().saturating_sub(crate::state::CANON);
+        f.canon.drain(..n);
+        f.stirred = tick;
+    }
+    log.push_data(tick, "belief", Some(&place), &[id], format!("{name} comes to believe: \"{text}\""), json!({"reworded": at.is_some(), "elder": elder}));
+}
+
 pub fn ask_voice(world: &mut World, log: &mut Log, id: &str, q: &str, by: &str, at: u64) {
     let tick = world.tick;
     let q: String = q.trim().chars().filter(|c| !c.is_control()).take(300).collect();
@@ -3915,6 +3960,37 @@ mod tests {
         assert!(c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.done > 0 && w.how == "mine" && w.answer == "The gaol stands."));
         // Carried through, it is trusted more.
         assert_eq!(c.heed, Some(2));
+    }
+
+    // Rule: one's belief is a living memory, a line at a time and only when something stirs it; an
+    // elder's new line enters the faith's canon and stirs its believers (Ossi, Nov 30 2026).
+    #[test]
+    fn belief_changes_a_line_at_a_time_when_stirred() {
+        let (mut world, content) = world();
+        world.tick = 100;
+        let mut log = Log::default();
+        assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"belief\""));
+        believe(&mut world, &content, &mut log, "edda", &json!({"belief": "The ovens remember."}));
+        believe(&mut world, &content, &mut log, "edda", &json!({"belief": "+: The voice is my mother."}));
+        assert_eq!(world.characters["edda"].mind.belief, vec!["The ovens remember."], "nothing stirred it again the same night");
+        world.tick += crate::state::BELIEF_DAYS * 24;
+        believe(&mut world, &content, &mut log, "edda", &json!({"belief": "1: The ovens forget."}));
+        assert_eq!(world.characters["edda"].mind.belief, vec!["The ovens forget."]);
+        assert!(!view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"belief\""));
+        // The elder's new line enters the canon, and the faith's believers weigh theirs.
+        world.tick += 1;
+        world.faiths.insert("The Oven".into(), crate::state::Faith { teaching: "Bread is life.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "sated".into(), stirred: 0 });
+        let other = world.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        for id in ["edda", other.as_str()] {
+            let c = world.characters.get_mut(id).unwrap();
+            (c.faith, c.mind.believed, c.mind.belief) = ("The Oven".into(), world.tick - 1, vec!["x".into()]);
+        }
+        world.characters.get_mut("edda").unwrap().mind.believed = 0;
+        world.characters.get_mut("edda").unwrap().skills.insert("devotion".into(), 30.0);
+        believe(&mut world, &content, &mut log, "edda", &json!({"belief": "+: Bread is the voice."}));
+        assert!(world.faiths["The Oven"].canon.iter().any(|l| l.contains("Bread is the voice.")));
+        world.tick += 1;
+        assert!(crate::state::belief_stir(&world, &world.characters[&other]).is_some());
     }
 
     // Rule: a player's own asks their voice only as often as the player set, and the answer reaches

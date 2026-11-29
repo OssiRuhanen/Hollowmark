@@ -312,12 +312,13 @@ function mindTab(c) {
   const m = c.mind || {};
   const list = (xs) => `<ul class="plain">${xs.map((x) => `<li>${esc(x)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>`;
   return `${m.story ? `<h3>Their story</h3><div class="why">${esc(m.story)}</div>` : ""}
+    ${m.belief?.length ? `<h3>🕯 What they believe</h3>${list(m.belief)}` : ""}
     ${m.threads || (state.oaths || []).some((p) => p.members.includes(c.id)) ? `<h3>Oaths & schemes</h3>${bondsHtml(c)}` : ""}
     <h3>Plan</h3><div>${esc(m.plan || "—")}</div>
     <h3>Goals</h3><ul class="plain">${goalLines(c) || "<li class='muted'>—</li>"}</ul>
     ${m.today?.length ? `<h3>Today</h3>${list(m.today)}` : ""}
     <h3>Lessons</h3>${list(m.lessons || [])}
-    <h3>Believes</h3>${list(m.knowledge || [])}
+    <h3>Holds true</h3>${list(m.knowledge || [])}
     <h3>Memories</h3><ul class="plain">${memoryLines(c) || "<li class='muted'>none yet</li>"}</ul>`;
 }
 

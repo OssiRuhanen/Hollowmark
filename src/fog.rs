@@ -13,7 +13,7 @@ const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake",
 /// a whisper, a stash or a shadow.
 const PRIVATE: &[&str] = &[
     "whisper", "stash", "steal", "pry", "track", "investigate", "spell", "invent", "failed", "council", "command", "minion_idle", "upkeep", "armoury", "poison",
-    "meeting", "deal", "oath", "band", "secret", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_coin", "debt_broken", "manage", "discovered",
+    "meeting", "deal", "oath", "band", "secret", "belief", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_coin", "debt_broken", "manage", "discovered",
 ];
 /// Lines at another people's home its folk keep to those they trust: their store's comings and goings
 /// to one KNOWN, their orders and minions' work to one TRUSTED (the user, Nov 17 2026: a spy standing

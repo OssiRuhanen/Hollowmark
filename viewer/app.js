@@ -532,10 +532,11 @@ function drawPerson() {
         ${fold(`Relations · ${relCount}`, `<ul class="plain">${rel || "<li class='muted'>none yet</li>"}</ul>${unknown.length ? `<div class="muted">No view yet of: ${unknown.join(", ")}</div>` : ""}`, false)}
         ${fold("What others think of them", `<ul class="plain">${knownOf(c) || "<li class='muted'>no one has a word of them yet</li>"}</ul>`, false)}
         ${c.mind.story ? fold("Their story", `<p>${esc(c.mind.story)}</p>`, false) : ""}
+        ${c.mind.belief?.length ? fold("🕯 What they believe", `<ul class="plain">${c.mind.belief.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`, true) : ""}
         ${bondsHtml(c) ? fold("Oaths & schemes", bondsHtml(c), true) : ""}
         ${fold(`Memories · ${c.mind.memories.length}`, `<ul class="plain">${mems || "<li class='muted'>none yet</li>"}</ul>`, false)}
         ${fold(`Lessons · ${(c.mind.lessons || []).length}`, `<ul class="plain">${(c.mind.lessons || []).map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>none yet</li>"}</ul>`, false)}
-        ${fold(`Believes · ${c.mind.knowledge.length}`, `<ul class="plain">${c.mind.knowledge.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>`, false)}
+        ${fold(`Holds true · ${c.mind.knowledge.length}`, `<ul class="plain">${c.mind.knowledge.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>`, false)}
       </div>
     </div>`;
   keepFolds(el);

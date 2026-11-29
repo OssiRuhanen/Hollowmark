@@ -1077,6 +1077,10 @@ pub struct Faith {
     /// What its sermons give the believers who hear them (boon kinds), chosen at its founding.
     #[serde(default = "first_gift")]
     pub gift: String,
+    /// When something last befell it (a legend, its elder's new belief): its believers weigh their
+    /// own belief the night after.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub stirred: u64,
 }
 
 fn half() -> f32 {
@@ -1094,9 +1098,33 @@ pub const LEGENDS: usize = 3;
 /// One keeps one's faith while conviction holds at this or more; below it one may leave it.
 pub const DOUBT: f32 = 40.0;
 
+/// How many lines of one's own belief one keeps, and how long it lies unweighed if nothing stirs it.
+pub const BELIEF: usize = 3;
+pub const BELIEF_DAYS: u64 = 7;
+
+/// What stirs one's belief tonight, if anything: the night may then reword a line of it.
+pub fn belief_stir(world: &World, c: &Character) -> Option<String> {
+    let since = c.mind.believed;
+    if c.mind.belief.is_empty() {
+        return Some("you have never put into words what you believe".into());
+    }
+    if let Some(w) = c.whisper.as_ref().filter(|w| w.tick > since) {
+        return Some(format!("the voice whispered to you again ({})", crate::view::clip(&w.text, 80)));
+    }
+    if let Some(h) = c.sermon.as_ref().filter(|h| h.tick > since && h.by != c.id && h.faith != c.faith) {
+        return Some(format!("you heard {} preach {}", world.char_name(&h.by), h.faith));
+    }
+    if world.faiths.get(&c.faith).is_some_and(|f| f.stirred > since) {
+        return Some(format!("something befell {} (its legends or its elder's word)", c.faith));
+    }
+    (world.tick >= since + BELIEF_DAYS * 24).then(|| "days have passed since you last weighed it".into())
+}
+
 /// A legend of a faith: what befell its believers, the oldest forgotten.
 pub fn legend(world: &mut World, faith: &str, text: String) {
+    let tick = world.tick;
     if let Some(f) = world.faiths.get_mut(faith) {
+        f.stirred = tick;
         f.legends.push(text);
         let n = f.legends.len().saturating_sub(LEGENDS);
         f.legends.drain(..n);
@@ -1453,6 +1481,14 @@ pub struct Mind {
     /// till the next night (the Brotherhood's proposal, session 1559).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ask: String,
+    /// What one believes, in one's own words (at most BELIEF lines): of the voice, the gods, one's
+    /// faith, death. A living memory the night rewords a line at a time, only when something stirs
+    /// it (Ossi, Nov 30 2026: wonder at whence the whispers come; changing, but not all at once).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub belief: Vec<String>,
+    /// When the night last weighed it.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub believed: u64,
     /// What last night asked to look up (lore.rs), answered in tonight's view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub look: Vec<String>,

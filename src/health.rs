@@ -728,6 +728,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let offered: Vec<_> = events.iter().filter(|e| e.kind == "offering").collect();
     let boxes: Vec<String> = world.places.values().flat_map(|p| &p.buildings).filter(|b| !b.faith.is_empty()).map(|b| format!("{} {}", b.faith, b.offerings)).collect();
     let _ = writeln!(s, "- branches founded {}, scandals {}, offerings {} ({} coins), hungry fed from boxes by sermons {}; consecrated churches (box): {}", preach(" breaks from "), events.iter().filter(|e| e.kind == "scandal").count(), offered.len(), offered.iter().filter_map(|e| e.data["coins"].as_u64()).sum::<u64>(), preach("The offering box feeds"), if boxes.is_empty() { "none".into() } else { boxes.join(", ") });
+    // Ossi, Nov 30 2026: one's own belief, a line at a time when something stirs it.
+    let beliefs: Vec<_> = events.iter().filter(|e| e.kind == "belief").collect();
+    let held = world.characters.values().filter(|c| c.alive && !c.mind.belief.is_empty()).count();
+    let _ = writeln!(s, "- beliefs put into words {} (reworded {}, elders' entering a canon {}); living folk holding one {held}{}", beliefs.len(), beliefs.iter().filter(|e| e.data["reworded"] == true).count(), beliefs.iter().filter(|e| e.data["elder"] == true).count(), beliefs.last().map_or(String::new(), |e| format!("; last: {}", crate::view::clip(&e.text, 160))));
     for (name, f) in &world.faiths {
         let flock: Vec<&crate::state::Character> = world.characters.values().filter(|c| c.alive && c.faith == *name).collect();
         if flock.is_empty() {
