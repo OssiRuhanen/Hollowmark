@@ -7340,13 +7340,17 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 return Err(why + &st.map(|st| station_where(world, content, &c, st)).unwrap_or_default());
             }
             let r = content.recipes[&recipe].clone();
-            // As many batches as the pack can hold (craft_blocker made sure of one).
+            // As many batches as the pack can hold and the goods at hand allow (craft_blocker made sure
+            // of one): Mikey asked 15 ledger boards with candles for one and was refused 4 times, and
+            // 39 crafts failed so in sessions 2069-2088.
             let field = if r.sows { sown_field(world, content, &c, &r, false) } else { None };
+            let have = usable_bag(world, &c);
+            let enough = |n: u32| r.inputs.iter().all(|(k, v)| have.get(k).copied().unwrap_or(0) >= v * n);
             let times = match field {
                 // One sowing a day; one table serves all at it.
                 Some(_) => 1,
                 None if shared_table(&r) => 1,
-                None => (1..=times.clamp(1, 5)).rev().find(|n| craft_fits(world, content, &c, &r, *n)).unwrap_or(1),
+                None => (1..=times.clamp(1, 5)).rev().find(|n| craft_fits(world, content, &c, &r, *n) && enough(*n)).unwrap_or(1),
             };
             let mut need = Bag::new();
             for (k, v) in &r.inputs {
