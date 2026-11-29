@@ -44,7 +44,7 @@ pub enum Action {
     Lend { to: String, coins: u32, back: u32, #[serde(default)] hours: u32 },
     /// Coins to one of another people to be one's eyes among them (state::PAID_HOURS).
     Bribe { to: String, coins: u32 },
-    /// Goods from another people's store on one's word, for one of their inner circle (CREDIT_HOURS).
+    /// Goods from another people's store on one's word, for one they trust (CREDIT_HOURS).
     Credit { #[serde(default)] people: String, items: Bag },
     Deposit { items: Bag },
     Withdraw { items: Bag },
@@ -5318,7 +5318,7 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
             let goods: Vec<String> = goods.iter().take(5).map(|(p, k, n)| format!("{n} {} ({p}c)", content.item_name(k))).collect();
             if !goods.is_empty() {
                 out.push(Choice {
-                    label: format!("take goods from {}'s store on your word (their inner circle): up to {limit} coins' worth, repaid in 2 days with coins or goods, or your standing there is gone; it holds {}", f.name, goods.join(", ")),
+                    label: format!("take goods from {}'s store on your word (they trust you): up to {limit} coins' worth, repaid in 2 days with coins or goods, or your standing there is gone; it holds {}", f.name, goods.join(", ")),
                     template: json!({"verb":"credit","people":fid,"items":{}}),
                     args: "items {\"<item>\": n}",
                 });
@@ -8387,7 +8387,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             }
             let limit = credit_limit(world, cid, &fid);
             if limit == 0 {
-                return Err(format!("{} lend only to their inner circle; you are {} to them", f.name, crate::state::trust_name(world.trust(cid, &fid))));
+                return Err(format!("{} lend only to those they trust (30); you are {} to them", f.name, crate::state::trust_name(world.trust(cid, &fid))));
             }
             if let Some(k) = credit_of(world, cid, &fid) {
                 return Err(format!("you owe {} {} already, by {}: give them coins or goods worth it here first (give, to \"{fid}\")", f.name, bag_text_coins(content, &k.owed), clock(k.due)));
@@ -8416,7 +8416,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             char_give(world.characters.get_mut(cid).unwrap(), &items);
             let id = world.new_id();
             world.contracts.push(Contract { id, debtor: cid.to_string(), creditor: fid.clone(), owed: Bag::from([(COINS.to_string(), worth)]), due: tick + CREDIT_HOURS, status: Deal::Open });
-            log.push_data(tick, "credit", Some(&home), &[cid], format!("{me} takes {} from {} on their word, as one of their inner circle: {worth} coins' worth, owed by {}.", content.bag_text(&items), stockpile_of(&name), clock(tick + CREDIT_HOURS)), json!({"news_for": fid, "worth": worth}));
+            log.push_data(tick, "credit", Some(&home), &[cid], format!("{me} takes {} from {} on their word, as one they trust: {worth} coins' worth, owed by {}.", content.bag_text(&items), stockpile_of(&name), clock(tick + CREDIT_HOURS)), json!({"news_for": fid, "worth": worth}));
             start(world, cid, action, "taking goods on credit".into(), 1, why, Bag::new());
         }
         Action::Withdraw { items } => {
@@ -12239,15 +12239,18 @@ pub fn bag_text_coins(content: &Content, bag: &Bag) -> String {
 
 /// Store credit: trust among a people never bought anything but a spy's report (thefts through an
 /// inside hand 0, bribes 0-3 a session, sessions 1780-1789, while six outsiders stood 93-100 among
-/// the Pact). One of their inner circle takes goods from their store on their word, 10 coins' worth
-/// for each point past INNER, and repays it within two days by any gift to their store or treasury.
+/// the Pact). One they trust takes goods from their store on their word, 10 coins' worth for each
+/// point past 20, and repays it within two days by any gift to their store or treasury. It once
+/// asked the inner circle (60), but since standing fades no one stood past 52 anywhere and no store
+/// lent in 20 sessions (session 2063); a bribe's borrowed standing lends nothing.
 pub const CREDIT_HOURS: u64 = 48;
 
 pub fn credit_limit(world: &World, cid: &str, fid: &str) -> u32 {
-    if crate::wyrm::of_people(world, fid).is_some() {
+    let t = world.trust(cid, fid);
+    if crate::wyrm::of_people(world, fid).is_some() || world.bought(cid, fid).is_some() || t < crate::state::TRUSTED {
         return 0;
     }
-    ((world.trust(cid, fid) - crate::state::INNER).max(0.0) * 10.0) as u32
+    ((t - 20.0) * 10.0) as u32
 }
 
 /// Their treasures and relics, kept for renown, are not lent: the Pact's store offered Saint Aud's Bell first.
