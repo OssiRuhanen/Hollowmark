@@ -1255,7 +1255,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     match stop.or(field) {
                         Some(to) if to != place && walk(world, &m, &to) => {}
                         _ => {
-                            world.creatures[idx].busy_until = tick + 1;
+                            // Lying in wait is not busy: busy_until an hour on hid the company from every
+                            // fight option, and the League, 2059 coins of its wagons on 5 slave-takers at
+                            // its own home (win ~100%), was offered only a band (session 2086).
                             if let Some(v) = folk.choose(&mut rng).filter(|_| rng.gen_bool(AMBUSH)) {
                                 fight_wild(world, content, id, v, true, log);
                             }

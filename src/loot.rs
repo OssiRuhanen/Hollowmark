@@ -1279,6 +1279,12 @@ mod tests {
         crate::economy::step(&mut w, &content, &mut Log::default());
         assert_eq!(w.factions[&rich].wagons[0].purse, 0);
         assert!(w.creatures.iter().any(|m| m.carrying.get(COINS) == Some(&300)));
+        // Bug: lying in wait it was busy an hour on, so no one at its stop was offered to fight it, and
+        // the slave-takers sailed off with 2059 of the League's coins from its own home (session 2086).
+        crate::creatures::step(&mut w, &content, &mut Log::default());
+        let cid = w.characters.keys().next().unwrap().clone();
+        w.characters.get_mut(&cid).unwrap().place = stop.clone();
+        assert!(crate::actions::choices(&w, &content, &cid).iter().any(|o| o.label.starts_with("fight the") && o.template["target"].as_str().is_some_and(|t| t.starts_with("creature:"))));
         // Rule: a poorer fat people whose wagon goes bare draws it before the richest who guards hers (session 1782).
         w.creatures.retain(|m| m.kind != "free_lance");
         w.factions.get_mut(&rich).unwrap().wagons[0].guards = 2;
