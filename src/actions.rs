@@ -15644,6 +15644,19 @@ pub fn durable(d: &crate::content::ItemDef) -> bool {
     (d.treasure || (d.wear > 0.0 && d.wear < 0.3)) && d.kind != "ammo" && d.hunger == 0 && d.thirst == 0 && d.heal == 0
 }
 
+/// Whether a skill's recipes make gear that rolls powers (an affix pool).
+pub fn makes_rolled(content: &Content, skill: &str) -> bool {
+    content.recipes.values().any(|r| r.skill == skill && r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| !affixes_for(content, d).is_empty())))
+}
+
+/// Of a hundred pieces of rolled gear made at `level` (by a recipe of least skill 0), how many come
+/// out magic and how many rare (roll_gear).
+pub fn rolled_in_100(level: u32) -> (u32, u32) {
+    let rare = if level >= GRANDMASTER { 40 } else if level >= 80 { 10 + (level - 80) * 15 / 19 } else { 0 };
+    let magic = if level >= GRANDMASTER { 60 } else { (level / 2).min(30).min(100 - rare) };
+    (magic, rare)
+}
+
 /// Whether a skill's recipes make anything that can bear its maker's name.
 pub fn makes_named(content: &Content, skill: &str) -> bool {
     content.recipes.values().any(|r| r.skill == skill && r.outputs.keys().any(|k| content.items.get(k).is_some_and(durable)))

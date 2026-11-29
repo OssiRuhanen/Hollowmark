@@ -1379,6 +1379,36 @@ pub fn has_power(d: &ItemDef, stat: &str) -> bool {
     }
 }
 
+/// A rolled piece's powers in a few words, for the night: "+45% strength, fire 1-14, 10% second blow".
+pub fn mods_text(content: &Content, w: &Work) -> String {
+    w.mods.iter().map(|(k, v)| match k.as_str() {
+        "power_pct" => format!("+{v}% strength"),
+        "power" => format!("+{v} strength"),
+        "dmg" => format!("+{v} harm"),
+        "hit" => format!("+{v} to hit"),
+        "fire" | "cold" | "lightning" => format!("{k} 1-{v}"),
+        "holy" => format!("holy 1-{v} on the dead"),
+        "poison" | "bleed" => format!("{k} 1-{v} for 3 rounds"),
+        "drains_pct" => format!("drinks {v}% of harm"),
+        "crit" => format!("telling blow {v} sooner"),
+        "crit_pct" => format!("+{v}% telling harm"),
+        "double" => format!("{v}% a second blow"),
+        "reach" => "reach".into(),
+        "deft" => format!("+{v} stealing"),
+        "wear_pct" => format!("wears {v}% less"),
+        "work_pct" => format!("works {v}% faster"),
+        "bulk" => format!("{v} lighter"),
+        "regen" => format!("heals {v} a round"),
+        "heal_h" => format!("heals {v} an hour"),
+        "deflect" => format!("-{v} harm a blow"),
+        "evade" => format!("dodges {v}%"),
+        k if k.starts_with("resist_") => format!("resists {} {v}%", &k[7..]),
+        k if k.starts_with("slay_") => format!("+{v}% on {}", match &k[5..] { "man" => "people", "undead" => "the dead", _ => "beasts" }),
+        k if k.starts_with("gift_") => content.uniques.get(&w.unique).map_or(k[5..].replace('_', " "), |u| u.about.clone()),
+        _ => format!("+{v} {k}"),
+    }).collect::<Vec<_>>().join(", ")
+}
+
 pub const TIERS: [&str; 4] = ["", "masterwork", "exceptional", "legendary"];
 
 /// The works known to this process: told by the world when it loads or one is made; each looked up

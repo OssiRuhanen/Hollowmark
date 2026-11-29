@@ -1213,6 +1213,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // worth less than the blade I need" (session 1582); his pack said only "1 riding horse".
     let road = actions::boots(c, content).filter(|(_, w)| *w > 1.0).map_or(String::new(), |(k, w)| format!(" Roads go {w}x as fast with your {}.", content.item_name(k)));
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}{road}{lent}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    // Rolled gear's powers, at night: "Nick's Grim Bite longsword" says nothing of its fire.
+    let rolled: Vec<String> = c.inventory.keys().filter_map(|k| Some((k, world.works.get(k).filter(|w| w.rarity > 0)?))).map(|(k, w)| format!("{} ({})", content.item_name(k), crate::content::mods_text(content, w))).collect();
+    if all_skills && !rolled.is_empty() {
+        let _ = writeln!(s, "Powers of your rolled gear: {}.", rolled.join("; "));
+    }
     // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
     // Sessions 1221-1230: Mikey, Jaquki, Jack and Pete, shown their one sword and harp here, cried them
     // at 0 sixteen times and wrote "keep my working sword out of trade" into goals: one worn or working piece is not stock.
@@ -1352,7 +1357,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         }
         // The night knows how often a master's work bears their name; the day does not grow.
         let n = actions::named_in_100(level(**x));
-        if all_skills && n > 0 && actions::makes_named(content, k) {
+        let (magic, rare) = actions::rolled_in_100(level(**x));
+        if all_skills && n > 0 && actions::makes_rolled(content, k) {
+            notes.push(if rare > 0 { format!("gear {magic}% magic, {rare}% rare") } else { format!("gear {magic}% magic, rare from 80") });
+        } else if all_skills && n > 0 && actions::makes_named(content, k) {
             notes.push(format!("{n} in 100 pieces named yours"));
         }
         // A mark is the player's word: the night plans around a skill let go, and one held stays.
@@ -4291,7 +4299,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // room pays for saying what a master's hand is worth.
     let best: Vec<String> = masters(world, content, c).into_iter().filter(|(_, (_, l))| *l >= 30).map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
     if !best.is_empty() {
-        let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it; from {} some of their gear and tools bear their name, a third better, worth thrice): {}.", actions::NAMED_FROM, best.join(", "));
+        let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it; a master's gear now and then comes out magic, from 80 rare and named theirs, at 100 always, rarely one of the valley's uniques): {}.", best.join(", "));
     }
     s.push_str(&named_for_sale(world, content, c));
     s.push_str(&ships_for_sale(world, content, c));
