@@ -1702,6 +1702,18 @@ function bondsHtml(c) {
   return oaths.length || threads.length ? `<ul class="plain">${oaths.join("")}${threads.join("")}</ul>` : "";
 }
 
+// What one owes and is owed, from the debts (#id) its people may see: a deal's line names the same #id,
+// and "repaid … (contract #id)" was not to be tied back to it from the site (review, Nov 30 2026).
+function debtsHtml(c) {
+  const nm = (id) => esc(state.characters[id]?.name || state.factions[id]?.name || id);
+  const bag = (b) => Object.entries(b || {}).map(([k, v]) => `${v} ${esc(k === "coins" ? "coins" : iname(k))}`).join(", ");
+  const due = (k) => k.status === "broken" ? `<b>broken</b> ${clock(k.due)}` : `by ${clock(k.due)}`;
+  const rows = (state.contracts || []).filter((k) => k.debtor === c.id || k.creditor === c.id).map((k) => k.debtor === c.id
+    ? `<li>Owes ${nm(k.creditor)} ${bag(k.owed)} <span class="muted">(#${k.id}, ${due(k)})</span></li>`
+    : `<li>Owed by ${nm(k.debtor)} ${bag(k.owed)} <span class="muted">(#${k.id}, ${due(k)})</span></li>`);
+  return rows.length ? `<ul class="plain">${rows.join("")}</ul>` : "";
+}
+
 // Feedback to the people who run the world; a player's code goes with it, so we know whose it is.
 $("#feedback-open").addEventListener("click", () => { $("#feedback-result").textContent = ""; $("#feedback").showModal(); });
 $("#feedback-cancel").addEventListener("click", () => $("#feedback").close());

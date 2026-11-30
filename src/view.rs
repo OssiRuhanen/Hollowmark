@@ -1500,8 +1500,13 @@ fn heard(world: &World, c: &Character) -> String {
     // go with the character): it stays until another comes, with one's own last word on it, and
     // the night remembers the earlier ones and what was made of them.
     if !c.whispers.is_empty() {
-        let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, match w.how.as_str() { _ if w.done == 0 => String::new(), "replaced" => format!(", left unfinished when a new one came {}", clock(w.done)), how => format!(", set down as {} {}", if how.is_empty() { "done" } else { how }, clock(w.done)) })).collect();
+        let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}{}", clock(w.tick), clip(&w.text, 160), if w.asked.is_empty() { String::new() } else { format!(" (answering your \"{}\")", clip(&w.asked, 100)) }, if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, match w.how.as_str() { _ if w.done == 0 => String::new(), "replaced" => format!(", left unfinished when a new one came {}", clock(w.done)), how => format!(", set down as {} {}", if how.is_empty() { "done" } else { how }, clock(w.done)) })).collect();
         let _ = writeln!(s, "Earlier whispers: {}", old.join("; "));
+    }
+    // A question to the voice was heard once as the day's deed, then forgotten: Beard's, unanswered,
+    // left his nights after the first (session 2130); it is kept in mind until answered.
+    if let Some(q) = c.asked.as_ref().filter(|q| q.answered == 0) {
+        let _ = writeln!(s, "You asked the voice {}: \"{}\" (no answer yet).", clock(q.tick), clip(&q.text, 200));
     }
     let reach = world.distances(&c.place, &c.id);
     for n in world.news.iter().filter(|n| world.tick < n.tick + 24 && n.place.as_ref().is_none_or(|p| reach.contains_key(p))) {
@@ -1855,7 +1860,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Nobody else is here.");
     }
     // The night's word on someone came by day only as a number (trust -5), so the day traded with,
-    // trusted or robbed them without the why; the why is named for those the plan names.
+    // trusted or robbed them without the why; the why is named for those the plan names, and for
+    // those mistrusted much (Corvin robbed Iven, who broke a promise to pay him, "for a
+    // sleeping scholar is a soft pocket", session 2086).
     let plan = c.mind.plan.to_lowercase();
     let words = |o: &Character| -> Vec<String> {
         o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4 && !["lord", "lady", "brother", "sister"].contains(&w.as_str())).chain([o.id.trim_end_matches('_').to_string()]).collect()
@@ -1870,7 +1877,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let (name, id, faction) = g.map_or((&o.name, &o.id, &o.faction), |g| (&g.name, &g.alias, &g.faction));
         let rel = c.mind.relations.get(&o.id).filter(|_| g.is_none()).map(|r| {
             let feel = if r.feeling.is_empty() { String::new() } else { format!(", {}", r.feeling) };
-            let why = if !r.note.is_empty() && words(o).iter().any(|w| plan.contains(w.as_str())) { format!(" ({})", clip(&r.note, 90)) } else { String::new() };
+            let why = if !r.note.is_empty() && (r.trust <= -3 || words(o).iter().any(|w| plan.contains(w.as_str()))) { format!(" ({})", clip(&r.note, 90)) } else { String::new() };
             format!("; trust {}{feel}{why}", r.trust)
         }).unwrap_or_default();
         let enemy = if world.is_hostile(faction, &c.faction) { " ENEMY" } else { "" };
@@ -3272,11 +3279,13 @@ fn moved_today(world: &World, content: &Content, c: &Character) -> String {
     if moved.is_empty() { String::new() } else { format!("Done already today, so those steps of your plan are done: {}\n", moved.join("; ")) }
 }
 
-/// A debt by day only while one carries what it owes or the creditor stands here: Beard sold the
-/// two wheels he owed Mikey at Bloodbriar's market, no debt in his day view (chat note 260.1).
+/// A debt by day only while one carries what it owes, the creditor stands here or its hour is near:
+/// Beard sold the two wheels he owed Mikey at Bloodbriar's market, no debt in his day view (chat note
+/// 260.1); Artefici, away from Nick, spent 168 of the 300 coins he owed him an hour before it fell due
+/// and the debt broke (session 2134).
 fn debts_due(world: &World, content: &Content, c: &Character) -> String {
     let due: Vec<_> = world.contracts.iter().filter(|k| k.debtor == c.id && matches!(k.status, Deal::Open | Deal::Broken)).filter(|k| {
-        world.characters.get(&k.creditor).is_some_and(|o| o.place == c.place) || world.factions.get(&k.creditor).is_some_and(|f| f.home == c.place) || k.owed.keys().any(|i| i != "coins" && c.inventory.get(i).copied().unwrap_or(0) > 0)
+        (k.status == Deal::Open && k.due <= world.tick + DUE_SOON) || world.characters.get(&k.creditor).is_some_and(|o| o.place == c.place) || world.factions.get(&k.creditor).is_some_and(|f| f.home == c.place) || k.owed.keys().any(|i| i != "coins" && c.inventory.get(i).copied().unwrap_or(0) > 0)
     }).collect();
     let lines: Vec<String> = due.iter().map(|k| {
         let by = if k.status == Deal::Broken { format!("BROKEN, made good by {}", clock(k.due + LATE_HOURS)) } else { format!("by {}", clock(k.due)) };
@@ -3296,6 +3305,9 @@ fn debts_due(world: &World, content: &Content, c: &Character) -> String {
     let coin = if coin > 0 { format!(" Goods not given by the hour are paid from your purse at their going price ({coin} coins).") } else { String::new() };
     format!("You OWE {}: give it to them to repay{get}.{coin}\n", lines.join("; "))
 }
+
+/// Hours before its hour that a debt shows by day wherever the creditor is.
+const DUE_SOON: u64 = 12;
 
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
     if crate::wyrm::is(c) {
@@ -5386,11 +5398,18 @@ mod tests {
         w.characters.get_mut("edda").unwrap().place = "nowhere".into();
         let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
         w.characters.get_mut(&other).unwrap().place = "elsewhere".into();
-        w.contracts.push(crate::state::Contract { id: 1, debtor: "edda".into(), creditor: other, owed: Bag::from([("plank".to_string(), 2)]), due: w.tick + 10, status: Deal::Open });
+        w.contracts.push(crate::state::Contract { id: 1, debtor: "edda".into(), creditor: other, owed: Bag::from([("plank".to_string(), 2)]), due: w.tick + 20, status: Deal::Open });
         c.place = "nowhere".into();
         c.inventory.remove("plank");
         assert_eq!(debts_due(&w, &content, &c), "");
         c.inventory.insert("plank".into(), 2);
+        assert!(debts_due(&w, &content, &c).starts_with("You OWE 2 plank"), "{}", debts_due(&w, &content, &c));
+        // Bug: Artefici spent the coins he owed Nick, away from him, an hour before the debt fell due
+        // (session 2134): a debt near its hour shows wherever the creditor is.
+        c.inventory.remove("plank");
+        c.place = w.places.keys().next().unwrap().clone();
+        w.characters.insert("edda".into(), c.clone());
+        w.contracts[0].due = w.tick + 10;
         assert!(debts_due(&w, &content, &c).starts_with("You OWE 2 plank"), "{}", debts_due(&w, &content, &c));
     }
 

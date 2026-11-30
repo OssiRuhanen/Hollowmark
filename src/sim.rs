@@ -2974,20 +2974,17 @@ fn strike(world: &mut World, content: &Content, log: &mut Log, by: &str, to: &st
                 give.clear();
                 get.clear();
             }
+            // Each debt's #id in the deal's line, as its repaying and breaking name it: a deal was not
+            // to be tied to "repaid ... (contract #136983)" on the site (review, Nov 30 2026).
+            let mut terms = vec![];
             for (debtor, creditor, owed) in [(to, by, &give), (by, to, &get)] {
                 if !owed.is_empty() {
                     let id = world.new_id();
                     world.contracts.push(Contract { id, debtor: debtor.to_string(), creditor: creditor.to_string(), owed: owed.clone(), due, status: Deal::Open });
+                    terms.push(format!("{} owes {} {} (#{id})", world.char_name(debtor), world.char_name(creditor), actions::bag_text_coins(content, owed)));
                 }
             }
-            if !give.is_empty() || !get.is_empty() {
-                let mut terms = vec![];
-                if !give.is_empty() {
-                    terms.push(format!("{} owes {} {}", world.char_name(to), world.char_name(by), actions::bag_text_coins(content, &give)));
-                }
-                if !get.is_empty() {
-                    terms.push(format!("{} owes {} {}", world.char_name(by), world.char_name(to), actions::bag_text_coins(content, &get)));
-                }
+            if !terms.is_empty() {
                 log.push(tick, "deal", None, &[to, by], format!("{names} strike a deal: {}, by {}.", terms.join(" and "), clock(due)));
             }
         }
