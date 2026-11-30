@@ -243,6 +243,12 @@ pub struct World {
     /// Building kinds whose people see other councils' motions (the mirror reads it with no content).
     #[serde(skip)]
     pub watching: BTreeSet<String>,
+    /// Building kinds by the court or shadow power they give (BuildingDef powers; the mirror reads it with no content).
+    #[serde(skip)]
+    pub powers: BTreeMap<String, BTreeSet<String>>,
+    /// A people's ask that another trade no more with a third ("asker>asked" -> the third), from a hall of guarantees.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub embargoes: BTreeMap<String, String>,
 }
 
 /// Goods left at a place for anyone to buy at the owner's prices.
@@ -641,6 +647,10 @@ pub struct Faction {
     pub exiled: bool,
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub shelter: u64,
+    /// Peoples it has sworn before the valley to defend (a hall of guarantees): one who makes war on them
+    /// is at war with it too. It binds only the guarantor (Ossi, Nov 30 2026: court never forces another).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guarantees: Vec<String>,
     /// When it took other peoples' homes, within INFAMY_DAYS.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takings: Vec<u64>,
@@ -1210,6 +1220,11 @@ pub fn faith_people(world: &World, faith: &str) -> String {
 }
 
 /// What a people's standing works give by `per` (its def and level), the best of each kind counting once.
+/// How much of a court or shadow power `fid`'s works give, summed by level (one of each kind).
+pub fn power(world: &World, content: &crate::content::Content, fid: &str, name: &str) -> u32 {
+    works_sum(world, content, fid, |d, l| d.powers.get(name).copied().unwrap_or(0) * l)
+}
+
 pub fn works_sum(world: &World, content: &crate::content::Content, fid: &str, per: impl Fn(&crate::content::BuildingDef, u32) -> u32) -> u32 {
     let mut best: BTreeMap<&str, u32> = BTreeMap::new();
     for b in world.places.values().flat_map(|p| p.buildings.iter()).filter(|b| b.faction.as_deref() == Some(fid)) {
@@ -1937,6 +1952,10 @@ pub struct Character {
     /// engine, not the night, which rewrote pried finds away (at most INTEL, oldest first).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub intel: Vec<Intel>,
+    /// A people's agents offered them a place among it, till the tick (a shadow council's poach): they may
+    /// forswear their own at its home with no one vouching.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lured: Option<(String, u64)>,
     /// One's standing among other peoples, by people (0-100): dealings with their folk and time
     /// among them unseen raise it, being caught spying or stealing on them burns it. A spy learns
     /// only what it earns (the user, Nov 17 2026: a spy in a people's home saw everything at once).
@@ -2186,6 +2205,7 @@ impl Character {
             sighted: BTreeMap::new(),
             trail: vec![],
             intel: vec![],
+            lured: None,
             trust: BTreeMap::new(),
             dealt: BTreeMap::new(),
             in_pay: None,
@@ -2792,6 +2812,7 @@ impl World {
                         exiled: false,
                         shelter: 0,
                         takings: vec![],
+                        guarantees: vec![],
                         tax: default_tax(),
                         toll: 0,
                         treasury: f.treasury,
@@ -2888,6 +2909,8 @@ impl World {
             works: BTreeMap::new(),
             hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),
             watching: content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect(),
+            powers: BTreeMap::new(),
+            embargoes: BTreeMap::new(),
             lands_reset: true,
             markets: BTreeMap::new(),
             wars: BTreeMap::new(),
@@ -2913,6 +2936,12 @@ impl World {
     pub fn read_hiding(&mut self, content: &crate::content::Content) {
         self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();
         self.watching = content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect();
+        self.powers.clear();
+        for (k, d) in &content.buildings {
+            for p in d.powers.keys() {
+                self.powers.entry(p.clone()).or_default().insert(k.clone());
+            }
+        }
         self.sights = content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect();
         self.ships = ships(content);
     }
@@ -2995,6 +3024,12 @@ impl World {
     }
 
     /// Does this people see every other council's motions?
+    /// Whether a standing work of `fid`'s gives the power (BuildingDef powers).
+    pub fn holds_power(&self, fid: &str, power: &str) -> bool {
+        let Some(kinds) = self.powers.get(power) else { return false };
+        self.places.values().flat_map(|p| &p.buildings).any(|b| b.faction.as_deref() == Some(fid) && b.condition > 0.0 && kinds.contains(&b.kind))
+    }
+
     pub fn watches(&self, fid: &str) -> bool {
         self.places.values().flat_map(|p| &p.buildings).any(|b| b.faction.as_deref() == Some(fid) && self.watching.contains(&b.kind))
     }
@@ -4610,6 +4645,7 @@ impl World {
                     exiled: false,
                     shelter: 0,
                     takings: vec![],
+                    guarantees: vec![],
                     tax: default_tax(),
                     toll: 0,
                     treasury: 10,

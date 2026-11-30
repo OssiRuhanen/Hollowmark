@@ -223,3 +223,83 @@ pub fn aim(world: &mut World, fid: &str, foe: &str, what: &str) {
         w.aim[if first { 0 } else { 1 }] = if what == "tribute" || what == "land" { what.to_string() } else { String::new() };
     }
 }
+
+/// The court's word on others (Ossi, Nov 30 2026: court never forces another people; asks are asks):
+/// "vel=guarantee" swears before the valley to defend Vel (war on it is war with us), "vel=off" takes it
+/// back; "vel=embargo pact" asks Vel, an ally or treaty partner, to trade no more with the Pact, and
+/// "vel=embargo off" lets it go. Both need a hall of guarantees; it guarantees one people a level.
+pub fn court(world: &mut World, content: &Content, fid: &str, text: &str, log: &mut Log) -> Result<String, String> {
+    let (other, what) = text.split_once('=').ok_or("say whom and what: vel=guarantee")?;
+    let (x, what) = (crate::actions::find_faction(world, other), what.trim().to_lowercase());
+    if x == fid || !world.factions.contains_key(&x) {
+        return Err(format!("no other people '{other}'"));
+    }
+    let hall = crate::state::power(world, content, fid, "guarantee");
+    if hall == 0 {
+        return Err("guarantees and embargo asks are sworn in a hall of guarantees (court 40), and your people keeps none".into());
+    }
+    let (tick, me, them) = (world.tick, world.people_name(fid), world.people_name(&x));
+    let said = match what.split_once(' ').unwrap_or((what.as_str(), "")) {
+        ("guarantee", _) => {
+            let f = &world.factions[fid];
+            if f.guarantees.contains(&x) {
+                return Err(format!("{me} already guarantee {them}"));
+            }
+            if f.guarantees.len() as u32 >= hall || world.is_hostile(fid, &x) {
+                return Err(format!("a hall of guarantees swears for one people a level and never for a foe at war ({me} guarantee {})", f.guarantees.len()));
+            }
+            world.factions.get_mut(fid).unwrap().guarantees.push(x.clone());
+            log.push(tick, "council", None, &[], format!("{me} guarantee {them} before the valley: whoever makes war on {them} is at war with {me}."));
+            format!("guarantee {them}")
+        }
+        ("off", _) => {
+            world.factions.get_mut(fid).unwrap().guarantees.retain(|g| *g != x);
+            log.push(tick, "council", None, &[], format!("{me} no longer guarantee {them}."));
+            format!("take back its guarantee of {them}")
+        }
+        ("embargo", "off") => {
+            world.embargoes.remove(&format!("{fid}>{x}"));
+            format!("ask {them} no embargo")
+        }
+        ("embargo", on) => {
+            let y = crate::actions::find_faction(world, on);
+            let bound = world.factions[fid].allies.contains(&x) || world.treaty(fid, &x).is_some();
+            if !bound || y == fid || y == x || !world.factions.contains_key(&y) {
+                return Err(format!("an embargo is asked of an ally or treaty partner, on a third people ({them} on '{on}')"));
+            }
+            world.embargoes.insert(format!("{fid}>{x}"), y.clone());
+            let yn = world.people_name(&y);
+            log.push_data(tick, "council", None, &[], format!("{me} ask {them} to trade no more with {yn}: an embargo, theirs to agree to, keep in secret breach or refuse."), serde_json::json!({"news_for": x}));
+            format!("ask {them} to trade no more with {yn}")
+        }
+        _ => return Err("guarantee, off, embargo <people> or embargo off".into()),
+    };
+    Ok(said)
+}
+
+/// A people that makes war on one guaranteed is at war with each guarantor too (not one it is the guarantor of).
+pub fn guarantors(world: &mut World, by: &str, on: &str, log: &mut Log) {
+    let g: Vec<String> = world.factions.iter().filter(|(g, f)| *g != by && f.guarantees.iter().any(|x| x == on) && !f.hostile.iter().any(|h| h == by)).map(|(g, _)| g.clone()).collect();
+    for g in g {
+        world.war(&g, by);
+        log.push(world.tick, "council", None, &[], format!("{} keep their guarantee of {}: they are at war with {}.", world.people_name(&g), world.people_name(on), world.people_name(by)));
+    }
+}
+
+/// Each dawn an embargo agreed to (the asked people shuns the third's trade) and broken yesterday by trade or gift
+/// may come out: the likelier the asker's court (court 40, a tenth more a level).
+pub fn embargoes(world: &mut World, content: &Content, log: &mut Log) {
+    let day = world.tick / 24;
+    world.embargoes.retain(|k, y| k.split_once('>').is_some_and(|(a, b)| [a, b, y.as_str()].iter().all(|f| world.factions.contains_key(*f))));
+    for (k, y) in world.embargoes.clone() {
+        let (asker, asked) = k.split_once('>').unwrap();
+        let agreed = world.factions[asked].toward.get(&y).is_some_and(|t| t.trade == "shun");
+        let pair = if asked < y.as_str() { format!("{asked}|{y}") } else { format!("{y}|{asked}") };
+        let odds = 0.3 + 0.1 * crate::state::power(world, content, asker, "guarantee") as f32;
+        if agreed && world.warmed.get(&pair) == Some(&(day - 1)) && rand::random::<f32>() < odds {
+            world.relate(asker, asked, -10);
+            let text = format!("{} find out that {} traded with {} yesterday, though they agreed to {}'s embargo.", world.people_name(asker), world.people_name(asked), world.people_name(&y), world.people_name(asker));
+            log.push_data(world.tick, "council", None, &[], text, serde_json::json!({"news_for": asker}));
+        }
+    }
+}

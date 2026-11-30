@@ -909,6 +909,11 @@ pub struct BuildingDef {
     /// never to a grandmaster's 100).
     #[serde(default)]
     pub finesse: u32,
+    /// What a deep court or shadow work does for its people, a level, by power (Ossi, Nov 30 2026: deep ranks
+    /// make the levers a people has better): standings, seals, guarantee, loyalty, slander, smuggles,
+    /// sleepers, forges, poach (state::power).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub powers: BTreeMap<String, u32>,
     #[serde(default)]
     pub resource: Option<ResourceDef>,
     /// Buildings that must already stand at the place (a replacing building counts).

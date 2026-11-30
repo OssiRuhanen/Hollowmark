@@ -26,7 +26,7 @@ const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "pa
 const STRANGER: &[&str] = &["id", "name", "faction", "species", "alive", "died", "died_of", "player", "leader", "persona", "professions", "spirit", "offered", "relics", "wear"];
 const IN_SIGHT: &[&str] = &["place", "activity", "asleep", "health", "gaoled"];
 /// What anyone knows of another people.
-const PEOPLE: &[&str] = &["name", "home", "governance", "hostile", "allies", "truces", "creed", "sigil", "renown", "renown_from", "broken", "exiled", "shelter"];
+const PEOPLE: &[&str] = &["name", "home", "governance", "hostile", "allies", "truces", "creed", "sigil", "renown", "renown_from", "broken", "exiled", "shelter", "guarantees"];
 
 /// What a people knows: its members, where its eyes stand now (living members not on the road,
 /// its minions) and the places it knows of.
@@ -262,10 +262,15 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
     let mine = |k: &str| eyes.people.as_deref().is_some_and(|p| k == p);
     // How two other peoples stand with each other, and the thefts proven between them, are theirs to know
     // (path-ladders §0.9): every people's page carried the whole valley's standings.
+    // An embassy hears how all stand (court 20).
+    let embassy = eyes.people.as_deref().is_some_and(|p| world.holds_power(p, "standings"));
     for name in ["relations", "warmed"] {
         if let Some(m) = o.get_mut(name).and_then(Value::as_object_mut) {
-            m.retain(|k, _| k.split('|').any(mine));
+            m.retain(|k, _| (embassy && name == "relations") || k.split('|').any(mine));
         }
+    }
+    if let Some(m) = o.get_mut("embargoes").and_then(Value::as_object_mut) {
+        m.retain(|k, _| k.split('>').any(mine));
     }
     if let Some(a) = o.get_mut("wrongs").and_then(Value::as_array_mut) {
         a.retain(|x| ["from", "against"].iter().any(|k| x[*k].as_str().is_some_and(mine)));

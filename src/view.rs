@@ -2577,6 +2577,25 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         if !stands.is_empty() {
             let _ = writeln!(s, "How your people stands with others (-100 to 100): {}. Killing, burning and robbing theirs lowers it, war most; trade at their market and gifts raise it to {} at most without a treaty or alliance, peace and alliance more; it fades with time. Below {} their market is shut to you and yours to them; from {} neither asks the other a toll.", stands.join(", "), crate::state::WARM_CAP, crate::state::SHUT, crate::state::WARM);
         }
+        // An embassy hears how the others stand with one another (court 20), and who guarantees whom is the valley's to know.
+        if world.holds_power(&c.faction, "standings") {
+            let pairs: Vec<String> = world.relations.iter().filter(|(k, r)| r.abs() >= 20 && !k.split('|').any(|f| f == c.faction)).filter_map(|(k, r)| k.split_once('|').map(|(a, b)| format!("{} and {} {r:+}", world.people_name(a), world.people_name(b)))).collect();
+            if !pairs.is_empty() {
+                let _ = writeln!(s, "Your embassy's word on how the others stand with one another: {}.", pairs.join(", "));
+            }
+        }
+        let sworn: Vec<String> = world.factions.iter().flat_map(|(g, f)| f.guarantees.iter().map(move |x| (g, x))).filter(|(_, x)| world.factions.contains_key(*x)).map(|(g, x)| format!("{} guarantees {}", world.people_name(g), world.people_name(x))).collect();
+        if !sworn.is_empty() {
+            let _ = writeln!(s, "Guarantees (war on the guaranteed is war with its guarantor): {}.", sworn.join("; "));
+        }
+        if let Some((by, until)) = c.lured.as_ref().filter(|(by, until)| *until > world.tick && world.factions.contains_key(by)) {
+            let _ = writeln!(s, "Agents of {} offered you, in secret, a place among them: go to {} and forswear your people there before Day {} to take it, with no one vouching, or keep faith.", world.people_name(by), world.place_name(&world.factions[by].home), day_of(*until));
+        }
+        for (k, y) in world.embargoes.iter().filter(|(k, _)| k.ends_with(&format!(">{}", c.faction))) {
+            let (asker, yn) = (world.people_name(k.split('>').next().unwrap_or("")), world.people_name(y));
+            let agreed = f.toward.get(y).is_some_and(|t| t.trade == "shun");
+            let _ = writeln!(s, "{}", if agreed { format!("Your people agreed to {asker}'s embargo on {yn}: a trade or gift with them may come out to {asker}.") } else { format!("{asker} ask your people to trade no more with {yn} (an embargo): your voice agrees by shunning their trade; you may agree, agree and trade on in secret, or refuse.") });
+        }
         if let Some(line) = crate::spy::line(world, content, &c.faction) {
             let _ = writeln!(s, "{line}");
         }

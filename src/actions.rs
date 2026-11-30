@@ -1665,6 +1665,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     let claim = !world.claimed(fid, faction).is_empty();
                     let grieved: Vec<String> = world.wrongs.iter().filter(|w| w.from == fid && w.against == *faction && w.until > tick).map(|w| world.true_name(&w.thief)).collect();
                     world.war(fid, faction);
+                    crate::war::guarantors(world, fid, faction, log);
                     if !grieved.is_empty() {
                         done += &format!(" It is war for the thefts of {} they would not answer for.", grieved.join(", "));
                     }
@@ -5510,7 +5511,10 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
         });
     }
     if let Some((fid, f)) = world.factions.iter().find(|(k, f)| f.home == c.place && **k != c.faction) {
-        let backers = backers(world, c, fid);
+        let mut backers = backers(world, c, fid);
+        if backers.is_empty() && lured_by(world, c, fid) {
+            backers.push("their agents' offer".into());
+        }
         if !backers.is_empty() {
             out.push(Choice {
                 label: format!("forswear {} and join {} ({} would take you in): {}", world.factions[&c.faction].name, f.name, backers.join(", "), if world.characters.values().any(|o| o.faction == c.faction && o.id != c.id) { "your people will count you a traitor" } else { "you are the last of them, and they end with it, their store left at their home" }),
@@ -9096,6 +9100,16 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Those here hear it as talk; only the teller knows it was theirs.
             log.push(tick, "rumor", Some(&here), &[], format!("Word goes round {}: \"{text}\"", world.place_name(&here)));
             log.push(tick, "rumor", None, &[cid], format!("{me} sets a rumour going at {}: \"{text}\"", world.place_name(&here)));
+            // A rumour mill's word sets two other peoples it names against each other (shadow 15).
+            let slander = crate::state::power(world, content, &c.faction, "slander") as i32;
+            if slander > 0 {
+                let low = text.to_lowercase();
+                let said: BTreeSet<&str> = low.split(|ch: char| !ch.is_alphanumeric()).collect();
+                let named: Vec<String> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && (said.contains(fid.as_str()) || f.name.split_whitespace().map(str::to_lowercase).max_by_key(|w| w.len()).is_some_and(|w| said.contains(w.as_str())))).map(|(k, _)| k.clone()).collect();
+                if let [a, b, ..] = named.as_slice() {
+                    world.relate(a, b, -slander);
+                }
+            }
             if let Some((tid, tname)) = rumoured(world, cid, &text) {
                 // Uptake wake 2075: 2 rumours in 20 sessions, as one only reached the night of whoever
                 // slept at the inn and moved no one. Those awake here now take it in against the one it
@@ -16615,6 +16629,11 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
 }
 
 /// Who of `fid` here, awake, trusts `c` enough to take them in.
+/// Whether a people's agents offered `c` a place among it, and the offer stands (spy::lever poach).
+pub fn lured_by(world: &World, c: &Character, fid: &str) -> bool {
+    c.lured.as_ref().is_some_and(|(by, until)| by == fid && *until > world.tick)
+}
+
 fn backers(world: &World, c: &Character, fid: &str) -> Vec<String> {
     // Not `present`: a hideout hid its own from the very ones they would take in, so none could ever join
     // the Brotherhood at Smugglers' Stair; Adanneon and Corvin sought Alban there ten times (session 1035).
@@ -16629,7 +16648,7 @@ fn defect(world: &mut World, cid: &str, to: &str, oath: &str, log: &mut Log) -> 
     let c = world.characters[cid].clone();
     let f = world.factions.get(to).filter(|f| f.home == c.place && to != c.faction).ok_or("you can join a people only at their home, among them")?;
     let new = f.name.clone();
-    if backers(world, &c, to).is_empty() {
+    if backers(world, &c, to).is_empty() && !lured_by(world, &c, to) {
         return Err(format!("none of {new} here trusts you enough to take you in (trust 3); win one of them first"));
     }
     let old = c.faction.clone();
@@ -16642,7 +16661,7 @@ fn defect(world: &mut World, cid: &str, to: &str, oath: &str, log: &mut Log) -> 
     // The chest stays at the home they leave, with the people there: released after the change it went to the new one (Oct 29 2026).
     release(world, cid);
     let r = world.characters.get_mut(cid).unwrap();
-    (r.faction, r.leader) = (to.to_string(), false);
+    (r.faction, r.leader, r.lured) = (to.to_string(), false, None);
     // Their players' whispers still come from the people they left (Bennet's for the Library, read by the Brotherhood's players, Nov 4 2026).
     if r.player && r.voice_of.is_empty() {
         r.voice_of = old.clone();
@@ -19602,6 +19621,12 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
 /// marriages and bargains kept in the hand of those who made them, not in any archive's (session 910).
 fn sealed(world: &World, content: &Content, fid: &str, own: &Bag, reader: &Character) -> bool {
     let has = |b: &Bag, f: fn(&crate::content::ItemDef) -> bool| b.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(f));
+    // A chancery of seals keeps its people's secrets sealed with no seal at hand, and a cipher breaks
+    // its seal only so often (court 30: seals in a hundred a level, at most 90).
+    let chancery = crate::state::power(world, content, fid, "seals").min(90);
+    if chancery > 0 && (!has(&reader.inventory, |d| d.ciphers) || rand::random::<f32>() * 100.0 < chancery as f32) {
+        return true;
+    }
     (has(own, |d| d.seals) || world.factions.get(fid).is_some_and(|f| has(&f.stockpile, |d| d.seals))) && !has(&reader.inventory, |d| d.ciphers)
 }
 
@@ -21321,7 +21346,7 @@ mod tests {
         // Found out one dawn in thirty at this strength: tried until it holds.
         for _ in 0..20 {
             w.spies.insert(format!("{a}>{b}"), (70, true));
-            crate::spy::dawn(&mut w, &mut log);
+            crate::spy::dawn(&mut w, &_c, &mut log);
             if !w.claims.is_empty() { break; }
         }
         assert_eq!(w.claims.get("quarry"), Some(&a));
@@ -21345,7 +21370,7 @@ mod tests {
         w.factions.get_mut(&a).unwrap().treasury = 20 * crate::spy::COST;
         for _ in 0..20 {
             w.spies.insert(format!("{a}>{b}"), (crate::spy::EYES, true));
-            crate::spy::dawn(&mut w, &mut log);
+            crate::spy::dawn(&mut w, &_c, &mut log);
             if w.knows_way("edda", "quarry") { break; }
         }
         assert!(w.knows_way("edda", "quarry"));
@@ -21361,15 +21386,15 @@ mod tests {
         let a = w.characters["edda"].faction.clone();
         let b = w.factions.keys().find(|f| **f != a && w.markets.contains_key(&w.factions[*f].home)).unwrap().clone();
         w.factions.get_mut(&a).unwrap().treasury = 10_000;
-        crate::spy::lever(&mut w, &a, &format!("{b}=on"), &mut log).unwrap();
-        assert!(crate::spy::lever(&mut w, &a, &format!("{b}=unrest"), &mut log).is_err(), "a new web can do nothing yet");
+        crate::spy::lever(&mut w, &c, &a, &format!("{b}=on"), &mut log).unwrap();
+        assert!(crate::spy::lever(&mut w, &c, &a, &format!("{b}=unrest"), &mut log).is_err(), "a new web can do nothing yet");
         w.tick += 24;
-        crate::spy::dawn(&mut w, &mut log);
+        crate::spy::dawn(&mut w, &c, &mut log);
         assert!(w.factions[&a].treasury == 10_000 - crate::spy::COST && [0, crate::spy::GROW].contains(&crate::spy::strength(&w, &a, &b)), "paid, it grows (unless found out)");
         w.spies.insert(format!("{a}>{b}"), (100, true));
         w.places.get_mut("quarry").unwrap().owner = Some(b.clone());
-        crate::spy::lever(&mut w, &a, &format!("{b}=claim quarry"), &mut log).unwrap();
-        crate::spy::lever(&mut w, &a, &format!("{b}=unrest"), &mut log).unwrap_err();
+        crate::spy::lever(&mut w, &c, &a, &format!("{b}=claim quarry"), &mut log).unwrap();
+        crate::spy::lever(&mut w, &c, &a, &format!("{b}=unrest"), &mut log).unwrap_err();
         assert!(w.claims.get("quarry") == Some(&a) && crate::spy::strength(&w, &a, &b) == 60);
         // The claimed place is the leader's at the war's end, though it never held it.
         w.peace(&a, &b, 0);
@@ -21382,7 +21407,7 @@ mod tests {
         crate::war::dawn(&mut w, &c, &mut log);
         assert_eq!(w.places["quarry"].owner, Some(a.clone()));
         w.spies.insert(format!("{a}>{b}"), (90, true));
-        crate::spy::lever(&mut w, &a, &format!("{b}=unrest"), &mut log).unwrap();
+        crate::spy::lever(&mut w, &c, &a, &format!("{b}=unrest"), &mut log).unwrap();
         assert!(crate::spy::slowed(&w, &b) && !crate::spy::slowed(&w, &a));
     }
 
@@ -25476,6 +25501,34 @@ mod tests {
         for _ in 0..crate::state::OCCUPY_DAYS * 2 {
             assert!(w.occupy().is_empty(), "a sheltered home is not taken");
         }
+    }
+
+    // Rule (path-ladders §3, Ossi Nov 30 2026: court never forces another people): a guarantee needs a hall
+    // of guarantees and binds only its guarantor, who is at war with whoever makes war on the guaranteed;
+    // a shadow council's lure lets one come over with no one vouching.
+    #[test]
+    fn a_guarantee_binds_its_guarantor_and_a_lure_needs_no_voucher() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.factions.insert("third".into(), crate::state::Faction { name: "Third".into(), home: "quarry".into(), ..Default::default() });
+        assert!(crate::war::court(&mut w, &c, "third", "vel=guarantee", &mut log).is_err(), "no hall, no guarantee");
+        w.places.get_mut("quarry").unwrap().buildings.push(Building { id: 77, kind: "hall_of_guarantees".into(), faction: Some("third".into()), condition: 100.0, level: 1, ..Default::default() });
+        crate::war::court(&mut w, &c, "third", "vel=guarantee", &mut log).unwrap();
+        assert!(crate::war::court(&mut w, &c, "third", "ashford=guarantee", &mut log).is_err(), "one people a level");
+        w.war("ashford", "vel");
+        crate::war::guarantors(&mut w, "ashford", "vel", &mut log);
+        assert!(w.is_hostile("third", "ashford") && !w.is_hostile("third", "vel"));
+        // A lure: one of Vel at Ashford's home may forswear with no one vouching.
+        let v = w.characters.values().find(|o| o.faction == "vel" && o.alive).unwrap().id.clone();
+        w.characters.get_mut(&v).unwrap().place = home.clone();
+        for o in w.characters.values_mut().filter(|o| o.faction == "ashford") {
+            o.mind.relations.clear();
+        }
+        assert!(defect(&mut w, &v, "ashford", "yours", &mut log).is_err());
+        w.characters.get_mut(&v).unwrap().lured = Some(("ashford".into(), w.tick + 24));
+        defect(&mut w, &v, "ashford", "yours", &mut log).unwrap();
+        assert_eq!(w.characters[&v].faction, "ashford");
     }
 
     // Rule: a loan taken hands the lender's coins over now and makes the borrower the debtor

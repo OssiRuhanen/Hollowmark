@@ -140,7 +140,9 @@ pub fn open_to(world: &World, fid: &str, place: &str) -> bool {
     let Some(owner) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()) else { return false };
     let toward = world.factions[&owner].toward.get(fid);
     let grieved = grievance_shut(world, &owner, fid) && !toward.is_some_and(|t| t.trade == "seek");
-    owner == fid || !(grieved || world.is_hostile(fid, &owner) || world.relation(fid, &owner) < crate::state::SHUT || toward.is_some_and(|t| t.trade == "shun") || world.factions[&owner].besieged)
+    // A smugglers' route trades where ill standing or shunning shuts the market, not war or siege (shadow 20).
+    let smuggled = world.holds_power(fid, "smuggles");
+    owner == fid || !(grieved || world.is_hostile(fid, &owner) || (!smuggled && (world.relation(fid, &owner) < crate::state::SHUT || toward.is_some_and(|t| t.trade == "shun"))) || world.factions[&owner].besieged)
 }
 
 /// Whether `robbed` holds a grievance against `fid` still standing.
@@ -1337,7 +1339,7 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
 /// "wood=off"), "route" ("1=mirelake,smugglers", "1=" for the engine's own), "wagon" ("1=capacity").
 /// The levers of a realm, each written "what=how": the map's panel sends them by the mailbox, and a
 /// council sets them by motion. Says what was set, as "have its works make more wheat".
-pub const LEVERS: [&str; 10] = ["produce", "build", "trade", "route", "wagon", "spy", "war_aim", "war_plan", "expand", "seat"];
+pub const LEVERS: [&str; 11] = ["produce", "build", "trade", "route", "wagon", "spy", "war_aim", "war_plan", "expand", "seat", "court"];
 /// Buildings the voice may wish raised at once.
 pub const BUILD_WISHES: usize = 3;
 pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: &str, log: &mut Log) -> Result<String, String> {
@@ -1441,10 +1443,11 @@ pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: 
             }
         }
         // Its spies among another ("vel=on", "=off", "=unrest", "=claim the old delving").
+        "court" => crate::war::court(world, content, fid, text, log)?,
         "spy" => {
-            crate::spy::lever(world, fid, text, log)?;
+            crate::spy::lever(world, content, fid, text, log)?;
             let among = world.people_name(&actions::find_faction(world, a));
-            match b.as_str() { "on" => format!("keep spies among {among}"), "off" => format!("call its spies home from {among}"), "unrest" => format!("have its spies stir unrest among {among}"), _ => format!("have its spies among {among} forge a {b}") }
+            match b.as_str() { "on" => format!("keep spies among {among}"), "off" => format!("call its spies home from {among}"), "unrest" => format!("have its spies stir unrest among {among}"), "slander" => format!("have its spies slander {among}"), b if b.starts_with("poach") => format!("have its spies among {among} {b}"), _ => format!("have its spies among {among} forge a {b}") }
         }
         // What it would have at a war's end ("pact=land", "=tribute", "=any").
         "war_aim" => {

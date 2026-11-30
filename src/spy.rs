@@ -15,6 +15,12 @@ pub const EYES: u32 = 30;
 pub const CLAIM: u32 = 60;
 pub const UNREST: u32 = 80;
 pub const UNREST_DAYS: u64 = 7;
+/// A web that slanders a people under forged seals (a forgers' chancery), and one that lures one of its
+/// folk to come over (a shadow council).
+pub const SLANDER: u32 = 50;
+pub const POACH: u32 = 70;
+/// Days a lure stands.
+pub const LURE_DAYS: u64 = 14;
 /// The treasury from which a people keeps spies among its enemies by itself.
 pub const KEEPS: u32 = 2000;
 
@@ -32,7 +38,7 @@ pub fn slowed(world: &World, fid: &str) -> bool {
 }
 
 /// The voice's word on spying: "vel=on", "vel=off", "vel=unrest", "vel=claim the old delving".
-pub fn lever(world: &mut World, fid: &str, text: &str, log: &mut Log) -> Result<(), String> {
+pub fn lever(world: &mut World, content: &Content, fid: &str, text: &str, log: &mut Log) -> Result<(), String> {
     let (other, what) = text.split_once('=').ok_or("say whom and what: vel=on")?;
     let (on, what) = (crate::actions::find_faction(world, other), what.trim().to_lowercase());
     if on == fid || !world.factions.contains_key(&on) || !world.markets.contains_key(&world.factions[&on].home) {
@@ -57,14 +63,38 @@ pub fn lever(world: &mut World, fid: &str, text: &str, log: &mut Log) -> Result<
             told(log, format!("{}'s spies forge a claim to {}: a cause for war with {name}, and theirs at its end if they lead it.", world.people_name(fid), world.places[&pid].name));
             world.claims.insert(pid, fid.to_string());
         }
-        ("unrest", _) | ("claim", _) => return Err(format!("the web among {name} is {web}: unrest needs {UNREST}, a claim {CLAIM}")),
-        _ => return Err("on, off, unrest, or claim <place>".into()),
+        // Letters under their seal breaking their word go round the valley (shadow 40).
+        ("slander", _) if web >= SLANDER && world.holds_power(fid, "forges") => {
+            world.spies.get_mut(&k).unwrap().0 -= 40;
+            world.factions.get_mut(&on).unwrap().broken += 1;
+            for o in world.factions.keys().filter(|o| **o != on && *o != fid).cloned().collect::<Vec<_>>() {
+                world.relate(&on, &o, -5);
+            }
+            log.push(tick, "council", None, &[], format!("Letters under {name}'s seal go round the valley, breaking their word to their friends: every people thinks the worse of them."));
+        }
+        // Its agents offer one of them a place among its own (shadow 50); a congress hall's loyalty turns some away.
+        ("poach", who) if web >= POACH && world.holds_power(fid, "poach") => {
+            let cid = crate::actions::find_char(world, who);
+            let Some(t) = world.characters.get(&cid).filter(|t| t.alive && t.faction == on) else { return Err(format!("no one of {name} called '{who}'")) };
+            let tname = t.name.clone();
+            world.spies.get_mut(&k).unwrap().0 -= 50;
+            let loyal = crate::state::power(world, content, &on, "loyalty").min(80);
+            if rand::random::<f32>() * 100.0 < loyal as f32 {
+                told(log, format!("{}'s agents approach {tname} of {name} in secret, and are turned away: their people keep their folk close.", world.people_name(fid)));
+            } else {
+                world.characters.get_mut(&cid).unwrap().lured = Some((fid.to_string(), tick + LURE_DAYS * 24));
+                told(log, format!("{}'s agents offer {tname} of {name} a place among them in secret: theirs to take at their home within {LURE_DAYS} days, with no one vouching.", world.people_name(fid)));
+                log.push(tick, "secret", None, &[&cid], format!("Agents of {} offer {tname} a place among them, in secret: they may come over at their home within {LURE_DAYS} days, with no one vouching.", world.people_name(fid)));
+            }
+        }
+        ("unrest", _) | ("claim", _) | ("slander", _) | ("poach", _) => return Err(format!("the web among {name} is {web}: unrest needs {UNREST}, a claim {CLAIM}, slander {SLANDER} and a forgers' chancery, a lure {POACH} and a shadow council")),
+        _ => return Err("on, off, unrest, claim <place>, slander, or poach <one of them>".into()),
     }
     Ok(())
 }
 
 /// Each dawn a paid web grows and an unpaid one frays; any may be found out.
-pub fn dawn(world: &mut World, log: &mut Log) {
+pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     world.unrest.retain(|_, until| *until > tick);
     let owners: Vec<(String, Option<String>)> = world.claims.keys().map(|pid| (pid.clone(), world.places.get(pid).and_then(|p| p.owner.clone()))).collect();
@@ -105,6 +135,15 @@ pub fn dawn(world: &mut World, log: &mut Log) {
                             p.known.push(c.clone());
                         }
                     }
+                }
+            }
+            // A sleeper in their court hands the web's people their secret pacts (shadow 30).
+            if web >= EYES && world.holds_power(&by, "sleepers") {
+                let lead = world.characters.values().filter(|c| c.alive && c.faction == by).max_by_key(|c| c.leader).map(|c| c.id.clone());
+                let pacts: Vec<String> = world.factions.get(&on).map_or(vec![], |f| f.secret.clone());
+                for (x, cid) in pacts.iter().filter_map(|x| lead.clone().map(|c| (x, c))) {
+                    let text = format!("{} are secretly sworn allies of {} (a sleeper's word).", world.people_name(&on), world.people_name(x));
+                    world.note(&cid, crate::state::Intel { tick, about: on.clone(), text, pacts: vec![crate::state::pact_key(&on, x)], from: None, guard: None }, false, content);
                 }
             }
             // At war with no claim to the foe's land, a web strong enough forges one by itself, to the land

@@ -177,7 +177,8 @@ function realmDiplomacy(fid, f) {
       <div>Stand ${meter(r, 100, r < 0 ? "#c9573f" : "#7fae5b", -100)} <b>${r > 0 ? "+" : ""}${r}</b>${r < -40 ? ' <span class="bad">markets shut</span>' : r >= 50 ? ' <span class="good">no tolls</span>' : ""}</div>
       <div>Hold them as ${sel("stance", STANCE_STEPS, wish)}${wish !== now ? ` <span class="muted">(now ${now})</span>` : ""} · trade ${sel("trade", TRADE_STEPS, t.trade || "open")}</div>
       <div><input name="note" maxlength="150" placeholder="a word on them, for all your people" value="${esc(t.note || "")}"> <button data-act="toward">Save</button></div>
-      <div>${acts} <span class="muted">${of.renown ? `renown ${of.renown}` : ""}</span></div>${warns}</div>`;
+      <div>${acts} <span class="muted">${of.renown ? `renown ${of.renown}` : ""}</span></div>${warns}
+      <div class="muted">Court (a hall of guarantees): ${(f.guarantees || []).includes(o) ? `you guarantee them <button data-act="court" data-arg="${esc(o)}=off">Take it back</button>` : `<button data-act="court" data-arg="${esc(o)}=guarantee" title="war on them is war with you; it binds only you">Guarantee them</button>`}${ally ? ` · ask an embargo on <select name="embargo">${realmOthers().filter((y) => y !== o).map((y) => `<option value="${esc(y)}"${state.embargoes?.[`${fid}>${o}`] === y ? " selected" : ""}>${esc(state.factions[y].name)}</option>`).join("")}</select> <button data-act="embargo">Ask</button>${state.embargoes?.[`${fid}>${o}`] ? ` <button data-act="court" data-arg="${esc(o)}=embargo off">Let it go</button>` : ""}` : ""}${state.embargoes?.[`${o}>${fid}`] ? ` · <b>they ask you to trade no more with ${fname(state.embargoes[`${o}>${fid}`])}</b>: shun that trade to agree` : ""}</div></div>`;
   }).join("");
   return `<p class="muted">Stance and trade are what you would have; how you stand is what has come of deeds (trade and gifts raise it, harm and war lower it). War, peace and alliances go to your council as motions.</p>${rows}`;
 }
@@ -235,7 +236,7 @@ function realmSpies(fid, f) {
     return `<div class="unit row" data-other="${esc(o)}"><div>${fname(o)}</div>
       <div>Web ${meter(web, 100, "#9b7fd6")} <b>${web}</b> <label><input type="checkbox" data-change="spy" data-other="${esc(o)}"${shownSet(`spy:${fid}>${o}`, !!paid) ? " checked" : ""}> keep spies (15 coins a day)${pendingNote(`spy:${fid}>${o}`)}</label></div>
       ${seen}
-      <div><select name="place"${lands ? "" : " disabled"}>${lands || "<option>no land of theirs known</option>"}</select> <button data-act="spy-claim"${web >= 60 && lands ? "" : " disabled"} title="needs a web of 60, spends 40">Forge a claim</button> <button data-act="spy" data-arg="${esc(o)}=unrest"${web >= 80 ? "" : " disabled"} title="needs a web of 80, spends 60">Stir unrest</button></div></div>`;
+      <div><select name="place"${lands ? "" : " disabled"}>${lands || "<option>no land of theirs known</option>"}</select> <button data-act="spy-claim"${web >= 60 && lands ? "" : " disabled"} title="needs a web of 60, spends 40">Forge a claim</button> <button data-act="spy" data-arg="${esc(o)}=unrest"${web >= 80 ? "" : " disabled"} title="needs a web of 80, spends 60">Stir unrest</button> <button data-act="spy" data-arg="${esc(o)}=slander"${web >= 50 ? "" : " disabled"} title="a forgers' chancery: needs a web of 50, spends 40">Slander under their seal</button> <select name="poach">${Object.values(state.characters).filter((c) => c.alive && c.faction === o).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select> <button data-act="spy-poach"${web >= 70 ? "" : " disabled"} title="a shadow council: needs a web of 70, spends 50">Lure them over</button></div></div>`;
   }).join("");
   const claims = Object.entries(state.claims || {}).filter(([, by]) => by === fid).map(([pid]) => esc(pname(pid))).join(", ");
   return `<p class="muted">A web grows 3 a day while paid, toward 100. From 30 it shows their store, treasury and wagons; at 60 it can forge a claim to their land (a cause for war, and yours at its end if you lead it); at 80 stir their labourers to half pace for a week. Each day it may be found out, the likelier the stronger: it is lost and held against you.</p>
@@ -476,6 +477,9 @@ function realmClick(e) {
   if (act === "tab") { realm.tab = arg; return realmSync(true); }
   if (act === "store-all") { realm.storeAll = true; return realmSync(true); }
   if (act === "spy-claim") return realmSend("spy", `${row.dataset.other}=claim ${val("place")}`);
+  if (act === "spy-poach") return realmSend("spy", `${row.dataset.other}=poach ${val("poach")}`);
+  if (act === "court") return realmSend("court", arg);
+  if (act === "embargo") return realmSend("court", `${row.dataset.other}=embargo ${val("embargo")}`);
   if (act === "whisper" || act === "path") {
     const text = arg === "drop" ? "" : val("whisper").trim(), clear = (ok) => ok && text && (row.querySelector("[name=whisper]").value = "");
     if (act === "whisper" && text) sendWhisper(row.dataset.to, text, arg === "then", realm.out).then(clear);
