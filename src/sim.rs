@@ -492,6 +492,7 @@ impl<'a> Sim<'a> {
             actions::claims_dawn(&mut self.world, self.content, &mut self.log);
             actions::reopen_ground(&mut self.world, self.content, &mut self.log);
             actions::sieges(&mut self.world, &mut self.log);
+            actions::pilgrims(&mut self.world, self.content, &mut self.log);
             let (faded, kept) = self.world.fade_standing();
             if faded > 0.0 {
                 self.log.push_data(tick, "fade", None, &[], format!("Standing among other peoples fades where no dealings kept it ({faded:.0} points; {kept} kept)."), serde_json::json!({"faded": faded.round() as u64, "kept": kept}));
@@ -4003,7 +4004,7 @@ mod tests {
         assert!(!view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"belief\""));
         // The elder's new line enters the canon, and the faith's believers weigh theirs.
         world.tick += 1;
-        world.faiths.insert("The Oven".into(), crate::state::Faith { teaching: "Bread is life.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "sated".into(), stirred: 0 });
+        world.faiths.insert("The Oven".into(), crate::state::Faith { teaching: "Bread is life.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "sated".into(), stirred: 0, people: String::new(), beliefs: vec![] });
         let other = world.characters.keys().find(|k| *k != "edda").unwrap().clone();
         for id in ["edda", other.as_str()] {
             let c = world.characters.get_mut(id).unwrap();

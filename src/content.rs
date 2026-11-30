@@ -895,6 +895,15 @@ pub struct BuildingDef {
     /// Its people besiege an enemy's home holding half its roads, not two in three (actions::sieges).
     #[serde(default)]
     pub besieges: bool,
+    /// Room for this many more beliefs (gifts) in the faiths its people founded (state::belief_room).
+    #[serde(default)]
+    pub beliefs: u32,
+    /// Each dawn every believer of another people in a faith its people founded gives them this many coins.
+    #[serde(default)]
+    pub pilgrims: u32,
+    /// Its people's preachers win souls anywhere, at half a church's pull, as a saint's shrine carried does.
+    #[serde(default)]
+    pub pulpit: bool,
     #[serde(default)]
     pub resource: Option<ResourceDef>,
     /// Buildings that must already stand at the place (a replacing building counts).

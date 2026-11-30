@@ -1093,6 +1093,13 @@ pub struct Faith {
     /// own belief the night after.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub stirred: u64,
+    /// The people that founded it (empty in older worlds: its prophet's then): its faith works
+    /// open beliefs, and believers of other peoples pay its pilgrims' road.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub people: String,
+    /// Gifts its elder opened since, as its founding people's faith works gave room (BuildingDef beliefs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beliefs: Vec<String>,
 }
 
 fn half() -> f32 {
@@ -1167,7 +1174,7 @@ pub fn faith_key(s: &str) -> String {
 /// What a faith's sermons give its believers: the gift chosen at its founding, and those
 /// content/faiths.json adds as the faith grows (Logos, by where its canon and legends lead).
 pub fn faith_gifts(world: &World, content: &crate::content::Content, faith: &str) -> Vec<String> {
-    let mut v: Vec<String> = world.faiths.get(faith).map(|f| f.gift.clone()).into_iter().collect();
+    let mut v: Vec<String> = world.faiths.get(faith).map(|f| [vec![f.gift.clone()], f.beliefs.clone()].concat()).unwrap_or_default();
     let key = faith_key(faith);
     for d in content.faiths.iter().filter(|(k, _)| faith_key(k) == key).map(|(_, d)| d) {
         v.extend(d.gifts.iter().filter(|g| crate::content::BOONS.contains(&g.as_str())).cloned());
@@ -1175,6 +1182,28 @@ pub fn faith_gifts(world: &World, content: &crate::content::Content, faith: &str
     v.sort();
     v.dedup();
     v
+}
+
+/// The people that founded a faith: set at its founding, else its prophet's.
+pub fn faith_people(world: &World, faith: &str) -> String {
+    world.faiths.get(faith).map_or(String::new(), |f| if f.people.is_empty() { world.characters.get(&f.prophet).map_or(String::new(), |p| p.faction.clone()) } else { f.people.clone() })
+}
+
+/// What a people's standing works of each kind give by `per` (one of a kind counts, at its level when `levels`).
+pub fn works_sum(world: &World, content: &crate::content::Content, fid: &str, per: impl Fn(&crate::content::BuildingDef) -> u32) -> u32 {
+    let mut best: BTreeMap<&str, u32> = BTreeMap::new();
+    for b in world.places.values().flat_map(|p| p.buildings.iter()).filter(|b| b.faction.as_deref() == Some(fid)) {
+        let n = content.buildings.get(&b.kind).map_or(0, &per);
+        let e = best.entry(b.kind.as_str()).or_default();
+        *e = (*e).max(n);
+    }
+    best.values().sum()
+}
+
+/// How many gifts a faith may hold: its first, and one more for each belief its founding people's
+/// faith works give (Ossi, Nov 30 2026: belief slots open from faith buildings, not followers).
+pub fn belief_room(world: &World, content: &crate::content::Content, faith: &str) -> usize {
+    (1 + works_sum(world, content, &faith_people(world, faith), |d| d.beliefs) as usize).min(crate::content::BOONS.len())
 }
 
 /// Fellow believers who trust `cid` more than their faith's elder, and that elder, when they are most
