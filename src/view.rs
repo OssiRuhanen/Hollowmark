@@ -3322,8 +3322,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
-    if trying(world, content, c, false, "aim_rank") {
-        s.push_str(&aim_rank(world, content, c));
+    if trying(world, content, c, false, "minion_haul") {
+        s.push_str(&minion_haul(world, content, c));
     }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
@@ -3461,18 +3461,30 @@ fn plan_names(plan: &str, n: &str) -> bool {
 // wagon_guard (one's people's thin-guarded wagons and what a guard costs) ended lost: deeds 45.7% vs
 // 48.1%, failed 10.3% vs 10.3%, idle 13.3% vs 14.3%, 2% shorter, 3,130 decisions (session 2103); code taken out.
 
-/// Day show on trial: for a builder whose people aim at a path's rank, that the rank rises only as
-/// the path's buildings are laid or raised, and the cheapest that adds one. Artefici and Stellari
-/// drew the tide register's salt some 12 times in session 2103 "so the sea rank answers", while
-/// the night alone named the buildings that add a rank.
-fn aim_rank(world: &World, content: &Content, c: &Character) -> String {
+// aim_rank (for a builder whose people aim at a path's rank, the buildings that add one) ended lost:
+// deeds 39.8% vs 42.6%, failed 12.4% vs 11.0%, with others 35.3% vs 34.1%, 1% longer, 3,160
+// decisions (session 2116); code taken out.
+
+/// Day show on trial: whose minions gather a good their own building away from home lacks, that the
+/// good goes to the store at home and no wagon hauls to one's own building. Velora restated her
+/// quarrymen's stone order 7 times in session 2116 "for the fence shop", her own at Ashford, which
+/// still wanted 10 stone at the end.
+fn minion_haul(world: &World, content: &Content, c: &Character) -> String {
     let Some(f) = world.factions.get(&c.faction) else { return String::new() };
-    if actions::set_aside(content, c, "build").is_some() || !f.aims.iter().any(|a| a.deed.starts_with("path:")) { return String::new() }
-    let v = actions::build_view(world, content, &c.faction);
-    v["paths"].as_array().into_iter().flatten().filter(|p| f.aims.iter().any(|a| a.deed.strip_prefix("path:") == p["path"].as_str())).map(|p| {
-        let cheap = p["cheap"].as_str().map_or(String::new(), |c| format!("; cheapest: {c}"));
-        format!("Your people's aim's {} rank ({}) rises only when a building of that path is laid or raised a level, not by working one; its {} next for {}{cheap}.\n", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["next_cost"].as_str().unwrap_or(""))
-    }).collect()
+    let items: BTreeSet<&str> = world.creatures.iter().filter(|m| actions::commands(world, c, m))
+        .filter_map(|m| match &m.order { Order::Gather { item, .. } => Some(item.as_str()), _ => None }).collect();
+    let mut out = String::new();
+    for p in world.places.iter().filter(|(pid, _)| **pid != f.home).map(|(_, p)| p) {
+        for x in p.sites.iter().filter(|x| x.owner.as_deref() == Some(c.id.as_str()) && actions::own_site(content, x)) {
+            // A people's first of a path's kind is hauled to, whoever owns it (economy::hauling).
+            let hauled = content.buildings[&x.kind].path.is_some() && !world.places.values().flat_map(|q| &q.buildings).any(|b| b.kind == x.kind && b.faction.as_deref() == Some(&c.faction));
+            let lack: Vec<String> = x.needed.keys().filter(|k| items.contains(k.as_str())).map(|k| content.item_name(k)).collect();
+            if !hauled && !lack.is_empty() {
+                let _ = writeln!(out, "Your minions' {} goes to your people's store at {}; your own {} #{} at {} gets none of it, as wagons haul only to your people's common works: take it from the store and carry it there.", lack.join(", "), world.place_name(&f.home), content.building_name(&x.kind), x.id, p.name);
+            }
+        }
+    }
+    out
 }
 
 // store_gone_where (where each gone good of the plan is nearest had) ended even: deeds 49.8% vs

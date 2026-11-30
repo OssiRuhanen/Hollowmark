@@ -1660,7 +1660,14 @@
     "id": "aim_rank",
     "born": 2103,
     "show": ["aim_rank"],
-    "note": "A show (session 2103): Artefici and Stellari drew the League's tide register's salt some 12 times 'before another sea rank will rise', as if working a building raised the path, while their people's aim (sea +5), the Pact's (craft +5) and the Library's (court) stood unmet; only the night names the buildings that add a rank. wagon_guard ended lost. NOW adds one line for a builder whose people aim at a path's rank: that it rises only as the path's buildings are laid or raised, the hall's next cost, and the cheapest that adds a rank. Do more path buildings go up, and fewer hours go into working them for rank?"
+    "note": "A show (session 2103): Artefici and Stellari drew the League's tide register's salt some 12 times 'before another sea rank will rise', as if working a building raised the path, while their people's aim (sea +5), the Pact's (craft +5) and the Library's (court) stood unmet; only the night names the buildings that add a rank. wagon_guard ended lost. NOW adds one line for a builder whose people aim at a path's rank: that it rises only as the path's buildings are laid or raised, the hall's next cost, and the cheapest that adds a rank. Do more path buildings go up, and fewer hours go into working them for rank?",
+    "ended": "lost (session 2116): deeds 39.8% vs plain 42.6% (-2.8), failed 12.4% vs 11.0%, with others 35.3% vs 34.1% (+1.2, under 2), idle 14.8% vs 14.4%, 1% longer (14,858 vs 14,736 chars), 3,160 decisions; code taken out"
+  },
+  {
+    "id": "minion_haul",
+    "born": 2116,
+    "show": ["minion_haul"],
+    "note": "A show (session 2116): 'your orders stand already' led the failures again (28 of 119), and Velora restated her two quarrymen's stone order 7 times 'for the fence shop', her own at Ashford, which still wanted 10 stone at the end: minions bring their goods to the store at home, and wagons haul only to a people's common works, never to one's own building, which no prompt says. aim_rank ended lost. NOW adds one line for one whose minions gather a good their own building away from home lacks: it goes to the store at home and must be carried there. Do fewer restate orders, and do own far buildings get finished?"
   },
   {
     "id": "bare_own_market",

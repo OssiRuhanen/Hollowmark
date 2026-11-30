@@ -704,7 +704,10 @@ fn hauling(world: &World, content: &Content, fid: &str, room: u32) -> Option<(u6
         }
         bag
     };
-    let far = world.distances(&f.home, &guide(world, fid));
+    // At the wagons' own pace, not their guide's: Archeon carried a stolen skiff, so the Pact's three
+    // wagons loaded wood for a hedge on Pearl Atoll, a sea lane away, 88 times in sessions 2115-2116
+    // and never left home, as only ships in the store carry wagons over the sea.
+    let far = world.distances_at(&f.home, &guide(world, fid), world.fleet_pace(fid));
     // A people's first hall of a kind raises its path rank, whoever laid it: the Brotherhood's first
     // thieves' guild at Ashford, Adanneon's, wanted 12 plank and 23 stone for 4 nights of plans while
     // the store held 48 and 138 (session 1864). A second of a kind adds nothing and stays the owner's.
@@ -915,7 +918,7 @@ fn next_stop(world: &World, content: &Content, fid: &str, w: &Wagon) -> String {
     if !w.route.is_empty() {
         return w.route[w.next % w.route.len()].clone();
     }
-    let far = world.distances(&w.place, &guide(world, fid));
+    let far = world.distances_at(&w.place, &guide(world, fid), world.fleet_pace(fid));
     if let Some(to) = w.sent_to.as_ref().and_then(|o| world.factions.get(o)).map(|o| o.home.clone()).filter(|h| !w.sent.is_empty() && far.contains_key(h)) {
         return to;
     }

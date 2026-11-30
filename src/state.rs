@@ -3511,6 +3511,11 @@ impl World {
         self.shortest(from, who).0
     }
 
+    /// Travel hours crossing sea lanes at `pace` (a people's wagons sail at `fleet_pace`).
+    pub fn distances_at(&self, from: &str, who: &str, pace: f32) -> BTreeMap<String, u64> {
+        self.shortest_at(from, who, pace).0
+    }
+
     /// Shortest path. Returns (hours, path without start).
     pub fn route(&self, from: &str, to: &str, who: &str) -> Option<(u64, Vec<String>)> {
         self.route_at(from, to, who, self.sail_pace(who))
