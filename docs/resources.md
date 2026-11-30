@@ -90,11 +90,11 @@ Nämä tulevat **satunnaislöytönä minkä tahansa saman perusaineen keruusta**
 - **Kukin harvinainen aine kahteen paikkaan**, tai vaihtoehtoisesti todennäköisyys, jolla uusi node saa sen. Määrä riippuu pelaajamäärästä. Koska kartta kasvaa faktioiden mukana, sääntö kannattaa tehdä skaalautuvaksi: esim. noin kaksi lähdettä per harvinainen aine pohjakartassa, ja kun kartta laajenee uudelle faktiolle, uusi node saa harvinaisen lähteen pienellä todennäköisyydellä.
 - **Alkupään rakennukset eivät tarvitse alueellisia aineita**, jotta peli pääsee vauhtiin. **Myöhemmät tarvitsevat**, jotta tarvetta syntyy. Raja on esim. polun rankki 10 tai suurrakennukset ja niiden jälkeiset.
 - **Balanssi on vaikea, mutta sitä on helppo korjata jälkikäteen.** Jos tilanne näyttää pahalta, lähteitä voi lisätä kartalle kauden aikana (Logos tai käsin `state.json`:iin). Pohja rakennetaan nyt valmiiksi seuraavaa kautta varten.
-- Satunnaislöytö muualla: ei päätetty erikseen. Kaksi paikkaa ja noden todennäköisyys riittävät, joten satunnaislöytö muualta voi poistua tai jäädä hyvin pieneksi.
+- **Satunnaislöytö muualla jää**, mutta pieneksi, jottei talous paisu: esim. nykyisestä 2–3 %:sta noin 0,5 %:iin, ja taitoraja pysyy. Hyvä puoli on, että löytäjä voi myydä aineen muille, joten löydöt tuovat kauppaa. Seuraa health-raportista, kuinka paljon harvinaisia aineita kertyy kauden aikana, ja laske todennäköisyyttä, jos niitä alkaa kasautua.
 
 ### Toteutus (seuraavaa kautta varten)
 
-1. Muuta suurrakennusten harvinaiset aineet (veined_marble, spring_crystal, amberheart, isinglass, sunwheat, old_relic) `found`-löydöistä paikkalähteiksi kahteen nodeen kullekin `content/world.json`:ssa (`held: true`, pieni regen).
+1. Muuta suurrakennusten harvinaiset aineet (veined_marble, spring_crystal, amberheart, isinglass, sunwheat, old_relic) `found`-löydöistä paikkalähteiksi kahteen nodeen kullekin `content/world.json`:ssa (`held: true`, pieni regen). Säilytä `found` muualla pienemmällä todennäköisyydellä (noin 0,5 %).
 2. Lisää kartan laajennukseen (uusi faktio, uudet nodet) todennäköisyys harvinaiselle lähteelle.
 3. Lisää alueellinen aine rakennuksiin, joiden `path_rank` ≥ 10, sekä suurrakennuksiin. Alkupään rakennukset pysyvät kivessä ja lankussa.
 4. Tarvittaessa kaivosrakennus kullekin aineelle (`needs_land`).
