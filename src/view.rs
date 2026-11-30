@@ -2926,7 +2926,15 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
         None => String::new(),
     };
     let asked = if w.asked.is_empty() { String::new() } else { format!(", answering what you asked it: \"{}\"", w.asked) };
-    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}{asked}): \"{}\" {follow}{own}{new}{step}{word}{next}{nature}\n", clock(w.tick), w.text)
+    // Beard stored the one ingot his whisper asked for, then tried 7 times more to store, give and
+    // take it back, Jack his water 5 times (session 2132): the day never saw what it had done for it.
+    let done: Vec<String> = if day { w.did.iter().filter(|t| t.failed.is_none()).map(|t| {
+        let verb = t.action.split([' ', ':']).next().unwrap_or("");
+        let args = t.action.rfind(" {").map_or("", |i| &t.action[i + 1..]);
+        format!("{} {verb} {}", clock(t.tick), clip(args, 80))
+    }).collect() } else { Vec::new() };
+    let done = if done.is_empty() { String::new() } else { format!(" Since it came you did: {}; if that was its deed, it is done: do not do it again.", done.join("; ")) };
+    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}{asked}): \"{}\" {follow}{own}{new}{step}{word}{done}{next}{nature}\n", clock(w.tick), w.text)
 }
 
 /// On patrol at war, and by night the people's lands the enemy scorched.
