@@ -10910,6 +10910,11 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 let at = grows_at(&|_| true);
                 if !at.is_empty() {
                     s += &format!("; {name} grows at {at}");
+                } else if !world.places.values().any(|q| q.resources.iter().any(|r| r.def.item == item)) {
+                    // The Pact sent minions to gather wax candle for its envoys' court 13 times in session
+                    // 2108 (Bloodbriar, Spice Isle), never told no place yields it, nor who makes or keeps it.
+                    s += &format!("; no place yields {name}: it is made, not gathered{}", where_to_get(world, content, &c, &item, false));
+                    return Err(s);
                 }
                 if held >= crate::creatures::STOCK_ENOUGH {
                     s += &format!("; your people's stockpile holds {held} {name} already: draw on it");
