@@ -26,7 +26,7 @@ const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "pa
 const STRANGER: &[&str] = &["id", "name", "faction", "species", "alive", "died", "died_of", "player", "leader", "persona", "professions", "spirit", "offered", "relics", "wear"];
 const IN_SIGHT: &[&str] = &["place", "activity", "asleep", "health", "gaoled"];
 /// What anyone knows of another people.
-const PEOPLE: &[&str] = &["name", "home", "governance", "hostile", "allies", "truces", "creed", "sigil", "renown", "renown_from", "broken"];
+const PEOPLE: &[&str] = &["name", "home", "governance", "hostile", "allies", "truces", "creed", "sigil", "renown", "renown_from", "broken", "exiled", "shelter"];
 
 /// What a people knows: its members, where its eyes stand now (living members not on the road,
 /// its minions) and the places it knows of.
@@ -222,6 +222,15 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
             intel.retain(|(_, i)| seen.insert(i.text.clone()));
             let mut f = f.clone();
             f["intel"] = intel.iter().map(|(m, i)| json!({"tick": i.tick, "held_by": m, "about": i.about, "text": i.text, "told_by": i.from})).collect();
+            // Rumours told where its folk stand now, as they hear them (path-ladders §0.9: a player knows what
+            // their characters came to know, in short lines; a rumour names no teller).
+            let mut heard: Vec<Value> = vec![];
+            for pid in eyes.members.iter().filter_map(|m| world.characters.get(m)).filter(|c| c.alive && !crate::actions::travelling(c)).map(|c| &c.place).collect::<BTreeSet<_>>() {
+                for r in world.places[pid].rumors.iter().filter(|r| world.tick < r.tick + 48 && !eyes.ours(&r.by)) {
+                    heard.push(json!({"tick": r.tick, "place": pid, "text": r.text}));
+                }
+            }
+            f["rumours"] = Value::Array(heard);
             factions.insert(fid.clone(), f);
             continue;
         }
@@ -251,6 +260,16 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
     o.insert("factions".into(), Value::Object(factions));
     // Webs of spies and forged claims are their makers' own secret; unrest is known to those it falls on.
     let mine = |k: &str| eyes.people.as_deref().is_some_and(|p| k == p);
+    // How two other peoples stand with each other, and the thefts proven between them, are theirs to know
+    // (path-ladders §0.9): every people's page carried the whole valley's standings.
+    for name in ["relations", "warmed"] {
+        if let Some(m) = o.get_mut(name).and_then(Value::as_object_mut) {
+            m.retain(|k, _| k.split('|').any(mine));
+        }
+    }
+    if let Some(a) = o.get_mut("wrongs").and_then(Value::as_array_mut) {
+        a.retain(|x| ["from", "against"].iter().any(|k| x[*k].as_str().is_some_and(mine)));
+    }
     for (name, own) in [("spies", 0), ("claims", 1), ("unrest", 2)] {
         if let Some(m) = o.get_mut(name).and_then(Value::as_object_mut) {
             m.retain(|k, v| match own { 0 => mine(k.split('>').next().unwrap_or("")), 1 => v.as_str().is_some_and(mine), _ => mine(k) });
@@ -319,6 +338,13 @@ mod tests {
         let at = |kind: &str| Event { tick: 1, kind: kind.into(), place: Some("ashford".into()), actors: vec!["grist".into()], text: String::new(), data: Value::Null };
         assert!(eyes.shows(&at("crafted")) && !eyes.shows(&at("steal")));
         assert!(!Eyes::of(&w, None).shows(&at("crafted")));
+        // Rule (path-ladders §0.9): how two other peoples stand is not on a people's page; a rumour told where its folk stand is.
+        w.relations.insert("ashford|vel".into(), -30);
+        w.relations.insert("x|vel".into(), 50);
+        w.places.get_mut("ashford").unwrap().rumors.push(crate::state::Rumor { by: "mordekai".into(), tick: w.tick, text: "the well is poisoned".into() });
+        let v = view(&w, &serde_json::to_value(&w).unwrap(), &eyes);
+        assert_eq!(v["relations"], json!({"ashford|vel": -30}));
+        assert_eq!(v["factions"]["ashford"]["rumours"][0]["text"], "the well is poisoned");
     }
 
     // Rule (the user, Nov 17 2026: a spy in the Brotherhood's home saw all at once): at another people's

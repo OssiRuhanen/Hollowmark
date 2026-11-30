@@ -222,7 +222,7 @@ function peopleInfo(k) {
   const truces = Object.entries(f.truces || {}).filter(([, t]) => t > state.tick).map(([id]) => fref(id));
   const buildings = Object.values(state.places).reduce((s, p) => s + p.buildings.filter((b) => b.faction === k).length, 0);
   const creed = f.creed || wiki.creeds?.[k]?.text;
-  return `<h4>${sig(k)}${esc(f.name)}</h4><div class="muted">${esc(f.governance)} · home ${plref(f.home)}${state.places[f.home]?.plots_total ? ` (${plotsText(state.places[f.home])})` : ""}${f.renown ? ` · 🏆 renown ${f.renown}` : ""}${f.treasury === undefined ? "" : ` · treasury ${f.treasury} coins`} · ${buildings} buildings</div>
+  return `<h4>${sig(k)}${esc(f.name)}</h4><div class="muted">${esc(f.governance)} · home ${plref(f.home)}${state.places[f.home]?.plots_total ? ` (${plotsText(state.places[f.home])})` : ""}${f.renown ? ` · 🏆 renown ${f.renown}` : ""}${f.exiled ? " · in exile" : ""}${f.shelter > state.tick ? ` · 🛡 sheltered till Day ${Math.floor(f.shelter / 24) + 1}` : ""}${f.treasury === undefined ? "" : ` · treasury ${f.treasury} coins`} · ${buildings} buildings</div>
     ${land.length ? `<div><b>Land:</b> ${land.join(", ")}</div>` : ""}
     <div><b>At war with:</b> ${(f.hostile || []).map((h) => fref(h)).join(", ") || "nobody"}</div>
     ${f.allies?.length ? `<div><b>Allies:</b> ${f.allies.map((x) => fref(x) + (f.secret?.includes(x) ? " (in secret)" : "")).join(", ")}</div>` : ""}
@@ -230,7 +230,7 @@ function peopleInfo(k) {
     ${creed ? `<h5>Creed</h5><div class="why">${esc(creed)}</div>` : ""}
     ${f.course ? `<h5>🧭 Course <span class="muted">from its players</span></h5><div class="why">${esc(f.course.text)}</div>` : ""}
     ${f.aims?.length ? `<h5>Aims</h5><ol class="laws">${f.aims.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ol>` : ""}
-    ${f.intel?.length ? `<h5>🕯 Findings · ${f.intel.length}</h5><ul class="laws">${f.intel.slice(0, 20).map((i) => `<li><span class="muted">Day ${Math.floor(i.tick / 24) + 1}, ${pref(i.held_by)}${i.told_by ? `, told by ${pref(i.told_by)}` : ""}:</span> ${esc(i.text)}</li>`).join("")}</ul>` : ""}
+    ${f.intel?.length || f.rumours?.length ? `<h5>🕯 What your folk know · ${(f.intel?.length || 0) + (f.rumours?.length || 0)}</h5><ul class="laws">${(f.rumours || []).map((r) => `<li><span class="muted">Rumour at ${plref(r.place)}:</span> ${esc(r.text)}</li>`).join("")}${(f.intel || []).slice(0, 20).map((i) => `<li><span class="muted">Day ${Math.floor(i.tick / 24) + 1}, ${pref(i.held_by)}${i.told_by ? `, told by ${pref(i.told_by)}` : ""}:</span> ${esc(i.text)}</li>`).join("")}</ul>` : ""}
     ${f.laws?.length ? `<h5>Laws</h5><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ol>` : ""}
     <h5>Members · ${members.length}</h5><div>${members.map((c) => pref(c.id) + (c.leader ? " 👑" : "")).join(", ") || "<span class='muted'>nobody left</span>"}</div>
     ${minions ? `<h5>Minions · ${minions}</h5><div>${Object.entries(kinds).map(([m, n]) => `${n} ${cref(m)}`).join(", ")}</div>` : ""}
