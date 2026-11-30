@@ -14321,12 +14321,19 @@ pub fn siege_cut(world: &World, fid: &str) -> (Vec<String>, usize) {
     (cut, roads.len())
 }
 
+/// The share of its roads an enemy must hold to besiege a people's home: half when an enemy's siege
+/// works stand (BuildingDef besieges), else SIEGE_SHARE.
+pub fn siege_share(world: &World, fid: &str) -> (usize, usize) {
+    if world.factions.iter().any(|(e, f)| f.besieges && world.is_hostile(e, fid)) { (1, 2) } else { SIEGE_SHARE }
+}
+
 /// At dawn each people's home is found besieged or free, and the valley hears when it changes.
 pub fn sieges(world: &mut World, log: &mut Log) {
     let tick = world.tick;
     for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
         let (cut, roads) = siege_cut(world, &fid);
-        let now = !cut.is_empty() && cut.len() * SIEGE_SHARE.1 >= roads * SIEGE_SHARE.0;
+        let share = siege_share(world, &fid);
+        let now = !cut.is_empty() && cut.len() * share.1 >= roads * share.0;
         let f = world.factions.get_mut(&fid).unwrap();
         if f.besieged == now {
             continue;
@@ -23450,6 +23457,29 @@ mod tests {
         assert_eq!(w.places["ashford"].ground, ground);
         crate::creatures::garrisons(&mut w, &c, &mut log);
         assert_eq!(w.creatures.iter().filter(|m| m.post != 0).count(), 1);
+    }
+
+    // Rule (Ossi, Nov 30 2026): the war path's works cut a people's minions' keep and make them
+    // stronger, all together at most half, and siege works besiege an enemy at half its roads.
+    #[test]
+    fn war_works_cut_keep_add_strength_at_most_half_and_siege_at_half_the_roads() {
+        let (mut w, c) = world();
+        w.creatures.retain(|m| m.faction.as_deref() != Some("ashford"));
+        let id = w.new_id();
+        w.creatures.push(Creature::new(id, "sellsword", Some("ashford"), "ashford"));
+        let (keep, strength) = (w.upkeep_of("ashford", "sellsword")[COINS], w.minion_strength(&w.creatures.last().unwrap().clone()));
+        for (n, kind, level) in [(990, "mercenary_hall", 2), (991, "muster_field", 3), (992, "war_council", 3), (993, "siege_works", 1)] {
+            w.places.get_mut("ashford").unwrap().buildings.push(Building { id: n, kind: kind.into(), faction: Some("ashford".into()), level, ..Default::default() });
+        }
+        crate::creatures::war_works(&mut w, &c);
+        assert_eq!((w.factions["ashford"].keep_cut, w.factions["ashford"].drills), (60, 55));
+        assert_eq!(w.upkeep_of("ashford", "sellsword")[COINS], keep.div_ceil(2));
+        assert_eq!(w.minion_strength(&w.creatures.last().unwrap().clone()), strength * 3 / 2);
+        let other = w.factions.keys().find(|k| *k != "ashford").unwrap().clone();
+        assert_eq!(siege_share(&w, &other), SIEGE_SHARE);
+        w.factions.get_mut("ashford").unwrap().hostile.push(other.clone());
+        w.factions.get_mut(&other).unwrap().hostile.push("ashford".into());
+        assert_eq!(siege_share(&w, &other), (1, 2));
     }
 
     // Bug: Petra could not let her idle sellswords go and paid them every dawn (session 201).

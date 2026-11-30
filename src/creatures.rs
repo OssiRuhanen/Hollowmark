@@ -290,13 +290,32 @@ pub fn keep_purse(world: &World, fid: &str, hirer: &str) -> u32 {
 pub fn one_more_needs(world: &World, fid: &str, kind: &str, spend: u32) -> u32 {
     let base = world.creature_kinds.get(kind).and_then(|d| d.upkeep.get(COINS)).copied().unwrap_or(0);
     let n = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.kind == kind && m.post == 0).count() as u32;
-    let keep = coin_keep(world, fid) - n * keep_each(base, n) + (n + 1) * keep_each(base, n + 1);
+    let keep = coin_keep(world, fid) - n * world.keep_for(fid, base, n) + (n + 1) * world.keep_for(fid, base, n + 1);
     spend + RESERVE_DAYS * keep
 }
 
 /// Whether a people could keep a month of its minions' coins with one more of `kind`, `spend` paid out first.
 pub fn keeps_one_more(world: &World, fid: &str, kind: &str, hirer: &str, spend: u32) -> bool {
     keep_purse(world, fid, hirer) >= one_more_needs(world, fid, kind, spend)
+}
+
+/// At dawn each people's war works set what its minions' keep is cut by, how much stronger they
+/// fight and whether it besieges at half the roads (the war path's ladder, Ossi Nov 30 2026).
+pub fn war_works(world: &mut World, content: &Content) {
+    for f in world.factions.values_mut() {
+        (f.keep_cut, f.drills, f.besieges) = (0, 0, false);
+    }
+    let works: Vec<(String, u32, u32, bool)> = world.places.values().flat_map(|p| p.buildings.iter())
+        .filter_map(|b| Some((b.faction.clone()?, content.buildings.get(&b.kind)?, b.level)))
+        .filter(|(_, d, _)| d.keep_cut > 0 || d.drills > 0 || d.besieges)
+        .map(|(fid, d, lvl)| (fid, d.keep_cut * lvl, d.drills * lvl, d.besieges)).collect();
+    for (fid, cut, drills, besieges) in works {
+        if let Some(f) = world.factions.get_mut(&fid) {
+            f.keep_cut += cut;
+            f.drills += drills;
+            f.besieges |= besieges;
+        }
+    }
 }
 
 /// At dawn each building with a `garrison` musters one more of each kind it lacks at its place, on

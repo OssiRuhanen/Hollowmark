@@ -2972,7 +2972,7 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
         let (cut, roads) = actions::siege_cut(world, &c.faction);
         if !cut.is_empty() {
             let besieged = world.factions.get(&c.faction).is_some_and(|f| f.besieged);
-            let _ = writeln!(s, "{} the enemy holds {} of the {roads} roads to your home ({}){}: stand there yourselves or drive them off to free them.", if besieged { "Your home is besieged:" } else { "Beware:" }, cut.len(), names(&cut), if besieged { "; no caravan trades there, your tax brings half and your minions' keep is doubled" } else { "; at two in three your home is besieged, no caravan trading there, half your tax, your minions' keep doubled" });
+            let _ = writeln!(s, "{} the enemy holds {} of the {roads} roads to your home ({}){}: stand there yourselves or drive them off to free them.", if besieged { "Your home is besieged:" } else { "Beware:" }, cut.len(), names(&cut), if besieged { "; no caravan trades there, your tax brings half and your minions' keep is doubled".to_string() } else { format!("; at {} your home is besieged, no caravan trading there, half your tax, your minions' keep doubled", if actions::siege_share(world, &c.faction) == (1, 2) { "half (the enemy's siege works)" } else { "two in three" }) });
         }
         for (fid, f) in world.factions.iter().filter(|(k, _)| world.is_hostile(k, &c.faction)) {
             let (cut, roads) = actions::siege_cut(world, fid);
@@ -2980,7 +2980,8 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
             if ours.is_empty() {
                 continue;
             }
-            let need = (roads * actions::SIEGE_SHARE.0).div_ceil(actions::SIEGE_SHARE.1).saturating_sub(cut.len());
+            let share = actions::siege_share(world, fid);
+            let need = (roads * share.0).div_ceil(share.1).saturating_sub(cut.len());
             let open: Vec<String> = world.roads_from(&f.home).into_iter().filter(|p| world.places.contains_key(p) && !cut.contains(p)).collect();
             let _ = writeln!(s, "Your minions hold {} of the {roads} roads to {}'s home ({}){}.", ours.len(), f.name, names(&ours), if f.besieged { ": it is besieged, no other people trading at its market, half its tax, its minions' keep doubled".to_string() } else { format!("; hold {need} more ({} open) with minions told to guard a place there, and it is besieged: no other people trades at its market, its tax brings half, its minions' keep is doubled", names(&open)) });
         }
@@ -4942,7 +4943,8 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // and the siege that answers such a wall was told only once one's minions held a road (session 1298).
         let siege = if odds(best) >= 50 { String::new() } else {
             let (cut, roads) = actions::siege_cut(world, fid);
-            let need = (roads * actions::SIEGE_SHARE.0).div_ceil(actions::SIEGE_SHARE.1).saturating_sub(cut.len());
+            let share = actions::siege_share(world, fid);
+            let need = (roads * share.0).div_ceil(share.1).saturating_sub(cut.len());
             let open: Vec<String> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p) && !cut.contains(p)).map(|p| world.place_name(&p)).collect();
             if need == 0 { String::new() } else { format!(" Too strong to storm, it can be besieged: hold {need} of its {roads} roads ({}) with minions told to guard a place there (a guards motion hires sellswords from your treasury), and no caravan trades there, its tax brings half and its minions' keep is doubled.", open.join(", ")) }
         };

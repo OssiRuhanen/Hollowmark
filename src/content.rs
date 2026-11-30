@@ -884,6 +884,17 @@ pub struct BuildingDef {
     /// times past the troops kept, while its walls should lodge defenders of their own).
     #[serde(default)]
     pub garrison: Bag,
+    /// Its people's minions take this many in a hundred less keep, a level (all such works
+    /// together at most KEEP_CUT_MAX); the war path's ladder (Ossi, Nov 30 2026: deeper ranks
+    /// make the troops one keeps cheaper).
+    #[serde(default)]
+    pub keep_cut: u32,
+    /// Its people's minions fight this many in a hundred stronger, a level (together at most DRILLS_MAX).
+    #[serde(default)]
+    pub drills: u32,
+    /// Its people besiege an enemy's home holding half its roads, not two in three (actions::sieges).
+    #[serde(default)]
+    pub besieges: bool,
     #[serde(default)]
     pub resource: Option<ResourceDef>,
     /// Buildings that must already stand at the place (a replacing building counts).

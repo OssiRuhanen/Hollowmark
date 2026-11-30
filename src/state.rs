@@ -626,6 +626,14 @@ pub struct Faction {
     /// trade there, its tax brings half and every minion's keep is doubled (the user, Nov 8 2026).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub besieged: bool,
+    /// In a hundred off its minions' keep and onto their strength, and whether it besieges at half
+    /// the roads, from its war works (BuildingDef keep_cut, drills, besieges; set at dawn).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub keep_cut: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub drills: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub besieges: bool,
     pub treasury: u32,
     /// The share in a hundred of every sale at their home that goes to the treasury; their council sets it.
     #[serde(default = "default_tax")]
@@ -774,6 +782,10 @@ pub enum Motion {
 pub fn keep_each(base: u32, n: u32) -> u32 {
     base * (n + 4) / 5
 }
+
+/// The most a people's war works cut its minions' keep, and add to their strength, in a hundred.
+pub const KEEP_CUT_MAX: u32 = 50;
+pub const DRILLS_MAX: u32 = 50;
 
 /// How many laws a people keeps.
 pub const LAWS: usize = 6;
@@ -2663,6 +2675,9 @@ impl World {
                         broken: 0,
                         truces: BTreeMap::new(),
                         besieged: false,
+                        keep_cut: 0,
+                        drills: 0,
+                        besieges: false,
                         tax: default_tax(),
                         toll: 0,
                         treasury: f.treasury,
@@ -3594,8 +3609,13 @@ impl World {
     /// of the kind its people keep (`keep_each`).
     pub fn upkeep_of(&self, faction: &str, kind: &str) -> Bag {
         let n = self.creatures.iter().filter(|m| m.faction.as_deref() == Some(faction) && m.kind == kind && m.post == 0).count().max(1) as u32;
-        let x = self.siege_keep(faction);
-        self.creature_kinds.get(kind).map_or(Bag::new(), |d| d.upkeep.iter().map(|(k, v)| (k.clone(), keep_each(*v, n) * x)).collect())
+        self.creature_kinds.get(kind).map_or(Bag::new(), |d| d.upkeep.iter().map(|(k, v)| (k.clone(), self.keep_for(faction, *v, n))).collect())
+    }
+
+    /// What each of `n` minions of a base keep takes of a people: doubled besieged, its war works' cut off.
+    pub fn keep_for(&self, faction: &str, base: u32, n: u32) -> u32 {
+        let cut = self.factions.get(faction).map_or(0, |f| f.keep_cut.min(KEEP_CUT_MAX));
+        (keep_each(base, n) * self.siege_keep(faction) * (100 - cut)).div_ceil(100)
     }
 
     /// A besieged people's minions eat twice: what they need is carried in past the enemy.
@@ -3606,14 +3626,14 @@ impl World {
     /// Every keep a minion of a kind takes, its own first: a tamed wolf eats raw meat, or jerky.
     pub fn upkeeps_of(&self, faction: &str, kind: &str) -> Vec<Bag> {
         let n = self.creatures.iter().filter(|m| m.faction.as_deref() == Some(faction) && m.kind == kind).count().max(1) as u32;
-        let x = self.siege_keep(faction);
-        let alts = self.creature_kinds.get(kind).map_or(vec![], |d| d.upkeep_or.iter().map(|b| b.iter().map(|(k, v)| (k.clone(), keep_each(*v, n) * x)).collect()).collect());
+        let alts = self.creature_kinds.get(kind).map_or(vec![], |d| d.upkeep_or.iter().map(|b| b.iter().map(|(k, v)| (k.clone(), self.keep_for(faction, *v, n))).collect()).collect());
         [vec![self.upkeep_of(faction, kind)], alts].concat()
     }
 
     /// A minion's strength in a fight, a dread rite's boost included.
     pub fn minion_strength(&self, m: &Creature) -> i32 {
-        let base = self.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);
+        let drills = m.faction.as_deref().and_then(|f| self.factions.get(f)).map_or(0, |f| f.drills.min(DRILLS_MAX)) as i32;
+        let base = self.creature_kinds.get(&m.kind).map_or(3, |k| k.strength) * (100 + drills) / 100;
         if self.tick < m.empowered_until { base * (100 + m.empower as i32) / 100 } else { base }
     }
 
@@ -4461,6 +4481,9 @@ impl World {
                     broken: 0,
                     truces: BTreeMap::new(),
                     besieged: false,
+                    keep_cut: 0,
+                    drills: 0,
+                    besieges: false,
                     tax: default_tax(),
                     toll: 0,
                     treasury: 10,
