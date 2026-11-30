@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Blind comparison of day decisions: w1's real prompts, the decision Luna made then, and the one
 another model makes now, judged unseen (in random order) by a third model.
-Usage: scripts/blind.py <out.jsonl> [--model local:qwen36-35b-a3b] [--reasoning low] [--judge gpt-6.1-sol] [--n 240] [--world worlds/w1] [--sessions 12]
+Usage: scripts/blind.py <out.jsonl> [--model local:qwen36-35b-a3b] [--only gpt-6-luna] [--picked 1735,1788] [--reasoning low] [--judge gpt-6.1-sol] [--n 240] [--world worlds/w1] [--sessions 12]
 HOLLOWMARK_LOCAL_PARAMS='{"temperature": 0.7}' tries other sampling on a local model.
 Answers and verdicts are kept in out.jsonl, so a run resumes where it stopped. The summary at the
 end counts the verdicts; read out.jsonl for the reasons."""
@@ -39,13 +39,15 @@ def shown(prompt, d):
     return f"option {d['choice']}: {option(prompt, d['choice'])}\nargs: {json.dumps(d.get('args', {}))}\nwhy: {d.get('why', '')}"
 
 
-def sample(world, sessions, n):
+def sample(world, sessions, n, only=None, picked_sessions=None):
     files = sorted(glob.glob(f"{world}/decisions-*.jsonl"), key=lambda p: int(re.findall(r"(\d+)\.jsonl", p)[0]))[-sessions:]
+    if picked_sessions:
+        files = [f"{world}/decisions-{s}.jsonl" for s in picked_sessions.split(",")]
     by = defaultdict(list)
     for f in files:
         for l in open(f):
             r = json.loads(l)
-            if "prompt" in r and "who" in r and "night" not in r and "fight" not in r and r.get("reply"):
+            if "prompt" in r and "who" in r and "night" not in r and "fight" not in r and r.get("reply") and (not only or r.get("model") == only):
                 by[r["who"]].append(r)
     rng = random.Random(7)
     # As many from each character as the others, so the busiest do not make the whole sample.
@@ -67,6 +69,8 @@ def main():
     a.add_argument("--sessions", type=int, default=12)
     a.add_argument("--parallel", type=int, default=4)
     a.add_argument("--reasoning", default="low", help="the model's effort: low is play's day")
+    a.add_argument("--only", help="judge against the decisions this model made (w1 days are shared by Luna and the local model)")
+    a.add_argument("--picked", help="comma-separated session numbers to sample from instead of the last --sessions")
     a.add_argument("--like", help="judge the very decisions of an earlier out.jsonl (w1 moves on between runs)")
     o = a.parse_args()
     done = {}
@@ -84,7 +88,7 @@ def main():
                     rows[f"{r['tick']}:{r['who']}"] = r
         rows = [rows[k] for k in keys if k in rows]
     else:
-        rows = sample(o.world, o.sessions, o.n)
+        rows = sample(o.world, o.sessions, o.n, o.only, o.picked)
     judge_file = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False)
     judge_file.write(JUDGE)
     judge_file.close()
