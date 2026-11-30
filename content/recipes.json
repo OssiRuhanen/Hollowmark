@@ -118,7 +118,7 @@
   "hew_battering_ram": {"inputs": {"oak_bole": 1, "hoops": 4, "hide": 6, "rope": 2}, "outputs": {"battering_ram": 1}, "hours": 6, "skill": "carpentry", "station": "sawpit", "min_skill": 35},
   "raise_siege_tower": {"inputs": {"oak_bole": 2, "plank": 30, "hoops": 6, "hide": 12, "rope": 4}, "outputs": {"siege_tower": 1}, "hours": 10, "skill": "carpentry", "station": "cart_shed", "min_skill": 65},
   "brew_elixir": {"inputs": {"troll_blood": 1, "mirewort": 2, "belladonna": 2}, "outputs": {"elixir": 2}, "hours": 2, "skill": "herbalism", "min_skill": 25},
-  "distil_saffron_attar": {"inputs": {"saffron": 2, "angelica": 1, "spirit": 1, "beeswax": 1}, "outputs": {"saffron_attar": 2}, "hours": 3, "skill": "herbalism", "min_skill": 50},
+  "distil_saffron_attar": {"inputs": {"saffron": 2, "angelica": 1, "kilju": 2}, "outputs": {"saffron_attar": 2}, "hours": 3, "skill": "herbalism", "min_skill": 50},
   "distil_hartshorn": {"inputs": {"bones": 3, "spirit": 1, "salt": 1}, "outputs": {"hartshorn": 3}, "hours": 2, "skill": "herbalism", "min_skill": 15},
   "bake_waybread": {"inputs": {"flour": 3, "honey": 1}, "outputs": {"waybread": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 30},
   "bake_muster_hardtack": {"inputs": {"flour": 6, "salt": 2, "honey": 2, "linen": 1}, "outputs": {"muster_hardtack": 12}, "hours": 4, "skill": "baking", "station": "oven", "min_skill": 50},
