@@ -190,6 +190,7 @@
   "join_plain_altar": {"inputs": {"plank": 2}, "outputs": {"plain_altar": 1}, "hours": 2, "skill": "carpentry"},
   "pour_altar_candles": {"inputs": {"pitch": 1, "flax": 1}, "outputs": {"candle": 2}, "hours": 1, "skill": "devotion"},
   "bless_holy_water": {"inputs": {"water": 4, "grave_ash": 1, "candle": 2}, "outputs": {"holy_water": 4}, "hours": 2, "skill": "devotion", "min_skill": 10, "species": ["human"]},
+  "steep_orchid_lustral": {"inputs": {"ghost_orchid": 1, "water": 8, "candle": 2}, "outputs": {"holy_water": 8}, "hours": 3, "skill": "devotion", "min_skill": 50, "species": ["human"]},
   "preach_crusade": {"inputs": {"chrism": 2, "bones": 2}, "outputs": {}, "rite": {"empower": 40, "hours": 24}, "hours": 3, "skill": "devotion", "station": "church", "min_skill": 20, "species": ["human"]},
   "sing_war_mass": {"inputs": {"chrism": 2, "temple_incense": 2, "holy_water": 2, "steel": 1}, "outputs": {}, "rite": {"empower": 60, "hearten": 3, "hours": 36}, "hours": 3, "skill": "devotion", "station": "church", "min_skill": 50, "path_rank": 35, "species": ["human"]},
   "raise_saints_shrine": {"inputs": {"old_relic": 3, "reliquary": 1, "garnet": 2, "grave_gold": 1, "tapers": 4, "holy_water": 4}, "outputs": {"saints_shrine": 1}, "hours": 8, "skill": "devotion", "station": "church", "min_skill": 45, "species": ["human"]},
