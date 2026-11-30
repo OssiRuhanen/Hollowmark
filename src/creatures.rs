@@ -1568,7 +1568,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 } else if !crate::sim::is_night(tick) && world.factions.values().any(|f| f.home == place) {
                     // Come by day, they lie up outside and strike after dark, when its sleepers do not stand.
                 } else {
-                    let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
+                    let target = world.factions.iter().find(|(fid, f)| f.home == place && !world.sheltered(fid, &place)).map(|(k, _)| k.clone());
                     if let Some(fid) = target {
                         // Raiders at the target fight together; alone a skeleton almost always fell (review).
                         let kin = |x: &Creature| world.minion_strength(x);

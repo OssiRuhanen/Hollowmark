@@ -753,7 +753,7 @@ impl<'a> Sim<'a> {
         }
         for (pid, fid, freed) in self.world.occupy() {
             if let Some(gone) = self.world.factions.iter().find(|(g, f)| f.home == pid && **g != fid).map(|(g, _)| g.clone()) {
-                let text = self.world.conquer(&gone, &fid);
+                let text = self.world.take_home(self.content, &gone, &fid);
                 self.log.push(self.world.tick, "council", Some(&pid), &[], text);
                 continue;
             }

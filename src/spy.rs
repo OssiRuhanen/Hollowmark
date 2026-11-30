@@ -148,5 +148,16 @@ pub fn line(world: &World, content: &Content, fid: &str) -> Option<String> {
     if !claims.is_empty() {
         s += &format!("Your people's claims: {}. A claim is a cause for war, and the land is yours at the end of a war you lead; land held without a claim goes back. ", claims.join(", "));
     }
+    // An ally's claim is a cause for your war too, and goes back to it at a war's end you lead (path-ladders §6b).
+    let theirs: Vec<String> = world.factions[fid].allies.iter().flat_map(|a| world.claims.iter().filter(move |(_, by)| *by == a)).filter_map(|(pid, by)| { let p = world.places.get(pid)?; Some(format!("{} ({}'s claim, {}'s land)", p.name, world.people_name(by), world.people_name(p.owner.as_deref()?))) }).collect();
+    if !theirs.is_empty() {
+        s += &format!("Your allies' claims, a cause for your war too and theirs again at the end of a war you lead: {}. ", theirs.join(", "));
+    }
+    // In exile: where its town rises anew.
+    let f = &world.factions[fid];
+    if f.exiled {
+        let shelter = if f.shelter > world.tick { format!(", where none of another people may harm your folk, store or buildings till Day {}", crate::state::day_of(f.shelter)) } else { String::new() };
+        s += &format!("Your people's home fell, and you live in exile at {}{shelter}: raise a roof of your people's there to found your town anew (or move your seat to any free place first). ", world.place_name(&f.home));
+    }
     (!s.is_empty()).then(|| s.trim_end().to_string())
 }

@@ -634,6 +634,16 @@ pub struct Faction {
     pub drills: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub besieges: bool,
+    /// Its home fell and its folk live in exile (path-ladders §6b, Ossi Nov 30 2026: a people whose home is
+    /// destroyed is not out of the game): its seat may move to any free place till a roof of theirs stands
+    /// at home; and the tick till which its home is not to be harmed (SHELTER_DAYS).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exiled: bool,
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub shelter: u64,
+    /// When it took other peoples' homes, within INFAMY_DAYS.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takings: Vec<u64>,
     pub treasury: u32,
     /// The share in a hundred of every sale at their home that goes to the treasury; their council sets it.
     #[serde(default = "default_tax")]
@@ -810,6 +820,13 @@ fn default_tax() -> u32 {
 pub const TRUCE_DAYS: u64 = 180;
 /// Days a people at war must hold an enemy's land, with none of its masters' side there, to occupy it.
 pub const OCCUPY_DAYS: u32 = 10;
+/// A fallen people's new home is not to be harmed for these days: about three of ours at w1's pace (some 183
+/// game days a real day, Nov 30 2026), so a player's town is not razed again the hour it rises (path-ladders §6b).
+pub const SHELTER_DAYS: u64 = 540;
+/// Each home a people took in these last days (about ten of ours) deepens what every other people
+/// holds against it by INFAMY more, and keeps the grudges against it from fading: a coalition's brake.
+pub const INFAMY_DAYS: u64 = 1800;
+pub const INFAMY: i32 = 20;
 /// Two peoples' standing below which each one's market is shut to the other, and from which they ask each other no toll.
 pub const SHUT: i32 = -40;
 pub const WARM: i32 = 50;
@@ -2772,6 +2789,9 @@ impl World {
                         keep_cut: 0,
                         drills: 0,
                         besieges: false,
+                        exiled: false,
+                        shelter: 0,
+                        takings: vec![],
                         tax: default_tax(),
                         toll: 0,
                         treasury: f.treasury,
@@ -3463,7 +3483,7 @@ impl World {
         freed
     }
 
-    /// Each dawn, a people at war takes an enemy's land (not a home while one of them lives or it has other land left) by holding it OCCUPY_DAYS
+    /// Each dawn, a people at war takes an enemy's land (not a home while it has other land left or in its shelter) by holding it OCCUPY_DAYS
     /// with nobody of its masters' side (the occupier's or else the owner's, and their allies)
     /// there; one of them coming starts it over, and a day with nobody there counts for nothing.
     /// Their folk, their minions and a standing watch post of theirs hold it: a tower keeps a
@@ -3474,7 +3494,8 @@ impl World {
         // like any other: taking it ends them (`conquer`). While it has land elsewhere its home is the last to fall
         // (the user, Nov 10 2026: a capital should not be taken while other lands remain).
         let landed: BTreeSet<&String> = self.places.iter().filter(|(_, p)| p.occupier.as_ref().is_none_or(|o| Some(o) == p.owner.as_ref())).filter_map(|(pid, p)| p.owner.as_ref().filter(|o| self.factions.get(*o).is_some_and(|f| &f.home != pid))).collect();
-        let homes: BTreeSet<String> = self.factions.iter().filter(|(fid, _)| landed.contains(fid) || self.characters.values().any(|c| c.alive && &c.faction == *fid)).map(|(_, f)| f.home.clone()).collect();
+        // Its folk alive or not (path-ladders §6b: a home falls, and its folk go into exile, `take_home`); not in its days of shelter.
+        let homes: BTreeSet<String> = self.factions.iter().filter(|(fid, f)| landed.contains(fid) || f.shelter > self.tick).map(|(_, f)| f.home.clone()).collect();
         let mut held: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
         for c in self.characters.values().filter(|c| c.alive && c.gaoled <= self.tick) {
             *held.entry(c.place.clone()).or_default().entry(c.faction.clone()).or_default() += 1;
@@ -3833,7 +3854,7 @@ impl World {
         }
         // A war with a cause (a claim to the other's land, forged or not) is held less against its makers.
         if !self.is_hostile(a, b) {
-            let cause = self.claims.iter().any(|(pid, by)| (by == a || by == b) && self.places.get(pid).is_some_and(|p| p.owner.as_deref().is_some_and(|o| o != by && (o == a || o == b))));
+            let cause = !self.claimed(a, b).is_empty() || !self.claimed(b, a).is_empty();
             self.relate(a, b, if cause { -10 } else { -30 });
         }
         for (x, y) in [(a, b), (b, a)] {
@@ -4586,6 +4607,9 @@ impl World {
                     keep_cut: 0,
                     drills: 0,
                     besieges: false,
+                    exiled: false,
+                    shelter: 0,
+                    takings: vec![],
                     tax: default_tax(),
                     toll: 0,
                     treasury: 10,
@@ -4768,6 +4792,87 @@ impl World {
         }
         let home = self.factions.get(fid).map(|f| self.place_name(&f.home)).unwrap_or_default();
         self.end_people(fid, Some(by.to_string()), format!("{{to}} took {home}, and with it their stores, {{coins}} coins and buildings"))
+    }
+
+    /// Whether `place` is `fid`'s home in its days of shelter: none of another people lays hands on its folk,
+    /// store or buildings there, as on a pass's land (`actions::pass_binds`), and no foe takes it.
+    pub fn sheltered(&self, fid: &str, place: &str) -> bool {
+        self.factions.get(fid).is_some_and(|f| f.home == place && f.shelter > self.tick)
+    }
+
+    /// `by` took `fid`'s home at war (path-ladders §6b, Ossi Nov 30 2026: an aggressive people must not end
+    /// another's game in three days, and taking homes should cost it with every people). Every other
+    /// people thinks INFAMY the worse of the taker for each home it took in INFAMY_DAYS, this one too,
+    /// and the fallen the worst. With none of its folk alive the people ends (`conquer`); else its folk go
+    /// into exile (`exile`). Returns what the valley hears.
+    pub fn take_home(&mut self, content: &crate::content::Content, fid: &str, by: &str) -> String {
+        let tick = self.tick;
+        let Some(t) = self.factions.get_mut(by) else { return String::new() };
+        t.takings.retain(|x| x + INFAMY_DAYS * 24 > tick);
+        t.takings.push(tick);
+        let n = t.takings.len() as i32;
+        for o in self.factions.keys().filter(|o| *o != by).cloned().collect::<Vec<_>>() {
+            self.relate(by, &o, if o == fid { -200 } else { -INFAMY * n });
+        }
+        let times = if n > 1 { format!(", {n} homes taken of late") } else { String::new() };
+        let shame = format!(" Every people of the valley thinks the worse of {}{times}.", self.people_name(by));
+        if self.characters.values().any(|c| c.alive && c.faction == fid) {
+            self.exile(content, fid, by) + &shame
+        } else {
+            self.conquer(fid, by) + &shame
+        }
+    }
+
+    /// A people whose home fell, its folk alive, lives on in exile: the taker has its home, buildings, store
+    /// and treasury (what its folk carry is all they keep: no stores from nothing), and it a claim to the home
+    /// that never lapses while it lives (a cause for war its allies may take up, `claimed`). Its new home is
+    /// the free place nearest an ally's home (to lodge by friends), else nearest the old, sheltered
+    /// SHELTER_DAYS; there, or at any free place its seat moves to while exiled, it raises its town anew.
+    fn exile(&mut self, content: &crate::content::Content, fid: &str, by: &str) -> String {
+        let tick = self.tick;
+        let old = self.factions[fid].home.clone();
+        let near = self.factions[fid].allies.iter().filter_map(|a| self.factions.get(a)).map(|a| a.home.clone()).next().unwrap_or(old.clone());
+        let free = |w: &World, pid: &str, owned: bool| pid != old && (!owned || w.places[pid].owner.is_none()) && !w.factions.values().any(|f| f.home == pid) && w.free_plots(pid, content) > 0;
+        let roads = self.distances(&near, fid);
+        let pick = |owned: bool| roads.iter().filter(|(pid, _)| free(self, pid, owned)).min_by_key(|(pid, h)| (**h, (*pid).clone())).map(|(pid, _)| pid.clone());
+        let Some(refuge) = pick(true).or_else(|| pick(false)) else { return self.conquer(fid, by) };
+        let f = self.factions.get_mut(fid).unwrap();
+        let (store, coins) = (std::mem::take(&mut f.stockpile), std::mem::take(&mut f.treasury));
+        (f.home, f.exiled, f.shelter, f.seat, f.besieged) = (refuge.clone(), true, tick + SHELTER_DAYS * 24, None, false);
+        let t = self.factions.get_mut(by).unwrap();
+        for (k, v) in store {
+            bag_add(&mut t.stockpile, &k, v);
+        }
+        t.treasury += coins;
+        let p = self.places.get_mut(&old).unwrap();
+        (p.owner, p.occupier, p.taking) = (Some(by.to_string()), None, None);
+        for b in p.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(fid)) {
+            (b.faction, b.owner) = (Some(by.to_string()), None);
+        }
+        for s in p.sites.iter_mut().filter(|s| s.faction.as_deref() == Some(fid)) {
+            s.faction = Some(by.to_string());
+        }
+        self.claims.insert(old.clone(), fid.to_string());
+        // Its minions scatter, and what they carried stays where they stood.
+        for m in self.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)) {
+            if let Some(p) = self.places.get_mut(&m.place) {
+                for (k, v) in &m.carrying {
+                    bag_add(&mut p.ground, k, *v);
+                }
+            }
+        }
+        self.creatures.retain(|m| m.faction.as_deref() != Some(fid));
+        let (them, taker, home, to) = (self.people_name(fid), self.people_name(by), self.place_name(&old), self.place_name(&refuge));
+        let text = format!("{taker} take {home}, home of {them}, with its buildings, stores and {coins} coins; {them} go into exile at {to}, where none may harm them till Day {}, and keep a claim to {home}.", day_of(tick + SHELTER_DAYS * 24));
+        self.news.push(News { tick, place: Some(old), text: text.clone() });
+        text
+    }
+
+    /// The land of `foe` that `fid` or one of its allies holds a claim to: a cause for `fid`'s war, and
+    /// at its end, led by `fid`, the claimant's (path-ladders §6b: allies fight for a fallen friend's home).
+    pub fn claimed(&self, fid: &str, foe: &str) -> Vec<(String, String)> {
+        let ours = |by: &str| by == fid || self.factions.get(fid).is_some_and(|f| f.allies.iter().any(|a| a == by));
+        self.claims.iter().filter(|(pid, by)| ours(by) && self.places.get(*pid).is_some_and(|p| p.owner.as_deref() == Some(foe))).map(|(p, b)| (p.clone(), b.clone())).collect()
     }
 
     /// A people ends: to `to` (with `how`, `{to}` and `{coins}` filled in), or its hoard left at its home.

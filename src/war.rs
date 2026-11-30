@@ -127,7 +127,13 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     // Old grudges and old favours fade: a step toward nothing every seventh day.
     if (tick / 24) % 7 == 0 {
-        world.relations.values_mut().for_each(|r| *r -= r.signum());
+        // Not the grudges against a people that took a home of late (path-ladders §6b).
+        let infamous: Vec<String> = world.factions.iter().filter(|(_, f)| f.takings.iter().any(|t| t + crate::state::INFAMY_DAYS * 24 > tick)).map(|(k, _)| k.clone()).collect();
+        for (k, r) in world.relations.iter_mut() {
+            if *r >= 0 || !k.split('|').any(|f| infamous.iter().any(|i| i == f)) {
+                *r -= r.signum();
+            }
+        }
         world.relations.retain(|_, r| *r != 0);
     }
     // Fear of the mightiest draws the others together, a step a day.
@@ -170,18 +176,20 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
             // The leader's terms: the land it claims of the loser's, held or not, unless it would rather have coin;
             // with no claim, coin. Land held without a claim goes back with the peace (a claim is what a war
             // is for: the user, Nov 10 2026, found it weak while any place held was as good).
-            let land: Vec<String> = world.claims.iter().filter(|(pid, by)| *by == win && aim != "tribute" && world.places.get(*pid).is_some_and(|p| p.owner.as_deref() == Some(lose.as_str()))).map(|(pid, _)| pid.clone()).collect();
+            // An ally's claim goes back to the ally (path-ladders §6b: a fallen friend's home won back for it).
+            let land = if aim == "tribute" { vec![] } else { world.claimed(win, lose) };
             let terms = match land.is_empty() {
                 false => {
                     let mut names = vec![];
-                    for pid in &land {
+                    for (pid, by) in &land {
+                        let to = if by == win { String::new() } else { format!(" (back to {})", world.people_name(by)) };
                         let p = world.places.get_mut(pid).unwrap();
-                        (p.owner, p.occupier) = (Some(win.clone()), None);
-                        names.push(p.name.clone());
+                        (p.owner, p.occupier) = (Some(by.clone()), None);
+                        names.push(format!("{}{to}", p.name));
                         // The loser keeps a claim to what it lost: a cause to come back for it.
-                        world.claims.insert(pid.clone(), lose.clone());
+                        world.claims.insert(pid.clone(), lose.to_string());
                     }
-                    format!("{} {} {wn}'s land now, and {ln} keep a claim to it", names.join(", "), if names.len() == 1 { "is" } else { "are" })
+                    format!("{wn} win {}, and {ln} keep a claim to it", names.join(", "))
                 }
                 true => {
                     let coins = world.factions[lose].treasury / 4;

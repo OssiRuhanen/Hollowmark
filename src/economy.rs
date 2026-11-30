@@ -1521,6 +1521,10 @@ pub fn seat_bar(world: &World, content: &Content, fid: &str, pid: &str) -> Optio
     if world.factions[fid].home == pid {
         return Some(format!("{} is already your people's seat", p.name));
     }
+    // In exile a people founds its town anew at any free place with room (path-ladders §6b), as peoples began.
+    if world.factions[fid].exiled && p.owner.is_none() && !world.factions.values().any(|f| f.home == pid) && world.free_plots(pid, content) > 0 {
+        return None;
+    }
     if p.owner.as_deref() != Some(fid) || p.occupier.as_ref().is_some_and(|o| o != fid) {
         return Some(format!("{} is not your people's land: a watch post there (or a war won) makes it so first", p.name));
     }
@@ -1534,6 +1538,14 @@ pub fn seat_bar(world: &World, content: &Content, fid: &str, pid: &str) -> Optio
 /// meets there and the store, market and wagons are there from now on. Its folk keep the way to the old
 /// home, hidden or not. Returns what the valley hears.
 pub fn reseat(world: &mut World, content: &Content, log: &mut Log) {
+    // Exile ends when a roof of theirs stands at their new home.
+    let roofed: Vec<String> = world.factions.iter().filter(|(fid, f)| f.exiled && world.places.get(&f.home).is_some_and(|p| p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid.as_str()) && b.condition > 0.0 && content.buildings.get(&b.kind).is_some_and(|d| d.housing > 0)))).map(|(k, _)| k.clone()).collect();
+    for fid in roofed {
+        let f = world.factions.get_mut(&fid).unwrap();
+        f.exiled = false;
+        let (name, home) = (f.name.clone(), f.home.clone());
+        log.push(world.tick, "council", Some(&home), &[], format!("{name}'s exile is over: a roof of theirs stands at {}, their town founded anew.", world.place_name(&home)));
+    }
     let due: Vec<(String, String)> = world.factions.iter().filter_map(|(fid, f)| f.seat.clone().filter(|s| s.1 <= world.tick).map(|s| (fid.clone(), s.0))).collect();
     for (fid, to) in due {
         world.factions.get_mut(&fid).unwrap().seat = None;
@@ -1541,7 +1553,12 @@ pub fn reseat(world: &mut World, content: &Content, log: &mut Log) {
             log.push_data(world.tick, "council", None, &[], format!("{}'s seat does not move to {}: {e}.", world.people_name(&fid), world.place_name(&to)), serde_json::json!({"news_for": fid}));
             continue;
         }
-        let from = std::mem::replace(&mut world.factions.get_mut(&fid).unwrap().home, to.clone());
+        let f = world.factions.get_mut(&fid).unwrap();
+        // An exiled people's new town is sheltered anew where it settles.
+        if f.exiled {
+            f.shelter = world.tick + crate::state::SHELTER_DAYS * 24;
+        }
+        let from = std::mem::replace(&mut f.home, to.clone());
         let folk: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid).map(|c| c.id.clone()).collect();
         let old = world.places.get_mut(&from).unwrap();
         old.owner = Some(fid.clone());

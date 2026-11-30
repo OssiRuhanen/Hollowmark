@@ -423,7 +423,7 @@ pub fn land_of(world: &World, place: &str, fid: &str) -> bool {
 
 /// The people whose land `c` stands on whose pass binds `c` and `o`: one of it, the other holding its pass.
 pub fn pass_binds(world: &World, c: &Character, o: &Character) -> bool {
-    [(c, o), (o, c)].iter().any(|(own, guest)| land_of(world, &c.place, &own.faction) && pass_of(world, guest, &own.faction).is_some())
+    [(c, o), (o, c)].iter().any(|(own, guest)| land_of(world, &c.place, &own.faction) && (pass_of(world, guest, &own.faction).is_some() || (guest.faction != own.faction && world.sheltered(&own.faction, &c.place))))
 }
 
 /// One `c` does not rob, poison, bind or strike: a brother of their creed, or one a pass binds them to here.
@@ -433,14 +433,14 @@ pub fn spared(world: &World, content: &Content, c: &Character, o: &Character) ->
 
 /// A people's store, homes and buildings `c` keeps their hands off: their own creed's, or, holding its pass, on its land.
 pub fn spared_people(world: &World, content: &Content, c: &Character, fid: &str) -> bool {
-    sworn(content, c, fid) || (land_of(world, &c.place, fid) && pass_of(world, c, fid).is_some())
+    sworn(content, c, fid) || (land_of(world, &c.place, fid) && pass_of(world, c, fid).is_some()) || (c.faction != fid && world.sheltered(fid, &c.place))
 }
 
 /// Why a pass bars a deed (an action or an option's template) here, if it does.
 fn pass_bars(world: &World, c: &Character, v: &serde_json::Value) -> Option<String> {
     let s = |k: &str| v[k].as_str().unwrap_or("").trim_start_matches('#').to_string();
     let who = |id: &str| world.characters.get(id).filter(|o| pass_binds(world, c, o));
-    let people = |fid: &str| Some(fid.to_string()).filter(|f| !f.is_empty() && land_of(world, &c.place, f) && (pass_of(world, c, f).is_some()));
+    let people = |fid: &str| Some(fid.to_string()).filter(|f| !f.is_empty() && land_of(world, &c.place, f) && (pass_of(world, c, f).is_some() || (c.faction != *f && world.sheltered(f, &c.place))));
     let building = |id: &str| id.parse::<u64>().ok().and_then(|id| world.places[&c.place].buildings.iter().find(|b| b.id == id));
     let barred = match v["verb"].as_str().unwrap_or("") {
         "attack" | "backstab" | "poison" | "fetter" | "brand" => who(&s("target")).map(|o| o.name.clone()),
@@ -454,6 +454,9 @@ fn pass_bars(world: &World, c: &Character, v: &serde_json::Value) -> Option<Stri
         "raid" | "arson" if s("on").is_empty() => world.factions.iter().find(|(fid, f)| f.home == c.place && people(fid).is_some()).map(|(fid, _)| world.people_name(fid)),
         _ => None,
     }?;
+    if let Some((fid, f)) = world.factions.iter().find(|(fid, f)| f.home == c.place && **fid != c.faction && world.sheltered(fid, &c.place)) {
+        return Some(format!("{} have new-founded their town here and none lays hands on them, their folk, store or buildings till Day {}", world.people_name(fid), crate::state::day_of(f.shelter)));
+    }
     Some(format!("a pass binds you and {barred} on this land: neither lays hands on the other, their store or home, until it lapses or you are off its land"))
 }
 
@@ -1659,7 +1662,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     break_truce(world, fid, faction, log);
                     // A war with no cause (no claim to their land, no blood owed) sets every other people against its maker.
                     let owed = blood_between(world, fid, faction);
-                    let claim = world.claims.iter().any(|(pid, by)| by == fid && world.places.get(pid).is_some_and(|p| p.owner.as_deref() == Some(faction.as_str())));
+                    let claim = !world.claimed(fid, faction).is_empty();
                     let grieved: Vec<String> = world.wrongs.iter().filter(|w| w.from == fid && w.against == *faction && w.until > tick).map(|w| world.true_name(&w.thief)).collect();
                     world.war(fid, faction);
                     if !grieved.is_empty() {
@@ -25407,9 +25410,6 @@ mod tests {
         let p = w.places.get_mut(&home).unwrap();
         (p.owner, p.buildings) = (Some("vel".into()), vec![Building { id: 0, kind: "watch_post".into(), faction: Some("ashford".into()), condition: 100.0, ..Default::default() }]);
         w.war("ashford", "vel");
-        for _ in 0..crate::state::OCCUPY_DAYS {
-            assert!(w.occupy().is_empty(), "a home is not taken while one of its people lives");
-        }
         for (i, id) in dead.iter().enumerate() {
             (w.characters.get_mut(id).unwrap().alive, w.characters.get_mut(id).unwrap().spirit) = (false, i == 0);
         }
@@ -25429,6 +25429,53 @@ mod tests {
         assert!(!w.factions.contains_key("vel") && w.factions["ashford"].treasury == treasury + 77);
         assert_eq!(w.places[&home].owner.as_deref(), Some("ashford"));
         assert!(!w.characters[&dead[0]].spirit);
+    }
+
+    // Rule (path-ladders §6b, Ossi Nov 30 2026): a home taken while its folk live sends them into exile, not
+    // out of the game: the taker has its buildings and store, every other people thinks the worse of it,
+    // the fallen keep a claim an ally may fight for, and their new home is sheltered from harm and capture.
+    #[test]
+    fn a_fallen_home_sends_its_folk_into_exile_sheltered_with_a_claim() {
+        let (mut w, c) = world();
+        w.sights.insert("watch_post".into());
+        w.creatures.clear();
+        let home = w.factions["vel"].home.clone();
+        for f in ["vel", "ashford"] {
+            let h = w.factions[f].home.clone();
+            w.markets.insert(h, crate::state::Market::default());
+        }
+        w.factions.insert("third".into(), crate::state::Faction { name: "Third".into(), home: "quarry".into(), ..Default::default() });
+        w.markets.insert("quarry".into(), crate::state::Market::default());
+        w.factions.get_mut("vel").unwrap().treasury = 77;
+        w.factions.get_mut("vel").unwrap().stockpile.insert("stone".into(), 5);
+        let p = w.places.get_mut(&home).unwrap();
+        (p.owner, p.buildings) = (Some("vel".into()), vec![Building { id: 0, kind: "watch_post".into(), faction: Some("ashford".into()), condition: 100.0, ..Default::default() }, Building { id: 1, kind: "house".into(), faction: Some("vel".into()), condition: 100.0, ..Default::default() }]);
+        for o in w.characters.values_mut().filter(|o| o.faction == "vel") {
+            o.place = "quarry".into();
+        }
+        w.war("ashford", "vel");
+        let (third, mut taken) = (w.relation("ashford", "third"), vec![]);
+        for _ in 0..crate::state::OCCUPY_DAYS {
+            taken = w.occupy();
+        }
+        assert_eq!(taken, vec![(home.clone(), "ashford".to_string(), false)], "a home falls while its folk live");
+        w.take_home(&c, "vel", "ashford");
+        let v = &w.factions["vel"];
+        assert!(v.exiled && v.home != home && v.treasury == 0 && v.stockpile.is_empty() && v.shelter > w.tick, "exiled, sheltered, nothing from nothing");
+        assert!(w.places[&home].buildings.iter().all(|b| b.faction.as_deref() == Some("ashford")) && w.factions["ashford"].treasury >= 77);
+        assert!(w.relation("ashford", "third") < third, "every people thinks the worse of the taker");
+        w.factions.get_mut("third").unwrap().allies.push("vel".into());
+        assert_eq!(w.claimed("third", "ashford"), vec![(home.clone(), "vel".to_string())], "an ally may fight for the fallen's claim");
+        // Its new home is not taken in its shelter.
+        let refuge = w.factions["vel"].home.clone();
+        w.places.get_mut(&refuge).unwrap().owner = Some("vel".into());
+        for o in w.characters.values_mut().filter(|o| o.faction == "vel") {
+            o.place = "quarry".into();
+        }
+        w.places.get_mut(&refuge).unwrap().buildings.push(Building { id: 9, kind: "watch_post".into(), faction: Some("ashford".into()), condition: 100.0, ..Default::default() });
+        for _ in 0..crate::state::OCCUPY_DAYS * 2 {
+            assert!(w.occupy().is_empty(), "a sheltered home is not taken");
+        }
     }
 
     // Rule: a loan taken hands the lender's coins over now and makes the borrower the debtor
