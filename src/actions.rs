@@ -16061,13 +16061,28 @@ pub fn cure_vats(world: &mut World, content: &Content, log: &mut Log) {
                 bag_add(&mut world.factions.get_mut(&fid).unwrap().stockpile, &r.def.item, n);
             }
         }
+        // What its path buildings at home ask for their next level: a good that keeps is made on
+        // to that. The Pact's great foundry rested at 60 ingots beside 2,057 iron ore while its
+        // smiths' guildhall waited on 170 for level 18 (craft wake 2137).
+        let mut wanted = Bag::new();
+        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&fid)) {
+            let Some(d) = content.buildings.get(&b.kind).filter(|d| d.path.is_some() && (d.max_level == 0 || b.level < d.max_level)) else { continue };
+            for (k, v) in World::upgrade_cost(content, d, b.level) {
+                let w = wanted.entry(k).or_insert(0);
+                *w = (*w).max(v);
+            }
+        }
         for b in place.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
             let Some(d) = content.buildings.get(&b.kind) else { continue };
             for (rid, per) in &d.cures {
                 let Some(r) = content.recipes.get(rid) else { continue };
                 let store = &mut world.factions.get_mut(&fid).unwrap().stockpile;
                 // A water mill grinds only while flour is short: ground flour spoils in store (Will's mill, session 1634).
-                if r.outputs.keys().all(|k| store.get(k).copied().unwrap_or(0) >= crate::creatures::STOCK_ENOUGH) {
+                let enough = |k: &String| {
+                    let keeps = content.items.get(k).is_some_and(|i| i.spoils == 0.0);
+                    crate::creatures::STOCK_ENOUGH.max(if keeps { wanted.get(k).copied().unwrap_or(0) } else { 0 })
+                };
+                if r.outputs.keys().all(|k| store.get(k).copied().unwrap_or(0) >= enough(k)) {
                     continue;
                 }
                 let n = r.inputs.iter().map(|(k, need)| store.get(k).copied().unwrap_or(0) / need.max(&1)).fold(per * b.level, u32::min);

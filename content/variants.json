@@ -1689,13 +1689,27 @@
     "id": "bare_bribe_lend",
     "born": 2124,
     "replace": [["their store opens to your steal-ins and thefts (+30 unseen), your spying hears their inner circle; found out, they answer for it; they weigh your coins against their own purse", "they weigh your coins against their purse"], ["unpaid by the hour, your counting house takes it from their purse, pack and chest", "your counting house collects"], [": all who meet them take them for a caught thief for a week, guilty or not; the burn wakes a sleeper", ""]],
+    "ended": "even (session 2137): failed 10.7% vs plain 10.8%, idle 12.2% vs 14.6%, deeds 43.4% vs 41.7% (+1.7, under 2), with others 36.2% vs 37.5%, 0% shorter (15,001 vs 15,025 chars), 3,082 decisions",
     "note": "A cut (session 2124): bare_own_market ended even at 2% shorter, as one gloss is too little to reach 5%. The bribe option tells what an inside hand does (store opened to thefts, +30 unseen, the inner circle heard, the risk), some 170 chars, the loan option how a counting house collects, some 80, and the brand what a branding does, some 100: each how a verb works, which the night's rules hold (a lab cut to targets and args failed less and traded more, Oct 25). Their targets, purses and coins stay. Do folk bribe, lend and brand as often without the how?"
   },
   {
     "id": "mend_first",
     "born": 2124,
     "add": "Fevered, starving or badly hurt, every hour's work counts for less: a healer, a meal or a few hours' rest first make the hours after it count.",
-    "note": "Free (session 2124): fever went round Ashford (13 fever events; Vittoria at health 46 and five beside her FEVERISH), folk at half pace worked on, and buy_before_fetch ended lost (deeds -4.5). One line above the options: being whole is worth an hour. Do the fevered and hungry tend themselves sooner, and do deeds hold or rise over the session?"
+    "note": "Free (session 2124): fever went round Ashford (13 fever events; Vittoria at health 46 and five beside her FEVERISH), folk at half pace worked on, and buy_before_fetch ended lost (deeds -4.5). One line above the options: being whole is worth an hour. Do the fevered and hungry tend themselves sooner, and do deeds hold or rise over the session?",
+    "ended": "lost (session 2137): with others 35.4% vs plain 37.5% (-2.1), deeds 41.3% vs 41.7%, idle 15.5% vs 14.6%, failed 9.6% vs 10.8% (-1.2, under 2), +2% longer, 3,051 decisions"
+  },
+  {
+    "id": "bare_lack_where",
+    "born": 2137,
+    "replace": [["order it of them (maker", "order it (maker"], ["), or deal with their people", ")"]],
+    "note": "A cut (session 2137): bare_bribe_lend ended even at 0% shorter, one option's gloss too little. Each input one lacks names the people who keep it and then, every time, 'order it of them (maker \"id\"), or deal with their people': Nick's ring_dusk_bell and toll_knell said it four times in one prompt. The maker's id stays, so the order can still be placed; dealing with a people is what talk and buy already offer. Do folk order and trade across peoples as often without it, and is the prompt shorter?"
+  },
+  {
+    "id": "strike_first",
+    "born": 2137,
+    "add": "A raid or steal-in your odds favour carries off another store's dearest goods in one night: more than a week's work at the bench.",
+    "note": "Free (session 2137): no band formed and no raid was made in 20 sessions, while Nick's own day showed a steal-in on the Brotherhood at 100 in 100 (some 20,400 coins' worth and 962 of its treasury) beside 4 men-at-arms and 3 militia idle; he gathered wheat. One line above the options sets the raid's worth beside work's. Do raids and steal-ins rise, and do deeds and with others hold?"
   },
   {
     "id": "crowded_home",
