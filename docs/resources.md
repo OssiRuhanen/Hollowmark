@@ -85,11 +85,19 @@ Nämä tulevat **satunnaislöytönä minkä tahansa saman perusaineen keruusta**
 
 **R5. Tarkista w1:n oikea kartta.** Tämä inventaario on `content/world.json`:sta. Aja sama skripti w1:n `state.json`:sta ja katso, mitä paikkoja on lisätty ja kuka omistaa mitkäkin harvinaiset lähteet.
 
-## 5. Avoimet kysymykset Ossille
+## 5. Päätökset (Ossi, 30.11.2026)
 
-- Kuinka moneen paikkaan kukin harvinainen aine: tasan yksi (kova pullonkaula) vai kaksi (kilpailua mutta ei monopolia)?
-- Pidetäänkö pieni satunnaislöytö muualla vai ei?
-- Kuinka moni rakennus saa alueellisen aineen kiven ja lankun lisäksi (R2)?
+- **Kukin harvinainen aine kahteen paikkaan**, tai vaihtoehtoisesti todennäköisyys, jolla uusi node saa sen. Määrä riippuu pelaajamäärästä. Koska kartta kasvaa faktioiden mukana, sääntö kannattaa tehdä skaalautuvaksi: esim. noin kaksi lähdettä per harvinainen aine pohjakartassa, ja kun kartta laajenee uudelle faktiolle, uusi node saa harvinaisen lähteen pienellä todennäköisyydellä.
+- **Alkupään rakennukset eivät tarvitse alueellisia aineita**, jotta peli pääsee vauhtiin. **Myöhemmät tarvitsevat**, jotta tarvetta syntyy. Raja on esim. polun rankki 10 tai suurrakennukset ja niiden jälkeiset.
+- **Balanssi on vaikea, mutta sitä on helppo korjata jälkikäteen.** Jos tilanne näyttää pahalta, lähteitä voi lisätä kartalle kauden aikana (Logos tai käsin `state.json`:iin). Pohja rakennetaan nyt valmiiksi seuraavaa kautta varten.
+- Satunnaislöytö muualla: ei päätetty erikseen. Kaksi paikkaa ja noden todennäköisyys riittävät, joten satunnaislöytö muualta voi poistua tai jäädä hyvin pieneksi.
+
+### Toteutus (seuraavaa kautta varten)
+
+1. Muuta suurrakennusten harvinaiset aineet (veined_marble, spring_crystal, amberheart, isinglass, sunwheat, old_relic) `found`-löydöistä paikkalähteiksi kahteen nodeen kullekin `content/world.json`:ssa (`held: true`, pieni regen).
+2. Lisää kartan laajennukseen (uusi faktio, uudet nodet) todennäköisyys harvinaiselle lähteelle.
+3. Lisää alueellinen aine rakennuksiin, joiden `path_rank` ≥ 10, sekä suurrakennuksiin. Alkupään rakennukset pysyvät kivessä ja lankussa.
+4. Tarvittaessa kaivosrakennus kullekin aineelle (`needs_land`).
 
 ## Liite: komento
 
