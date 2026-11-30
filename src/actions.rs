@@ -5123,14 +5123,20 @@ pub fn can_command(world: &World, c: &Character) -> bool {
 /// between holding a road and gathering bones every hour for a day (lab).
 /// Skeletons that wandered to Tidewood would be no one's: the dead stay near their house.
 /// Home and the faction's shrines anchor them: an outpost is how a house of the dead grows.
-fn beyond_leash(world: &World, content: &Content, c: &Character, to: &str) -> Result<(), String> {
+/// Only the minions that would take the order count (of `kind`, or all one commands): Bennet's two
+/// hired hands were refused the Fir Windthrow's plank 5 times in session 2140, 14h away, by the
+/// Library's skeletons' 5h leash, while one of the two already gathered there.
+fn beyond_leash(world: &World, content: &Content, c: &Character, kind: &str, to: &str) -> Result<(), String> {
     let Some(home) = world.factions.get(&c.faction).map(|f| f.home.clone()) else { return Ok(()) };
+    let leashes: Vec<u64> = world.creatures.iter().filter(|m| commands(world, c, m) && (kind.is_empty() || m.kind == kind)).map(|m| world.creature_kinds.get(&m.kind).map_or(0, |k| k.leash)).collect();
+    if leashes.contains(&0) {
+        return Ok(());
+    }
     let anchors: Vec<String> = std::iter::once(home)
         .chain(world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.anchor))).map(|(pid, _)| pid.clone()))
         .collect();
     let far = anchors.iter().map(|a| world.route(a, to, &c.faction).map_or(0, |(h, _)| h)).min().unwrap_or(0);
-    let leashed = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.leash > 0).map(|k| k.leash).min();
-    if let Some(leash) = leashed.filter(|l| far > *l) {
+    if let Some(leash) = leashes.into_iter().max().filter(|l| far > *l) {
         let from: Vec<String> = anchors.iter().map(|a| world.place_name(a)).collect();
         let reach: Vec<&str> = content.buildings.values().filter(|d| d.anchor).map(|d| d.name.as_str()).collect();
         let nearer = if reach.is_empty() { String::new() } else { format!(" (a {} of yours nearer would reach it)", reach.join(" or ")) };
@@ -5146,6 +5152,7 @@ fn beyond_leash(world: &World, content: &Content, c: &Character, to: &str) -> Re
 fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> Vec<String> {
     let all = |kind: &str| world.creatures.iter().filter(|m| commands(world, c, m) && (kind.is_empty() || m.kind == kind)).collect::<Vec<&Creature>>();
     let mine = Some(all(kind)).filter(|v| !v.is_empty()).unwrap_or_else(|| all(""));
+    let lk = if mine.first().is_some_and(|m| m.kind == kind) { kind } else { "" };
     let hours = world.distances(&c.place, &c.id);
     let mut found: BTreeSet<(std::cmp::Reverse<u32>, u64, String, &str)> = BTreeSet::new();
     // Adanneon sent hands after stone 13 times in sessions 1690-1695, the option saying "your stores
@@ -5189,7 +5196,7 @@ fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> 
         let Some(h) = hours.get(pid).copied().or((*pid == c.place).then_some(0)) else { continue };
         // Nor another people's held land: Stellari's hands were offered Ashford's saw-pit plank, theirs and their allies' alone (wake 2038).
         for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && held_from(world, c, pid, r).is_none() && world.factions.get(&c.faction).is_some_and(|f| wanted(f, &r.def.item))) {
-            if mine.iter().any(|m| world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(&r.def.skill))) && beyond_leash(world, content, c, pid).is_ok() {
+            if mine.iter().any(|m| world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(&r.def.skill))) && beyond_leash(world, content, c, lk, pid).is_ok() {
                 let short = asked.get(r.def.item.as_str()).copied().unwrap_or(0);
                 found.insert((std::cmp::Reverse(short), h as u64, format!("{} at {} [{pid}]", r.def.item, p.name), r.def.item.as_str()));
             }
@@ -10974,11 +10981,11 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             // their woodcutting (session 2104): they go where they can gather it, if any such place there is.
             let theirs = |s: &str| world.creatures.iter().any(|m| commands(world, &c, m) && (kind.is_empty() || m.kind == kind) && world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(s)));
             let open = |pid: &String, wits: bool| world.places[pid].resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0 && held_from(world, &c, pid, r).is_none() && (!wits || theirs(&r.def.skill)));
-            let anywhere = world.places.keys().any(|pid| open(pid, true) && beyond_leash(world, content, &c, pid).is_ok());
+            let anywhere = world.places.keys().any(|pid| open(pid, true) && beyond_leash(world, content, &c, &kind, pid).is_ok());
             let holds = |pid: &String| open(pid, anywhere);
             let place = if world.places.contains_key(&place) && holds(&place) { place } else {
                 let hours = world.distances(&here, &c.id);
-                let near = world.places.keys().filter(|pid| holds(pid) && beyond_leash(world, content, &c, pid).is_ok())
+                let near = world.places.keys().filter(|pid| holds(pid) && beyond_leash(world, content, &c, &kind, pid).is_ok())
                     .filter_map(|pid| hours.get(pid).copied().or((*pid == here).then_some(0)).map(|h| (h, pid.clone()))).min();
                 match near {
                     Some((h, to)) => {
@@ -10998,7 +11005,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 let hours = world.distances(&here, &c.id);
                 let mut at: Vec<(u64, String)> = world.places.iter()
                     .filter(|(pid, q)| **pid != place && q.resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0 && held_from(world, &c, pid, r).is_none() && ok(&r.def.skill)))
-                    .filter_map(|(pid, q)| hours.get(pid).copied().or((*pid == here).then_some(0)).filter(|_| beyond_leash(world, content, &c, pid).is_ok()).map(|h| (h, format!("{} [{pid}] {h}h", q.name))))
+                    .filter_map(|(pid, q)| hours.get(pid).copied().or((*pid == here).then_some(0)).filter(|_| beyond_leash(world, content, &c, &kind, pid).is_ok()).map(|h| (h, format!("{} [{pid}] {h}h", q.name))))
                     .collect();
                 at.sort();
                 at.into_iter().take(3).map(|(_, t)| t).collect::<Vec<_>>().join(", ")
@@ -11111,7 +11118,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         _ => return Err("order must be gather, guard, mend, patrol, raid, idle or dismiss".into()),
     };
     if let Some(to) = order_place(&new) {
-        beyond_leash(world, content, &c, to)?;
+        beyond_leash(world, content, &c, &kind, to)?;
     }
     // Idle minions take new orders first, so "1 to gather bones, 1 to gather
     // stone" assigns two different skeletons (bug seen in session 1). Then the largest
@@ -11131,6 +11138,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             Order::Gather { place, item, .. } => world.creature_kinds.get(&m.kind).is_none_or(|k| world.places[place].resources.iter().any(|r| &r.def.item == item && k.can_gather(&r.def.skill))),
             _ => true,
         })
+        .filter(|m| order_place(&new).is_none_or(|to| beyond_leash(world, content, &c, &m.kind, to).is_ok()))
         .map(|m| (m.order != Order::Idle, std::cmp::Reverse(group(&m.order)), m.id))
         .collect();
     if ids.is_empty() && !kind.is_empty() && !world.creatures.iter().any(|m| commands(world, &c, m) && m.kind == kind) {
