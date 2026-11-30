@@ -724,7 +724,11 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     // "build a forge ... lay its foundations here now", laid a second forge at Isola
     // Ardente, the first one 18/24 done (session 1419): one forge serves all a place's folk.
     let fhome = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
-    if !def.stacks() && let Some((p, s)) = [&c.place, &fhome].into_iter().filter_map(|p| world.places.get(p)).flat_map(|p| p.sites.iter().map(move |s| (p, s))).find(|(_, s)| &s.kind == b && s.faction.as_deref() == Some(&c.faction) && !ours(s)) {
+    // An upgrade raises the people's hall wherever it stands: the Pact's harvest hall upgrade #138266
+    // (Archeon's own) at The Eel-Garth, 2h from home, was told "working on it raises theirs", and five
+    // folk planned "the harvest hall" 2-4 nights each, their people's aim unmet (session 2144).
+    let near = |pid: &String| *pid == c.place || *pid == fhome;
+    if !def.stacks() && let Some((_, p, s)) = world.places.iter().flat_map(|(pid, p)| p.sites.iter().map(move |s| (pid, p, s))).find(|(pid, _, s)| (s.upgrade.is_some() || near(pid)) && &s.kind == b && s.faction.as_deref() == Some(&c.faction) && !ours(s)) {
         let owner = world.char_name(s.owner.as_deref().unwrap_or_default());
         // The Brotherhood's guild upgrade #105527 (Adanneon's own) stood at 23.6 of 24 work wanting 2 plank
         // for sessions while every brother was told "upgrade #104996 to level 2", called the site a
