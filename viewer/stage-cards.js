@@ -244,8 +244,10 @@ function kitSlot(k) {
 }
 function gearBlock(c) {
   const kit = c.kit || {}, store = state.factions[c.faction]?.stockpile || {};
+  // Their own home, the first they own with room (actions::home_of).
+  const home = Object.values(state.places).flatMap((p) => p.buildings).find((b) => b.owner === c.id && wiki?.buildings?.[b.kind]?.stash > 0)?.stash || {};
   const by = {};
-  for (const [bag, where] of [[c.inventory, "carried"], [store, "store"]]) {
+  for (const [bag, where] of [[c.inventory, "carried"], [home, "home"], [store, "store"]]) {
     for (const [k, n] of Object.entries(bag || {})) {
       const s = n > 0 && kitSlot(k);
       if (s && !(by[s] ||= []).some((o) => o.k === k)) by[s].push({ k, where, p: wiki.items[work(k)?.item || k]?.power || 0 });
@@ -255,9 +257,9 @@ function gearBlock(c) {
   if (!slots.length) return "";
   const row = (s) => {
     const opts = (by[s] || []).sort((a, b) => b.p - a.p || (work(b.k) ? 1 : 0) - (work(a.k) ? 1 : 0));
-    return `<div>${KIT_SLOTS[s]}: <select onchange="sendMessage({ kind: 'kit', to: '${esc(c.id)}', text: '${s}=' + this.value }, '#card-whisper-out')"><option value="">their own choice</option>${opts.map((o) => `<option value="${esc(o.k)}"${kit[s] === o.k ? " selected" : ""}>🔒 ${esc(iname(o.k))}${o.p ? ` (${o.p})` : ""}${o.where === "store" && !c.inventory?.[o.k] ? " · store" : ""}</option>`).join("")}</select>${kit[s] ? ` ${iref(kit[s])}${c.inventory?.[kit[s]] ? "" : ' <span class="muted">· taken up at home</span>'}` : ""}</div>`;
+    return `<div>${KIT_SLOTS[s]}: <select onchange="sendMessage({ kind: 'kit', to: '${esc(c.id)}', text: '${s}=' + this.value }, '#card-whisper-out')"><option value="">their own choice</option>${opts.map((o) => `<option value="${esc(o.k)}"${kit[s] === o.k ? " selected" : ""}>🔒 ${esc(iname(o.k))}${o.p ? ` (${o.p})` : ""}${o.where !== "carried" ? ` · ${o.where === "home" ? "own home" : "store"}` : ""}</option>`).join("")}</select>${kit[s] ? ` ${iref(kit[s])}${c.inventory?.[kit[s]] ? "" : ' <span class="muted">· taken up when they are there</span>'}` : ""}</div>`;
   };
-  return `<div class="whisper-now">⚔️ <b>Gear</b> <span class="muted">a piece set 🔒 they fight with, keep and take up from the store at home</span>${slots.map(row).join("")}</div>`;
+  return `<div class="whisper-now">⚔️ <b>Gear</b> <span class="muted">a piece set 🔒 they fight with, keep and take up from their own home or the store when there</span>${slots.map(row).join("")}</div>`;
 }
 
 // Goods as a small table, by kind, with what they are worth.

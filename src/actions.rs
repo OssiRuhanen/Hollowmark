@@ -26499,8 +26499,8 @@ mod tests {
     }
 
     #[test]
-    // Rule (the user, Nov 30 2026): gear the player sets one is taken up from the people's store at
-    // home and fought with over a stronger piece, no market takes it, and the dawn armoury does not swap it out.
+    // Rule (the user, Nov 30 2026): gear the player sets one is taken up from the people's store or
+    // one's own home and fought with over a stronger piece, no market takes it, and the dawn armoury does not swap it out.
     fn gear_the_voice_sets_is_taken_up_fought_with_and_kept() {
         let (mut w, c) = world();
         let mut log = Log::default();
@@ -26510,12 +26510,17 @@ mod tests {
         let e = w.characters.get_mut("edda").unwrap();
         (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("sword".to_string(), 1)]));
         e.kit.insert("near".into(), "dagger".into());
+        e.kit.insert("shield".into(), "shield".into());
+        let at = e.place.clone();
+        w.places.get_mut(&at).unwrap().buildings.push(Building { id: 997, kind: "house".into(), owner: Some("edda".into()), level: 1, stash: Bag::from([("shield".to_string(), 1)]), ..Default::default() });
         kit_up(&mut w, &c, &mut log);
         armoury(&mut w, &c, &mut log);
         let e = &w.characters["edda"];
         assert_eq!((e.inventory.get("dagger"), e.lent.get("dagger"), e.inventory.get("kings_blade")), (Some(&1), Some(&1), None));
         assert_eq!(weapons(e, &c)[0], Some("dagger"));
         assert!(worn_kept(&c, e, "dagger"));
+        // From one's own home it is one's own, not lent.
+        assert_eq!((e.inventory.get("shield"), e.lent.get("shield")), (Some(&1), None));
     }
 
     #[test]
