@@ -16,6 +16,12 @@ while sleep 60; do
   run=$(awk '/^vllm:num_requests_running/ {s+=$2} END {print s+0}' <<< "$m"); tok=$(awk '/^vllm:generation_tokens_total/ {s+=$2} END {print s+0}' <<< "$m")
   if [ "${run%.*}" -gt 0 ] && [ "$tok" = "$last" ]; then same=$((same + 1)); else same=0; fi
   last=$tok
+  # Nov 25-30 2026 it hung another way: nothing running, the GPU at 96%, every request timed out
+  # before reaching the engine, so w1's days went to Luna for five days. An idle server must answer.
+  if [ "${run%.*}" -eq 0 ] && ! curl -sf -m 60 127.0.0.1:8001/v1/completions -H 'content-type: application/json' \
+       -d '{"model":"qwen36-35b-a3b","prompt":"Hi","max_tokens":1}' > /dev/null; then
+    same=3; run="0 (no answer to a probe)"
+  fi
   if [ $same -ge 3 ]; then
     echo "[$(date +%F' '%H:%M)] vLLM stuck ($run running, no token for 3 min); restarting it" >> "$root/worlds/lab/ft/watch.log"
     docker restart hollowmark-day > /dev/null; same=0
