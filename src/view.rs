@@ -1178,6 +1178,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     if !led.is_empty() {
         let names: Vec<String> = led.iter().map(|o| format!("{} (bound until {})", world.char_name(o), clock(world.characters[o].fettered.as_ref().unwrap().0))).collect();
         let _ = writeln!(s, "YOUR CAPTIVE: {}. They go where you travel. Hand them over at a gaol of your people, a friend's or an ally's, to be held for their theft or ransom; their friends may try to free them.", names.join(", "));
+        if !all_skills && trying(world, content, c, false, "captive_gaol") {
+            s.push_str(&captive_gaol(world, content, c));
+        }
     }
     if c.gaoled > world.tick {
         let name = actions::gaol_at(world, content, &c.place).map_or("gaol".to_string(), |(_, d)| d.name.clone());
@@ -3392,9 +3395,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
-    if trying(world, content, c, false, "minion_finds") {
-        s.push_str(&minion_finds(world, content, c));
-    }
+    // Variant minion_finds (a minion never turns up a find) lost: with others 33.7% vs 36.7%,
+    // deeds 43.1% vs 43.4%, 3,006 decisions (session 2148); taken out.
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
     // An order of a named maker: till when it stands and what the maker's recipe takes (variant
@@ -3569,16 +3571,6 @@ fn found_lacks(world: &World, content: &Content, c: &Character) -> Vec<(String, 
     }).collect()
 }
 
-/// Day show on trial: one whose minions gather the common good a needed find comes with, that they
-/// never turn it up. The League sent its hands to wheat some 20 times in session 2129 for the
-/// granaries' sunwheat ears, which only a farmer of 70 finds gathering wheat in their own hands.
-fn minion_finds(world: &World, content: &Content, c: &Character) -> String {
-    let items: BTreeSet<String> = world.creatures.iter().filter(|m| actions::commands(world, c, m))
-        .filter_map(|m| match &m.order { Order::Gather { item, .. } => Some(content.item_name(item)), _ => None }).collect();
-    found_lacks(world, content, c).into_iter().filter(|(_, with, ..)| with.split(" or ").any(|w| items.contains(w)))
-        .map(|(name, with, sk, min, _)| format!("Your minions' {with} turns up no {name}: it is found only in one's own hands gathering {with}, at {sk} {min}.\n")).collect()
-}
-
 /// Night show on trial: what one's people's sites want that only a gatherer's own hands find, and
 /// which of one's people stand at the skill it takes (none of the League's planned wheat-gathering
 /// hands could find the sunwheat its granaries waited on, session 2129).
@@ -3589,6 +3581,19 @@ fn found_hands(world: &World, content: &Content, c: &Character) -> String {
         let who = if kin.is_empty() { "none of your people stands there".to_string() } else { kin.iter().take(4).map(|o| format!("{} ({})", o.name, skill_level(o, &sk))).collect::<Vec<_>>().join(", ") };
         format!("Your people's works want {name}, found only gathering {with} in one's own hands at {sk} {min} ({:.0} in 100 an hour; minions never find it): {who}.\n", chance * 100.0)
     }).collect()
+}
+
+/// Day show on trial: the nearest gaol that takes one's captive, and whether it is reached before the
+/// fetters lapse. Five thieves were bound where no gaol stood in session 2148 and none handed over:
+/// the captor is told to go to a gaol, never where one is.
+fn captive_gaol(world: &World, content: &Content, c: &Character) -> String {
+    let lapse = actions::captives(world, &c.id).iter().filter_map(|o| world.characters[o].fettered.as_ref().map(|f| f.0)).min().unwrap_or(0);
+    let left = lapse.saturating_sub(world.tick);
+    match actions::nearest_gaol(world, content, c) {
+        Some((_, 0, g)) => format!("The {g} here takes them: hand them over now.\n"),
+        Some((p, h, g)) => format!("The nearest gaol that takes them: the {g} at {} ({h}h; the fetters hold {left}h{}).\n", world.place_name(&p), if h > left { ", too few to reach it" } else { "" }),
+        None => "No gaol of your people, a friend's or an ally's stands: a captive goes free when the fetters lapse, unless you bargain.\n".into(),
+    }
 }
 
 // store_gone_where (where each gone good of the plan is nearest had) ended even: deeds 49.8% vs

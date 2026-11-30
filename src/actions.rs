@@ -18053,17 +18053,21 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let mut best3 = top.clone();
     best3.sort_by_key(|k| std::cmp::Reverse(skill_level(c, k)));
     best3.truncate(3);
-    let mut pupils: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    // Seraphine and Adanneon taught Raivo stealing in session 2148, listed as a pupil beside their
+    // stealing 66 while his voice lets it fade (22 such failures): a pupil who can learn only some is named with them.
+    let (mut pupils, mut first) = (Vec::new(), None);
     for o in others.iter().filter(|o| !o.asleep) {
         let lead: Vec<&str> = best3.iter().filter(|k| skill_level(c, k) > skill_level(o, k) && !marked_down(o, k)).map(|k| k.as_str()).collect();
         if !lead.is_empty() {
-            pupils.entry(lead.join(", ")).or_default().push(&o.id);
+            first.get_or_insert(o.id.as_str());
+            pupils.push(if lead.len() == best3.len() { o.id.clone() } else { format!("{} ({})", o.id, lead.join(", ")) });
         }
     }
-    if let Some(first) = pupils.values().next().map(|v| v[0]).filter(|_| done_today(world, c, "teach") < 2) {
+    if let Some(first) = first.filter(|_| done_today(world, c, "teach") < 2) {
         let best: Vec<String> = best3.iter().map(|k| format!("{k} {}", skill_level(c, k))).collect();
+        let all = pupils.iter().all(|p| !p.contains(' '));
         out.push(Choice {
-            label: format!("teach someone awake here (2h; your {}): {}", best.join(", "), whom(&pupils.values().flatten().copied().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>(), others.len())),
+            label: format!("teach someone awake here (2h; your {}): {}", best.join(", "), if all { whom(&pupils.iter().map(|p| p.as_str()).collect::<Vec<_>>(), others.len()) } else { pupils.join(", ") }),
             template: json!({"verb":"teach","to":first,"skill":""}),
             args: "to, skill",
         });

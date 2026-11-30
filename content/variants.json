@@ -1730,7 +1730,14 @@
     "id": "minion_finds",
     "born": 2129,
     "show": ["minion_finds"],
-    "note": "A show (session 2129): 'your orders stand already' led the failures again (37 of 118), some 20 of them League folk restating wheat orders 'for the sunwheat' the granaries wait on, which only a farmer of 70 finds in their own hands; no prompt says minions never turn up a find. minion_haul ended even. NOW adds one line for one whose minions gather the common good a find their people's works want comes with: they turn up none of it, and the skill it takes. Do fewer restate orders, and do the finders go gather themselves?"
+    "note": "A show (session 2129): 'your orders stand already' led the failures again (37 of 118), some 20 of them League folk restating wheat orders 'for the sunwheat' the granaries wait on, which only a farmer of 70 finds in their own hands; no prompt says minions never turn up a find. minion_haul ended even. NOW adds one line for one whose minions gather the common good a find their people's works want comes with: they turn up none of it, and the skill it takes. Do fewer restate orders, and do the finders go gather themselves?",
+    "ended": "lost (session 2148): with others 33.7% vs plain 36.7% (-3.0), deeds 43.1% vs 43.4%, failed 8.8% vs 8.6%, idle 15.2% vs 15.5%, +1% longer, 3,006 decisions; code taken out"
+  },
+  {
+    "id": "captive_gaol",
+    "born": 2148,
+    "show": ["captive_gaol"],
+    "note": "A show (session 2148): five thieves were bound where no gaol stood and none was handed over (Raivo led Seraphine Vex in fetters about Ashford for a day); YOUR CAPTIVE tells a captor to hand them over at a gaol of their people, a friend's or an ally's, and a lead option names the nearest when one stands, but never whether the road is shorter than the fetters' hours, nor, where none stands, that the captive simply goes free. minion_finds ended lost. One line under it: the nearest such gaol, its hours against the fetters' hours left, or that none takes them. Are more captives handed over, and do deeds and with others hold?"
   },
   {
     "id": "found_hands",
