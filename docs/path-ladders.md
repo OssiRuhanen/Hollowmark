@@ -157,6 +157,27 @@ Logoksen uptake-herätysten tapaan (`logos/PROMPT.md`, `Uptake:`-rivit):
 2. Katso `hollowmark prompt worlds/w1 <hahmo>` trade-, faith- ja land-hahmoille: nimeääkö yö caravanserain, farmin tai ossuaryn, ja millä hinnalla (onko ×2 off-path näkyvissä)?
 3. Kirjaa w1:n `state.json`:sta jokaisen kansan oikea rakennusjärjestys (rakennus, taso, kansa) ja vertaa sitä `climb.py`:n teoreettiseen halvimpaan järjestykseen. Ero kertoo, mitä näkymä ei tuo esiin.
 
+## 6b. Tuhottu kansa ei putoa pelistä: maanpako, uusi kaupunki ja hyökkääjän hinta
+
+Ossi: superaggressiivinen pelaaja ei saa lopettaa toisen peliä kolmen päivän jälkeen. Pelaaja ei saa kokea, että kaikki loppui, kun joku tuhosi kaiken. Ensi kaudella pelaajia on enemmän, joten tämä on samalla puuttuva koalitiojarru (EU4:n aggressive expansion ja coalitions). Pelissä ei ole tällaista vielä.
+
+**Maanpako (exile)**
+- Kun kansan koti kaatuu (koti vallattu tai tuhottu), eloon jääneet hahmot eivät kuole eivätkä katoa. Kansasta tulee pakolaisia.
+- Pakolaiset voivat asettua liittolaisen kylään (asuvat siellä), mutta pysyvät oman kansansa lipun alla. He eivät liity liittolaisen faktioon. Pääkaupungin siirto on jo olemassa, joten sitä käytetään pohjana.
+- Jos liittolaista ei ole, he lähtevät vapaaseen nodeen.
+
+**Uusi kaupunki (refound)**
+- Pakolaiset voivat perustaa uuden kaupungin vapaaseen nodeen **samalla tavalla kuin peli alkaa alussakin**.
+- **Resursseja ei synny tyhjästä.** Aloituspakettia ei anneta. Kaikki kerätään alusta, ja mukana on vain se, mitä hahmot kantavat.
+- **Suoja-aika:** uutta kaupunkia ei voi hyökätä muutamaan päivään (lähtöarvo 3 päivää), jotta sitä ei tuhota heti uudelleen.
+
+**Hyökkääjän hinta (reputaatio ja casus belli)**
+- Kansan tuhoaminen (tai kodin valtaus) laskee hyökkääjän relations-lukua **kaikkiin** kansoihin (§12, `docs/grand-strategy.md`), ei vain uhriin. Mitä aggressiivisempi kansa on (useita valtauksia lyhyessä ajassa), sitä isompi isku. Tämä antaa muille syyn liittoutua (kevyt koalitio).
+- **Claim omiin maihin:** tuhotulla kansalla on pitkäaikainen (lähtöarvo koko kausi, harkittavana pysyvä) casus belli ja claim vanhoihin maihinsa, kuten EU4:n coret ja claimit. Sota niitä takaisin on aina oikeutettu, ja rauhanpöydässä alue palaa helpommin.
+- Liittolaiset voivat käyttää claimia myös (sotatavoite uhrin puolesta), jolloin takuu (court @40) ja claim vahvistavat toisiaan.
+
+**Avoimet:** kuinka iso on reputaatioisku, ja haalistuuko se ajan myötä? Onko claim pysyvä vai kauden mittainen? Mitä tapahtuu vankeina tai menetetyissä varastoissa olleelle tavaralle?
+
 ## 7. Toteutusjärjestys
 
 1. **Balanssikorjaukset B1, B3 ja B4** (content-muutoksia, pieniä). Kokeile `scripts/lab.sh`:lla ja vie `gate.sh`:n kautta.
@@ -164,7 +185,8 @@ Logoksen uptake-herätysten tapaan (`logos/PROMPT.md`, `Uptake:`-rivit):
 3. **Polkuhinnan porrastus §4** (`src/state.rs`). Testi säännölle "neljäs polku maksaa ×4", koska se on helppo rikkoa huomaamatta.
 4. **Kytkinmekaniikka §2:** ensin yksi kytkin päästä päähän (war: **mercenaries**, rank 30), sitten loput.
 5. **War-tikkaat**, sitten **faith**, **trade**, **craft** ja **land** (näissä ei tarvita uutta näkyvyyttä).
-6. **Näkyvyys ja fog §0.9**, sitten **court** ja **shadow** (salaiset sopimukset, embargot, huhut ja loikkaukset vaativat sen).
+6. **Maanpako, uusi kaupunki ja hyökkääjän hinta §6b** (ennen ensi kautta, koska pelaajia tulee enemmän).
+7. **Näkyvyys ja fog §0.9**, sitten **court** ja **shadow** (salaiset sopimukset, embargot, huhut ja loikkaukset vaativat sen).
 
 ## 8. Avoimet kysymykset
 
