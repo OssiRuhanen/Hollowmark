@@ -220,8 +220,9 @@ impl Site {
                 Err(e) => format!("rejected {}: {e}", g["name"].as_str().unwrap_or("?")),
             });
         }
-        // A character added to a group already here joins its faction at home, or the
-        // faction the player picked. A mirror
+        // A character added to a group already here joins its faction at home, or another
+        // people of the same code (its second people). A people holds one player's
+        // characters only (season 1, Ossi Nov 30 2026): no one joins another's. A mirror
         // without additions yet (an older worker) is no reason to stop taking groups in.
         let adds: Vec<Value> = self.req("GET", "/admin/additions").call().ok().and_then(|r| r.into_json().ok()).unwrap_or_default();
         for a in adds {
@@ -230,8 +231,9 @@ impl Site {
                 continue;
             }
             // The group's first still in the world: the first may have been sent away.
-            let owner = a["owners"].as_array().into_iter().flatten().find_map(|o| o.as_str().and_then(|o| world.characters.get(o)));
-            let faction = a["character"]["join"].as_str().map(String::from).or_else(|| owner.map(|c| c.faction.clone()));
+            let owners: Vec<&crate::state::Character> = a["owners"].as_array().into_iter().flatten().filter_map(|o| o.as_str().and_then(|o| world.characters.get(o))).collect();
+            let own = a["character"]["join"].as_str().filter(|j| owners.iter().any(|c| c.faction == *j));
+            let faction = own.map(String::from).or_else(|| owners.first().map(|c| c.faction.clone()));
             // A player's second people: the character founds it, as a group of one.
             let found = &a["character"]["found"];
             let result = if found.is_object() {
@@ -243,7 +245,7 @@ impl Site {
                     // A people gone from the valley rises again at its home with the one who joins it, and
                     // takes back what stands there unowned (Nagash came to the Necropolis after House of Vel left).
                     Some(f) if !world.factions.contains_key(&f) && wdef.factions.contains_key(&f) => revive(world, wdef, &f, &a["character"], log),
-                    Some(f) => admit(world, &json!({"join": f, "characters": [a["character"]]}), log),
+                    Some(f) => join_own(world, &f, &a["character"], log),
                     None => Err(anyhow::anyhow!("the group's people are gone from the valley")),
                 }
             };
@@ -486,15 +488,20 @@ fn revive(world: &mut World, wdef: &crate::content::WorldDef, f: &str, character
     Ok(ids)
 }
 
-/// A submitted group founds a new faction, or with `join` arrives at an
-/// existing faction's home as its new members.
+/// A character added by a player arrives at the home of a people of their own.
+fn join_own(world: &mut World, faction: &str, character: &Value, log: &mut Log) -> anyhow::Result<Vec<String>> {
+    let Some(f) = world.factions.get(faction) else { anyhow::bail!("no faction {faction} in the valley") };
+    let def: GroupDef = serde_json::from_value(json!({
+        "faction": faction, "name": f.name, "home": f.home, "characters": [character], "player": true,
+    }))?;
+    arrive(world, &def, log)
+}
+
+/// A submitted group founds a new faction: a people is one player's (season 1), and no group
+/// joins one already in the valley.
 pub fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<String>> {
-    if let Some(join) = g["join"].as_str() {
-        let Some(f) = world.factions.get(join) else { anyhow::bail!("no faction {join} in the valley") };
-        let def: GroupDef = serde_json::from_value(json!({
-            "faction": join, "name": f.name, "home": f.home, "characters": g["characters"], "player": true,
-        }))?;
-        return arrive(world, &def, log);
+    if g.get("join").is_some_and(|j| !j.is_null()) {
+        anyhow::bail!("a people is one player's: found a people of your own");
     }
     let name = g["name"].as_str().unwrap_or("").trim();
     let faction: String = crate::actions::norm(name).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>().trim_matches('_').to_string();
@@ -571,7 +578,7 @@ mod tests {
     }
 
     fn joining_group() -> Value {
-        json!({"join": "ashford", "characters": [
+        json!({"name": "Newcomers", "home": "ashford", "hostile": [], "characters": [
             {"name": "One", "persona": "p", "seed_goal": "g"},
             {"name": "Two", "persona": "p", "seed_goal": "g"},
             {"name": "Three", "persona": "p", "seed_goal": "g"}
@@ -628,6 +635,14 @@ mod tests {
         assert_eq!(world.characters[&ids[0]].faction, "vel");
         assert!(world.characters[&ids[0]].leader);
         assert!(world.places[&home].buildings.iter().all(|b| b.faction.as_deref() == Some("vel")));
+    }
+
+    // Rule (season 1, Ossi Nov 30 2026): a people is one player's; a group cannot join another's.
+    #[test]
+    fn a_group_cannot_join_a_people_already_here() {
+        let mut world = full_valley(0);
+        let g = json!({"join": "ashford", "characters": [{"name": "One", "persona": "p", "seed_goal": "g"}]});
+        assert!(admit(&mut world, &g, &mut Log::default()).is_err());
     }
 
     // Bug: a group that named a people as its foe was turned away ("unknown faction to be hostile to")

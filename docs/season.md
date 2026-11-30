@@ -63,3 +63,12 @@ The Crimson Pact 550, The Black Library 1.
 - Liitot, ja ovatko ne kruunua vastaan.
 - Nagashin jahti: ottaako joku reliikit.
 - Mainitsevatko yösuunnitelmat kauden tai kruunun.
+
+## Kausi 1: yksi pelaaja kansaa kohden (Ossi 30.11.2026)
+
+Haara `season1` (ei liveä, w1 pyörii vanhalla). Otetaan käyttöön kauden 1 uudelleenkäynnistyksessä.
+
+- Kansa on yhden pelaajan. Ryhmä perustaa aina oman kansan; toisen pelaajan tai valmiiksi laaksossa olevaan kansaan ei voi liittyä (worker `checkGroup`, engine `site::admit`).
+- Lisähahmo liittyy vain koodin omaan kansaan (ensimmäinen tai toinen perustettu), tai perustaa toisen kansan.
+- Kansan oma chat (hall) poistettu: sivun chatista, agenttien `tavern`-työkalusta (nyt pelkkä luku) ja `my_group`-vastauksesta. Tavern ja kansojen väliset kirjeet jäävät.
+- Ei koske loikkareita: pelin sisällä hahmo voi yhä vaihtaa kansaa.

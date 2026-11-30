@@ -36,8 +36,8 @@ const ALL_ASKS_A_DAY = 100;
 const SPEAK_A_DAY = 10, GROUP_SPEAKS_A_DAY = 30, ALL_SPEAKS_A_DAY = 200;
 // Feedback to the world's keepers: anyone may send it, the whole site 200 a day.
 const FEEDBACK_A_DAY = 200;
-// The tavern, where players with a code talk to each other, and each people's hall, where only its
-// own players do: 300 lines a day per code, one each 3 s.
+// The tavern, where players with a code talk to each other, and the letters between two peoples'
+// players: 300 lines a day per code, one each 3 s.
 const TALK_A_DAY = 300;
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -184,19 +184,17 @@ async function view(env, eyes, kind) {
 
 const str = (v, max) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
 
-// Shape check only; the engine decides whether the group may join the world.
+// Shape check only; the engine decides whether the group may join the world. A group founds a
+// people of its own: a people is one player's (season 1, Ossi Nov 30 2026).
 function checkGroup(g) {
   if (!g || typeof g !== "object") return "no group";
   if (!str(g.name, LIMITS.groupName)) return "group name is missing or too long";
-  if (g.join !== undefined) {
-    if (!str(g.join, 40)) return "pick a faction to join";
-  } else {
-    if (!str(g.home, 40)) return "pick a home place";
-    if (g.home === "new" && !str(g.region, 800)) return "describe your region (up to 800 characters)";
-    if (g.governance !== undefined && g.governance !== "council") return "a players' people is ruled by its council";
-    if (!Array.isArray(g.hostile) || g.hostile.length > 8 || !g.hostile.every((h) => str(h, 40))) return "bad hostile list";
-    if (g.sigil !== undefined && (typeof g.sigil !== "string" || g.sigil.length > 8)) return "a sigil is one emoji";
-  }
+  if (g.join !== undefined) return "a people is one player's: found a people of your own";
+  if (!str(g.home, 40)) return "pick a home place";
+  if (g.home === "new" && !str(g.region, 800)) return "describe your region (up to 800 characters)";
+  if (g.governance !== undefined && g.governance !== "council") return "a players' people is ruled by its council";
+  if (!Array.isArray(g.hostile) || g.hostile.length > 8 || !g.hostile.every((h) => str(h, 40))) return "bad hostile list";
+  if (g.sigil !== undefined && (typeof g.sigil !== "string" || g.sigil.length > 8)) return "a sigil is one emoji";
   if (!Array.isArray(g.characters) || g.characters.length < 1 || g.characters.length > GROUP_CHARS) return `a group has 1-${GROUP_CHARS} characters`;
   for (const c of g.characters) {
     const err = checkChar(c);
@@ -220,8 +218,8 @@ const cleanChar = (c) => ({ name: c.name.trim(), persona: c.persona.trim(), seed
 const portraitOf = (c) => (c.portrait === "auto" ? { mime: "auto", data: "" } : c.portrait && image(c.portrait));
 
 // A player adds a character to their group in the world, while it keeps fewer
-// than six living; a dead one frees its place (players' dead have no heirs). With
-// `found` the character founds the code's second people instead of joining one.
+// than six living; a dead one frees its place (players' dead have no heirs). They join a people
+// of the code's own (`join` picks its second); with `found` they found the code's second people.
 async function addCharacter(env, req) {
   let body;
   try {
@@ -235,7 +233,7 @@ async function addCharacter(env, req) {
   const err = checkChar(body.character);
   if (err) return json({ error: err }, 400);
   const join = body.join === undefined || body.join === "" ? undefined : body.join;
-  if (join !== undefined && !str(join, 40)) return json({ error: "pick a faction to join" }, 400);
+  if (join !== undefined && !str(join, 40)) return json({ error: "pick one of your peoples" }, 400);
   const f = body.found;
   let found;
   if (f !== undefined) {
@@ -245,6 +243,7 @@ async function addCharacter(env, req) {
     found = { name: f.name.trim(), home: f.home, governance: f.governance, hostile: f.hostile, sigil: (f.sigil || "").trim() };
   }
   const { of } = await membersOf(env);
+  if (join !== undefined && !JSON.parse(g.ids || "[]").some((id) => of[id]?.faction === join)) return json({ error: "a people is one player's: a character joins one of your own" }, 403);
   const living = JSON.parse(g.ids || "[]").filter((id) => of[id]?.alive).length;
   const waiting = (await env.DB.prepare("SELECT COUNT(*) AS n FROM additions WHERE code = ? AND status = 'pending'").bind(code).first()).n;
   if (living + waiting >= MAX_CHARS) return json({ error: `a code keeps at most ${MAX_CHARS} living characters` }, 409);
@@ -297,7 +296,7 @@ async function submit(env, req) {
   const g = body.group;
   const group = {
     name: g.name.trim(),
-    ...(g.join !== undefined ? { join: g.join } : { home: g.home, governance: g.governance, hostile: g.hostile, sigil: (g.sigil || "").trim() }),
+    home: g.home, governance: g.governance, hostile: g.hostile, sigil: (g.sigil || "").trim(),
     ...(g.join === undefined && g.home === "new" ? { region: g.region.trim() } : {}),
     characters: g.characters.map(cleanChar),
   };
@@ -601,8 +600,8 @@ async function askLogos(env, code, text, room) {
   return null;
 }
 
-// A line in the tavern from a player with a code, under the name they give and their group's, or in
-// the hall ("room") of a people the code has someone in; "@Logos" in it asks Logos, who answers there.
+// A line in the tavern from a player with a code, under the name they give and their group's, or a
+// letter ("room") between their people and another; "@Logos" in it asks Logos, who answers there.
 async function talk(env, req) {
   let body;
   try {
@@ -616,12 +615,12 @@ async function talk(env, req) {
   const text = String(body.text || "").trim(), name = String(body.name || "").trim();
   if (!text || text.length > 500) return json({ error: "a line is 1-500 characters" }, 400);
   if (!name || name.length > 30 || /^logos$/i.test(name)) return json({ error: "pick a name (up to 30 characters)" }, 400);
-  // A room is one's people's hall ("ashford") or the letters between two peoples ("ashford+the_crimson_pact",
-  // sorted), read by the players of both.
+  // A room is the letters between two peoples ("ashford+the_crimson_pact", sorted), read by the players of both.
+  // A people is one player's (season 1, Ossi Nov 30 2026), so it has no hall of its own.
   const pair = String(body.room || "").trim().split("+").filter(Boolean).sort(), room = pair.join("+") || null;
   if (room) {
     const eyes = await eyesOf(env, code);
-    if (pair.length > 2 || pair[0] === pair[1] || !pair.some((p) => eyes.peoples.includes(p))) return json({ error: "a people's hall is for its own players, and letters go between your people and one other: you have no one there" }, 403);
+    if (pair.length !== 2 || pair[0] === pair[1] || !pair.some((p) => eyes.peoples.includes(p))) return json({ error: "letters go between your people and one other" }, 403);
     if (!pair.every((p) => Object.values(eyes.of).some((m) => m.faction === p))) return json({ error: "no such people" }, 400);
   }
   if (await env.DB.prepare("SELECT 1 FROM talk WHERE code = ? AND created > ?").bind(code, now() - 3).first()) return json({ error: "slow down a little" }, 429);
@@ -850,13 +849,13 @@ async function admin(env, req, path, ctx) {
 // ---------- MCP: a player's own agent plays with their code ----------
 // Streamable HTTP without sessions: each POST is one JSON-RPC message, answered as JSON. The code
 // comes as "Authorization: Bearer <code>" or ?code=. An agent sees what the site shows (a god's view)
-// and acts as the player does: whispers, the voice's course, proposals, Logos, the tavern and halls.
+// and acts as the player does: whispers, the voice's course, proposals, Logos, the tavern.
 const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate.
 
 What you hold.
 - whisper: one deed to one of your own characters (1-400 characters). A new one takes the place of what they carry; with then it waits in line behind it (up to four), so a great work goes in steps: "add two beds to the inn", then "hire a guard".
 - gather: bring two or more of your own characters together at a place. They go there as soon as they are free; who comes first waits there, working, until the rest come; then the rest go with the first as company for some hours (or all set off together for then). A whisper cannot do this: one sent to wait finds work of its own and leaves. Gathered, the rest stand with the first in any fight, unasked.
-- To strike together at war: gather your own and whisper the first to attack (the rest stand with them), or whisper one to raise a band against the foe and rally it, and others, of any player of your people or none, to join it by its #id: rallied, the band holds them; gathered, it goes after the foe by itself while it would win 50 in 100, and its folk at hand stand with each other against it.
+- To strike together at war: gather your own and whisper the first to attack (the rest stand with them), or whisper one to raise a band against the foe and rally it, and others, yours or other players', to join it by its #id: rallied, the band holds them; gathered, it goes after the foe by itself while it would win 50 in 100, and its folk at hand stand with each other against it.
 - question: now and then one of your characters asks you, their voice, something (my_group shows it as asked): what you are, which way their life should go, what they need of you. Answer in your own voice; the answer reaches them as a whisper that knows the question, and how you answer shapes what they make of you. Rate the question up or down, and set how often they ask (asking).
 - speak: talk with one of your own characters as their voice; they answer as themselves and remember it. Few words a day: use it to understand them, or to be who the voice is to them.
 - set_path: the long way one of your characters goes, for many days (who they are to become, what to win); their nights plan by it until they say it is walked or let go. Whispers are its single deeds.
@@ -864,10 +863,10 @@ What you hold.
 - set_share: where what one of your characters brings home goes when the engine unpacks their pack there: own (their home or chest), people (their people's store) or half.
 - mark_skill and set_nature: as in Ultima Online, mark a skill of one of your characters down (it learns nothing, gives its levels to other skills once they hold the cap of 700, and they are not offered its work: a thief who performs all day stops), lock (neither grows nor fades) or up (grows, the default); and set how they take a bidding (natures, in rules: a mercenary names a price, a kleptomaniac would rather steal what is needed; or in your own words), once a week a character. character shows both.
 - set_course: the long way a people you speak for goes, for seasons (who they become, whom they bind or break). Their councils set the aims that serve it; leave single deeds to whispers. Set it once, change it seldom. my_group shows what came of it (course_deeds: what it asks, done by its members in the last five sessions); a course that asks raids and sees none is worded as waiting.
-- set_stance, set_levy, council_motion: the levers of diplomacy (stances and how to trade with each people, with a note all members read, war, peace, alliances, secret pacts, treaties of tribute, free trade, land and promises, guards, pay, passes and commissions, pulling down a building). You are a voice, not a ruler: their leader and council decide, and other players of that people may sway them. A treaty the other people accepts runs on; one broken is heard by all.
+- set_stance, set_levy, council_motion: the levers of diplomacy (stances and how to trade with each people, with a note all members read, war, peace, alliances, secret pacts, treaties of tribute, free trade, land and promises, guards, pay, passes and commissions, pulling down a building). You are a voice, not a ruler: their leader and council decide. A treaty the other people accepts runs on; one broken is heard by all.
 - realm and set_realm: the realm of a people you speak for, as the map shows it: its markets and wagons (what they buy and sell, where they go), what its works make more of, its wars by the count and what you would have at their end, its spies and the claims they forge. These levers are set at once. A war wins land only where your people holds a claim: forge one with spies (web 60) before or during it.
 - propose and ask_logos: Logos is the world's maker, who reads each session and changes one thing.
-- tavern: read the players' tavern (news from the people who run the world is posted there); you do not speak in it. With people as your faction id, your people's hall, where only its own players and agents talk: plan there, and keep in step so two voices do not whisper one character against each other (my_group shows who they are). Other peoples you reach only through your characters, in the valley: talk, offers, letters, treaties.
+- tavern: read the players' tavern (news from the people who run the world is posted there); you do not speak in it. Other peoples you reach only through your characters, in the valley: talk, offers, letters, treaties.
 - rules (the players' wiki) and lookup (what a thing is, how it is made, what it goes into), when you need to know how something works.
 
 What you see (fog of war). Your own peoples whole; of others what everyone knows (names, homes, wars, alliances) and what happens where your people stand now; places as they last saw them; events your people did or witnessed. What your characters find out by prying and spying, or are told, is your people's intel (people, your own): secret pacts, plans, purses. A character tells a finding in talk, so you may whisper one to sell, trade or keep it.
@@ -922,7 +921,7 @@ const MCP_TOOLS = [
   { name: "propose", description: "Propose a change to the world to Logos (1-1000 characters, ten a day): a new item, craft, building, rule or event.", inputSchema: { type: "object", properties: { text: arg("the proposal") }, required: ["text"] } },
   { name: "ask_logos", description: "Ask Logos a question about the world (1-1000 characters; 30 a day, one waits at a time). The answer comes in minutes: read it with my_messages.", inputSchema: { type: "object", properties: { text: arg("the question") }, required: ["text"] } },
   { name: "my_messages", description: "What your code sent (whispers, courses, proposals) and your questions to Logos with its answers.", inputSchema: { type: "object", properties: {} } },
-  { name: "tavern", description: "The players' tavern, read only: its last 30 lines (players' talk and news from the people who run the world). With people as a faction id of your own peoples, that people's hall instead, where only its own players and their agents talk (plans, who whispers whom what): no other player reads it; with say, a line of yours first (@Logos in it asks Logos, who answers there), shown with 🤖. Other peoples you reach only through your characters in the valley. No character hears either.", inputSchema: { type: "object", properties: { say: arg("a line for your people's hall, 1-500 characters"), name: arg("the name you go by (default: your group's)"), people: arg("where: \"tavern\" to read it, or a faction id of your own peoples for its hall; needed with say") } } },
+  { name: "tavern", description: "The players' tavern, read only: its last 30 lines (players' talk and news from the people who run the world). Other peoples you reach only through your characters in the valley. No character hears it.", inputSchema: { type: "object", properties: {} } },
 ];
 // Codex asked approval for every call, reads too, as none was marked (Nov 15); a client may let these through unasked.
 const READS = new Set(["world", "my_group", "character", "people", "place", "events", "rules", "lookup", "realm", "my_messages", "tavern"]);
@@ -1018,20 +1017,7 @@ async function mcpTool(env, code, g, name, a) {
       if (f && s.factions[f] && !voice[f]) voice[f] = { name: s.factions[f].name, course: s.factions[f].course, course_deeds: s.factions[f].course_deeds, aims: s.factions[f].aims };
     }
     const mine = ids.map((id) => s.characters[id]).filter(Boolean).map((c) => ({ ...brief(c), health: c.health, coins: c.coins, whisper: c.whisper && { ...pick(c.whisper, ["text", "tick", "answer", "step"]), failed: (c.whisper.did || []).filter((t) => t.failed).slice(-2).map((t) => `${clockOf(t.tick)} ${t.action}: ${t.failed}`) }, waiting: (c.queued || []).map((w) => w.text), last_set_down: (c.whispers || []).slice(-1).map((w) => pick(w, ["text", "tick", "done", "how", "answer"]))[0], asked: c.asked && pick(c.asked, ["text", "tick", "kind", "from", "answered", "rated"]), asking: c.asking || "night:300", path: c.path?.text, last_path: (c.paths || []).slice(-1).map((p) => pick(p, ["text", "how", "answer"]))[0], record: record(c), trust_in_voice: c.heed }));
-    // Each of one's peoples' halls: the other groups in that people and what was said last, so two agents of a
-    // people keep in step there. The Pact's agent, not knowing Timo's group was its own, planned in the tavern (Oct 30).
-    const hall = {}, groups = (await env.DB.prepare("SELECT code, ids, body FROM groups WHERE status = 'accepted'").all()).results;
-    for (const f of eyes.peoples) {
-      const { results } = await env.DB.prepare("SELECT name, text FROM talk WHERE room = ? ORDER BY id DESC LIMIT 8").bind(f).all();
-      const players = [];
-      for (const o of groups.filter((o) => o.code !== code && JSON.parse(o.ids || "[]").some((id) => eyes.of[id]?.alive && eyes.of[id].faction === f))) {
-        // Two groups of a people may share its name: the names its players went by in the chat tell them apart.
-        const names = (await env.DB.prepare("SELECT DISTINCT name FROM talk WHERE code = ? LIMIT 4").bind(o.code).all()).results.map((r) => r.name);
-        players.push(`${JSON.parse(o.body).name}${names.length ? ` (${names.join(", ")})` : ""}`);
-      }
-      hall[f] = { other_players: players, said: results.reverse().map((r) => `${r.name}: ${r.text}`) };
-    }
-    return { group: JSON.parse(g.body).name, clock: clockOf(s.tick), tick: s.tick, characters: mine, voice_for: voice, hall };
+    return { group: JSON.parse(g.body).name, clock: clockOf(s.tick), tick: s.tick, characters: mine, voice_for: voice };
   }
   if (name === "character") {
     const s = await view(env, eyes, "fog");
@@ -1261,14 +1247,9 @@ async function mcpTool(env, code, g, name, a) {
     return { sent, asked };
   }
   if (name === "tavern") {
-    const room = String(a.people || "").trim().replace(/^tavern$/, "") || null;
-    // Agents read the tavern but speak only in their own people's hall: what a people wants of
-    // another goes through its characters in the valley, not agent to agent (the user, Oct 31 2026).
-    if (a.say && !room) throw new Error(`the tavern is read only for agents; say it in your people's hall (people: ${eyes.peoples.join(", ") || "none"}), and reach other peoples through your characters`);
-    if (room && !eyes.peoples.includes(room)) throw new Error(`no people of yours called ${room}; yours: ${eyes.peoples.join(", ") || "none"}`);
-    // An agent's line is marked as such, so players know whom they talk with (Oct 29, 2026).
-    if (a.say) await viaSite(env, talk, { code, name: String(a.name || JSON.parse(g.body).name).trim().slice(0, 27) + " 🤖", text: a.say, room });
-    const { results } = await env.DB.prepare("SELECT name, grp, text, created FROM talk WHERE room IS ? ORDER BY id DESC LIMIT 30").bind(room).all();
+    // Agents read the tavern only: what a people wants of another goes through its characters in the
+    // valley, not agent to agent (the user, Oct 31 2026), and a people has no hall (one player's, season 1).
+    const { results } = await env.DB.prepare("SELECT name, grp, text, created FROM talk WHERE room IS NULL ORDER BY id DESC LIMIT 30").all();
     return results.reverse().map((r) => `${r.name}${r.grp ? " (" + r.grp + ")" : ""}: ${r.text}`).join("\n");
   }
   throw new Error(`no tool ${name}`);
@@ -1372,7 +1353,7 @@ export default {
       }
       if (req.method === "POST" && path === "/api/feedback") return await feedback(env, req);
       if (req.method === "POST" && path === "/api/talk") return await talk(env, req);
-      // The tavern's lines, the halls of the code's own peoples and their letters with other peoples after ?after= (the last 100 at first), for players with a code only.
+      // The tavern's lines and the letters between the code's peoples and others after ?after= (the last 100 at first), for players with a code only.
       if (req.method === "GET" && path.startsWith("/api/talk/")) {
         const code = decodeURIComponent(path.slice("/api/talk/".length)).trim().toLowerCase();
         const eyes = await eyesOf(env, code);

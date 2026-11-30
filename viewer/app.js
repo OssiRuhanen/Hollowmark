@@ -989,12 +989,6 @@ function fillJoin() {
       `<option value="new">✦ A new region of our own</option>`;
     home.addEventListener("change", () => ($("#join-region").hidden = home.value !== "new"));
   }
-  const join = $("#join-form select[name=join]");
-  if (join.options.length === 1) {
-    join.innerHTML += peopleEntries().map(([id, f]) => `<option value="${esc(id)}">Join ${sig(id)}${esc(f.name)}</option>`).join("");
-    // A disabled fieldset is neither shown nor required.
-    join.addEventListener("change", () => ($("#join-new").disabled = $("#join-new").hidden = !!join.value));
-  }
   $("#join-hostile").innerHTML = peopleEntries().map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
 }
 fillJoin();
@@ -1006,14 +1000,11 @@ $("#join-form").addEventListener("submit", async (ev) => {
   const names = all("c-name"), species = all("c-species"), personas = all("c-persona"), goals = all("c-goal"), secrets = all("c-secret");
   const paint = [...f.querySelectorAll("[name=c-paint]")].map((x) => x.checked);
   const photos = await Promise.all([...f.querySelectorAll("[name=c-photo]")].map((x) => x.files[0] && shrink(x.files[0]).catch(() => null)));
-  const join = f.elements.join.value;
   const group = {
-    ...(join ? { name: state.factions[join].name, join } : {
-      name: f.elements.name.value, home: f.elements.home.value, governance: f.elements.governance.value,
-      ...(f.elements.home.value === "new" ? { region: f.elements.region.value } : {}),
-      hostile: [...$("#join-hostile").querySelectorAll("input:checked")].map((x) => x.value),
-      sigil: f.elements.sigil.value.trim() || undefined,
-    }),
+    name: f.elements.name.value, home: f.elements.home.value, governance: f.elements.governance.value,
+    ...(f.elements.home.value === "new" ? { region: f.elements.region.value } : {}),
+    hostile: [...$("#join-hostile").querySelectorAll("input:checked")].map((x) => x.value),
+    sigil: f.elements.sigil.value.trim() || undefined,
     characters: names.map((n, i) => ({ name: n, species: species[i], persona: personas[i], seed_goal: goals[i], secret: secrets[i], portrait: photos[i] || (paint[i] ? "auto" : undefined) })),
   };
   $("#join-result").textContent = "Sending...";
@@ -1133,12 +1124,12 @@ async function openCode(code) {
 }
 
 // ---------- the chat: at the bottom of the map, all that players say, as one stream with channels one may
-// filter out: the tavern, one's peoples' halls (their players only), one's own questions to Logos, every code's whispers and courses (public on the
+// filter out: the tavern, letters between peoples (their players only), one's own questions to Logos, every code's whispers and courses (public on the
 // cards and people pages anyway) and proposals. One writes where the list points, or by a command. ----------
 // Light markdown in an answer: **bold**, list lines, paragraphs.
 const askText = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^[-*] /gm, "• ").replace(/\n/g, "<br>");
-const CHANNELS = { tavern: "💬 Tavern", hall: "🛡 Hall", letter: "✉ Letters", logos: "✦ Logos", whisper: "🤫 Whispers", course: "🧭 Courses", proposal: "📨 Proposals" };
-let chatShow = { tavern: true, hall: true, letter: true, logos: true, whisper: true, course: true, proposal: true, mine: false }, chatSmall = true, chatTo = "tavern";
+const CHANNELS = { tavern: "💬 Tavern", letter: "✉ Letters", logos: "✦ Logos", whisper: "🤫 Whispers", course: "🧭 Courses", proposal: "📨 Proposals" };
+let chatShow = { tavern: true, letter: true, logos: true, whisper: true, course: true, proposal: true, mine: false }, chatSmall = true, chatTo = "tavern";
 let myPeoples = new Map(), talkLines = [], voices = [], chats = [], talkLast = 0, voiceLast = 0, chatPolls = 0, chatSeen = 0, chatTimer = null, chatShown = "", chatChrome = "";
 try {
   Object.assign(chatShow, JSON.parse(localStorage.getItem("hollowmark-chat-show") || "{}"));
@@ -1148,10 +1139,9 @@ try {
 } catch {}
 const chatKeep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
-// Where a line can go: "tavern", "h:<one's people's hall>", "logos", "proposal", "c:<one's character>", "p:<a people one speaks for>".
+// Where a line can go: "tavern", "d:<a letter between two peoples>", "logos", "proposal", "c:<one's character>", "p:<a people one speaks for>".
 function chatTargets() {
   const t = [["tavern", "💬 Tavern"]];
-  for (const f of new Set(myIds.map((id) => state?.characters[id]?.faction))) if (state?.factions[f]) t.push([`h:${f}`, `🛡 ${state.factions[f].name}'s hall`]);
   // Letters between one's people and another, read by the players of both.
   const own = [...new Set(myIds.map((id) => state?.characters[id]?.faction))].filter((f) => state?.factions[f]);
   for (const f of own) for (const o of peopleIds()) if (!own.includes(o)) t.push([`d:${[f, o].sort().join("+")}`, `✉ ${state.factions[o].name}${own.length > 1 ? ` (as ${state.factions[f].name})` : ""}`]);
@@ -1162,7 +1152,6 @@ function chatTargets() {
 }
 const CHAT_TO = {
   tavern: { max: 500, hint: () => "Say something… (/help)" },
-  h: { max: 500, hint: (id) => `Only ${state.factions[id]?.name}'s players read this…` },
   d: { max: 500, hint: (id) => `Only the players of ${roomName(id)} read this…` },
   logos: { max: 1000, hint: () => "Ask Logos…" },
   proposal: { max: 1000, hint: () => "Propose a change…" },
@@ -1170,7 +1159,7 @@ const CHAT_TO = {
   p: { max: 500, hint: (id) => `${state.factions[id]?.name}'s long course…` },
 };
 const chatKind = (to) => to.split(":")[0];
-const talks = (kind) => kind === "tavern" || kind === "h" || kind === "d";
+const talks = (kind) => kind === "tavern" || kind === "d";
 const roomName = (room) => room.split("+").map((f) => state.factions[f]?.name || f).join(" ↔ ");
 
 const chatWhen = (t) => `<span class="muted">${new Date(t * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>`;
@@ -1190,7 +1179,7 @@ function voiceLine(m) {
   return chatLine(`${cls} whisper`, `🤫 ${grp} <span class="muted">→</span> ${c ? `<a onclick="cardOpen({ person: '${esc(c.id)}' })">${esc(c.name)}</a>` : esc(m.target)}`, m.created, `“${esc(m.text)}”${came}`);
 }
 function chatEntries() {
-  const e = talkLines.map((l) => ({ t: l.created, ch: !l.room ? "tavern" : l.room.includes("+") ? "letter" : "hall", mine: !!l.mine, html: talkLine(l) }));
+  const e = talkLines.map((l) => ({ t: l.created, ch: l.room ? "letter" : "tavern", mine: !!l.mine, html: talkLine(l) }));
   for (const c of chats) e.push({ t: c.created, ch: "logos", mine: true, html: chatLine("mine", "You <span class='muted'>ask ✦ Logos</span>", c.created, esc(c.question))
     + (c.status === "pending" ? `<div class="line logos wait">Logos is looking into it…</div>` : `<div class="line logos"><b>✦ Logos</b><div>${askText(c.answer)}</div>${(c.notes || []).map(noted).join("")}</div>`) });
   for (const m of voices) e.push({ t: m.created, ch: m.kind === "aim" ? "course" : m.kind, mine: !!m.mine, html: voiceLine(m) });
@@ -1247,7 +1236,7 @@ for (const ev of ["focus", "click"]) $("#ask-form").elements.text.addEventListen
 $("#ask-form").elements.text.addEventListener("keydown", (ev) => ev.key === "Escape" && chatMin(true));
 // A channel's filter and where a line goes follow each other: clicked to a filter, one wrote on
 // to the line still set to another and set a people's course with a word meant for the tavern.
-const chatChannel = (to) => ({ c: "whisper", p: "course", h: "hall", d: "letter" })[chatKind(to)] || to;
+const chatChannel = (to) => ({ c: "whisper", p: "course", d: "letter" })[chatKind(to)] || to;
 function chatFilter(k) {
   chatShow[k] = !chatShow[k];
   chatKeep("hollowmark-chat-show", JSON.stringify(chatShow));
@@ -1280,16 +1269,12 @@ async function chatPoll() {
 }
 
 // A command picks where the line goes for this once: /t, /l, /p, /w <character>, /c <people>.
-const CHAT_HELP = "/t words: the tavern · /h words: your people's hall · /m People words: a letter to that people's players, read only by theirs and yours · /l question: ask Logos · /p proposal: propose to Logos · /w Name deed: whisper to your character (in place of what they carry) · /n Name deed: next, in line after it · /c People course: set the course of a people you speak for";
+const CHAT_HELP = "/t words: the tavern · /m People words: a letter to that people's players, read only by theirs and yours · /l question: ask Logos · /p proposal: propose to Logos · /w Name deed: whisper to your character (in place of what they carry) · /n Name deed: next, in line after it · /c People course: set the course of a people you speak for";
 function chatCommand(text) {
   const m = text.match(/^\/(\w+)\s*([\s\S]*)$/);
   if (!m) return [chatTo, text];
   const cmd = m[1].toLowerCase(), rest = m[2];
   if (["t", "tavern", "say"].includes(cmd)) return ["tavern", rest];
-  if (["h", "hall"].includes(cmd)) {
-    const hall = chatTargets().find(([k]) => k.startsWith("h:"))?.[0];
-    return hall ? [hall, rest] : [null, "you have no people's hall yet"];
-  }
   if (["l", "logos", "ask"].includes(cmd)) return ["logos", rest];
   if (["p", "propose"].includes(cmd)) return ["proposal", rest];
   const who = ["w", "whisper"].includes(cmd) ? "c" : ["c", "course"].includes(cmd) ? "p" : ["m", "msg", "letter"].includes(cmd) ? "d" : null;
@@ -1334,7 +1319,7 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   } else {
     out.textContent = "Sending...";
     try {
-      const r = await fetch(`${BASE}api/${talks(kind) ? "talk" : "chat"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, text, ...(talks(kind) ? { name, room: kind === "h" || kind === "d" ? to.slice(2) : undefined } : {}) }) }).then((r) => r.json());
+      const r = await fetch(`${BASE}api/${talks(kind) ? "talk" : "chat"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, text, ...(talks(kind) ? { name, room: kind === "d" ? to.slice(2) : undefined } : {}) }) }).then((r) => r.json());
       out.textContent = r.error || (r.logos === null ? "Logos is looking into it; the answer comes here in a minute or two." : r.logos ? `Logos was not asked: ${r.logos}.` : "");
       sent = !r.error;
     } catch {
@@ -1405,11 +1390,12 @@ function drawAdd(v, ids) {
   $("#add-form").hidden = v.status !== "accepted";
   $("#add-room").innerHTML = `${living} of your ${MAX_CHARS} places are taken by the living${waiting.length ? `, ${waiting.length} waiting to arrive` : ""}.${told.length ? "<br>" + told.join("<br>") : ""}`;
   $("#add-char").innerHTML = room > 0 ? charBlock(0).replace("Character 1", "New character") : "";
-  // Their own people first; any other faction in the valley may take them in too.
+  // A people is one player's (season 1): a new character joins one of the code's own peoples, or founds its second.
   const own = state?.characters[ids[0]]?.faction;
+  const others = [...new Set(ids.map((id) => state?.characters[id]?.faction))].filter((f) => f !== own && state?.factions[f]);
   $("#add-join").hidden = room <= 0;
-  $("#add-form select[name=add-join]").innerHTML = Object.entries(state?.factions || {}).sort(([a], [b]) => (b === own) - (a === own))
-    .map(([id, f]) => `<option value="${id === own ? "" : esc(id)}">${id === own ? `Your people: ${sig(id)}${esc(f.name)}` : `Join ${sig(id)}${esc(f.name)}`}</option>`).join("") +
+  $("#add-form select[name=add-join]").innerHTML = [own, ...others].filter((f) => state?.factions[f])
+    .map((id) => `<option value="${id === own ? "" : esc(id)}">Your people: ${sig(id)}${esc(state.factions[id].name)}</option>`).join("") +
     ((v.founded || 1) < MAX_PEOPLES ? `<option value="__found">✦ Found a second people of your own</option>` : "");
   $("#add-form select[name=f-home]").innerHTML = openPlaces().map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
   $("#add-hostile").innerHTML = Object.entries(state?.factions || {}).map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
