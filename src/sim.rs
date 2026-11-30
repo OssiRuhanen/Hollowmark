@@ -1589,7 +1589,7 @@ impl<'a> Sim<'a> {
         let prey = (c.patrol && tick >= actions::steal_again(content, c)).then(|| actions::wagons_passing(world, c)).unwrap_or_default().into_iter()
             .filter(|(f, i)| { let (_, a, d) = actions::waylay_sides(world, content, c, f, *i); actions::waylay_chance(a, d) as f32 >= actions::PATROL_ODDS * 100.0 })
             .max_by_key(|(f, i)| world.factions[f].wagons[*i].purse);
-        let due = world.factions.iter().filter(|(f, x)| **f != c.faction && !x.allies.contains(&c.faction))
+        let due = world.factions.iter().filter(|(f, _)| **f != c.faction && !world.spares_wagons(f, &c.faction))
             .any(|(_, x)| x.wagons.iter().any(|w| crate::economy::road_eta(world, w, &c.place).is_some_and(|h| h <= 3)));
         let (action, label) = if let Some((f, _)) = prey {
             let name = world.char_name(&f);

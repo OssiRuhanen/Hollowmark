@@ -1170,7 +1170,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
 /// pirates, on patrol with a ship they can sail, of no people allied to it.
 pub fn pirates(world: &World, fid: &str, here: &str) -> Vec<String> {
     world.characters.values()
-        .filter(|c| c.alive && !c.asleep && c.place == here && c.patrol && !actions::travelling(c) && c.faction != fid && !world.factions.get(fid).is_some_and(|f| f.allies.contains(&c.faction)) && world.sail_pace(&c.id) > 1.0)
+        .filter(|c| c.alive && !c.asleep && c.place == here && c.patrol && !actions::travelling(c) && c.faction != fid && !world.spares_wagons(fid, &c.faction) && world.sail_pace(&c.id) > 1.0)
         .map(|c| c.id.clone()).collect()
 }
 
@@ -1258,7 +1258,7 @@ pub fn keep_line(world: &World, content: &Content, fid: &str) -> Option<String> 
 /// Other peoples' wagons sailing into a harbour `c` reaches before they do, within a day: a pirate's quarry.
 pub fn ships_due(world: &World, c: &Character) -> Vec<String> {
     let far = world.distances(&c.place, &c.id);
-    let mut due: Vec<(u64, String)> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w))).filter_map(|(f, w)| {
+    let mut due: Vec<(u64, String)> = world.factions.iter().filter(|(fid, _)| **fid != c.faction && !world.spares_wagons(fid, &c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w))).filter_map(|(f, w)| {
         let to = w.heading.as_ref()?;
         let came = w.way.iter().rev().nth(1).unwrap_or(&w.place);
         let left = w.busy_until.saturating_sub(world.tick);
@@ -1289,7 +1289,7 @@ pub fn road_eta(world: &World, w: &Wagon, place: &str) -> Option<u64> {
 pub fn roads_due(world: &World, content: &Content, c: &Character) -> Vec<(u64, u32, String, String)> {
     let far = world.distances(&c.place, &c.id);
     let atk = crate::actions::strength(c, content);
-    let mut due: Vec<(u64, u32, String, String)> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w))).filter_map(|(f, w)| {
+    let mut due: Vec<(u64, u32, String, String)> = world.factions.iter().filter(|(fid, _)| **fid != c.faction && !world.spares_wagons(fid, &c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w))).filter_map(|(f, w)| {
         let (eta, p, reach) = w.way.iter().filter_map(|p| Some((road_eta(world, w, p)?, p, if *p == c.place { 0 } else { *far.get(p)? }))).filter(|(eta, _, reach)| reach <= eta && *eta <= 24).min_by_key(|t| t.0)?;
         let odds = crate::actions::waylay_chance(atk, DRIVERS + GUARD * w.guards as i32);
         Some((eta, odds, p.clone(), format!("{}'s wagon {} passes {} in {eta}h ({reach}h from you; {} coins, {} goods, {} guards; alone you win {odds} in 100)", f.name, w.id, world.place_name(p), w.purse, held(w), w.guards)))

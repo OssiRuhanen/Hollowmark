@@ -4025,6 +4025,14 @@ impl World {
             || self.factions.get(b).is_some_and(|f| f.hostile.iter().any(|h| h == a))
     }
 
+    /// Whether `robber`'s folk let `owner`'s wagons pass: an ally's, or a people paying theirs coins
+    /// a day under a treaty, protection bought (world wake 2118: some 45 wagons robbed in 20
+    /// sessions, 22 of them the League's, while the Brotherhood's course asked "paid protection").
+    pub fn spares_wagons(&self, owner: &str, robber: &str) -> bool {
+        self.factions.get(owner).is_some_and(|f| f.allies.iter().any(|a| a == robber))
+            || self.treaties.iter().any(|t| (t.a == owner && t.b == robber && t.clauses.daily > 0) || (t.b == owner && t.a == robber && t.clauses.tribute > 0))
+    }
+
     /// Items a faction's home has a flowing source of and so need not store (water by a well).
     /// A dry one does not count: Mikey carried water home to Bloodbriar's dry springs and
     /// it was poured out 346 times in ~20 sessions (to 669).

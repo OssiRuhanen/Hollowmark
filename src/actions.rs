@@ -882,10 +882,10 @@ pub fn clauses_text(world: &World, content: &Content, c: &Clauses, them: &str, w
     let lands = |ps: &[String]| ps.iter().map(|p| world.place_name(p)).collect::<Vec<_>>().join(", ");
     let mut parts = vec![];
     if c.daily > 0 {
-        parts.push(format!("{} coins a day paid to {them}", c.daily));
+        parts.push(format!("{} coins a day paid to {them}, whose folk spare our wagons", c.daily));
     }
     if c.tribute > 0 {
-        parts.push(format!("{} coins a day asked of {them}", c.tribute));
+        parts.push(format!("{} coins a day asked of {them}, whose wagons our folk spare", c.tribute));
     }
     if c.trade {
         parts.push("no tax or toll on each other's people".to_string());
@@ -13937,7 +13937,7 @@ pub fn wagons_passing(world: &World, c: &Character) -> Vec<(String, usize)> {
             && w.way[..w.way.len().saturating_sub(1)].get((tick.saturating_sub(w.set_out) * n / span) as usize).is_some_and(|p| *p == c.place)
     };
     // On the road, not at the market it makes for: there its people's trade is done.
-    world.factions.iter().filter(|(fid, f)| **fid != c.faction && !f.allies.contains(&c.faction))
+    world.factions.iter().filter(|(fid, _)| **fid != c.faction && !world.spares_wagons(fid, &c.faction))
         .filter_map(|(fid, f)| f.wagons.iter().position(on_road).map(|i| (fid.clone(), i)))
         .collect()
 }
@@ -17520,7 +17520,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 label: format!("declare war, offer peace, a treaty or an alliance, open or secret (their council answers), break an alliance or treaty, give or take back a pass (pass, to, or anyone for posted work; rule a building kind or a recipe and how many to commission), {}or set the tax on sales here (now {} in a hundred) or the toll each outsider pays on coming here or past your watch posts (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.toll, f.treasury),
                 template: json!({"verb":"propose","motion":"","faction":"","why":""}),
-                args: "motion (war|peace|ally|pact|treaty|break|guards|tax|toll), faction, why; peace, ally, pact (an alliance no other people hears of): coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); toll: coins (0-50)",
+                args: "motion (war|peace|ally|pact|treaty|break|guards|tax|toll), faction, why; peace, ally, pact (an alliance no other people hears of): coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them: their folk spare our wagons), tribute (a day asked of them: ours spare theirs), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); toll: coins (0-50)",
             });
         }
         for p in f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. } | Motion::Redress { .. } | Motion::Wergild { .. })) {
