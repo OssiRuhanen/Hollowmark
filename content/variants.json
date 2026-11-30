@@ -1596,7 +1596,8 @@
     "night": true,
     "born": 2091,
     "show": ["idle_guard"],
-    "note": "A show (session 2091): masked strangers stole into the Pact's store at Bloodbriar 4 times in the session (2,980 coins, 3 sapphire diadems) and some 40 steal-ins struck the valley's stores in 20 sessions, while 8 of the Pact's sworn lances and men-at-arms stood idle at Bloodbriar; only a minion set to guard watches the store, and the night's minion roll says 'idle' without saying so. minion_wits ended even. One line for one whose people's store was stolen into these 3 days and whose own minions stand idle at home: how many, and what one set to guard would watch. Do more minions guard home, and are fewer steal-ins unseen?"
+    "note": "A show (session 2091): masked strangers stole into the Pact's store at Bloodbriar 4 times in the session (2,980 coins, 3 sapphire diadems) and some 40 steal-ins struck the valley's stores in 20 sessions, while 8 of the Pact's sworn lances and men-at-arms stood idle at Bloodbriar; only a minion set to guard watches the store, and the night's minion roll says 'idle' without saying so. minion_wits ended even. One line for one whose people's store was stolen into these 3 days and whose own minions stand idle at home: how many, and what one set to guard would watch. Do more minions guard home, and are fewer steal-ins unseen?",
+    "ended": "even (session 2111): failed 11.0% vs plain 11.9%, idle 14.1% vs 13.6%, deeds 43.4% vs 43.8%, with others 33.7% vs 34.2%, -0% length (88,055 vs 88,106 chars), 609 nights, 6,426 decisions; code taken out"
   },
   {
     "id": "lean_rules",
@@ -1645,18 +1646,39 @@
     "id": "bare_steal_in",
     "born": 2098,
     "replace": [[" with any wait for dusk", ""], ["; your minions stay on guard at home", ""]],
-    "note": "A cut (session 2098, day median 15,262, past the 15,000 warning): 'set out now' to steal in by dark is the longest option (576 chars a prompt), and tells how the march goes (the wait for dusk, the minions left on guard) besides its road, odds and prize. bare_bounty ended even, no shorter. The road, odds, prize and what being seen costs stay. Do thieves steal in as often without the how, and is it shorter?"
+    "note": "A cut (session 2098, day median 15,262, past the 15,000 warning): 'set out now' to steal in by dark is the longest option (576 chars a prompt), and tells how the march goes (the wait for dusk, the minions left on guard) besides its road, odds and prize. bare_bounty ended even, no shorter. The road, odds, prize and what being seen costs stay. Do thieves steal in as often without the how, and is it shorter?",
+    "ended": "lost (session 2111): deeds 40.5% vs plain 43.7% (-3.2), with others 34.6% vs 33.3% (+1.3, under 2), failed 11.6% vs 11.7%, idle 14.1% vs 14.6%, 1% shorter (14,960 vs 15,109 chars), 3,207 decisions"
   },
   {
     "id": "orders_kept",
     "born": 2098,
     "replace": [["; orders stand)", "; they keep these orders unbidden: choose this only to change one)"]],
-    "note": "Free (session 2098): 'your orders stand already' led the failures again (34 of 112), folk choosing the command option to restate the very orders their minions already work, after fix wakes 2092 and 2096 cut what the option names. sells_only (a one-word wording) ended lost. The command option's 'orders stand' made plain: they keep them unbidden, choose it only to change one. Do fewer commands fail, with no fall in deeds?"
+    "note": "Free (session 2098): 'your orders stand already' led the failures again (34 of 112), folk choosing the command option to restate the very orders their minions already work, after fix wakes 2092 and 2096 cut what the option names. sells_only (a one-word wording) ended lost. The command option's 'orders stand' made plain: they keep them unbidden, choose it only to change one. Do fewer commands fail, with no fall in deeds?",
+    "ended": "even (mixed, session 2111): with others 35.7% vs plain 33.3% (+2.4), failed 10.4% vs 11.7%, but deeds 40.3% vs 43.7% (-3.4), idle 14.7% vs 14.6%, 2% shorter (14,737 vs 15,109 chars), 3,247 decisions; 'your orders stand already' still led the failures (41 of 153)"
   },
   {
     "id": "aim_rank",
     "born": 2103,
     "show": ["aim_rank"],
     "note": "A show (session 2103): Artefici and Stellari drew the League's tide register's salt some 12 times 'before another sea rank will rise', as if working a building raised the path, while their people's aim (sea +5), the Pact's (craft +5) and the Library's (court) stood unmet; only the night names the buildings that add a rank. wagon_guard ended lost. NOW adds one line for a builder whose people aim at a path's rank: that it rises only as the path's buildings are laid or raised, the hall's next cost, and the cheapest that adds a rank. Do more path buildings go up, and fewer hours go into working them for rank?"
+  },
+  {
+    "id": "bare_own_market",
+    "born": 2111,
+    "replace": [["; your people's own market pays its folk half (its coin is your people's), a foreign market pays in full", ""]],
+    "note": "A cut (session 2111, day median 15,843, past the 15,000 warning): 'trade at the market' is the longest option (498 chars a prompt) and tells how one's own people's market pays (half, its coin the people's) beside what it pays and sells, which the night's rules and the sale's own coin already show. bare_steal_in ended lost (deeds -3.2). The prices, purse and goods stay. Do folk sell and buy as well without the how, and is it shorter?"
+  },
+  {
+    "id": "buy_before_fetch",
+    "born": 2111,
+    "system": "A long walk to fetch what a market, a stall or a neighbour already holds is a day lost: buy it, swap for it or order it, and spend the day on your own work.",
+    "note": "Free (session 2111): 49 travel bounces (A to B and back) in one session and 122 moves against 54 buys, while 'your orders stand already' led the failures (41 of 153), folk restating minions' orders for goods a market sold. orders_kept ended even (mixed: with others +2.4, deeds -3.4). One sentence in the system text: buying beats a walk. Do folk trade more with others and walk less, with no fall in deeds?"
+  },
+  {
+    "id": "crowded_home",
+    "night": true,
+    "born": 2111,
+    "show": ["crowded_home"],
+    "note": "A show (session 2111): Bloodbriar sat full (0 plots) with 15 reeve's offices and 14 seed lofts while the Pact's craft and forge openings (timber yard, coal pit) wanted ground, and demolish was chosen once in 20 sessions; the night names the walls and rising-over buildings that enlarge a full home, never that most of it is one kind over and over, adding no rank. idle_guard ended even. One line under a full home: the kinds its people stand 4 or more of, and that a council motion to demolish one frees its plot. Do full homes free plots and lay path buildings?"
   }
 ]

@@ -3517,16 +3517,24 @@ fn aim_rank(world: &World, content: &Content, c: &Character) -> String {
 // failed 9.6% vs 8.3%, idle 13.0% vs 14.0%, deeds 51.2% vs 52.4%, with others 36.2% vs 35.0%,
 // +0% length, 603 nights (session 2072); code taken out.
 
-/// Night show on trial: one's own minions idle at home while thieves steal into the store. The Pact
-/// was stolen into 4 times (2,980 coins) while 8 of its sworn lances and men-at-arms stood idle at
-/// Bloodbriar, watching nothing, as only a guard watches (session 2091).
-fn idle_guard(world: &World, c: &Character) -> String {
-    let Some(f) = world.factions.get(&c.faction).filter(|_| actions::bolted(world, &c.faction).0 > 0) else { return String::new() };
-    let idle: Vec<_> = world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str()) && m.place == f.home && m.order == crate::state::Order::Idle && m.busy_until <= world.tick)
-        .filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.strength > 0).collect();
-    let Some(eye) = idle.iter().map(|k| k.eye()).max() else { return String::new() };
-    format!("Thieves stole into your people's store by dark these 3 days while {} of your minions stood idle at {}, watching nothing: one set to guard home (command) watches the store by night (eye {eye}, each other guard +5) and fights beside your people there.\n", idle.len(), world.place_name(&f.home))
+/// Night show on trial: at a full home, the kinds its people stand many of, each a plot a council
+/// motion could free. Bloodbriar sat full with 15 reeve offices and 14 seed lofts (a path counts
+/// only each kind's best) while its timber yard, cooperage and coal pit wanted ground (session 2111).
+fn crowded_home(world: &World, content: &Content, c: &Character, home: &str) -> String {
+    let mut n: BTreeMap<&str, u32> = BTreeMap::new();
+    for b in world.places[home].buildings.iter().filter(|b| b.faction.as_deref() == Some(c.faction.as_str()) && b.owner.is_none() && content.buildings.get(&b.kind).is_some_and(|d| d.plots == 0 && d.ranks == 0)) {
+        *n.entry(b.kind.as_str()).or_default() += 1;
+    }
+    let mut many: Vec<_> = n.into_iter().filter(|(_, k)| *k >= 4).collect();
+    many.sort_by_key(|(_, k)| std::cmp::Reverse(*k));
+    if many.is_empty() { return String::new() }
+    let list: Vec<String> = many.iter().take(3).map(|(kind, k)| format!("{k} {}", content.building_name(kind))).collect();
+    format!("At home, of one kind, stand {}: each past the first adds its room or lodging but no path rank, and a council motion to demolish one frees its plot.\n", list.join(", "))
 }
+
+// idle_guard (one's own minions idle at home while thieves steal into the store) ended even:
+// failed 11.0% vs 11.9%, idle 14.1% vs 13.6%, deeds 43.4% vs 43.8%, with others 33.7% vs 34.2%,
+// -0% length, 609 nights (session 2111); code taken out.
 
 // minion_wits (the skills each kind of minion one commands gathers by) ended even: failed 7.8%
 // vs 7.1%, idle 12.8% vs 13.6%, deeds 54.5% vs 52.1%, with others 40.8% vs 37.6%, +0% length,
@@ -4276,9 +4284,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&whisper_line(world, content, c, false));
     s.push_str(&patrol_line(world, content, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
-    if trying(world, content, c, true, "idle_guard") {
-        s.push_str(&idle_guard(world, c));
-    }
     s.push_str(&crate::mood::kin_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, false));
     // Gear that does more than speed a trade, said once at night: an eel trap, lure and spyglass
@@ -4472,6 +4477,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
             .map(|x| (x, crate::actions::level_opens(content, x))).filter(|(_, o)| !o.is_empty())
             .map_or(String::new(), |(x, o)| format!("; or upgrade the {} #{} to level {} for {}", content.building_name(&x.kind), x.id, x.level + 1, o.join(", ")));
         let _ = writeln!(s, "Your people's home {} is full, no plot free: {}{over}{ups}.", world.place_name(&home), crate::actions::enlarge(world, content, c, &home));
+        if trying(world, content, c, true, "crowded_home") {
+            s.push_str(&crowded_home(world, content, c, &home));
+        }
     }
     // A builder hears where their people's buildings are worn to half: nobody mended unasked. Below
     // 80% when the voice asks mending: the League's course did and its night named none (session 1719).
