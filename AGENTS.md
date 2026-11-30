@@ -59,6 +59,7 @@ has said no to) are in `logos/VALUES.md`; a change that goes against one waits f
 - `src/view.rs`     what a character sees (day prompt, night prompt)
 - `src/brain.rs`    controllers (Codex and Hermes models, scripted)
 - `src/sim.rs`      the tick loop, conversations, night reflection
+- `src/genes.rs`   prompt lineages: half the folk keep variants as genes, the worse copy the better
 - `src/creatures.rs` rule-based minions and wild beasts
 - `src/health.rs`   session report (read after play)
 - `src/server.rs`   HTTP for the viewer

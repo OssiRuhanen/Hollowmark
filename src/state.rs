@@ -74,12 +74,39 @@ fn unwork(v: &mut serde_json::Value, to: &BTreeMap<String, String>) {
 
 pub const COINS: &str = "coins";
 
+/// A character's prompt genes (variants of content/variants.json held for good) and how its
+/// days went since the last choosing (genes.rs).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Genome {
+    pub genes: Vec<String>,
+    /// The session these genes were taken up, and whose they were copied from ("" if one's own).
+    #[serde(default)]
+    pub since: u64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from: String,
+    /// Asked day decisions since the last choosing: n, failed, idle, deeds, with others.
+    #[serde(default)]
+    pub tally: [u32; 5],
+    /// The last window's score, against which the next is weighed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<f32>,
+}
+
+impl Genome {
+    pub fn is_empty(&self) -> bool {
+        self.genes.is_empty() && self.since == 0
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct World {
     pub name: String,
     pub tick: u64,
     pub session: u64,
     pub next_id: u64,
+    /// How many of the lineage folk held each gene at each choosing (genes.rs), the newest last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gene_counts: Vec<(u64, BTreeMap<String, u32>)>,
     /// The tick each recipe was last carried out, for the report of crafts nobody takes up.
     #[serde(default)]
     pub made: BTreeMap<String, u64>,
@@ -1681,6 +1708,9 @@ pub struct Character {
     pub activity: Option<Activity>,
     pub last_failure: Option<String>,
     pub mind: Mind,
+    /// Prompt genes this one thinks with, kept for good (genes.rs); empty for folk dealt anew each day.
+    #[serde(default, skip_serializing_if = "Genome::is_empty")]
+    pub genome: Genome,
     /// Every decision's reasoning, newest last (trimmed).
     pub thoughts: VecDeque<Thought>,
     /// Steady work the engine repeats without asking until something calls for a choice.
@@ -2125,6 +2155,7 @@ impl Character {
             activity: None,
             last_failure: None,
             mind: Mind { goals: vec![Goal { text: seed_goal.into(), targets: vec![] }], ..Default::default() },
+            genome: Genome::default(),
             thoughts: VecDeque::new(),
             whisper: None,
             queued: vec![],
@@ -2860,6 +2891,7 @@ impl World {
             name: def.name.clone(),
             tick: def.start_hour,
             session: 0,
+            gene_counts: vec![],
             next_id,
             made: BTreeMap::new(),
             made_since: def.start_hour,

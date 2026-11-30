@@ -104,11 +104,15 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
     )
 }
 
+/// Deeds that change the world, and deeds with or against others: what prompt arms and genes are weighed by.
+pub const DEED_VERBS: [&str; 21] = ["gather", "craft", "build", "upgrade", "pickup", "work", "supply", "give", "deposit", "withdraw", "raid", "attack", "command", "steal", "poison", "sell", "buy", "stall", "tend", "pray", "douse"];
+pub const WITH_OTHERS: [&str; 28] = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "track", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison", "call_out"];
+
 /// Each prompt arm's day decisions this session, by the day's variant or the night's that made the
 /// plan (`key`; "plain" for the plain prompt): how many, failed, idle (move, sleep, rest), successful
 /// deeds that change the world, deeds with or against others, and the prompt's characters.
 fn arms(decisions: &[Value], physical: &[&str], key: &str) -> BTreeMap<String, BTreeMap<String, u64>> {
-    let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "track", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison", "call_out"];
+    let others = WITH_OTHERS;
     let mut arms: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
     // Asked ones only: a "then" or patrol carried on is no prompt's.
     for d in decisions.iter().filter(|d| d["prompt_chars"].is_u64()) {
@@ -192,7 +196,8 @@ fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String 
             m.get(c).copied().unwrap_or(0) / m.get(n).copied().unwrap_or(0).max(1)
         };
         let plain = sum.get("plain").map_or(0, size).max(1);
-        for (arm, note) in [("plain", "the plain prompt")].into_iter().chain(on.iter().map(|v| (v.id.as_str(), v.note.as_str()))) {
+        let lineage = sum.contains_key("lineage").then_some(("lineage", "folk who keep their genes for good (see Lineages)"));
+        for (arm, note) in [("plain", "the plain prompt")].into_iter().chain(on.iter().map(|v| (v.id.as_str(), v.note.as_str()))).chain(lineage) {
             let m = sum.remove(arm).unwrap_or_default();
             let get = |k: &str| m.get(k).copied().unwrap_or(0);
             let pct = |k: &str| 100.0 * get(k) as f32 / get("n").max(1) as f32;
@@ -200,6 +205,29 @@ fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String 
             let vs = if arm == "plain" { String::new() } else { format!(" ({:+.0}% vs plain)", 100.0 * (size(&m) as f32 / plain as f32 - 1.0)) };
             let _ = writeln!(s, "- {arm}: {nights}{} decisions, failed {:.1}%, idle {:.1}%, deeds {:.1}%, with others {:.1}%, {} prompt {} chars{vs}. {note}", get("n"), pct("failed"), pct("idle"), pct("deeds"), pct("others"), if night { "night" } else { "day" }, size(&m));
         }
+    }
+    s
+}
+
+/// The lineage folk's genes (genes.rs): how many hold each now, against five choosings ago, and
+/// the latest takers-up. A gene most of them hold for long is one the plain prompt may take.
+fn lineages(world: &World, content: &Content) -> String {
+    let folk: Vec<&crate::state::Character> = world.characters.values().filter(|c| c.alive && crate::genes::lineage(&c.id)).collect();
+    let Some((at, now)) = world.gene_counts.last() else { return String::new() };
+    let (then_at, then) = world.gene_counts.iter().rev().nth(5).or(world.gene_counts.first()).map(|(s, c)| (*s, c.clone())).unwrap_or_default();
+    let mut s = format!("\n## Lineages ({} folk keep their prompt genes for good; choosing every {} sessions, last at {at})\n\n", folk.len(), crate::genes::GENE_ROUND);
+    let mut genes: Vec<(&String, &u32)> = now.iter().collect();
+    genes.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+    for (g, n) in genes.iter().take(15) {
+        let v = content.variants.iter().find(|v| v.id == **g);
+        let kind = v.map_or("", |v| if v.night { "night" } else { "day" });
+        let note: String = v.map_or("", |v| v.note.as_str()).chars().take(140).collect();
+        let _ = writeln!(s, "- {g} ({kind}): {n} of {} (at {then_at}: {}). {note}", folk.len(), then.get(*g).copied().unwrap_or(0));
+    }
+    let mut new: Vec<&&crate::state::Character> = folk.iter().filter(|c| c.genome.since == *at && !c.genome.from.is_empty()).collect();
+    new.sort_by_key(|c| &c.name);
+    if !new.is_empty() {
+        let _ = writeln!(s, "- took up another's genes at {at}: {}", new.iter().map(|c| format!("{} from {} [{}]", c.name, c.genome.from, c.genome.genes.join(", "))).collect::<Vec<_>>().join("; "));
     }
     s
 }
@@ -504,7 +532,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         .filter(|d| d["failed"].is_null() && !unproductive.contains(&d["verb"].as_str().unwrap_or("?")))
         .count() as u32;
 
-    let physical = ["gather", "craft", "build", "upgrade", "pickup", "work", "supply", "give", "deposit", "withdraw", "raid", "attack", "command", "steal", "poison", "sell", "buy", "stall", "tend", "pray", "douse"];
+    let physical = DEED_VERBS;
     let world_changing: u32 = asked.iter().filter(|d| d["failed"].is_null() && physical.contains(&d["verb"].as_str().unwrap_or("?"))).count() as u32;
     // A -> B -> A travel bounces per character.
     let mut arrivals: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -779,7 +807,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     std::fs::create_dir_all(dir.join("reports"))?;
     let _ = write!(s, "{}", new_things(dir, &world, content, session));
     let arms = json!({"variants": arms(&decisions, &physical, "variant"), "night_variants": night_arms(&decisions, &nights, &physical)});
-    let _ = write!(s, "{}", variants(dir, content, session, &arms));
+    let _ = write!(s, "{}{}", variants(dir, content, session, &arms), lineages(&world, content));
     let _ = write!(s, "{}", models(&decisions, &physical));
 
     let summary = json!({

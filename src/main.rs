@@ -10,6 +10,7 @@ mod spy;
 mod events;
 mod field;
 mod fog;
+mod genes;
 mod health;
 mod lives;
 mod loot;
@@ -286,6 +287,7 @@ fn main() -> anyhow::Result<()> {
             let mut s = sim::Sim::new(w, &content, &world, b.as_ref(), parallel);
             s.site = site;
             s.world.session += 1;
+            genes::choose(&mut s.world, &content);
             // Those at home unpack as on coming home (docs/goods.md): the first session after the change
             // sets every pack right, and later ones find nothing to do.
             let home: Vec<String> = s.world.characters.values().filter(|c| c.alive && !actions::travelling(c)).map(|c| c.id.clone()).collect();
@@ -338,6 +340,16 @@ fn main() -> anyhow::Result<()> {
                     let v = content.variants.iter().find(|v| v.id == id).ok_or_else(|| anyhow::anyhow!("no variant '{id}' in variants.json"))?;
                     let (sys, prompt) = view::with_variant(Some(v), system, prompt);
                     println!("[system] {}\n\n{prompt}", &sys[system.len()..]);
+                }
+                // A lineage character's own genes, as it sees them (genes.rs).
+                None if voice.is_none() => {
+                    let (vs, arm) = view::prompt_arm(&w, &content, c, night);
+                    let (sys, prompt) = view::with_variants(&vs, system, prompt);
+                    if !vs.is_empty() {
+                        let what = if arm.as_deref() == Some("lineage") { "genes" } else { "dealt today" };
+                        println!("[{what}: {}] {}\n", vs.iter().map(|v| v.id.as_str()).collect::<Vec<_>>().join(", "), &sys[system.len()..]);
+                    }
+                    println!("{prompt}")
                 }
                 None => println!("{prompt}"),
             }

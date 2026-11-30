@@ -1804,9 +1804,9 @@ impl<'a> Sim<'a> {
             .iter()
             .map(|id| {
                 let choices = actions::choices(world, content, id);
-                let v = view::variant(world, content, id, false);
-                let (system, prompt) = view::with_variant(v, view::DAY_SYSTEM, view::day_prompt(world, content, &world.characters[id], &choices));
-                (id.clone(), choices, prompt, system, v.map(|v| v.id.clone()), if again { Some("refused") } else { care(&world.characters[id]).then_some("need") })
+                let (vs, arm) = view::prompt_arm(world, content, &world.characters[id], false);
+                let (system, prompt) = view::with_variants(&vs, view::DAY_SYSTEM, view::day_prompt(world, content, &world.characters[id], &choices));
+                (id.clone(), choices, prompt, system, arm, if again { Some("refused") } else { care(&world.characters[id]).then_some("need") })
             })
             .collect();
         let replies: Vec<anyhow::Result<(Decision, String)>> = par_map(&asks, self.parallel, |(id, choices, prompt, system, _, care)| {
@@ -1959,6 +1959,8 @@ impl<'a> Sim<'a> {
                 }
                 None => c.last_failure = None,
             }
+            let ok = failed_reason.is_none();
+            crate::genes::tally(c, !ok, ["move", "sleep", "rest"].contains(&verb.as_str()), ok && crate::health::DEED_VERBS.contains(&verb.as_str()), ok && crate::health::WITH_OTHERS.contains(&verb.as_str()));
             self.trace.push(json!({"tick": tick, "who": id, "verb": verb, "model": model, "care": care, "variant": variant, "night_variant": self.world.characters.get(&id).map(|c| &c.mind.night_variant).filter(|v| !v.is_empty()), "prompt_chars": prompt.len(), "prompt": prompt, "reply": raw, "why": why, "failed": failed_reason}));
         }
         // Conversations run in parallel; each is a short exchange of lines.
@@ -2295,10 +2297,10 @@ impl<'a> Sim<'a> {
             return Ok(first);
         };
         for id in ids {
-            let v = view::variant(&self.world, self.content, &id, true);
-            let (system, prompt) = view::with_variant(v, view::NIGHT_SYSTEM, view::night_prompt(&self.world, self.content, &self.world.characters[&id], false));
+            let (vs, arm) = view::prompt_arm(&self.world, self.content, &self.world.characters[&id], true);
+            let (system, prompt) = view::with_variants(&vs, view::NIGHT_SYSTEM, view::night_prompt(&self.world, self.content, &self.world.characters[&id], false));
             // The day after is judged by the night that planned it.
-            self.world.characters.get_mut(&id).unwrap().mind.night_variant = v.map_or(String::new(), |v| v.id.clone());
+            self.world.characters.get_mut(&id).unwrap().mind.night_variant = arm.unwrap_or_default();
             let c = &self.world.characters[&id];
             self.dreaming.insert(id.clone(), (tick, c.mind.today.back().cloned(), c.whisper.as_ref().map(|w| w.tick)));
             out.send((id, c.clone(), system, prompt))?;
@@ -2398,9 +2400,9 @@ impl<'a> Sim<'a> {
         let content = self.content;
         let brain = self.brain;
         let prompts: Vec<(String, String, String, String)> = ids.iter().map(|id| {
-            let v = view::variant(world, content, id, true);
-            let (system, prompt) = view::with_variant(v, view::NIGHT_SYSTEM, view::night_prompt(world, content, &world.characters[id], morning));
-            (id.clone(), prompt, system, v.map_or(String::new(), |v| v.id.clone()))
+            let (vs, arm) = view::prompt_arm(world, content, &world.characters[id], true);
+            let (system, prompt) = view::with_variants(&vs, view::NIGHT_SYSTEM, view::night_prompt(world, content, &world.characters[id], morning));
+            (id.clone(), prompt, system, arm.unwrap_or_default())
         }).collect();
         let replies = par_map(&prompts, self.parallel, |(id, p, system, _)| dream(brain, &world.characters[id], system, p.clone()));
         let (prompts, replies): (Vec<(String, String, String)>, Vec<_>) = prompts.into_iter().zip(replies).map(|((id, _, _, v), (p, r))| ((id, p, v), r)).unzip();

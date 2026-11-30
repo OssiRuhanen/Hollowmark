@@ -239,6 +239,17 @@ wake; this is not your one change:
   ends, its code goes in the same wake: a won one stays for all (the
   `trying` test taken off, a comment with its score), a lost or even one
   is taken out.
+- Half the folk are lineages (src/genes.rs): they keep variants as genes
+  for good, day and night, and every 10 sessions the quarter that went
+  most worse than their own last window take up the genes of one that
+  went most better, with one gene added or dropped. Any variant not won
+  can be a gene, so an ended one lives on there; a show's code goes when
+  its trial ends, and its gene with it. The report's "Lineages" shows how
+  many hold each gene now and five choosings ago. A gene held by half or
+  more of them for 50 sessions or longer is won as a trial is: write it
+  into the plain prompt, end it "won (lineages, session N): ...", and
+  the lineages drop it. The A/B arms are dealt among the other half, so
+  they take twice as long to reach 3,000 decisions.
 - Judge by what characters do, not what they say. Never a variant that
   tells them to be good, honest or careful: that makes a duller world.
 

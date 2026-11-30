@@ -332,7 +332,9 @@ function skillsTab(c) {
     return `<tr class="skill${open ? " open" : ""}" onclick="cardSkill('${esc(k)}')"><td>${mark(k)} ${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>
       ${open ? `<tr class="skill-info"><td colspan="3">${skillInfo(k, l)}</td></tr>` : ""}`;
   }).join("");
-  return `${natureLine}<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}${mine ? " · ▲ grows, ▼ gives way at the cap and is not done by day, 🔒 held" : ""} · ${sorter} <span id="card-skill-out"></span></div>
+  // Prompt genes kept for good (src/genes.rs): what this mind thinks with, and whose it took up.
+  const g = c.genome, geneLine = g?.genes?.length ? `<div>🧬 <b>Genes</b> ${g.genes.map(esc).join(", ")}<span class="muted"> · since session ${g.since}${g.from ? `, from ${esc(g.from)}` : ""}</span></div>` : "";
+  return `${natureLine}${geneLine}<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}${mine ? " · ▲ grows, ▼ gives way at the cap and is not done by day, 🔒 held" : ""} · ${sorter} <span id="card-skill-out"></span></div>
     ${c.mind?.study ? `<div>Studying <b>${esc(c.mind.study)}</b></div>` : ""}
     <table class="mini"><tbody>${rows || "<tr><td class='muted'>none yet</td></tr>"}</tbody></table>`;
 }

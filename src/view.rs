@@ -3444,6 +3444,10 @@ pub fn variant<'a>(world: &World, content: &'a Content, id: &str, night: bool) -
     if let Some(f) = FORCED.get() {
         return content.variants.iter().find(|v| v.id == *f && v.night == night);
     }
+    // Lineage folk keep their own genes instead (genes.rs).
+    if crate::genes::lineage(id) {
+        return None;
+    }
     let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty() && v.night == night).collect();
     let day = world.tick.saturating_sub(crate::sim::DAWN_HOUR) / 24;
     let h = format!("{id}/{}{day}", if night { "n" } else { "" }).bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
@@ -3457,7 +3461,22 @@ pub static FORCED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 /// to the arm whose `show` names it. Name the feature in the call's own line (scripts/gate.sh
 /// matches each against a running variant).
 pub fn trying(world: &World, content: &Content, c: &Character, night: bool, feature: &str) -> bool {
-    variant(world, content, &c.id, night).is_some_and(|v| v.show.iter().any(|s| s == feature))
+    prompt_arm(world, content, c, night).0.iter().any(|v| v.show.iter().any(|s| s == feature))
+}
+
+/// The variants on this character's prompt today (or tonight), and the arm health counts them
+/// under: the dealt variant's id, "lineage" for one thinking with its genes, None for plain.
+pub fn prompt_arm<'a>(world: &World, content: &'a Content, c: &Character, night: bool) -> (Vec<&'a crate::content::VariantDef>, Option<String>) {
+    if FORCED.get().is_none() && crate::genes::lineage(&c.id) {
+        return (crate::genes::expressed(content, c, night), Some("lineage".into()));
+    }
+    let v = variant(world, content, &c.id, night);
+    (v.into_iter().collect(), v.map(|v| v.id.clone()))
+}
+
+/// The system text and prompt with each of these variants on them in turn.
+pub fn with_variants(vs: &[&crate::content::VariantDef], system: &str, prompt: String) -> (String, String) {
+    vs.iter().fold((system.to_string(), prompt), |(sys, p), v| with_variant(Some(v), &sys, p))
 }
 
 /// One's orders of a named maker, till when each stands, and what the maker's
