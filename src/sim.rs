@@ -1925,6 +1925,7 @@ impl<'a> Sim<'a> {
             };
             let c = self.world.characters.get_mut(&id).unwrap();
             c.stirred = false;
+            c.dosed = false;
             let failed_reason = outcome.as_ref().err().cloned();
             let thought = Thought { tick, action: action_text.clone(), why: why.clone(), failed: failed_reason.clone() };
             if let Some(w) = c.whisper.as_mut().filter(|w| tick < w.tick + 24 && w.did.len() < 6) {

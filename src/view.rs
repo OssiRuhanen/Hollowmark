@@ -2252,7 +2252,7 @@ const LAW_DAY: usize = 70;
 const TAKEN_DAYS: u64 = 10;
 
 /// The first words of `t`, up to `n` characters, cut at a word.
-fn short(t: &str, n: usize) -> String {
+pub fn short(t: &str, n: usize) -> String {
     match t.char_indices().nth(n) {
         Some((j, _)) => format!("{}...", t[..j].rsplit_once(' ').map_or(&t[..j], |(w, _)| w)),
         None => t.to_string(),

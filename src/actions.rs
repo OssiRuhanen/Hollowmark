@@ -1179,7 +1179,9 @@ pub fn night_aim(world: &mut World, content: &Content, cid: &str, v: &Value, log
         }
     }
     let c = &world.characters[cid];
-    let text: String = v.get("people_aim").and_then(|x| x.as_str()).unwrap_or("").trim().chars().take(160).collect();
+    // Cut at a word, past the deed's own words: at 160 letters the League's and the Pact's aims ended
+    // "...the supplies Ashford needs, rat" on the council page (Nov 30 2026).
+    let text = crate::view::short(v.get("people_aim").and_then(|x| x.as_str()).unwrap_or("").trim(), 220);
     if text.is_empty() || !may_aim(world, c) {
         return;
     }
@@ -12079,7 +12081,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 }
                 _ => (None, law.trim()),
             };
-            let text: String = words.trim().chars().take(160).collect();
+            let text = crate::view::short(words.trim(), 220);
             aim_deed(world, content, &c.faction, &text)?;
             Motion::Aim { text, replaces }
         } else if motion == "law" {
@@ -16639,6 +16641,11 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     if them.asleep {
         return Err(format!("{} is asleep and eats nothing now: rob or bind them instead of wasting a dose", them.name));
     }
+    // Raivo at 10 health took the second dose an hour after the first, with no choice of his
+    // between to heed the warning, and died; Aki likewise (w1 ticks 196462, 196648).
+    if them.dosed && content.items[&dose].harm > 0 {
+        return Err(format!("{} is still sick from a dose and has not yet chosen whether to stay: wait until they do", them.name));
+    }
     let (tick, me, here) = (world.tick, c.name.clone(), c.place.clone());
     let (what, harm, sleep) = (content.items[&dose].name.clone(), content.items[&dose].harm, content.items[&dose].sleep);
     bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &dose, 1);
@@ -16736,6 +16743,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     interrupt(world, content, target, log);
     if let Some(t) = world.characters.get_mut(target) {
         t.steady = None;
+        t.dosed = true;
     }
     Ok(())
 }
@@ -18746,7 +18754,9 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // The template names the poison: without it the first dose in the pack was used, and a sleeping draught sorts before it.
     // Told "they only fall sick", the valley's best poisoner passed it 5 times in session 1803 (none in
     // 20 sessions) with nightshade in his pack, though one dose leaves the hale at 10 health and any fight lost.
-    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.harm > 0)).filter(|_| eaters) {
+    let fresh: Vec<&str> = others.iter().filter(|o| world.has_needs(o) && !o.asleep && !o.dosed && !spared(world, content, c, o)).map(|o| o.id.as_str()).collect();
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.harm > 0)).filter(|_| !fresh.is_empty()) {
+        let marks = fresh.join(", ");
         let harm = (content.items[k].harm as f64 * (1.0 + 0.05 * skill_level(c, "poisoning") as f64)).round();
         out.push(Choice {
             label: format!("slip {} into the food of someone here ({marks}) (unseen: -{harm} health, down to 10 at worst from above half, 1 if senseless; so weak, they lose a fight or a backstab to you after; each onlooker awake may catch you)", content.item_name(k)),
@@ -18956,8 +18966,9 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
             }
         };
         out.push(Choice {
-            // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
-            label: format!("command your minions (now: {}; orders stand): {gather}guard (place), mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk), raid (enemy home), idle, dismiss", now.join("; ")),
+            // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session);
+            // under "orders stand" 655 of 961 refusals in sessions 2093-2128 restated the very order standing.
+            label: format!("command your minions (now: {}; they keep at it unasked: order only to change it): {gather}guard (place), mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk), raid (enemy home), idle, dismiss", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (minions, 0 = all), kind" } else { "order, place, item, count (minions, 0 = all)" },
         });
@@ -23488,6 +23499,36 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Steal { from: mark, items: Bag::from([(COINS.to_string(), cut)]) }, "", &mut log).unwrap();
     }
 
+    // Bug: Raivo and Aki died of a second dose an hour after the first, with no choice of
+    // their own between to heed the warning (w1 ticks 196462, 196648).
+    #[test]
+    fn a_second_dose_waits_for_the_victims_choice() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        for id in ["edda", "brann"] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep) = (place.clone(), false);
+        }
+        w.characters.get_mut("brann").unwrap().faction = "vel".into();
+        w.characters.get_mut("edda").unwrap().inventory.insert("nightshade".into(), 2);
+        let dose = || Action::Poison { target: "brann".into(), item: "nightshade".into() };
+        for _ in 0..20 {
+            if w.characters["brann"].dosed {
+                break;
+            }
+            w.characters.get_mut("edda").unwrap().inventory.insert("nightshade".into(), 2);
+            let _ = begin(&mut w, &c, "edda", dose(), "", &mut log);
+            w.characters.get_mut("edda").unwrap().activity = None;
+        }
+        assert!(w.characters["brann"].dosed);
+        let offered = |w: &World| choices(w, &c, "edda").into_iter().any(|ch| ch.template["verb"] == "poison" && ch.template["item"] == "nightshade" && ch.label.contains("brann"));
+        assert!(!offered(&w));
+        assert!(begin(&mut w, &c, "edda", dose(), "", &mut log).is_err_and(|e| e.contains("not yet chosen")));
+        w.characters.get_mut("brann").unwrap().dosed = false;
+        assert!(offered(&w));
+    }
+
     // Rule: a people whose creed forbids it are never offered, nor allowed, to rob each other.
     #[test]
     fn a_creed_keeps_brothers_from_robbing_each_other() {
@@ -24124,6 +24165,8 @@ mod tests {
         e.inventory.insert("widows_kiss".into(), 2);
         slip_poison(&mut w, &c, "edda", &victim, "widows_kiss", &mut log).unwrap();
         assert_eq!(w.characters[&victim].health, 10.0);
+        // Once they have chosen and stayed, the second kills.
+        w.characters.get_mut(&victim).unwrap().dosed = false;
         slip_poison(&mut w, &c, "edda", &victim, "widows_kiss", &mut log).unwrap();
         assert!(!w.characters[&victim].alive);
         // Bug: Garrick, beaten senseless at 30 health, died of one dose he could not answer (tick 177887):

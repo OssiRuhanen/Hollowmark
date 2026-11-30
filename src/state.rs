@@ -1577,6 +1577,9 @@ pub struct Character {
     /// Something happened to or beside them since they last chose: the engine asks them next.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stirred: bool,
+    /// A dose of poison hurt them since they last chose: no second dose until they have had a choice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dosed: bool,
     /// Hours awake, less what sleep has given back: tiredness slows one and at last drops one asleep.
     #[serde(default)]
     pub tired: f32,
@@ -2019,6 +2022,7 @@ impl Character {
             gaoled: 0,
             bail: 0,
             stirred: false,
+            dosed: false,
             tired: 0.0,
             reflected: 0,
             whispers: vec![],

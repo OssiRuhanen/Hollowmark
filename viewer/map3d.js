@@ -774,7 +774,7 @@ function buildLabels() {
     if (yielding) el.classList.add("found");
     if (home) el.style.borderColor = factionColor[Object.keys(state.factions).find((f) => state.factions[f] === home)] || "";
     else if (pl.p.buildings.length < 6 && !marked && !yielding) el.classList.add("minor");
-    return { el, k, min: el.dataset.out ? 99 : yielding ? 0 : home ? 0 : marked ? 0 : pl.p.buildings.length >= 6 ? 1.35 : 2.1, rank: home ? 1e6 : mode === 2 ? works.length * 100 : mode === 3 ? (el.style.opacity ? 0 : 1000) + pl.p.buildings.length : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
+    return { el, k, min: el.dataset.out ? 99 : yielding ? 0 : home ? 0 : marked ? 0 : pl.p.buildings.length >= 6 ? 1.35 : 2.1, rank: home ? 1e6 : mode === 2 ? works.length * 100 : mode === 3 ? (el.style.opacity ? 0 : 1000) + pl.p.buildings.length : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + 6, pl.y), dy: home ? 22 : 0, w: 0 };
   }).sort((a, b) => b.rank - a.rank);
 }
 
@@ -783,8 +783,10 @@ function placeLabels() {
   for (const l of labels) {
     v.copy(l.at).project(camera);
     l.w ||= l.el.offsetWidth;
-    const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H, w = l.w, box = [x - w / 2 - 4, y - 10, x + w / 2 + 4, y + 10];
-    const seen = show.places && 760 / cam.dist >= l.min && v.z < 1 && x > -50 && x < W + 50 && y > -20 && y < H + 20 && !taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
+    // A home's name stands below it, where the crowd's pill and the stall above leave it be (at half a
+    // screen they covered Bloodbriar and Ashford), and a name near the edge is drawn whole ("eum · 9", Nov 30 2026).
+    const x0 = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H + l.dy, w = l.w, x = Math.min(Math.max(x0, w / 2 + 14), W - w / 2 - 6), box = [x - w / 2 - 4, y - 10, x + w / 2 + 4, y + 10];
+    const seen = show.places && 760 / cam.dist >= l.min && v.z < 1 && x0 > -50 && x0 < W + 50 && y > -20 && y < H + 20 && !taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
     l.el.style.display = seen ? "" : "none";
     l.box = seen && box;
     if (!seen) continue;
