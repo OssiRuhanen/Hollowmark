@@ -963,7 +963,7 @@ function hedgeNote(text, who) {
 
 // The skills marked down that a voice's words name ("investigate" names investigation): Corvin's path and
 // whisper bade him master investigation, his own mark let it fade, and his lessons taught nothing (Nov 17 2026).
-// The mark is the player's; the reply only tells. The viewer's downNamed is the same.
+// The engine lifts a ▼ the words name (Character::lift_named_marks); the reply tells. The viewer's downNamed is the same.
 function downNamed(c, text) {
   const skills = new Set([...Object.keys(c?.skills || {}), ...Object.keys(c?.marks || {})]);
   const stem = (k) => (k.length <= 5 ? k : k.slice(0, Math.max(5, k.length - 3)));
@@ -972,7 +972,7 @@ function downNamed(c, text) {
 }
 const downNote = (c, text) => {
   const d = downNamed(c, text);
-  return d.length ? `\nnote: ${c.name}'s ${d.join(", ")} ${d.length > 1 ? "are" : "is"} marked down: it learns nothing, no lesson is given in it, and its work is not offered them. If you meant them to do it, mark_skill ${d.length > 1 ? "each" : "it"} up.` : "";
+  return d.length ? `\nnote: your words name ${d.join(", ")}, which ${c.name} had marked down, so ${d.length > 1 ? "they are" : "it is"} lifted up and ${c.name} may learn and work at ${d.length > 1 ? "them" : "it"} again. If you meant them to stop, mark_skill ${d.length > 1 ? "each" : "it"} down.` : "";
 };
 
 async function viaSite(env, fn, body) {

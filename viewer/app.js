@@ -1572,20 +1572,21 @@ $("#gate-form").addEventListener("submit", async (ev) => {
 // A whisper takes the place of what they carry (the mailbox hushes them first, only if the whisper is taken),
 // or, then, waits in line behind it.
 const sendWhisper = async (to, text, then, out) => {
-  const lift = liftAsk(to, text), ok = await sendMessage({ kind: "whisper", to, text, hush: !then && !!state?.characters[to]?.whisper }, out);
-  if (ok) lifted(to, lift);
+  const keep = keepAsk(to, text), ok = await sendMessage({ kind: "whisper", to, text, hush: !then && !!state?.characters[to]?.whisper }, out);
+  if (ok) lifted(to, text, keep);
   return ok;
 };
 const sendPath = async (to, text, out) => {
-  const lift = liftAsk(to, text), ok = await sendMessage({ kind: "path", to, text }, out);
-  if (ok) lifted(to, lift);
+  const keep = keepAsk(to, text), ok = await sendMessage({ kind: "path", to, text }, out);
+  if (ok) lifted(to, text, keep);
   return ok;
 };
 
 // The skills marked ▼ that a player's words name ("investigate" names investigation). Corvin's path and whisper
-// bade him master investigation, his own ▼ let it fade, and the lessons he paid for taught nothing (the user,
-// Nov 17 2026). Sent, the player is asked whether to lift them; they may mean "stop investigating", so it is
-// asked, never done by the words alone. The worker's downNamed is the same.
+// bade him master investigation, his own ▼ let it fade (the user, Nov 17 2026), and Velora's whisper released
+// glazing while its ▼ stood (Nov 30): the engine lifts them as the words arrive (Character::lift_named_marks,
+// the same stems), and the player, who may have meant "stop investigating", is asked whether to keep ▼.
+// The worker's downNamed is the same.
 function downNamed(id, text) {
   const c = state?.characters[id], marks = c?.marks || {};
   const skills = new Set([...Object.keys(c?.skills || {}), ...Object.keys(marks)]);
@@ -1593,18 +1594,17 @@ function downNamed(id, text) {
   const words = String(text || "").toLowerCase().match(/[a-z]+/g) || [];
   return Object.keys(marks).filter((k) => shownSet(`mark:${id}:${k}`, marks[k]) === "down" && words.some((w) => w === k || (!skills.has(w) && w.startsWith(stem(k)))));
 }
-// Beside a whisper or path that names a skill marked ▼: why it may not come about.
+// Beside a whisper or path that names a skill marked ▼ again: why it may not come about.
 const downWarn = (id, text) => { const d = downNamed(id, text); return d.length ? `<div class="muted">⚠ names ${d.join(", ")}, marked ▼: ${d.length > 1 ? "they learn" : "it learns"} nothing and ${d.length > 1 ? "their" : "its"} work is not offered them (the Skills tab lifts it)</div>` : ""; };
-function liftAsk(id, text) {
+function keepAsk(id, text) {
   const d = text ? downNamed(id, text) : [];
   const who = state?.characters[id]?.name.split(" ")[0] || "they";
-  return d.length && confirm(`Your words name ${d.join(", ")}, which ${who} has marked ▼: it learns nothing, no lesson is given in it, and its work is not offered by day.\n\nOK: lift ${d.length > 1 ? "them" : "it"} to ▲ with this.\nCancel: send it and keep ▼.`) ? d : [];
+  return d.length && !confirm(`Your words name ${d.join(", ")}, which ${who} has marked ▼. Sent, ${d.length > 1 ? "they are" : "it is"} lifted to ▲, so ${who} may learn and work at ${d.length > 1 ? "them" : "it"} again.\n\nOK: send it and lift ▼.\nCancel (you meant them to stop): send it and keep ▼.`) ? d : [];
 }
-function lifted(id, skills) {
-  for (const k of skills) {
-    pendingSet(`mark:${id}:${k}`, "");
-    sendMessage({ kind: "mark", to: id, text: `${k}=up` }, document.createElement("span"));
-  }
+// The engine lifts what the words name; what the player keeps is marked ▼ again after it.
+function lifted(id, text, keep) {
+  for (const k of downNamed(id, text)) pendingSet(`mark:${id}:${k}`, keep.includes(k) ? "down" : "");
+  for (const k of keep) sendMessage({ kind: "mark", to: id, text: `${k}=down` }, document.createElement("span"));
 }
 
 // The whisper carried (i -1, the next is taken up) or one waiting, taken back by its words.
