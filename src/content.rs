@@ -904,6 +904,16 @@ pub struct BuildingDef {
     /// Its people's preachers win souls anywhere, at half a church's pull, as a saint's shrine carried does.
     #[serde(default)]
     pub pulpit: bool,
+    /// Its people may keep this many wagons more on the roads, a level (economy::wagons_max).
+    #[serde(default)]
+    pub wagons: u32,
+    /// Its people's toll is paid on coming into any place of their land, not only home and watch posts.
+    #[serde(default)]
+    pub tolls: bool,
+    /// Its people's makers roll gear as if this many levels more skilled, a level (at most FINESSE_MAX,
+    /// never to a grandmaster's 100).
+    #[serde(default)]
+    pub finesse: u32,
     #[serde(default)]
     pub resource: Option<ResourceDef>,
     /// Buildings that must already stand at the place (a replacing building counts).

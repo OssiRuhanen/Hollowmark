@@ -3697,7 +3697,8 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     }
     if let Some(k) = v.get("study").and_then(|t| t.as_str()) {
         let k = k.trim().to_lowercase();
-        if k.is_empty() || (content.recipes.values().any(|r| r.skill == k) && !crate::actions::marked_down(c, &k)) {
+        // One marked ▼ is kept too: it is not shown, but they ask their voice of it (Character::may_ask).
+        if k.is_empty() || content.recipes.values().any(|r| r.skill == k) {
             c.mind.study = k;
         }
     }
@@ -4086,11 +4087,28 @@ mod tests {
         c.profession_skills = vec![skill.clone()];
         c.marks.insert(skill.clone(), "down".into());
         assert_eq!(c.may_ask(world.tick, "night").map(|(k, _)| k), Some("mark"));
-        assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains(&format!("about your trade's {skill}")));
+        assert!(view::night_prompt(&world, &content, &world.characters["edda"], false).contains(&format!("about your {skill}")));
         let (mut log, at) = (Log::default(), world.tick);
         ask_voice(&mut world, &mut log, "edda", "Let me learn it.", "night", at);
         world.tick += crate::state::ASK_EVERY * 24;
         assert_ne!(world.characters["edda"].may_ask(world.tick, "night").map(|(k, _)| k), Some("mark"), "not every time");
+    }
+
+    // Bug (Nov 30 2026): Velora was whispered that glazing was hers again while its ▼ stood, and Alban's
+    // commission asked beekeeping under his ▼; both asked only in night asides. A ▼ skill the voice names
+    // is lifted, and one the night would study is asked of.
+    #[test]
+    fn a_marked_skill_the_voice_names_is_lifted_and_one_studied_is_asked() {
+        let (mut world, content) = world();
+        world.tick = 20 * 24 + 10;
+        let c = world.characters.get_mut("edda").unwrap();
+        c.player = true;
+        c.marks.insert("smithing".into(), "down".into());
+        c.marks.insert("baking".into(), "down".into());
+        assert_eq!(c.lift_named_marks("Smithing is yours again: forge the axe."), vec!["smithing".to_string()]);
+        assert!(!c.marks.contains_key("smithing") && c.marks.contains_key("baking"));
+        apply_reflection(&mut world, &content, "edda", &json!({"study": "baking"}));
+        assert_eq!(world.characters["edda"].may_ask(world.tick, "night").map(|(k, _)| k), Some("mark"));
     }
 
     // Rule: whispers wait in line behind the one carried, the day sees only that one, and setting it

@@ -9243,7 +9243,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 // A church consecrated to another faith lends its pull only to that one.
                 let kirk = church(world, content, &here).filter(|_| own.is_empty() || own == name);
                 let wayside = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside))
-                    || crate::state::works_sum(world, content, &c.faction, |d| d.pulpit as u32) > 0;
+                    || crate::state::works_sum(world, content, &c.faction, |d, _| d.pulpit as u32) > 0;
                 if kirk.is_some() || wayside {
                     // A rose window in the store of the people whose home this is lights its church: none of
                     // eight glazing recipes was made in 14 days (session 1468) while the Pact preached in three cathedrals.
@@ -14338,7 +14338,7 @@ pub fn siege_cut(world: &World, fid: &str) -> (Vec<String>, usize) {
 pub fn pilgrims(world: &mut World, content: &Content, log: &mut Log) {
     for name in world.faiths.keys().cloned().collect::<Vec<_>>() {
         let fid = crate::state::faith_people(world, &name);
-        let per = crate::state::works_sum(world, content, &fid, |d| d.pilgrims);
+        let per = crate::state::works_sum(world, content, &fid, |d, _| d.pilgrims);
         if per == 0 || !world.factions.contains_key(&fid) {
             continue;
         }
@@ -15783,6 +15783,9 @@ pub fn makes_rolled(content: &Content, skill: &str) -> bool {
 
 /// Of a hundred pieces of rolled gear made at `level` (by a recipe of least skill 0), how many come
 /// out magic and how many rare (roll_gear).
+/// The most a people's craft works lift its makers' rolls, in levels.
+pub const FINESSE_MAX: u32 = 30;
+
 pub fn rolled_in_100(level: u32) -> (u32, u32) {
     let rare = if level >= GRANDMASTER { 40 } else if level >= 80 { 10 + (level - 80) * 15 / 19 } else { 0 };
     let magic = if level >= GRANDMASTER { 60 } else { (level / 2).min(30).min(100 - rare) };
@@ -15806,7 +15809,9 @@ pub fn makes_named(content: &Content, skill: &str) -> bool {
 fn masterworks(world: &mut World, content: &Content, cid: &str, recipe: &str, made: Bag, log: &mut Log) -> Bag {
     let Some(r) = content.recipes.get(recipe) else { return made };
     let c = &world.characters[cid];
+    let fine = crate::state::works_sum(world, content, &c.faction, |d, l| d.finesse * l).min(FINESSE_MAX);
     let lvl = skill_level(c, &r.skill);
+    let lvl = if lvl >= GRANDMASTER { lvl } else { (lvl + fine).min(GRANDMASTER - 1) };
     let (maker, place) = (c.name.clone(), c.place.clone());
     let mut out = Bag::new();
     for (k, n) in made {
@@ -16848,7 +16853,7 @@ fn pay_toll(world: &mut World, content: &Content, cid: &str, to: &str) -> String
     let mine = world.characters[cid].faction.clone();
     let free: Vec<String> = world.factions.keys().filter(|h| world.free_trade(&mine, h) || world.relation(&mine, h) >= crate::state::WARM).cloned().collect();
     let p = &world.places[to];
-    let gate = p.occupier.as_ref().or(p.owner.as_ref()).filter(|h| p.buildings.iter().any(|b| b.faction.as_ref() == Some(*h) && content.buildings.get(&b.kind).is_some_and(|d| d.sight))).cloned();
+    let gate = p.occupier.as_ref().or(p.owner.as_ref()).filter(|h| p.buildings.iter().any(|b| b.faction.as_ref() == Some(*h) && content.buildings.get(&b.kind).is_some_and(|d| d.sight)) || crate::state::works_sum(world, content, h, |d, _| d.tolls as u32) > 0).cloned();
     let c = world.characters.get_mut(cid).unwrap();
     let Some(f) = world.factions.iter_mut().find(|(id, f)| (f.home == to || gate.as_ref() == Some(*id)) && f.toll > 0 && **id != c.faction && !free.contains(id)).map(|(_, f)| f) else {
         return String::new();
@@ -23782,6 +23787,28 @@ mod tests {
         assert!(!crate::creatures::in_livery(&w, &c, &w.characters["brann"], "vel"));
         w.characters.get_mut("brann").unwrap().inventory.insert("turncoat_livery".into(), 1);
         assert!(crate::creatures::in_livery(&w, &c, &w.characters["brann"], "vel"));
+    }
+
+    // Rule (Ossi, Nov 30 2026): the trade ladder's works add wagons, and a toll house takes its people's
+    // toll on all their land, not only home and watch posts.
+    #[test]
+    fn caravan_yard_adds_wagons_and_a_toll_house_tolls_all_ones_land() {
+        let (mut w, c) = world();
+        let fid = w.characters["edda"].faction.clone();
+        let outsider = w.characters.values().find(|o| o.faction != fid && o.alive).unwrap().id.clone();
+        let home = w.factions[&fid].home.clone();
+        let land = w.places.keys().find(|p| **p != home && w.places[*p].buildings.is_empty()).unwrap().clone();
+        w.places.get_mut(&land).unwrap().owner = Some(fid.clone());
+        w.factions.get_mut(&fid).unwrap().toll = 3;
+        w.characters.get_mut(&outsider).unwrap().coins = 10;
+        assert_eq!(pay_toll(&mut w, &c, &outsider, &land), "");
+        assert_eq!(crate::economy::wagons_max(&w, &c, &fid), crate::economy::WAGONS_MAX);
+        for (id, kind, level) in [(990, "toll_house", 1), (991, "caravan_yard", 2)] {
+            w.places.get_mut(&home).unwrap().buildings.push(Building { id, kind: kind.into(), faction: Some(fid.clone()), level, ..Default::default() });
+        }
+        assert_eq!(crate::economy::wagons_max(&w, &c, &fid), crate::economy::WAGONS_MAX + 2);
+        assert!(!pay_toll(&mut w, &c, &outsider, &land).is_empty());
+        assert_eq!(w.characters[&outsider].coins, 7);
     }
 
     // Rule (Ossi, Nov 30 2026): a faith's beliefs open from its founding people's faith works, by

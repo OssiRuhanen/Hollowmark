@@ -1189,11 +1189,11 @@ pub fn faith_people(world: &World, faith: &str) -> String {
     world.faiths.get(faith).map_or(String::new(), |f| if f.people.is_empty() { world.characters.get(&f.prophet).map_or(String::new(), |p| p.faction.clone()) } else { f.people.clone() })
 }
 
-/// What a people's standing works of each kind give by `per` (one of a kind counts, at its level when `levels`).
-pub fn works_sum(world: &World, content: &crate::content::Content, fid: &str, per: impl Fn(&crate::content::BuildingDef) -> u32) -> u32 {
+/// What a people's standing works give by `per` (its def and level), the best of each kind counting once.
+pub fn works_sum(world: &World, content: &crate::content::Content, fid: &str, per: impl Fn(&crate::content::BuildingDef, u32) -> u32) -> u32 {
     let mut best: BTreeMap<&str, u32> = BTreeMap::new();
     for b in world.places.values().flat_map(|p| p.buildings.iter()).filter(|b| b.faction.as_deref() == Some(fid)) {
-        let n = content.buildings.get(&b.kind).map_or(0, &per);
+        let n = content.buildings.get(&b.kind).map_or(0, |d| per(d, b.level));
         let e = best.entry(b.kind.as_str()).or_default();
         *e = (*e).max(n);
     }
@@ -1203,7 +1203,7 @@ pub fn works_sum(world: &World, content: &crate::content::Content, fid: &str, pe
 /// How many gifts a faith may hold: its first, and one more for each belief its founding people's
 /// faith works give (Ossi, Nov 30 2026: belief slots open from faith buildings, not followers).
 pub fn belief_room(world: &World, content: &crate::content::Content, faith: &str) -> usize {
-    (1 + works_sum(world, content, &faith_people(world, faith), |d| d.beliefs) as usize).min(crate::content::BOONS.len())
+    (1 + works_sum(world, content, &faith_people(world, faith), |d, _| d.beliefs) as usize).min(crate::content::BOONS.len())
 }
 
 /// Fellow believers who trust `cid` more than their faith's elder, and that elder, when they are most
@@ -2169,7 +2169,7 @@ pub struct Whisper {
 pub struct Asked {
     pub tick: u64,
     pub text: String,
-    /// What it asks of (ASK_KINDS, or "mark": a skill of their trade marked ▼), and who wrote it: the night or the day.
+    /// What it asks of (ASK_KINDS, or "mark": a skill of their trade, or one they would study, marked ▼), and who wrote it: the night or the day.
     pub kind: String,
     pub from: String,
     /// When the voice answered (0: open).
@@ -2221,7 +2221,12 @@ impl Character {
         // A skill of their own trade their player marked ▼ is asked of first, then every other
         // question: Beard the Blacksmith, smithing 0 under his player's ▼ and whispered to forge a
         // greataxe, begged 31 times in night asides (which no player reads) to have it lifted (Nov 2026).
-        let faded: Vec<&str> = self.profession_skills.iter().filter(|k| self.marks.get(*k).is_some_and(|m| m == "down")).map(String::as_str).collect();
+        // So is one their night wants to learn ("study"): Alban, a commission asking beekeeping 10 under
+        // his ▼, and Velora, whispered that glazing was hers again while its ▼ stood, asked only in asides (Nov 30 2026).
+        let mut faded: Vec<&str> = self.profession_skills.iter().filter(|k| self.marks.get(*k).is_some_and(|m| m == "down")).map(String::as_str).collect();
+        if !self.mind.study.is_empty() && !faded.contains(&self.mind.study.as_str()) && self.marks.get(&self.mind.study).is_some_and(|m| m == "down") {
+            faded.push(&self.mind.study);
+        }
         let mark = !faded.is_empty() && self.asked.as_ref().is_none_or(|q| q.kind != "mark");
         // The first questions are spread over the days between, not all asked the first night.
         // One left unanswered when the next falls due puts asking to sleep until their people's player
@@ -2236,7 +2241,7 @@ impl Character {
             return None;
         }
         if mark {
-            return Some(("mark", format!("about your trade's {}, which it lets fade (▼) so no work or lesson teaches it: if you want it to grow, ask it to lift the mark and say why; if you are content to let it fade, ask what you most need of it instead", faded.join(" and "))));
+            return Some(("mark", format!("about your {}, which it lets fade (▼) so no work or lesson teaches it: if you want it to grow, ask it to lift the mark and say why; if you are content to let it fade, ask what you most need of it instead", faded.join(" and "))));
         }
         let (kind, what) = ASK_KINDS[(n % ASK_KINDS.len() as u64) as usize];
         Some((kind, what.to_string()))
@@ -2277,6 +2282,23 @@ impl Character {
         while self.whisper.is_some() {
             self.set_down_whisper(tick, "died");
         }
+    }
+
+    /// A skill marked ▼ that the voice's own words name is lifted: it would not ask what it forbids
+    /// (Velora, whispered that glazing was released, kept its ▼ and asked to have it applied, Nov 30 2026).
+    /// The skills lifted.
+    pub fn lift_named_marks(&mut self, text: &str) -> Vec<String> {
+        let words: Vec<String> = text.to_lowercase().split(|c: char| !c.is_alphanumeric()).map(String::from).collect();
+        let named: Vec<String> = self.marks.iter().filter(|(k, m)| *m == "down" && words.contains(k)).map(|(k, _)| k.clone()).collect();
+        for k in &named {
+            self.marks.remove(k);
+        }
+        if !named.is_empty() {
+            if let Some(q) = self.asked.as_mut().filter(|q| q.kind == "mark" && q.answered == 0) {
+                q.answered = q.tick.max(1);
+            }
+        }
+        named
     }
 
     /// A player's whisper joins the line behind the one carried; the line full, it takes the last place.

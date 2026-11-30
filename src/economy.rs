@@ -416,6 +416,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     // had built one traded at all (a copy of w1, Nov 10 2026: Ashford and the Pact had none).
     let homes: Vec<String> = world.markets.keys().cloned().collect();
     let living: std::collections::BTreeSet<String> = world.characters.values().filter(|c| c.alive).map(|c| c.faction.clone()).collect();
+    let most: std::collections::BTreeMap<String, usize> = world.factions.keys().map(|k| (k.clone(), wagons_max(world, content, k))).collect();
     for (fid, f) in world.factions.iter_mut() {
         if !f.wagon_given && homes.contains(&f.home) && living.contains(fid) {
             f.wagon_given = true;
@@ -423,7 +424,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
                 bag_add(&mut f.stockpile, WAGON_ITEM, 1);
             }
         }
-        while f.wagons.len() < WAGONS_MAX && f.stockpile.get(WAGON_ITEM).copied().unwrap_or(0) > 0 {
+        while f.wagons.len() < most[fid] && f.stockpile.get(WAGON_ITEM).copied().unwrap_or(0) > 0 {
             bag_take(&mut f.stockpile, WAGON_ITEM, 1);
             let id = f.wagons.iter().map(|w| w.id).max().unwrap_or(0) + 1;
             f.wagons.push(Wagon { id, place: f.home.clone(), ..Default::default() });
@@ -591,6 +592,11 @@ pub fn keep_goods(world: &World, content: &Content, fid: &str, home: &str, due: 
 }
 
 /// Load a wagon may carry.
+/// How many wagons a people may keep on the roads: WAGONS_MAX and its trade works' more (the trade ladder, Ossi Nov 30 2026).
+pub fn wagons_max(world: &World, content: &Content, fid: &str) -> usize {
+    WAGONS_MAX + crate::state::works_sum(world, content, fid, |d, l| d.wagons * l) as usize
+}
+
 pub fn load_of(w: &Wagon) -> u32 {
     WAGON_LOAD + CART_LOAD * w.capacity
 }
@@ -1322,7 +1328,8 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
     let sea = if pace > 1.0 { format!(" With the ship in your store they cross the sea lanes at {pace:.1} times the pace.") } else { String::new() };
     // No tilt wagon was made in 14 days while three peoples ran one wagon each (session 1456): say a second may be had.
     // It wanted a cart shed, which stood nowhere in the valley (session 1594): now any carpenter of 20 makes one.
-    let more = if f.wagons.len() < WAGONS_MAX && !f.stockpile.contains_key(WAGON_ITEM) { format!(" A carpenter's tilt wagon (carpentry 20, anywhere: a handcart, 6 linen, 4 hoops, 2 plank) laid in the store at home puts one more on the roads, up to {WAGONS_MAX}.") } else { String::new() };
+    let most = wagons_max(world, content, fid);
+    let more = if f.wagons.len() < most && !f.stockpile.contains_key(WAGON_ITEM) { format!(" A carpenter's tilt wagon (carpentry 20, anywhere: a handcart, 6 linen, 4 hoops, 2 plank) laid in the store at home puts one more on the roads, up to {most}.") } else { String::new() };
     Some(format!("Your people's wagons (the engine drives them): {}.{trade}{sea}{more}", ws.join("; ")))
 }
 

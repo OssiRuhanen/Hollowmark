@@ -725,6 +725,10 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 let wait = if c.whisper.is_some() { ", to follow the one they carry" } else { "" };
                 c.hear_whisper(tick, text.clone());
                 log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}{wait}: \"{text}\"", c.name));
+                let lifted = c.lift_named_marks(&text);
+                if !lifted.is_empty() {
+                    log.push(tick, "whisper", Some(&c.place), &[to], format!("The voice names {}: {} may learn it again (▼ lifted).", lifted.join(" and "), c.name));
+                }
             }
         }
         // The voice answers what one of its own asked it: the answer is a whisper, carried at once, that
@@ -737,6 +741,10 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 c.whisper_now(tick, text.clone());
                 c.whisper.as_mut().unwrap().asked = asked;
                 log.push_data(tick, "whisper", Some(&c.place), &[to], format!("The voice answers {}: \"{text}\"", c.name), serde_json::json!({"answered": kind}));
+                let lifted = c.lift_named_marks(&text);
+                if !lifted.is_empty() {
+                    log.push(tick, "whisper", Some(&c.place), &[to], format!("The voice names {}: {} may learn it again (▼ lifted).", lifted.join(" and "), c.name));
+                }
             }
         }
         Some("rate") => {
