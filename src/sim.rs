@@ -1889,6 +1889,23 @@ impl<'a> Sim<'a> {
                                 (!matches!(next, Action::Talk { .. } | Action::Defect { .. } | Action::Rite { .. })).then(|| Steady { action: next, label: format!("{} {a}", ch.label), why: d.why.clone(), since: tick, ends, health, met, once: true, at: at.clone() })
                             });
                             let steady = then.or(steady);
+                            // Yet it waited the hour idle: 25 of 110 failures in session 2120 were restated orders,
+                            // half with a deed named beside (Stellari's opening of the tide register): it begins now.
+                            let (r, steady, text) = match steady {
+                                Some(s) if r.is_err() && s.once && matches!(action, Action::Command { .. }) => {
+                                    let before = held(&self.world, &id, &s.action);
+                                    let r = begin(&mut self.world, self.content, &id, s.action.clone(), &d.why, &mut self.log);
+                                    verb = d.then.as_ref().and_then(|(i, _)| choices[*i].template["verb"].as_str()).unwrap_or("?").to_string();
+                                    let text = if r.is_ok() { moved(s.label.clone(), &s.action, &before, &held(&self.world, &id, &s.action)) } else { s.label.clone() };
+                                    let keep = r.is_ok() && matches!(s.action, Action::Craft { .. } | Action::Gather { .. });
+                                    (r, keep.then(|| Steady { once: false, ..s }), text)
+                                }
+                                s => {
+                                    let text = format!("{label} {}", d.args);
+                                    let text = if r.is_ok() { moved(text, &action, &before, &held(&self.world, &id, &action)) } else { text };
+                                    (r, s, text)
+                                }
+                            };
                             self.world.characters.get_mut(&id).unwrap().steady = steady;
                             if r.is_ok() && !joined {
                                 if let Action::Talk { to, about } = &action {
@@ -1898,8 +1915,6 @@ impl<'a> Sim<'a> {
                                     self.world.characters.get_mut(to).unwrap().mind.last_talk.insert(id.clone(), tick);
                                 }
                             }
-                            let text = format!("{label} {}", d.args);
-                            let text = if r.is_ok() { moved(text, &action, &before, &held(&self.world, &id, &action)) } else { text };
                             (r, text, d.why.clone(), raw)
                         }
                     }
