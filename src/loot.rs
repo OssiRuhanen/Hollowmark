@@ -400,9 +400,11 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     // One at a time on each way in (the road, a cove, a harbour), not one in the whole valley: the
     // sea's kinds took nearly every free dawn, and in sessions 1882-1922 the wayfarers' fair came
     // once, the far lord's marshal (1906) and the fence's galley (1914) never.
+    // By road, one at a time at each place: twelve fairs shared one road, near always taken, and the
+    // ore-wains (wake 2122) never came in 20 sessions while 1,613 iron ore waited at Bloodbriar.
     let way = |road: bool, cove: bool| (road, cove && !road);
     for d in kinds {
-        let busy = world.fleets.iter().any(|f| way(f.road, coves.contains(&f.place)) == way(d.road, d.cove));
+        let busy = !d.road && world.fleets.iter().any(|f| way(f.road, coves.contains(&f.place)) == way(d.road, d.cove));
         if busy || !rng.gen_bool((d.chance * (1 + gates) as f64).clamp(0.0, 1.0)) {
             continue;
         }
@@ -421,6 +423,9 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         let heap = |f: &&crate::state::Faction| d.wants.iter().map(|k| f.stockpile.get(k).copied().unwrap_or(0)).sum::<u32>();
         let heaps: Vec<_> = world.factions.values().filter(|f| d.road && d.held && heap(f) > 0 && open(&f.home)).collect();
         let Some(place) = (if let Ok(f) = heaps.choose_weighted(&mut rng, heap) { Some(&f.home) } else if d.road { inns.choose(&mut rng).copied() } else if d.cove { coves.choose(&mut rng) } else if !sought.is_empty() { sought.choose(&mut rng).copied() } else { harbours.choose(&mut rng) }).cloned() else { continue };
+        if d.road && world.fleets.iter().any(|f| f.road && f.place == place) {
+            continue;
+        }
         let best = if d.cove || d.road { 0 } else { berths(world, content, &place) };
         let mut pool: Vec<&String> = d.wants.iter().filter(|k| content.items.contains_key(*k)).collect();
         pool.shuffle(&mut rng);
