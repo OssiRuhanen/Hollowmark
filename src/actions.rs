@@ -1328,8 +1328,10 @@ pub fn aims_fade(world: &mut World, content: &Content, log: &mut Log) {
                 None => ("council", format!("{name}'s aim is set down, as it names no deed: {}", a.text)),
                 Some((have, need)) if have >= need => {
                     *world.factions.get_mut(&fid).unwrap().glory.entry("aims kept".into()).or_default() += AIM_GLORY;
+                    // The aim's words alone: its tally and days left stood in every day view a week.
+                    let what = line.split(" (").next().unwrap_or(&line);
                     for m in world.characters.values().filter(|o| o.alive && o.faction == fid) {
-                        felt.push((m.id.clone(), "pride", String::new(), format!("{name} kept its aim: {line}")));
+                        felt.push((m.id.clone(), "pride", String::new(), format!("{name} kept its aim: {what}")));
                     }
                     ("aim_kept", format!("{name} keeps its aim, {line}, and wins {AIM_GLORY} renown."))
                 }

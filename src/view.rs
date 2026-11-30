@@ -1214,9 +1214,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // worth less than the blade I need" (session 1582); his pack said only "1 riding horse".
     let road = actions::boots(c, content).filter(|(_, w)| *w > 1.0).map_or(String::new(), |(k, w)| format!(" Roads go {w}x as fast with your {}.", content.item_name(k)));
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}{road}{lent}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
-    // Rolled gear's powers, at night: "Nick's Grim Bite longsword" says nothing of its fire.
+    // Rolled gear's powers, by night and day: "Nick's Grim Bite longsword" says nothing of its fire, and
+    // the day sold, kept or fought with Beard's axe of Slaughter by its name and price alone (review, Nov 30 2026).
     let rolled: Vec<String> = c.inventory.keys().filter_map(|k| Some((k, world.works.get(k).filter(|w| w.rarity > 0)?))).map(|(k, w)| format!("{} ({})", content.item_name(k), crate::content::mods_text(content, w))).collect();
-    if all_skills && !rolled.is_empty() {
+    if !rolled.is_empty() {
         let _ = writeln!(s, "Powers of your rolled gear: {}.", rolled.join("; "));
     }
     // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
@@ -1946,9 +1947,11 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // its delivery, and "Wanted of your trade" names what one makes. Variant no_board_line won
     // (session 2036, 3,273 decisions): failed 8.0% vs plain 8.7%, idle 12.6 vs 13.4, deeds 49.8 vs
     // 48.8, with others 32.8 vs 32.5, day prompt 3% shorter.
-    // Old notices fade from the board after a day (they stay in the archive).
+    // Old notices fade from the board after a day (they stay in the archive). The three newest are
+    // read: with one, a later notice hid an earlier from all, though posting promised those who come
+    // read it (review, Nov 30 2026).
     let attests = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
-    for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(1) {
+    for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(3) {
         let hand = if attests && n.hand() != n.by { format!(" (your casebook knows the writing: {}'s, under a counterfeit seal)", world.char_name(n.hand())) } else { String::new() };
         let _ = writeln!(s, "Notice by {} ({}): \"{}\"{hand}", world.char_name(&n.by), clock(n.tick), clip(&n.text, 100));
     }
