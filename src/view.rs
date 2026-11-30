@@ -4895,11 +4895,12 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // one whose hall they raised highest: the Pact's smiths' guildhall stood at 7 and its Great
         // Foundry was never named, as forge was neither its folk's path nor its deepest (uptake wake 1811).
         let hall = v["paths"].as_array().into_iter().flatten().filter(|p| p["hall_level"].as_u64().unwrap_or(0) > 1).max_by_key(|p| p["hall_level"].as_u64());
-        for p in v["paths"].as_array().into_iter().flatten().filter(|p| p["suited"] == true || [deep, hall].iter().flatten().any(|d| d["path"] == p["path"])) {
-            if let Some(g) = p["great"].as_str() {
+        for p in v["paths"].as_array().into_iter().flatten() {
+            let own = p["suited"] == true || [deep, hall].iter().flatten().any(|d| d["path"] == p["path"]);
+            if let Some(g) = p["great"].as_str().filter(|_| own || p["great_ready"] == true) {
                 let _ = writeln!(s, "Your people's great work of {}: the {g}.", p["name"].as_str().unwrap_or(""));
             }
-            if let Some(u) = p["unlaid"].as_array().filter(|u| !u.is_empty()) {
+            if let Some(u) = p["unlaid"].as_array().filter(|u| own && !u.is_empty()) {
                 let u: Vec<&str> = u.iter().filter_map(|x| x.as_str()).collect();
                 let _ = writeln!(s, "Opened to your people on the {} path and raised nowhere of theirs: {}.", p["name"].as_str().unwrap_or(""), u.join("; "));
             }

@@ -4118,8 +4118,12 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         // A great work open to them and laid nowhere of theirs: in 60 sessions none was ever laid, the
         // night naming only the hall while the Library stood at faith 25 and land 11 (uptake wake 1719).
         let great = content.buildings.iter().filter(|(_, d)| d.ranks > 0 && d.path.as_deref() == Some(id.as_str()) && d.path_rank <= rank)
-            .find(|(k, _)| !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid)))
-            .map(|(_, d)| {
+            .find(|(k, _)| !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid)));
+        // Its whole cost in the store, so the night names it on any path: the Pact stood at faith 26
+        // holding all its High Basilica asks (doubled), never told, as faith was neither its folk's
+        // path, its deepest nor its highest hall (craft wake 2145).
+        let ready = great.is_some_and(|(_, d)| World::priced(content, d, 0, &top).iter().all(|(k, n)| f.stockpile.get(k).copied().unwrap_or(0) >= *n));
+        let great = great.map(|(_, d)| {
                 let what = d.note.split_once(": ").map_or("", |(_, w)| w).split("; it rises without end").next().unwrap_or("");
                 let opens = opens.iter().find(|(r, _)| *r > rank && *r <= rank + d.ranks).map_or(String::new(), |(r, n)| format!(", opening {n} ({r})"));
                 // Its rare goods were never said to come from anywhere: the League's lighthouse wanted 4
@@ -4153,7 +4157,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
             }).collect();
         let r = rank as f32;
         json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost), "cheap": cheap,
-            "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "unlaid": unlaid, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
+            "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "great_ready": ready, "unlaid": unlaid, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
     }).collect();
     let mut rows: Vec<(i32, serde_json::Value)> = vec![];
     for (bid, d) in &content.buildings {
