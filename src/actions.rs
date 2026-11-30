@@ -10982,7 +10982,10 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                     .filter_map(|pid| hours.get(pid).copied().or((*pid == here).then_some(0)).map(|h| (h, pid.clone()))).min();
                 match near {
                     Some((h, to)) => {
-                        moved = format!(" ({} holds none, so they go to {}, {h}h from here)", world.place_name(&place), world.place_name(&to));
+                        // Artefici's archers could not saw Ashford's 3 plank, told "Ashford holds none".
+                        let some = world.places.get(&place).is_some_and(|p| p.resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0));
+                        let none = if some { "has none they may gather" } else { "holds none" };
+                        moved = format!(" ({} {none}, so they go to {}, {h}h from here)", world.place_name(&place), world.place_name(&to));
                         to
                     }
                     None => place,
@@ -11165,7 +11168,9 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         // Yet a restated order that stood took the hour: 70 of 148 commands in session 2092 were
         // restatements, Velora's 25 among them while her site waited on dripping. It is refused, so
         // the hour goes to a deed and three a day take the choice away; a deed named next still goes on.
-        return Err(format!("your orders stand already: {have} minions {}{more}; they keep at it unasked while you do other work", order_text(world, content, &new)));
+        // Artefici asked plank at Ashford twice more after his archers went on to the Eel-Garth, never
+        // told why the order he restated named another place (session 2136).
+        return Err(format!("your orders stand already: {have} minions {}{moved}{more}; they keep at it unasked while you do other work", order_text(world, content, &new)));
     }
     if ids.is_empty() {
         return Err(format!("every minion you command already has that order: {}{}", order_text(world, content, &new), theirs()));

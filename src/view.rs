@@ -3268,7 +3268,10 @@ fn repeats(world: &World, c: &Character) -> String {
 /// four charters in the store"; 30 such failures in sessions 1907-1916: by name, beside the plan.
 fn moved_today(world: &World, content: &Content, c: &Character) -> String {
     let day_start = world.tick - crate::state::hour_of(world.tick);
-    let kinds = [("deposit items", "stored"), ("take items from", "took from the store"), ("give items or coins", "gave"), ("put goods or coins", "home or chest")];
+    // Handyman ordered his lance-sergeant off mending 12 times in one day and Ilyra restated her
+    // skeleton's bones, each refused as standing already: 30 of 108 failures in session 2136, most
+    // after the same order that day, which their plan still named as to do.
+    let kinds = [("deposit items", "stored"), ("take items from", "took from the store"), ("give items or coins", "gave"), ("put goods or coins", "home or chest"), ("command your minions", "ordered minions:")];
     let moved: Vec<String> = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_none()).filter_map(|t| {
         let (_, word) = kinds.iter().find(|(k, _)| t.action.starts_with(k))?;
         let args = t.action.rfind(" {").map(|i| &t.action[i + 1..])?;
@@ -3276,7 +3279,12 @@ fn moved_today(world: &World, content: &Content, c: &Character) -> String {
         let bag = |k: &str| serde_json::from_value::<Bag>(v[k].clone()).ok().filter(|b| !b.is_empty()).map(|b| bag_text_coins(content, &actions::norm_bag(content, &b)));
         let to = v["to"].as_str().map(|to| format!(" to {}", world.char_name(to))).unwrap_or_default();
         let parts: Vec<String> = [bag("items").map(|b| b + &to), bag("put").map(|p| format!("put away {p}")), bag("take").map(|t| format!("took out {t}")), bag("take from your chest").map(|t| format!("from your chest {t}"))].into_iter().flatten().collect();
-        let what = if parts.is_empty() { clip(args, 120) } else { parts.join(", ") };
+        let s = |k: &str| v[k].as_str().filter(|x| !x.is_empty()).map(|x| x.replace('_', " "));
+        let order = s("order").filter(|_| word.starts_with("ordered")).map(|o| {
+            let n = v["count"].as_u64().filter(|n| *n > 0).map_or("all".into(), |n| n.to_string());
+            format!("{n} {}{o}{}{}", s("kind").map(|k| k + " ").unwrap_or_default(), s("item").map(|i| format!(" {i}")).unwrap_or_default(), s("place").map(|p| format!(" at {p}")).unwrap_or_default())
+        });
+        let what = order.unwrap_or_else(|| if parts.is_empty() { clip(args, 120) } else { parts.join(", ") });
         Some(format!("{:02}:00 {word} {what}", crate::state::hour_of(t.tick)))
     }).collect();
     if moved.is_empty() { String::new() } else { format!("Done already today, so those steps of your plan are done: {}\n", moved.join("; ")) }
