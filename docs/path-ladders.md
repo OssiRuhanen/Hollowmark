@@ -96,6 +96,16 @@ Kytkin: **stance** (quiet / aggressive). Aggressive saa enemmän aikaan, mutta j
 | 40 | order_house | pyhät ritarikunnat: passiiviset puolustajat (templarit elävillä, luuritarit undeadeilla), upkeepillinen kytkin |
 | 50 | synod | kytkin **crusade / tolerance**: crusade antaa sotatavoitteen toista uskoa vastaan, tolerance parantaa suhteita |
 
+#### Oma uskonto ja uskomuspuu (Civ 6:n pantheon ja beliefs)
+
+- Pelaaja **perustaa oman uskonnon**, nimeää sen ja avaa sille uskomuksia (beliefs) yksi kerrallaan. Näin hän muovaa, millainen uskonto oikeasti on ja mitä se antaa. Jokainen uskomus on pysyvä valinta, mikä sopii kytkinfilosofiaan (hidas suunta, ei mikromanagerointia).
+- **Uskomuspaikat aukeavat faith-rakennuksista, eivät seuraajien määrästä** (Ossi). Esimerkiksi chapel avaa 1. uskomuksen, high_basilica 2., order_house (@40) 3. ja synod (@50) 4. Näin usko pysyy oikeana polkuvalintana.
+- **Founder- ja follower-uskomukset:** founder-uskomus kuuluu vain perustajakansalle, follower-uskomus kaikille uskoon kääntyneille. Uskon levittäminen hyödyttää siis muita vähän ja perustajaa enemmän.
+- **Leviäminen:** hahmot pyhättöjen lähellä ja pyhiinvaeltajat (pilgrim_road @30) kääntyvät hitaasti. Usko voi levitä rajojen yli. Tällöin crusade/tolerance-kytkin merkitsee jotain, koska toisten kansojen hahmot voivat jakaa uskosi.
+- **Näkyvyys:** jokaisella hahmolla on sivustolla (viewer) uskonnon ikoni.
+- Pohjana on `content/faiths.json` (nyt 1 usko: The First Flame).
+- **Avoin:** annetaanko bonus kansalle (kun suurin osa uskoo) vai yksittäiselle hahmolle? Ossi kallistuu kansaan, mutta hahmokohtainen on myös mahdollinen.
+
 ### Trade (kytketään karavaanisuunnitelmaan, `docs/grand-strategy.md` §10)
 
 | rank | rakennus (ehdotus) | avaa |
@@ -176,7 +186,21 @@ Ossi: superaggressiivinen pelaaja ei saa lopettaa toisen peliä kolmen päivän 
 - **Claim omiin maihin:** tuhotulla kansalla on pitkäaikainen (lähtöarvo koko kausi, harkittavana pysyvä) casus belli ja claim vanhoihin maihinsa, kuten EU4:n coret ja claimit. Sota niitä takaisin on aina oikeutettu, ja rauhanpöydässä alue palaa helpommin.
 - Liittolaiset voivat käyttää claimia myös (sotatavoite uhrin puolesta), jolloin takuu (court @40) ja claim vahvistavat toisiaan.
 
+**Valloittaja saa rakennukset:** kun hyökkääjä valtaa kaupungin, sen rakennukset siirtyvät hyökkääjälle (eivät tuhoudu). Tämä tekee valtauksesta houkuttelevan, ja claim (yllä) antaa uhrille syyn hakea ne takaisin.
+
+**Aikataulut:** suoja-aika, claimin kesto ja reputaation haalistuminen päätetään myöhemmin. Ossin linja: ne voivat olla aika pitkiä.
+
 **Avoimet:** kuinka iso on reputaatioisku, ja haalistuuko se ajan myötä? Onko claim pysyvä vai kauden mittainen? Mitä tapahtuu vankeina tai menetetyissä varastoissa olleelle tavaralle?
+
+## 6c. Taistelu: buffivaihe ja ruudukko replaytä varten (idea)
+
+Ossi: taistelussa voisi olla pre-buff-vaihe ja yksinkertainen ruudukko, jolla hahmot liikkuvat (Arena 5 -tyyliin). Tarkoitus on enemmän replay: pelaaja näkee, miten taistelu meni. Syvempi strategia (asemat jne.) voi tulla myöhemmin. Alkuun pidetään yksinkertaisena.
+
+- **Buffivaihe ennen ensimmäistä kierrosta:** jokainen hahmo tekee yhden buffitoiminnon, esim. bardin sotalaulu (+hyökkäys), papin suojaus (−vahinko) tai maagin kirous vihollisen etulinjalle. Laulut ja loitsut (`content/spells.json`) saavat näin oikean tehtävän. Nyt bardit, papit ja maagit tekevät suorassa kahakassa vähän.
+- **Ruudukko:** moottori pelaa liikkeet ja iskut pienellä ruudukolla. Tulos tallennetaan replayksi, jonka `viewer/fight.js` toistaa.
+- **Mallin päättelyä käytetään vähän:** malli tekee valinnan vain alussa (buffi) ja ratkaisevassa kohdassa (karkuun juokseminen, antautuminen). Pakeneminen ja antautuminen ovat jo olemassa (`src/combat.rs`: `flee`, `Yielded`), ja niitä voi laajentaa. Kaikki muu on moottoria, joten taistelu pysyy halpana ja nopeana (AGENTS.md: kevyt moottori).
+- Huomio: `combat.rs`:n kommentin mukaan w1:n veteraanien taistelut päättyivät kahdessa kierroksessa, ennen kuin kukaan ehti paeta tai antautua. Ruudukko ja buffivaihe pidentävät taistelua luonnostaan.
+- Ossi katsoo tämän tarkemmin kotona. Tämä ei ole vielä toteutusjärjestyksessä.
 
 ## 7. Toteutusjärjestys
 
