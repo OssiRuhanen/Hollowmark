@@ -2451,7 +2451,7 @@ pub fn weapons<'a>(c: &Character, content: &'a Content) -> [Option<&'a str>; 2] 
     [false, true].map(|far| {
         c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
             .filter(|(_, i)| i.kind == "weapon" && i.power > 0 && i.ranged == far && serves(i, c))
-            .max_by_key(|(_, i)| (skill_level(c, &i.arm), gear_score(i), i.value)).map(|(id, _)| id.as_str())
+            .max_by_key(|(id, i)| (kitted(c, id), skill_level(c, &i.arm), gear_score(i), i.value)).map(|(id, _)| id.as_str())
     })
 }
 
@@ -2546,6 +2546,25 @@ pub fn worn_mod(c: &Character, content: &Content, stat: &str) -> i32 {
         + c.inventory.iter().filter(|(k, n)| **n > 0 && k.contains('@') && !worn.iter().any(|g| g.0 == k.as_str())).map(|(k, _)| of(k)).max().unwrap_or(0)
 }
 
+/// Whether their player set them this piece (`Character::kit`).
+pub fn kitted(c: &Character, item: &str) -> bool {
+    c.kit.values().any(|k| k == item)
+}
+
+/// The kit slot a piece goes in: weapons near or far, else its kind (gear one can set one's own).
+pub fn kit_slot(d: &crate::content::ItemDef) -> Option<&'static str> {
+    match d.kind.as_str() {
+        "weapon" if d.ranged => Some("far"),
+        "weapon" => Some("near"),
+        "armor" => Some("armor"),
+        "shield" => Some("shield"),
+        "ammo" => Some("ammo"),
+        "ward" => Some("ward"),
+        "tool" => Some("tool"),
+        _ => None,
+    }
+}
+
 /// What one fights with: one's own weapon first, the other one, then the best armor, shield,
 /// ammo (for a weapon fought with) and ward carried.
 pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
@@ -2560,7 +2579,7 @@ pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
                 .filter(|(_, n)| **n > 0)
                 .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
                 .filter(|(_, i)| i.kind == *kind && i.power > 0 && fits(i) && serves(i, c))
-                .max_by_key(|(_, i)| (gear_score(i), i.value))
+                .max_by_key(|(id, i)| (kitted(c, id), gear_score(i), i.value))
                 .map(|(id, i)| (id.as_str(), i.power))
         })
         .collect();
@@ -2592,6 +2611,9 @@ pub fn betters(c: &Character, content: &Content, item: &str) -> bool {
 /// market, caravan or stall takes what one wears (handed to someone, it goes). Nick the Neck sold
 /// his iron mail for 16 coins and Bob his at the market among odds and ends (sessions 1630-1639).
 pub fn worn_kept(content: &Content, c: &Character, item: &str) -> bool {
+    if kitted(c, item) && c.inventory.get(item).is_some_and(|n| *n > 0) {
+        return true;
+    }
     c.inventory.get(item).copied().unwrap_or(0) == 1
         && content.items.get(item).is_some_and(|d| d.kind != "ammo" && !d.treasure) && !unique(content, item)
         && gear(c, content).iter().any(|(k, _)| *k == item)
@@ -11667,19 +11689,21 @@ pub fn armoury(world: &mut World, content: &Content, log: &mut Log) {
             });
             let c = &world.characters[cid];
             let store = &world.factions[&fid].stockpile;
-            let held = |kind: &'static str| store.iter().filter(|(k, n)| **n > 0 && !c.declined.contains(k)).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(move |(_, i)| i.kind == kind && i.power > 0);
+            // Not what a player set one of the people's folk: that waits in the store for them.
+            let set: Vec<&String> = world.characters.values().filter(|o| o.alive && o.faction == fid).flat_map(|o| o.kit.values()).collect();
+            let held = |kind: &'static str| store.iter().filter(|(k, n)| **n > 0 && !c.declined.contains(k) && !set.contains(k)).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(move |(_, i)| i.kind == kind && i.power > 0);
             let rank = |i: &crate::content::ItemDef| (skill_level(c, &i.arm), i.power);
             let mut swaps: Vec<(String, Option<String>)> = Vec::new();
             if let Some((k, i)) = held("weapon").max_by_key(|(_, i)| rank(i)) {
                 let bears = weapons(c, content)[i.ranged as usize];
-                if bears.is_none_or(|b| rank(&content.items[b]) < rank(i)) {
+                if !c.kit.contains_key(if i.ranged { "far" } else { "near" }) && bears.is_none_or(|b| rank(&content.items[b]) < rank(i)) {
                     swaps.push((k.clone(), bears.map(String::from)));
                 }
             }
             let carries = might(c, content) / MIGHT_PER_BULK;
             let worn = gear(c, content).into_iter().find(|g| content.items[g.0].kind == "armor");
             if let Some((k, i)) = held("armor").filter(|(_, i)| i.bulk <= carries).max_by_key(|(_, i)| i.power) {
-                if worn.is_none_or(|w| w.1 < i.power) {
+                if !c.kit.contains_key("armor") && worn.is_none_or(|w| w.1 < i.power) {
                     swaps.push((k.clone(), worn.map(|w| w.0.to_string())));
                 }
             }
@@ -11705,6 +11729,63 @@ pub fn armoury(world: &mut World, content: &Content, log: &mut Log) {
             let actors: Vec<&str> = ids.iter().map(|s| s.as_str()).collect();
             let text = format!("{} arm their own at the forge of {} from their store: {}.", world.factions[&fid].name, world.place_name(&home), given.join("; "));
             log.push(world.tick, "armoury", Some(&home), &actors, text);
+        }
+    }
+}
+
+/// At home, one takes up the gear their player set them (`Character::kit`) from their own home or
+/// their people's store; what the store lends is the people's still, and a lent piece it replaces
+/// goes back. A piece no longer anywhere of theirs (sold, lost, given) is let go.
+pub fn kit_up(world: &mut World, content: &Content, log: &mut Log) {
+    let ids: Vec<String> = world.characters.values().filter(|c| c.alive && !c.kit.is_empty()).map(|c| c.id.clone()).collect();
+    for cid in ids {
+        let c = &world.characters[&cid];
+        let (fid, place) = (c.faction.clone(), c.place.clone());
+        let at_store = world.factions.get(&fid).is_some_and(|f| f.home == place);
+        let own = home_of(world, content, &cid).map(|(pid, h)| (pid.to_string(), h.id));
+        let mut took = Vec::new();
+        for (slot, item) in c.kit.clone() {
+            if world.characters[&cid].inventory.get(&item).is_some_and(|n| *n > 0) {
+                continue;
+            }
+            let in_store = world.factions.get(&fid).is_some_and(|f| f.stockpile.get(&item).is_some_and(|n| *n > 0));
+            let in_home = own.as_ref().and_then(|(pid, hid)| world.places[pid].buildings.iter().find(|b| b.id == *hid)).is_some_and(|b| b.stash.get(&item).is_some_and(|n| *n > 0));
+            if !in_store && !in_home {
+                // Gone from all that is theirs: the voice's choice goes with it.
+                world.characters.get_mut(&cid).unwrap().kit.remove(&slot);
+                continue;
+            }
+            let lent = if own.as_ref().is_some_and(|(pid, _)| *pid == place) && in_home {
+                let (pid, hid) = own.clone().unwrap();
+                bag_take(&mut world.places.get_mut(&pid).unwrap().buildings.iter_mut().find(|b| b.id == hid).unwrap().stash, &item, 1);
+                false
+            } else if at_store && in_store {
+                bag_take(&mut world.factions.get_mut(&fid).unwrap().stockpile, &item, 1);
+                true
+            } else {
+                continue;
+            };
+            // The piece of that slot the store lent before goes back to it.
+            let c = &world.characters[&cid];
+            let before = c.lent.keys().find(|k| *k != &item && content.items.get(*k).and_then(kit_slot) == Some(slot.as_str())).cloned();
+            let c = world.characters.get_mut(&cid).unwrap();
+            if let Some(old) = before.filter(|o| at_store && bag_take(&mut c.inventory, o, 1)) {
+                bag_take(&mut c.lent, &old, 1);
+                bag_take(&mut c.drawn, &old, 1);
+                bag_add(&mut world.factions.get_mut(&fid).unwrap().stockpile, &old, 1);
+            }
+            let c = world.characters.get_mut(&cid).unwrap();
+            bag_add(&mut c.inventory, &item, 1);
+            if lent {
+                bag_add(&mut c.lent, &item, 1);
+                bag_add(&mut c.drawn, &item, 1);
+            }
+            c.declined.retain(|k| k != &item);
+            took.push(content.items.get(&item).map_or(item.clone(), |d| d.name.clone()));
+        }
+        if !took.is_empty() {
+            let name = world.characters[&cid].name.clone();
+            log.push(world.tick, "armoury", Some(&place), &[&cid], format!("{name} takes up {}, as the voice that guides them would have it.", took.join(" and ")));
         }
     }
 }
@@ -26415,6 +26496,26 @@ mod tests {
         o.inventory.insert("mail".into(), 1);
         let e = where_to_get(&w, &c, &w.characters["edda"], "mail", false);
         assert!(e.starts_with("; iron mail: craft forge_mail"), "{e}");
+    }
+
+    #[test]
+    // Rule (the user, Nov 30 2026): gear the player sets one is taken up from the people's store at
+    // home and fought with over a stronger piece, no market takes it, and the dawn armoury does not swap it out.
+    fn gear_the_voice_sets_is_taken_up_fought_with_and_kept() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: "forge".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        w.factions.get_mut("ashford").unwrap().stockpile = Bag::from([("dagger".to_string(), 1), ("kings_blade".to_string(), 1)]);
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction, e.inventory) = (home, "ashford".into(), Bag::from([("sword".to_string(), 1)]));
+        e.kit.insert("near".into(), "dagger".into());
+        kit_up(&mut w, &c, &mut log);
+        armoury(&mut w, &c, &mut log);
+        let e = &w.characters["edda"];
+        assert_eq!((e.inventory.get("dagger"), e.lent.get("dagger"), e.inventory.get("kings_blade")), (Some(&1), Some(&1), None));
+        assert_eq!(weapons(e, &c)[0], Some("dagger"));
+        assert!(worn_kept(&c, e, "dagger"));
     }
 
     #[test]

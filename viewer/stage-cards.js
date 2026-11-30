@@ -218,19 +218,46 @@ function nowTab(c) {
   // What they bring home is unpacked by the engine: to their home, their people's store, or half each.
   const shares = { "": "their own home", people: "their people's store", half: "half to each" };
   const share = c.alive && mine && state.factions[c.faction] ? `<div class="whisper-now">📦 <b>Brings home to ${shares[c.share || ""]}</b> ${["", "people", "half"].filter((k) => k !== (c.share || "")).map((k) => `<button onclick="sendMessage({ kind: 'share', to: '${esc(c.id)}', text: '${k || "own"}' }, '#card-whisper-out')">${k === "" ? "own home" : k === "people" ? "people's store" : "half"}</button>`).join(" ")}</div>` : "";
+  const gear = c.alive && mine ? gearBlock(c) : "";
   // A question they put to their voice stands first, for their player to answer.
   const q = c.asked, rate = (k, t) => `<button class="${q?.rated === (k === "up" ? 1 : -1) ? "on" : ""}" title="${k === "up" ? "a good question" : "not a good question"}" onclick="sendMessage({ kind: 'rate', to: '${esc(c.id)}', text: '${k}' }, '#card-ask-out')">${t}</button>`;
   const ask = mine && q && (!q.answered || state.tick - q.answered < 24) ? `<div class="whisper-now asked">❓ <b>${first} asks you</b> <span class="muted">${clock(q.tick)}, ${askAge(q.tick)} · ${ASK_KINDS[q.kind] || ""}</span> ${rate("up", "👍")} ${rate("down", "👎")}<div class="why">“${esc(q.text)}”</div>${q.answered ? `<div class="muted">You answered ${clock(q.answered)}: it reaches them as a whisper.</div>` : `<form class="card-whisper" onsubmit="cardAnswer(event, '${esc(c.id)}')"><textarea data-keep="answer" maxlength="400" rows="2" placeholder="Answer ${first} (it comes to them as a whisper, in place of the one they carry)" required></textarea><div class="row"><button>🗣 Answer</button></div></form>`}<span id="card-ask-out" class="muted">${esc(stage.askNote || "")}</span></div>` : "";
   if (!c.alive) return `<h3>Dead</h3><div>☠️ ${deathOf(c)}</div>
     ${memory ? `<h3>Their last night's memory</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
   const talk = mine ? speechBlock(c, first) : "";
-  return `${ask}${patrol}${share}${path}${carried}${whisperForm}${talk}${needBars(c)}
+  return `${ask}${patrol}${share}${gear}${path}${carried}${whisperForm}${talk}${needBars(c)}
     <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
     ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
     ${c.mind?.goals?.length ? `<h3>Wants</h3><div>${esc(c.mind.goals[0].text)}</div>` : ""}
     ${about ? `<h3>Around them</h3><ul class="plain">${about}</ul>` : ""}
     <h3>Lately</h3>${c.thoughts.slice(-4).reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick).slice(-5)} · ${esc(shortAction(t.action))}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("") || "<div class='muted'>nothing yet</div>"}
     ${memory ? `<h3>Last night they remembered</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
+}
+
+// The gear their player sets them, a piece a slot, of what they carry or their people's store holds
+// (src/actions.rs kit_slot, kit_up): 🔒 they fight with it, keep it and take it up from the store at home.
+const KIT_SLOTS = { near: "Near weapon", far: "Far weapon", armor: "Armour", shield: "Shield", ammo: "Ammo", ward: "Ward", tool: "Tool" };
+function kitSlot(k) {
+  const d = wiki?.items?.[work(k)?.item || k];
+  if (!d) return null;
+  return d.kind === "weapon" ? (d.ranged ? "far" : "near") : KIT_SLOTS[d.kind] ? d.kind : null;
+}
+function gearBlock(c) {
+  const kit = c.kit || {}, store = state.factions[c.faction]?.stockpile || {};
+  const by = {};
+  for (const [bag, where] of [[c.inventory, "carried"], [store, "store"]]) {
+    for (const [k, n] of Object.entries(bag || {})) {
+      const s = n > 0 && kitSlot(k);
+      if (s && !(by[s] ||= []).some((o) => o.k === k)) by[s].push({ k, where, p: wiki.items[work(k)?.item || k]?.power || 0 });
+    }
+  }
+  const slots = Object.keys(KIT_SLOTS).filter((s) => by[s]?.length || kit[s]);
+  if (!slots.length) return "";
+  const row = (s) => {
+    const opts = (by[s] || []).sort((a, b) => b.p - a.p || (work(b.k) ? 1 : 0) - (work(a.k) ? 1 : 0));
+    return `<div>${KIT_SLOTS[s]}: <select onchange="sendMessage({ kind: 'kit', to: '${esc(c.id)}', text: '${s}=' + this.value }, '#card-whisper-out')"><option value="">their own choice</option>${opts.map((o) => `<option value="${esc(o.k)}"${kit[s] === o.k ? " selected" : ""}>🔒 ${esc(iname(o.k))}${o.p ? ` (${o.p})` : ""}${o.where === "store" && !c.inventory?.[o.k] ? " · store" : ""}</option>`).join("")}</select>${kit[s] ? ` ${iref(kit[s])}${c.inventory?.[kit[s]] ? "" : ' <span class="muted">· taken up at home</span>'}` : ""}</div>`;
+  };
+  return `<div class="whisper-now">⚔️ <b>Gear</b> <span class="muted">a piece set 🔒 they fight with, keep and take up from the store at home</span>${slots.map(row).join("")}</div>`;
 }
 
 // Goods as a small table, by kind, with what they are worth.

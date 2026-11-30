@@ -1802,6 +1802,11 @@ pub struct Character {
     /// back, seven times in session 1557 (chat notes 348.1, 350.1).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub declined: Vec<String>,
+    /// Gear their player set them (the user, Nov 30 2026): slot (near, far, armor, shield, ammo,
+    /// ward, tool) -> item. They fight with it once carried, no market takes it, and at home the
+    /// engine takes it up from their own home or their people's store (lent, the people's still).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kit: BTreeMap<String, String>,
     /// Masked as someone else until a tick: others here see this name, people and alias.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guise: Option<Guise>,
@@ -2071,6 +2076,7 @@ impl Character {
             drawn: Bag::new(),
             paid: BTreeMap::new(),
             declined: Vec::new(),
+            kit: BTreeMap::new(),
             guise: None,
             faith: String::new(),
             conviction: 50.0,

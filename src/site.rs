@@ -805,6 +805,23 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 c.share = match text.trim() { "people" => "people".into(), "half" => "half".into(), _ => String::new() };
             }
         }
+        // Gear the voice sets one of its own ("near=iron_sword", "armor=" lets the slot go): a piece
+        // they carry, keep at home or their people's store holds (actions::kit_up takes it up at home).
+        Some("kit") => {
+            let (slot, item) = text.split_once('=').unwrap_or(("", ""));
+            let (slot, item) = (slot.trim(), item.trim());
+            let Some(c) = world.characters.get(to) else { return };
+            if item.is_empty() {
+                world.characters.get_mut(to).unwrap().kit.remove(slot);
+                return;
+            }
+            let theirs = c.inventory.get(item).is_some_and(|n| *n > 0)
+                || world.factions.get(&c.faction).is_some_and(|f| f.stockpile.get(item).is_some_and(|n| *n > 0))
+                || crate::actions::home_of(world, content, to).is_some_and(|(_, h)| h.stash.get(item).is_some_and(|n| *n > 0));
+            if let Some(s) = content.items.get(item).and_then(crate::actions::kit_slot).filter(|s| *s == slot && theirs) {
+                world.characters.get_mut(to).unwrap().kit.insert(s.to_string(), item.to_string());
+            }
+        }
         // How one of one's own fights: "on" patrol (the engine has them fight and burn by themselves),
         // "hold" to defence (no blow off their people's land, no raid or band; they leave any band),
         // or "off", their own choice.
