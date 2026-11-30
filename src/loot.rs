@@ -333,7 +333,11 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         let text = r.news.replace("{n}", &n.to_string()).replace("{name}", &content.wild[&r.kind].name).replace("{home}", &world.place_name(&home)).replace("{shore}", &world.place_name(&start)).replace("{days}", &r.stays_days.to_string());
         log.push_data(tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
-    for d in &content.loot.tourneys {
+    // Drawn in a new order each day: in list order the last, the far synod, came never in 17
+    // sessions (2102-2119) while the five before it came 25 times, its censer held by nobody.
+    let mut kinds: Vec<_> = content.loot.tourneys.iter().collect();
+    kinds.shuffle(&mut rng);
+    for d in kinds {
         if !world.tourneys.is_empty() || !rng.gen_bool(d.chance.clamp(0.0, 1.0)) {
             continue;
         }
