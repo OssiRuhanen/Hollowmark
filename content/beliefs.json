@@ -1,0 +1,11 @@
+{
+  "tithe": {"slot": "founder", "name": "Tithe", "text": "each dawn every believer among other peoples sends 2 coins to the founding people's treasury"},
+  "church_property": {"slot": "founder", "name": "Church Property", "text": "the founding people win 15 renown for each church consecrated to the faith, anywhere"},
+  "world_church": {"slot": "founder", "name": "World Church", "text": "the founding people win 1 renown for each believer among other peoples"},
+  "ascetics": {"slot": "follower", "name": "Ascetics", "text": "believers hunger a quarter slower"},
+  "warrior_monks": {"slot": "follower", "name": "Warrior Monks", "text": "believers are always heartened in a fight, as by a fighting meal"},
+  "choir": {"slot": "follower", "name": "Choir", "text": "a sermon of the faith heartens its believers for a day, not 12 hours"},
+  "missionary_zeal": {"slot": "enhancer", "name": "Missionary Zeal", "text": "its preachers win souls anywhere, at half a church's pull"},
+  "steadfast": {"slot": "enhancer", "name": "Steadfast", "text": "other faiths' sermons wear believers' conviction half as much"},
+  "holy_war": {"slot": "enhancer", "name": "Holy War", "text": "the founding people's minions fight 10 in a hundred stronger (with the war works, at most half)"}
+}

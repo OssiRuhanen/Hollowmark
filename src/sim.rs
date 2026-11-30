@@ -492,7 +492,7 @@ impl<'a> Sim<'a> {
             actions::claims_dawn(&mut self.world, self.content, &mut self.log);
             actions::reopen_ground(&mut self.world, self.content, &mut self.log);
             actions::sieges(&mut self.world, &mut self.log);
-            actions::pilgrims(&mut self.world, self.content, &mut self.log);
+            actions::pilgrims(&mut self.world, &mut self.log);
             let (faded, kept) = self.world.fade_standing();
             if faded > 0.0 {
                 self.log.push_data(tick, "fade", None, &[], format!("Standing among other peoples fades where no dealings kept it ({faded:.0} points; {kept} kept)."), serde_json::json!({"faded": faded.round() as u64, "kept": kept}));
@@ -549,12 +549,20 @@ impl<'a> Sim<'a> {
             if let Some(f) = host.filter(|f| { let c = &self.world.characters[&id]; !actions::travelling(c) && self.world.guise(c).is_none() && !self.world.is_hostile(f, &c.faction) }) {
                 self.world.keep_standing(&id, &f, crate::state::COVER);
             }
+            // A faith's follower beliefs (content/beliefs.json): its ascetics hunger slower, its warrior monks fight heartened.
+            let faith = self.world.characters[&id].faith.clone();
+            let ascetic = crate::state::holds(&self.world, &faith, "ascetics");
+            let monk = crate::state::holds(&self.world, &faith, "warrior_monks");
             let c = self.world.characters.get_mut(&id).unwrap();
+            if monk {
+                c.boons.insert("fight".into(), 2);
+            }
             if has_needs {
                 // The gaol feeds those it holds, bread and water enough to bring the starving round:
                 // one taken at hunger 100 starved in gaol, unable to act (review of Oct 23).
                 let (h, t): (f32, f32) = if c.gaoled > tick { (-10.0, -10.0) } else if c.asleep { (1.0, 1.0) } else { (2.5, 3.0) };
                 let h = if c.boons.contains_key("sated") { h.min(0.0) } else { h };
+                let h = if h > 0.0 && ascetic { h * 0.75 } else { h };
                 c.hunger = (c.hunger + h).clamp(0.0, 100.0);
                 c.thirst = (c.thirst + t).clamp(0.0, 100.0);
                 auto_consume(c, self.content);
@@ -4005,7 +4013,7 @@ mod tests {
         assert!(!view::night_prompt(&world, &content, &world.characters["edda"], false).contains("\"belief\""));
         // The elder's new line enters the canon, and the faith's believers weigh theirs.
         world.tick += 1;
-        world.faiths.insert("The Oven".into(), crate::state::Faith { teaching: "Bread is life.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "sated".into(), stirred: 0, people: String::new(), beliefs: vec![] });
+        world.faiths.insert("The Oven".into(), crate::state::Faith { teaching: "Bread is life.".into(), prophet: "edda".into(), since: 0, canon: vec![], legends: vec![], gift: "sated".into(), stirred: 0, people: String::new(), beliefs: vec![], icon: String::new() });
         let other = world.characters.keys().find(|k| *k != "edda").unwrap().clone();
         for id in ["edda", other.as_str()] {
             let c = world.characters.get_mut(id).unwrap();
@@ -4105,7 +4113,7 @@ mod tests {
         c.player = true;
         c.marks.insert("smithing".into(), "down".into());
         c.marks.insert("baking".into(), "down".into());
-        assert_eq!(c.lift_named_marks("Smithing is yours again: forge the axe."), vec!["smithing".to_string()]);
+        assert_eq!(c.lift_named_marks("Smith again, and forge the axe."), vec!["smithing".to_string()]);
         assert!(!c.marks.contains_key("smithing") && c.marks.contains_key("baking"));
         apply_reflection(&mut world, &content, "edda", &json!({"study": "baking"}));
         assert_eq!(world.characters["edda"].may_ask(world.tick, "night").map(|(k, _)| k), Some("mark"));

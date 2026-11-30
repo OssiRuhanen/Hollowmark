@@ -374,6 +374,22 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         w.remove("rites");
         w.remove("bane");
     }
+    // The faith tab: each faith's founding people, believers by people and gifts, and the beliefs one may pick.
+    for (name, _) in &world.faiths {
+        let mut by: BTreeMap<String, u32> = BTreeMap::new();
+        for c in world.characters.values().filter(|c| c.alive && &c.faith == name) {
+            *by.entry(c.faction.clone()).or_default() += 1;
+        }
+        v["faiths"][name]["people"] = json!(crate::state::faith_people(&world, name));
+        v["faiths"][name]["believers"] = json!(by);
+        v["faiths"][name]["gifts"] = json!(crate::state::faith_gifts(&world, content, name));
+    }
+    v["belief_defs"] = json!(content.beliefs);
+    let mut opens: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for d in content.buildings.values().filter(|d| !d.belief.is_empty()) {
+        opens.entry(d.belief.as_str()).or_default().push(d.name.as_str());
+    }
+    v["belief_slots"] = json!(opens);
     for (pid, p) in &world.places {
         let free = world.free_plots(pid, content);
         let walls: i32 = p.buildings.iter().map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.plots) as i32 * b.level as i32).sum();
@@ -418,6 +434,7 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
     // Renown is the valley's to know, whoever looks: the worth of the treasures in each store.
     for fid in world.factions.keys() {
         v["factions"][fid]["renown"] = json!(world.renown(fid, content));
+        v["factions"][fid]["faith_room"] = json!(world.faiths.keys().filter(|n| crate::state::faith_people(&world, n) == *fid).map(|n| (n.clone(), crate::state::belief_room(&world, content, n))).collect::<BTreeMap<_, _>>());
         // What it wants, what others want of it, what its wagons sell: its own voice's Trade panel (fog keeps it from others).
         v["factions"][fid]["trade_view"] = crate::economy::trade_view(&world, content, fid);
         v["factions"][fid]["work_view"] = crate::creatures::work_view(&world, content, fid);
@@ -854,6 +871,10 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 c.set_path(tick, text.clone(), "replaced");
                 if !text.is_empty() {
                     log.push(tick, "whisper", Some(&c.place.clone()), &[to], format!("A voice from beyond sets {} a path: \"{text}\"", c.name));
+                    let lifted = c.lift_named_marks(&text);
+                    if !lifted.is_empty() {
+                        log.push(tick, "whisper", Some(&c.place), &[to], format!("The voice names {}: {} may learn it again (▼ lifted).", lifted.join(" and "), c.name));
+                    }
                 }
             }
         }
@@ -878,6 +899,29 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                     log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {} hold {name} as {st}.", f.name), serde_json::json!({"news_for": fid}));
                 }
             }
+        }
+        // The faith its people founded, steered by their player (Ossi, Nov 30 2026: a Civ-like tree):
+        // {"faith": name, "icon": "🔥"} sets its sign, {"faith": name, "belief": id} picks a belief for a free slot.
+        Some("faith") => {
+            let v: Value = serde_json::from_str(&text).unwrap_or_default();
+            let name = v["faith"].as_str().unwrap_or("").to_string();
+            let fid = world.characters.get(to).map(|c| c.faction.clone()).unwrap_or_default();
+            if !world.faiths.contains_key(&name) || crate::state::faith_people(world, &name) != fid {
+                return;
+            }
+            let said = if let Some(icon) = v["icon"].as_str().map(|s| s.trim().chars().take(4).collect::<String>()) {
+                world.faiths.get_mut(&name).unwrap().icon = icon.clone();
+                format!("The voice of {} gives {name} its sign: {icon}.", world.factions[&fid].name)
+            } else if let Some(b) = v["belief"].as_str() {
+                match crate::state::pick_belief(world, content, &name, b) {
+                    Ok(belief) => format!("The voice of {} gives {name} a belief: {belief} ({}).", world.factions[&fid].name, content.beliefs[b].text),
+                    Err(e) => format!("The voice of {} could not give {name} that belief: {e}.", world.factions[&fid].name),
+                }
+            } else {
+                return;
+            };
+            let home = world.factions[&fid].home.clone();
+            log.push_data(tick, "faith", Some(&home), &[], said, serde_json::json!({"news_for": fid}));
         }
         // How the voice would have its people deal with another ("vel=shun: they poisoned George"):
         // a word every member reads at night; open with no note takes it back.

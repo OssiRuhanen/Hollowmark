@@ -250,6 +250,7 @@ function render() {
   if (active === "tab-people") drawPeople();
   if (active === "tab-chronicle") drawChronicle();
   if (active === "tab-realms") drawRealms();
+  if (active === "tab-faith") drawFaith();
   if (active === "tab-logos") drawIdeas();
   if (active === "tab-wiki" && !$("#wiki").innerHTML) drawWiki();
 }
@@ -404,6 +405,7 @@ function drawPeople() {
       ${titleOf(c) ? `<div class="epithet">${esc(titleOf(c))}</div>` : ""}
       ${c.professions?.length ? `<div class="meta">⚒ ${c.professions.map(esc).join(" · ")}</div>` : ""}
       <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? esc(state.places[c.place]?.name) : deathOf(c)}</div>
+      ${faithTag(c)}
       ${c.alive ? needBars(c) : ""}
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
@@ -831,6 +833,53 @@ const plotsText = (p) => p?.plots_total ? `plots ${p.plots_used}/${p.plots_total
 const renownParts = (f) => f.renown_from?.length
   ? `<div>${f.renown_from.map(([what, n]) => `<span class="chip">${esc(what)} <b>${n.toLocaleString("en")}</b></span>`).join("")}</div>`
   : `<div class="muted">nothing yet</div>`;
+
+// A character's faith by its sign (the founding people's player sets it), or nothing.
+const faithTag = (c) => c.faith ? `<div class="meta" title="faith">${esc(state.faiths?.[c.faith]?.icon || "🕯")} ${esc(c.faith)}</div>` : "";
+
+// The Faith tab (Ossi, Nov 30 2026): every faith of the valley, and for one's own people's a Civ-like tree:
+// slots open from the founding people's faith buildings, their player picks beliefs and the faith's sign.
+const SLOTS = [["founder", "Founder", "for the founding people"], ["follower", "Follower", "for every believer"], ["enhancer", "Enhancer", "for the faith"]];
+function drawFaith() {
+  if (document.activeElement?.closest?.("#faith input")) return;
+  const defs = state.belief_defs || {}, opens = state.belief_slots || {};
+  const faiths = Object.entries(state.faiths || {}).sort((a, b) => Object.values(b[1].believers || {}).reduce((x, y) => x + y, 0) - Object.values(a[1].believers || {}).reduce((x, y) => x + y, 0));
+  const boon = { work: "work faster", sated: "hunger held off", vigour: "vigour", mend: "mending", fight: "heartened in a fight" };
+  $("#faith").innerHTML = (faiths.length ? "" : `<p class="muted">No faith has been founded yet.</p>`) + faiths.map(([name, f]) => {
+    const fid = f.people, mine = myPeoples.has(fid), room = state.factions[fid]?.faith_room?.[name] || {};
+    const total = Object.values(f.believers || {}).reduce((x, y) => x + y, 0);
+    const by = Object.entries(f.believers || {}).map(([p, n]) => `<span class="chip">${sig(p)}${esc(state.factions[p]?.name || p)} <b>${n}</b></span>`).join("");
+    const held = (f.beliefs || []).map((b) => defs[b]).filter(Boolean);
+    const tree = SLOTS.map(([slot, title, whom]) => {
+      const chosen = (f.beliefs || []).filter((b) => defs[b]?.slot === slot);
+      const free = Math.max(0, (room[slot] || 0) - chosen.length);
+      const choices = Object.entries(defs).filter(([id, d]) => d.slot === slot && !(f.beliefs || []).includes(id));
+      const filled = chosen.map((b) => `<div class="belief held">✦ <b>${esc(defs[b].name)}</b><div class="muted">${esc(defs[b].text)}</div></div>`).join("");
+      const open = mine && free > 0 ? `<div class="belief open">${free} free: ${choices.map(([id, d]) => `<button data-belief="${esc(id)}" data-faith="${esc(name)}" title="${esc(d.text)}">${esc(d.name)}</button>`).join(" ")}</div>` : "";
+      const locked = !filled && !open ? `<div class="belief muted">🔒 opens with ${esc((opens[slot] || []).join(" or ") || "a faith building")}</div>` : "";
+      return `<div class="slot-col"><h4>${title} <span class="muted">${whom}</span></h4>${filled}${open}${locked}</div>`;
+    }).join("");
+    const icon = mine ? `<span class="faith-icon-edit"><input data-icon-for="${esc(name)}" maxlength="4" size="3" value="${esc(f.icon || "")}" placeholder="🕯"> <button data-icon="${esc(name)}">Set sign</button></span>` : "";
+    return `<div class="realm faith-card"><h2>${esc(f.icon || "🕯")} ${esc(name)} ${icon}</h2>
+      <div class="muted">First preached by ${esc(state.characters[f.prophet]?.name || f.prophet)} of ${sig(fid)}${esc(state.factions[fid]?.name || fid)} · ${total} believers</div>
+      <p>“${esc(f.teaching)}”</p>
+      <div>${by}</div>
+      <div class="muted">Its sermons give: ${(f.gifts || [f.gift]).map((g) => esc(boon[g] || g)).join(", ")}${held.length ? ` · beliefs: ${held.map((d) => esc(d.name)).join(", ")}` : ""}</div>
+      ${f.canon?.length ? `<details><summary>Canon</summary>${f.canon.map((l) => `<div>${esc(l)}</div>`).join("")}</details>` : ""}
+      ${f.legends?.length ? `<details><summary>Legends</summary>${f.legends.map((l) => `<div>${esc(l)}</div>`).join("")}</details>` : ""}
+      ${mine || held.length ? `<div class="belief-tree">${tree}</div>` : ""}
+      ${mine ? `<div class="muted faith-out" id="faith-out-${esc(fid)}"></div>` : ""}</div>`;
+  }).join("");
+  document.querySelectorAll("#faith [data-belief]").forEach((b) => b.addEventListener("click", () => {
+    const f = state.faiths[b.dataset.faith];
+    if (!confirm(`Give ${b.dataset.faith} the belief ${state.belief_defs[b.dataset.belief].name}? A belief is for good.`)) return;
+    sendMessage({ kind: "faith", to: myPeoples.get(f.people), text: JSON.stringify({ faith: b.dataset.faith, belief: b.dataset.belief }) }, $(`#faith-out-${f.people}`));
+  }));
+  document.querySelectorAll("#faith [data-icon]").forEach((b) => b.addEventListener("click", () => {
+    const f = state.faiths[b.dataset.icon], v = document.querySelector(`#faith [data-icon-for="${CSS.escape(b.dataset.icon)}"]`).value.trim();
+    if (v) sendMessage({ kind: "faith", to: myPeoples.get(f.people), text: JSON.stringify({ faith: b.dataset.icon, icon: v }) }, $(`#faith-out-${f.people}`));
+  }));
+}
 
 function drawRealms() {
   // A refresh must not wipe a motion being written.

@@ -1097,9 +1097,12 @@ pub struct Faith {
     /// open beliefs, and believers of other peoples pay its pilgrims' road.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub people: String,
-    /// Gifts its elder opened since, as its founding people's faith works gave room (BuildingDef beliefs).
+    /// Beliefs its founding people's player picked for the slots their faith works opened (content beliefs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub beliefs: Vec<String>,
+    /// Its sign, set by its founding people's player.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
 }
 
 fn half() -> f32 {
@@ -1174,7 +1177,7 @@ pub fn faith_key(s: &str) -> String {
 /// What a faith's sermons give its believers: the gift chosen at its founding, and those
 /// content/faiths.json adds as the faith grows (Logos, by where its canon and legends lead).
 pub fn faith_gifts(world: &World, content: &crate::content::Content, faith: &str) -> Vec<String> {
-    let mut v: Vec<String> = world.faiths.get(faith).map(|f| [vec![f.gift.clone()], f.beliefs.clone()].concat()).unwrap_or_default();
+    let mut v: Vec<String> = world.faiths.get(faith).map(|f| f.gift.clone()).into_iter().collect();
     let key = faith_key(faith);
     for d in content.faiths.iter().filter(|(k, _)| faith_key(k) == key).map(|(_, d)| d) {
         v.extend(d.gifts.iter().filter(|g| crate::content::BOONS.contains(&g.as_str())).cloned());
@@ -1200,10 +1203,46 @@ pub fn works_sum(world: &World, content: &crate::content::Content, fid: &str, pe
     best.values().sum()
 }
 
-/// How many gifts a faith may hold: its first, and one more for each belief its founding people's
-/// faith works give (Ossi, Nov 30 2026: belief slots open from faith buildings, not followers).
-pub fn belief_room(world: &World, content: &crate::content::Content, faith: &str) -> usize {
-    (1 + works_sum(world, content, &faith_people(world, faith), |d, _| d.beliefs) as usize).min(crate::content::BOONS.len())
+/// The belief slots a faith holds, by kind: one for each kind of its founding people's faith works
+/// that opens one (Ossi, Nov 30 2026: belief slots open from faith buildings, not followers).
+pub fn belief_room(world: &World, content: &crate::content::Content, faith: &str) -> BTreeMap<String, usize> {
+    let fid = faith_people(world, faith);
+    let mut kinds: BTreeMap<&str, &str> = BTreeMap::new();
+    for b in world.places.values().flat_map(|p| p.buildings.iter()).filter(|b| b.faction.as_deref() == Some(fid.as_str())) {
+        if let Some(d) = content.buildings.get(&b.kind).filter(|d| !d.belief.is_empty()) {
+            kinds.insert(b.kind.as_str(), d.belief.as_str());
+        }
+    }
+    let mut room = BTreeMap::new();
+    for slot in kinds.values() {
+        *room.entry(slot.to_string()).or_default() += 1;
+    }
+    room
+}
+
+/// Whether a faith holds a belief.
+pub fn holds(world: &World, faith: &str, belief: &str) -> bool {
+    world.faiths.get(faith).is_some_and(|f| f.beliefs.iter().any(|b| b == belief))
+}
+
+/// The faiths a people founded that hold a belief.
+pub fn founded_with(world: &World, fid: &str, belief: &str) -> Vec<String> {
+    world.faiths.keys().filter(|n| holds(world, n, belief) && faith_people(world, n) == fid).cloned().collect()
+}
+
+/// A belief picked for a faith by its founding people's player, if a slot of its kind is free.
+pub fn pick_belief(world: &mut World, content: &crate::content::Content, faith: &str, belief: &str) -> Result<String, String> {
+    let d = content.beliefs.get(belief).ok_or_else(|| format!("no belief '{belief}'"))?;
+    if holds(world, faith, belief) {
+        return Err(format!("{faith} holds {} already", d.name));
+    }
+    let room = belief_room(world, content, faith).get(&d.slot).copied().unwrap_or(0);
+    let used = world.faiths[faith].beliefs.iter().filter(|b| content.beliefs.get(*b).is_some_and(|x| x.slot == d.slot)).count();
+    if used >= room {
+        return Err(format!("{faith} has no free {} slot ({used} of {room}; its founding people's faith works open them)", d.slot));
+    }
+    world.faiths.get_mut(faith).unwrap().beliefs.push(belief.to_string());
+    Ok(d.name.clone())
 }
 
 /// Fellow believers who trust `cid` more than their faith's elder, and that elder, when they are most
@@ -2284,12 +2323,16 @@ impl Character {
         }
     }
 
-    /// A skill marked ▼ that the voice's own words name is lifted: it would not ask what it forbids
-    /// (Velora, whispered that glazing was released, kept its ▼ and asked to have it applied, Nov 30 2026).
+    /// A skill marked ▼ that the voice's own words (a whisper, an answer, a path) name is lifted: it would
+    /// not ask what it forbids (Velora, whispered that glazing was released, kept its ▼ and asked in night
+    /// asides to have it applied; the user, Nov 30 2026). One who meant "stop" marks it ▼ again.
     /// The skills lifted.
     pub fn lift_named_marks(&mut self, text: &str) -> Vec<String> {
-        let words: Vec<String> = text.to_lowercase().split(|c: char| !c.is_alphanumeric()).map(String::from).collect();
-        let named: Vec<String> = self.marks.iter().filter(|(k, m)| *m == "down" && words.contains(k)).map(|(k, _)| k.clone()).collect();
+        // As the site's downNamed: "investigate" names investigation, a skill's own name never another's.
+        let lower = text.to_lowercase();
+        let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphabetic()).filter(|w| !w.is_empty()).collect();
+        let stem = |k: &str| if k.len() <= 5 { k.to_string() } else { k[..(k.len() - 3).max(5)].to_string() };
+        let named: Vec<String> = self.marks.iter().filter(|(k, m)| *m == "down" && words.iter().any(|w| w == k || (!self.skills.contains_key(*w) && !self.marks.contains_key(*w) && w.starts_with(&stem(k))))).map(|(k, _)| k.clone()).collect();
         for k in &named {
             self.marks.remove(k);
         }
@@ -4169,6 +4212,14 @@ impl World {
         parts.extend(self.holdings(fid).iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.renown > 0 && *n > 0).map(|d| (format!("{} (relic)", d.name), d.renown * n))));
         let works = self.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid));
         parts.extend(works.filter_map(|b| content.buildings.get(&b.kind).filter(|d| d.renown > 0).map(|d| (d.name.clone(), d.renown * b.level))));
+        for name in founded_with(self, fid, "church_property") {
+            let n = self.places.values().flat_map(|p| p.buildings.iter()).filter(|b| b.faith == name).count() as u32;
+            parts.push((format!("{name}'s churches"), 15 * n));
+        }
+        for name in founded_with(self, fid, "world_church") {
+            let n = self.characters.values().filter(|c| c.alive && c.faith == name && c.faction != fid).count() as u32;
+            parts.push((format!("{name}'s believers abroad"), n));
+        }
         parts.extend(f.glory.iter().map(|(k, n)| (k.clone(), *n)));
         parts.push(("treasury".into(), RENOWN_WEALTH * f.treasury.isqrt()));
         parts.retain(|x| x.1 > 0);

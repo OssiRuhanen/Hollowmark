@@ -309,6 +309,11 @@ pub fn war_works(world: &mut World, content: &Content) {
         .filter_map(|b| Some((b.faction.clone()?, content.buildings.get(&b.kind)?, b.level)))
         .filter(|(_, d, _)| d.keep_cut > 0 || d.drills > 0 || d.besieges)
         .map(|(fid, d, lvl)| (fid, d.keep_cut * lvl, d.drills * lvl, d.besieges)).collect();
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        if !crate::state::founded_with(world, &fid, "holy_war").is_empty() {
+            world.factions.get_mut(&fid).unwrap().drills += 10;
+        }
+    }
     for (fid, cut, drills, besieges) in works {
         if let Some(f) = world.factions.get_mut(&fid) {
             f.keep_cut += cut;

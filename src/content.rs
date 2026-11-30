@@ -895,15 +895,10 @@ pub struct BuildingDef {
     /// Its people besiege an enemy's home holding half its roads, not two in three (actions::sieges).
     #[serde(default)]
     pub besieges: bool,
-    /// Room for this many more beliefs (gifts) in the faiths its people founded (state::belief_room).
+    /// The kind of belief slot (founder, follower, enhancer) it opens in the faiths its people founded
+    /// (state::belief_room; their player picks the belief, content/beliefs.json).
     #[serde(default)]
-    pub beliefs: u32,
-    /// Each dawn every believer of another people in a faith its people founded gives them this many coins.
-    #[serde(default)]
-    pub pilgrims: u32,
-    /// Its people's preachers win souls anywhere, at half a church's pull, as a saint's shrine carried does.
-    #[serde(default)]
-    pub pulpit: bool,
+    pub belief: String,
     /// Its people may keep this many wagons more on the roads, a level (economy::wagons_max).
     #[serde(default)]
     pub wagons: u32,
@@ -1584,6 +1579,7 @@ pub struct Content {
     /// What a faith founded in play has grown into, by its name: more gifts its sermons give.
     #[serde(default)]
     pub faiths: BTreeMap<String, FaithDef>,
+    pub beliefs: BTreeMap<String, BeliefDef>,
     /// A people's sign (an emoji) by faction id; founders may pick their own.
     pub sigils: BTreeMap<String, String>,
     /// Trades one takes up two of: their skills grow in full, any other only a little.
@@ -1946,6 +1942,16 @@ pub struct CacheDef {
     pub text: String,
     #[serde(default)]
     pub min_skill: u32,
+}
+
+/// A belief a faith's founding people's player may pick for a slot its faith works opened (Ossi,
+/// Nov 30 2026: a Civ-like tree; founder beliefs for the people, follower ones for the believers).
+/// Its effect is the engine's, by its id.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct BeliefDef {
+    pub slot: String,
+    pub name: String,
+    pub text: String,
 }
 
 /// A faith founded in play, as it has grown: Logos adds gifts by where its canon and legends lead.
@@ -2461,6 +2467,7 @@ impl Content {
             explore: read(&dir.join("explore.json"))?,
             creeds: read(&dir.join("creeds.json"))?,
             faiths: read(&dir.join("faiths.json"))?,
+            beliefs: read(&dir.join("beliefs.json"))?,
             sigils: read(&dir.join("sigils.json"))?,
             professions: read(&dir.join("professions.json"))?,
             titles: read(&dir.join("titles.json"))?,

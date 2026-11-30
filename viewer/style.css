@@ -447,3 +447,11 @@ table.diplo tr th:first-child { text-align: left; }
 .fight-go { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .fight-go button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; }
 .fight-go button:focus-visible, .fight-head button:focus-visible { outline: 2px solid var(--gold); }
+
+/* The Faith tab's belief tree */
+.belief-tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
+.slot-col h4 { margin: 0 0 6px; }
+.belief { border: 1px solid var(--line, #444); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
+.belief.held { border-color: #c9a227; }
+.belief.open button { margin: 2px 2px 0 0; }
+.faith-icon-edit { font-size: 13px; font-weight: normal; margin-left: 8px; }
