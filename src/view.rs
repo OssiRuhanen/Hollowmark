@@ -651,10 +651,14 @@ fn source_rank(x: &str) -> u8 {
         // Ashford's saw-pit beside the Pact's and the Brotherhood's sites there, 425 plank short, went unnamed
         // under "craft saw_planks" and the Raft-Jam 3h off (wake 2038): a held source here says whom to ally or buy from.
         _ if here && x.contains(" is held by ") => 3,
+        // One's own people's store away from home, before far gathering: Stellari sent minions for whalebone
+        // at The Eel-Garth 3 times in session 2112 for the League's caisson, told of a whale hunt, fishing
+        // finds and a market, never of the 19 in the League's own store (cut as the fourth way).
+        _ if x.contains(" stockpile at ") => 3,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
         _ if x.starts_with("pick up") && x.contains(" lying there") => 3,
         _ if x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("build a ") || x.starts_with("found now") => 4,
-        _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains("stockpile at") || x.contains(" in store at ") => 5,
+        _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains(" in store at ") => 5,
         _ if x.starts_with("offer ") => 7,
         _ if x.starts_with("your enemy") => 9,
         _ => 8,
