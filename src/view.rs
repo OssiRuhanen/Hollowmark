@@ -3330,8 +3330,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
-    if trying(world, content, c, false, "minion_haul") {
-        s.push_str(&minion_haul(world, content, c));
+    if trying(world, content, c, false, "minion_finds") {
+        s.push_str(&minion_finds(world, content, c));
     }
     // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
     // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
@@ -3473,26 +3473,41 @@ fn plan_names(plan: &str, n: &str) -> bool {
 // deeds 39.8% vs 42.6%, failed 12.4% vs 11.0%, with others 35.3% vs 34.1%, 1% longer, 3,160
 // decisions (session 2116); code taken out.
 
-/// Day show on trial: whose minions gather a good their own building away from home lacks, that the
-/// good goes to the store at home and no wagon hauls to one's own building. Velora restated her
-/// quarrymen's stone order 7 times in session 2116 "for the fence shop", her own at Ashford, which
-/// still wanted 10 stone at the end.
-fn minion_haul(world: &World, content: &Content, c: &Character) -> String {
-    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
-    let items: BTreeSet<&str> = world.creatures.iter().filter(|m| actions::commands(world, c, m))
-        .filter_map(|m| match &m.order { Order::Gather { item, .. } => Some(item.as_str()), _ => None }).collect();
-    let mut out = String::new();
-    for p in world.places.iter().filter(|(pid, _)| **pid != f.home).map(|(_, p)| p) {
-        for x in p.sites.iter().filter(|x| x.owner.as_deref() == Some(c.id.as_str()) && actions::own_site(content, x)) {
-            // A people's first of a path's kind is hauled to, whoever owns it (economy::hauling).
-            let hauled = content.buildings[&x.kind].path.is_some() && !world.places.values().flat_map(|q| &q.buildings).any(|b| b.kind == x.kind && b.faction.as_deref() == Some(&c.faction));
-            let lack: Vec<String> = x.needed.keys().filter(|k| items.contains(k.as_str())).map(|k| content.item_name(k)).collect();
-            if !hauled && !lack.is_empty() {
-                let _ = writeln!(out, "Your minions' {} goes to your people's store at {}; your own {} #{} at {} gets none of it, as wagons haul only to your people's common works: take it from the store and carry it there.", lack.join(", "), world.place_name(&f.home), content.building_name(&x.kind), x.id, p.name);
-            }
-        }
-    }
-    out
+// minion_haul (own far buildings get no minion goods, carry them from the store) ended even: failed
+// 10.8% vs 10.8%, idle 15.6% vs 13.7%, deeds 40.8% vs 42.3%, with others 35.0% vs 35.2%, +1% length,
+// 3,132 decisions (session 2129); code taken out.
+
+/// A good one's people's sites want that turns up only in a gatherer's own hands (a `found` good),
+/// and the skill it takes: minions gather its common kin but never find it.
+fn found_lacks(world: &World, content: &Content, c: &Character) -> Vec<(String, String, String, u32, f32)> {
+    let wants: BTreeSet<&str> = world.places.values().flat_map(|p| &p.sites).filter(|x| x.faction.as_deref() == Some(c.faction.as_str())).flat_map(|x| x.needed.keys().map(|k| k.as_str())).collect();
+    content.items.iter().filter(|(k, _)| wants.contains(k.as_str())).filter_map(|(_, d)| {
+        let f = d.found.as_ref()?;
+        let sk = if f.skill.is_empty() { world.places.values().flat_map(|p| &p.resources).find(|r| f.with.contains(&r.def.item)).map_or(String::new(), |r| r.def.skill.clone()) } else { f.skill.clone() };
+        Some((d.name.clone(), f.with.iter().map(|w| content.item_name(w)).collect::<Vec<_>>().join(" or "), sk, f.min_skill, f.chance))
+    }).collect()
+}
+
+/// Day show on trial: one whose minions gather the common good a needed find comes with, that they
+/// never turn it up. The League sent its hands to wheat some 20 times in session 2129 for the
+/// granaries' sunwheat ears, which only a farmer of 70 finds gathering wheat in their own hands.
+fn minion_finds(world: &World, content: &Content, c: &Character) -> String {
+    let items: BTreeSet<String> = world.creatures.iter().filter(|m| actions::commands(world, c, m))
+        .filter_map(|m| match &m.order { Order::Gather { item, .. } => Some(content.item_name(item)), _ => None }).collect();
+    found_lacks(world, content, c).into_iter().filter(|(_, with, ..)| with.split(" or ").any(|w| items.contains(w)))
+        .map(|(name, with, sk, min, _)| format!("Your minions' {with} turns up no {name}: it is found only in one's own hands gathering {with}, at {sk} {min}.\n")).collect()
+}
+
+/// Night show on trial: what one's people's sites want that only a gatherer's own hands find, and
+/// which of one's people stand at the skill it takes (none of the League's planned wheat-gathering
+/// hands could find the sunwheat its granaries waited on, session 2129).
+fn found_hands(world: &World, content: &Content, c: &Character) -> String {
+    found_lacks(world, content, c).into_iter().map(|(name, with, sk, min, chance)| {
+        let mut kin: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && skill_level(o, &sk) >= min).collect();
+        kin.sort_by_key(|o| std::cmp::Reverse(skill_level(o, &sk)));
+        let who = if kin.is_empty() { "none of your people stands there".to_string() } else { kin.iter().take(4).map(|o| format!("{} ({})", o.name, skill_level(o, &sk))).collect::<Vec<_>>().join(", ") };
+        format!("Your people's works want {name}, found only gathering {with} in one's own hands at {sk} {min} ({:.0} in 100 an hour; minions never find it): {who}.\n", chance * 100.0)
+    }).collect()
 }
 
 // store_gone_where (where each gone good of the plan is nearest had) ended even: deeds 49.8% vs
@@ -3541,20 +3556,9 @@ fn minion_haul(world: &World, content: &Content, c: &Character) -> String {
 // failed 9.6% vs 8.3%, idle 13.0% vs 14.0%, deeds 51.2% vs 52.4%, with others 36.2% vs 35.0%,
 // +0% length, 603 nights (session 2072); code taken out.
 
-/// Night show on trial: at a full home, the kinds its people stand many of, each a plot a council
-/// motion could free. Bloodbriar sat full with 15 reeve offices and 14 seed lofts (a path counts
-/// only each kind's best) while its timber yard, cooperage and coal pit wanted ground (session 2111).
-fn crowded_home(world: &World, content: &Content, c: &Character, home: &str) -> String {
-    let mut n: BTreeMap<&str, u32> = BTreeMap::new();
-    for b in world.places[home].buildings.iter().filter(|b| b.faction.as_deref() == Some(c.faction.as_str()) && b.owner.is_none() && content.buildings.get(&b.kind).is_some_and(|d| d.plots == 0 && d.ranks == 0)) {
-        *n.entry(b.kind.as_str()).or_default() += 1;
-    }
-    let mut many: Vec<_> = n.into_iter().filter(|(_, k)| *k >= 4).collect();
-    many.sort_by_key(|(_, k)| std::cmp::Reverse(*k));
-    if many.is_empty() { return String::new() }
-    let list: Vec<String> = many.iter().take(3).map(|(kind, k)| format!("{k} {}", content.building_name(kind))).collect();
-    format!("At home, of one kind, stand {}: each past the first adds its room or lodging but no path rank, and a council motion to demolish one frees its plot.\n", list.join(", "))
-}
+// crowded_home (at a full home, the kinds stood 4 or more times, a demolish motion frees a plot) ended
+// even: failed 11.5% vs 10.7%, idle 14.4% vs 16.0%, deeds 41.1% vs 40.1%, with others 34.9% vs 34.7%,
+// -0% length, 614 nights (session 2129); code taken out.
 
 // idle_guard (one's own minions idle at home while thieves steal into the store) ended even:
 // failed 11.0% vs 11.9%, idle 14.1% vs 13.6%, deeds 43.4% vs 43.8%, with others 33.7% vs 34.2%,
@@ -4502,9 +4506,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
             .map(|x| (x, crate::actions::level_opens(content, x))).filter(|(_, o)| !o.is_empty())
             .map_or(String::new(), |(x, o)| format!("; or upgrade the {} #{} to level {} for {}", content.building_name(&x.kind), x.id, x.level + 1, o.join(", ")));
         let _ = writeln!(s, "Your people's home {} is full, no plot free: {}{over}{ups}.", world.place_name(&home), crate::actions::enlarge(world, content, c, &home));
-        if trying(world, content, c, true, "crowded_home") {
-            s.push_str(&crowded_home(world, content, c, &home));
-        }
+    }
+    if trying(world, content, c, true, "found_hands") {
+        s.push_str(&found_hands(world, content, c));
     }
     // A builder hears where their people's buildings are worn to half: nobody mended unasked. Below
     // 80% when the voice asks mending: the League's course did and its night named none (session 1719).

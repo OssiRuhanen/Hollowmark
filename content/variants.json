@@ -1668,7 +1668,8 @@
     "id": "minion_haul",
     "born": 2116,
     "show": ["minion_haul"],
-    "note": "A show (session 2116): 'your orders stand already' led the failures again (28 of 119), and Velora restated her two quarrymen's stone order 7 times 'for the fence shop', her own at Ashford, which still wanted 10 stone at the end: minions bring their goods to the store at home, and wagons haul only to a people's common works, never to one's own building, which no prompt says. aim_rank ended lost. NOW adds one line for one whose minions gather a good their own building away from home lacks: it goes to the store at home and must be carried there. Do fewer restate orders, and do own far buildings get finished?"
+    "note": "A show (session 2116): 'your orders stand already' led the failures again (28 of 119), and Velora restated her two quarrymen's stone order 7 times 'for the fence shop', her own at Ashford, which still wanted 10 stone at the end: minions bring their goods to the store at home, and wagons haul only to a people's common works, never to one's own building, which no prompt says. aim_rank ended lost. NOW adds one line for one whose minions gather a good their own building away from home lacks: it goes to the store at home and must be carried there. Do fewer restate orders, and do own far buildings get finished?",
+    "ended": "even (session 2129): failed 10.8% vs plain 10.8%, idle 15.6% vs 13.7% (+1.9, under 2), deeds 40.8% vs 42.3% (-1.5, under 2), with others 35.0% vs 35.2%, 1% longer (15,186 vs 15,080 chars), 3,132 decisions; code taken out"
   },
   {
     "id": "bare_own_market",
@@ -1701,7 +1702,8 @@
     "night": true,
     "born": 2111,
     "show": ["crowded_home"],
-    "note": "A show (session 2111): Bloodbriar sat full (0 plots) with 15 reeve's offices and 14 seed lofts while the Pact's craft and forge openings (timber yard, coal pit) wanted ground, and demolish was chosen once in 20 sessions; the night names the walls and rising-over buildings that enlarge a full home, never that most of it is one kind over and over, adding no rank. idle_guard ended even. One line under a full home: the kinds its people stand 4 or more of, and that a council motion to demolish one frees its plot. Do full homes free plots and lay path buildings?"
+    "note": "A show (session 2111): Bloodbriar sat full (0 plots) with 15 reeve's offices and 14 seed lofts while the Pact's craft and forge openings (timber yard, coal pit) wanted ground, and demolish was chosen once in 20 sessions; the night names the walls and rising-over buildings that enlarge a full home, never that most of it is one kind over and over, adding no rank. idle_guard ended even. One line under a full home: the kinds its people stand 4 or more of, and that a council motion to demolish one frees its plot. Do full homes free plots and lay path buildings?",
+    "ended": "even (session 2129): failed 11.5% vs plain 10.7%, idle 14.4% vs 16.0%, deeds 41.1% vs 40.1%, with others 34.9% vs 34.7%, -0% length (88,874 vs 89,158 chars), 614 nights; code taken out"
   },
   {
     "id": "lean_others",
@@ -1709,5 +1711,18 @@
     "born": 2119,
     "cut": ["Before other councils", "Relics (each adds", "Earlier whispers"],
     "note": "A cut (session 2119, night median some 89,000 chars): lean_rules won at 5% shorter by taking six passages that had each ended even alone. This takes three more so: other peoples' council motions (4,872 chars in Jack's night, the longest line; no_other_councils ended even at session 1731, when it was far shorter), the relics roll (1,210; no_far_sightings ended even) and earlier whispers (1,163; no_earlier_whispers ended even). One's own council, motions and the latest whisper stay. Does the night plan as well without them, and is it 5% shorter?"
+  },
+  {
+    "id": "minion_finds",
+    "born": 2129,
+    "show": ["minion_finds"],
+    "note": "A show (session 2129): 'your orders stand already' led the failures again (37 of 118), some 20 of them League folk restating wheat orders 'for the sunwheat' the granaries wait on, which only a farmer of 70 finds in their own hands; no prompt says minions never turn up a find. minion_haul ended even. NOW adds one line for one whose minions gather the common good a find their people's works want comes with: they turn up none of it, and the skill it takes. Do fewer restate orders, and do the finders go gather themselves?"
+  },
+  {
+    "id": "found_hands",
+    "night": true,
+    "born": 2129,
+    "show": ["found_hands"],
+    "note": "A show (session 2129): the League's granaries waited on sunwheat ears, found only gathering wheat at farming 70, while its nights planned minions on wheat and orders of makers who had none. crowded_home ended even. One line for each good one's people's sites want that only a gatherer's own hands find: what it comes with, the skill and chance, that minions never find it, and which of one's people stand there. Do the nights plan finders onto the fields, and do the works that wait on finds rise?"
   }
 ]
