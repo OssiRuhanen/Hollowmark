@@ -4477,7 +4477,10 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
     if up.is_some() && at != f.home && b.plots == 0 && b.path.is_none() && !b.stacks() && b.station.is_none() && b.resource.is_none() {
         return Some(format!("a higher level adds only walls, and walls stand only at your people's home, {}", world.place_name(&f.home)));
     }
-    if let Some(r) = up.and_then(|x| world.places[at].resources.iter().find(|r| r.building == Some(x.id))).filter(|r| r.def.stock * 4.0 >= r.def.max) {
+    // A building a path's rank opens, or one with vats, is worth its level whatever its stock: the League's
+    // wax-house fills its own comb into the store each dawn, never drew low, and four of its folk planned
+    // its upgrade three nights each in vain (w1, session 2134).
+    if let Some(r) = up.filter(|_| b.path_rank == 0 && b.cures.is_empty()).and_then(|x| world.places[at].resources.iter().find(|r| r.building == Some(x.id))).filter(|r| r.def.stock * 4.0 >= r.def.max) {
         return Some(format!("it still holds {} of {} {}: draw from it; a higher level helps only one drawn low", r.def.stock as u32, r.def.max as u32, content.item_name(&r.def.item)));
     }
     None
