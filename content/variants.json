@@ -1674,13 +1674,27 @@
     "id": "bare_own_market",
     "born": 2111,
     "replace": [["; your people's own market pays its folk half (its coin is your people's), a foreign market pays in full", ""]],
-    "note": "A cut (session 2111, day median 15,843, past the 15,000 warning): 'trade at the market' is the longest option (498 chars a prompt) and tells how one's own people's market pays (half, its coin the people's) beside what it pays and sells, which the night's rules and the sale's own coin already show. bare_steal_in ended lost (deeds -3.2). The prices, purse and goods stay. Do folk sell and buy as well without the how, and is it shorter?"
+    "note": "A cut (session 2111, day median 15,843, past the 15,000 warning): 'trade at the market' is the longest option (498 chars a prompt) and tells how one's own people's market pays (half, its coin the people's) beside what it pays and sells, which the night's rules and the sale's own coin already show. bare_steal_in ended lost (deeds -3.2). The prices, purse and goods stay. Do folk sell and buy as well without the how, and is it shorter?",
+    "ended": "even: failed 12.3% vs plain 10.7%, idle 14.1% vs 14.1%, deeds 41.6% vs 42.0%, with others 34.2% vs 35.2% (all within 2), 2% shorter (not 5%), 3,256 decisions (session 2124)"
   },
   {
     "id": "buy_before_fetch",
     "born": 2111,
     "system": "A long walk to fetch what a market, a stall or a neighbour already holds is a day lost: buy it, swap for it or order it, and spend the day on your own work.",
-    "note": "Free (session 2111): 49 travel bounces (A to B and back) in one session and 122 moves against 54 buys, while 'your orders stand already' led the failures (41 of 153), folk restating minions' orders for goods a market sold. orders_kept ended even (mixed: with others +2.4, deeds -3.4). One sentence in the system text: buying beats a walk. Do folk trade more with others and walk less, with no fall in deeds?"
+    "note": "Free (session 2111): 49 travel bounces (A to B and back) in one session and 122 moves against 54 buys, while 'your orders stand already' led the failures (41 of 153), folk restating minions' orders for goods a market sold. orders_kept ended even (mixed: with others +2.4, deeds -3.4). One sentence in the system text: buying beats a walk. Do folk trade more with others and walk less, with no fall in deeds?",
+    "ended": "lost: deeds 37.5% vs plain 42.0% (-4.5), with others 35.9% vs 35.2%, failed 12.1% vs 10.7%, idle 14.2% vs 14.1%, 1% shorter, 3,246 decisions (session 2124)"
+  },
+  {
+    "id": "bare_bribe_lend",
+    "born": 2124,
+    "replace": [["their store opens to your steal-ins and thefts (+30 unseen), your spying hears their inner circle; found out, they answer for it; they weigh your coins against their own purse", "they weigh your coins against their purse"], ["unpaid by the hour, your counting house takes it from their purse, pack and chest", "your counting house collects"], [": all who meet them take them for a caught thief for a week, guilty or not; the burn wakes a sleeper", ""]],
+    "note": "A cut (session 2124): bare_own_market ended even at 2% shorter, as one gloss is too little to reach 5%. The bribe option tells what an inside hand does (store opened to thefts, +30 unseen, the inner circle heard, the risk), some 170 chars, the loan option how a counting house collects, some 80, and the brand what a branding does, some 100: each how a verb works, which the night's rules hold (a lab cut to targets and args failed less and traded more, Oct 25). Their targets, purses and coins stay. Do folk bribe, lend and brand as often without the how?"
+  },
+  {
+    "id": "mend_first",
+    "born": 2124,
+    "add": "Fevered, starving or badly hurt, every hour's work counts for less: a healer, a meal or a few hours' rest first make the hours after it count.",
+    "note": "Free (session 2124): fever went round Ashford (13 fever events; Vittoria at health 46 and five beside her FEVERISH), folk at half pace worked on, and buy_before_fetch ended lost (deeds -4.5). One line above the options: being whole is worth an hour. Do the fevered and hungry tend themselves sooner, and do deeds hold or rise over the session?"
   },
   {
     "id": "crowded_home",

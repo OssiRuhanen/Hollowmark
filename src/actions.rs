@@ -7455,6 +7455,23 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     }).collect();
                     return Err(format!("missing {}{table}{ways}", content.bag_text(&missing)));
                 }
+                // One good short that one can make here now from what is at hand is made first: Ted tried
+                // forge_padlock 4 times "missing 2 iron hoops", forge_hoops at the forge he stood at with
+                // the ingot at hand, and some 50 crafts failed so in sessions 2064-2124.
+                let short: Vec<(&String, &u32)> = missing.iter().filter(|(k, _)| *k != COINS).collect();
+                let have = usable_bag(world, &c);
+                let sub = match short[..] {
+                    [(&ref item, &n)] => content.recipes.iter()
+                        .filter(|(q, d)| *q != &recipe && d.rite.is_none() && d.creature.is_none() && !undoes(&r, d) && !undoes(d, &r))
+                        .filter(|(q, d)| d.outputs.get(item).is_some_and(|o| *o > 0) && bag_has(&have, &d.inputs) && can_craft(world, content, &c, q))
+                        .min_by_key(|(_, d)| d.min_skill)
+                        .map(|(q, d)| (q.clone(), n.div_ceil(d.outputs[item]).min(5))),
+                    _ => None,
+                };
+                if let Some((q, n)) = sub {
+                    let item = content.item_name(short[0].0);
+                    return begin_here(world, content, cid, Action::Craft { recipe: q, times: n }, &format!("first the {item} {recipe} lacks; {why}"), log);
+                }
                 return Err(missing_text(world, content, &c, &missing));
             }
             let mut pending = Bag::new();
@@ -20083,6 +20100,23 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("file_loaf".to_string(), 1)]) }, "", &mut log).unwrap();
         file_out(&mut w, &c, "brann", &mut log);
         assert_eq!(w.characters["brann"].gaoled, 0);
+    }
+
+    // Rule: a craft short one good one can make here from what is at hand makes that first (Ted's
+    // forge_padlock failed 4 times "missing 2 iron hoops" at the forge, the ingot at hand, session 2124).
+    #[test]
+    fn a_craft_makes_its_one_missing_good_first() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.asleep, e.activity, e.inventory) = (home, false, None, Bag::new());
+        let pile = &mut w.factions.get_mut(&f).unwrap().stockpile;
+        pile.insert("wood".into(), 20);
+        pile.remove("plank");
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "make_frame".into(), times: 1 }, "", &mut log).unwrap();
+        assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Craft { recipe, .. } if recipe == "saw_planks"));
     }
 
     // Rule (trial, Nov 25 2026): one held abroad may only work for their keepers there, from their store
