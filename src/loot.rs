@@ -973,7 +973,9 @@ pub fn night_lines(world: &World, content: &Content, c: &Character) -> String {
         if f.road && !f.boarded {
             let mut hold = f.hold.clone();
             bag_add(&mut hold, COINS, f.ashore);
-            let _ = write!(tars, " Its strongbox holds {}, kept by its folk (strength {}): any on patrol there, not of the place's own people, fall on it.", actions::bag_text_coins(content, &hold), f.defence());
+            // One's own strength beside it: the pay-train (150) was told "too many for any one blade"
+            // and never fallen on in 96 sessions, while Roadman George (233) robbed lesser fairs alone.
+            let _ = write!(tars, " Its strongbox holds {}, kept by its folk (strength {}; yours {}, those on patrol there together added): any on patrol there, not of the place's own people, fall on it.", actions::bag_text_coins(content, &hold), f.defence(), actions::strength(c, content));
         }
         // What of it one's own pack and store hold, at its prices: war-galleys, jewel carracks and
         // herring busses came 7 times in 20 sessions and bought nothing, while the Pact's store held
