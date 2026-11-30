@@ -9121,7 +9121,12 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             if slander > 0 {
                 let low = text.to_lowercase();
                 let said: BTreeSet<&str> = low.split(|ch: char| !ch.is_alphanumeric()).collect();
-                let named: Vec<String> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && (said.contains(fid.as_str()) || f.name.split_whitespace().map(str::to_lowercase).max_by_key(|w| w.len()).is_some_and(|w| said.contains(w.as_str())))).map(|(k, _)| k.clone()).collect();
+                let mut named: Vec<String> = world.factions.iter().filter(|(fid, f)| **fid != c.faction && (said.contains(fid.as_str()) || f.name.split_whitespace().map(str::to_lowercase).max_by_key(|w| w.len()).is_some_and(|w| said.contains(w.as_str())))).map(|(k, _)| k.clone()).collect();
+                // A person named counts for their people: of some 60 rumours in sessions 2131-2151 most named
+                // a soul, few two peoples ("Vaelith sells secrets to the Crimson Pact"), uptake wake 2151.
+                if let Some(f) = rumoured(world, cid, &text).map(|(t, _)| world.characters[&t].faction.clone()).filter(|f| *f != c.faction && !named.contains(f)) {
+                    named.push(f);
+                }
                 if let [a, b, ..] = named.as_slice() {
                     world.relate(a, b, -slander);
                 }
@@ -19256,8 +19261,14 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     // Lies with no teller and faces that are not theirs: the valley believed everything it was shown.
     if talk_place(world, &c.place) && !world.places.values().flat_map(|p| &p.rumors).any(|r| r.by == c.id && world.tick < r.tick + 24) {
         let ears = others.iter().filter(|o| !o.asleep).count();
+        // The rumour mill stood nowhere 17 sessions while the Pact stood past its shadow 15, never told (uptake wake 2151).
+        let mill = match crate::state::power(world, content, &c.faction, "slander") {
+            0 if world.path_rank(content, &c.faction, "shadow") >= content.buildings.get("rumour_mill").map_or(u32::MAX, |b| b.path_rank) => "; a rumour mill, open to your people, would set two other peoples it names against each other".to_string(),
+            0 => String::new(),
+            n => format!("; your rumour mill sets two other peoples it names (one named counts for theirs) {n} worse with each other"),
+        };
         out.push(Choice {
-            label: format!("spread a rumour here, true or false, about anyone (1h; heard here two days, not as yours; one named [id] loses the trust of the {ears} awake here and 3 standing among their peoples, unless their investigation beats your performing by 5)"),
+            label: format!("spread a rumour here, true or false, about anyone (1h; heard here two days, not as yours; one named [id] loses the trust of the {ears} awake here and 3 standing among their peoples, unless their investigation beats your performing by 5{mill})"),
             template: json!({"verb":"rumor","text":""}),
             args: "text",
         });
