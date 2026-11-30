@@ -10984,7 +10984,10 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 } else if !world.places.values().any(|q| q.resources.iter().any(|r| r.def.item == item)) {
                     // The Pact sent minions to gather wax candle for its envoys' court 13 times in session
                     // 2108 (Bloodbriar, Spice Isle), never told no place yields it, nor who makes or keeps it.
-                    s += &format!("; no place yields {name}: it is made, not gathered{}", where_to_get(world, content, &c, &item, false));
+                    // A find is no made good: the League's folk ordered minions to sunwheat ears 11 times
+                    // in session 2130, each told it "is made, not gathered" beside where it is found.
+                    let how = if content.items.get(&item).is_some_and(|d| d.found.is_some()) { "minions never turn it up: one's own hands find it" } else { "it is made, not gathered" };
+                    s += &format!("; no place yields {name}: {how}{}", where_to_get(world, content, &c, &item, false));
                     return Err(s);
                 }
                 if held >= crate::creatures::STOCK_ENOUGH {

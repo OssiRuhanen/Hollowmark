@@ -337,6 +337,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // that nobody had taken, and 28 of 48 board orders went unfilled (sessions 545-549).
         let state = if o.ready && world.tick < o.due { format!("on its way by runner to {}: do other work", world.place_name(&o.place)) }
             else if o.ready { format!("READY: go to {} to collect", world.place_name(&o.place)) }
+            else if o.maker.is_empty() && content.items.get(item).is_some_and(|d| d.found.is_some()) { format!("on the board at {}, taken by nobody: no one makes it, a finder must bring it", world.place_name(&o.place)) }
             else if o.maker.is_empty() { format!("on the board at {}, taken by nobody: ask a maker in talk or name one in the order, or get it another way", world.place_name(&o.place)) }
             else { format!("asked of {}, who has not sent it yet; it may never come", world.char_name(&o.maker)) };
         out.insert(0, format!("your order #{} for {} is {state}", o.id, o.count));
