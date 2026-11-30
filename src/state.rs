@@ -4195,9 +4195,12 @@ impl World {
     pub fn fade_standing(&mut self) -> (f32, u32) {
         let tick = self.tick;
         let (mut faded, mut kept) = (0.0, 0);
+        // A living spouse's people are kin by marriage: standing among them never fades (uptake wake 2143).
+        let kin: BTreeMap<String, String> = self.characters.values().filter(|c| c.alive)
+            .filter_map(|c| self.characters.get(&c.spouse).filter(|s| s.alive).map(|s| (c.id.clone(), s.faction.clone()))).collect();
         for c in self.characters.values_mut().filter(|c| c.alive) {
             for (f, t) in c.trust.iter_mut().filter(|(_, t)| **t > KNOWN) {
-                if c.dealt.get(f).is_some_and(|d| tick < d + TENDED) {
+                if c.dealt.get(f).is_some_and(|d| tick < d + TENDED) || kin.get(&c.id) == Some(f) {
                     kept += 1;
                 } else {
                     let to = (*t - FADE).max(KNOWN);

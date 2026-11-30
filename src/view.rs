@@ -1412,7 +1412,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         if !st.is_empty() {
             let lend = if st.iter().any(|l| l.contains("lends you")) { " A store lends on your word at their home, owed in 2 days." } else { "" };
             let keep = if st.iter().any(|l| l.contains("fading")) { " A fading standing falls 2 a dawn to known till a trade, gift, filled order, debt paid, site work or letter by bird." } else { "" };
-            let _ = writeln!(s, "Among other peoples you are: {}.{lend}{keep}", st.join("; "));
+            // Weddings gave the living nothing and were never told outside a talk: one in 2,143 sessions (uptake wake 2143).
+            let wed = if world.characters.get(&c.spouse).is_some_and(|x| x.alive) { "" } else { " Wed to one of another people (asked in talk), you would stand in their inner circle while your spouse lives, never fading." };
+            let _ = writeln!(s, "Among other peoples you are: {}.{lend}{keep}{wed}", st.join("; "));
         }
         if let Some((by, until)) = c.in_pay.as_ref().filter(|(_, u)| world.tick < *u) {
             let _ = writeln!(s, "You took {}'s coin, their inside hand among your own people for {} days more: their spying learns your inner circle's secrets and their thieves come at your store past you; a theft from it will point at you, and your people may seize you for it.", world.char_name(by), (until - world.tick).div_ceil(24));
