@@ -134,6 +134,7 @@
   "pilgrim_staff": {"name": "Saint Aud's Staff", "kind": "tool", "value": 300, "work": 2.5, "skills": ["travel"], "wear": 0, "renown": 100},
   "wanderer_cloak": {"name": "the Grey Wanderer's Cloak", "kind": "tool", "value": 300, "work": 4.0, "skills": ["stealth"], "wear": 0, "renown": 100},
   "great_seal": {"name": "the Kings' Great Seal", "kind": "tool", "value": 300, "work": 3.5, "skills": ["forgery"], "wear": 0, "renown": 150},
+  "whisper_ledger": {"weight": 1, "name": "the Ink-Monks' Whisper-Ledger", "kind": "tool", "value": 300, "work": 3.0, "skills": ["investigation", "forgery"], "wear": 0, "renown": 100, "ciphers": true, "seals": true},
   "starwatch_chronicle": {"name": "the Starwatch Chronicle", "kind": "tool", "value": 300, "work": 3.5, "skills": ["investigation"], "wear": 0, "renown": 100},
   "thorn_circlet": {"name": "the Thorn-Queen's Circlet", "kind": "ward", "value": 350, "power": 10, "wear": 0, "renown": 100},
   "searking_horn": {"name": "the Sea-King's Horn", "kind": "material", "value": 400, "treasure": true},

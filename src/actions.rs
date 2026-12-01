@@ -4972,10 +4972,10 @@ pub fn gather_room(world: &World, content: &Content, c: &Character, item: &str) 
     if !drawn && world.factions.contains_key(&c.faction) { u32::MAX } else { pack_room_for(content, c, item) }
 }
 
-/// A relic not yet found that the tales place in country like this.
+/// A relic not yet found that the tales place in country like this (a kind of place, or one place by id).
 pub fn untold_relic<'a>(world: &World, content: &'a Content, pid: &str) -> Option<&'a crate::content::RelicDef> {
     let kind = &world.places[pid].kind;
-    content.explore.relics.iter().find(|r| r.kinds.contains(kind) && !world.relics_found.contains(&r.item))
+    content.explore.relics.iter().find(|r| r.kinds.iter().any(|k| k == kind || k == pid) && !world.relics_found.contains(&r.item))
 }
 
 /// Whether exploring at a place may still find something for this one.
