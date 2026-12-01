@@ -169,12 +169,30 @@ fn placeholder_then(d: Decision, choices: &[actions::Choice]) -> Decision {
     }
 }
 
+/// Will chose "take from the store" with the market's {"sell": {"bones": 11}}, the option just below it,
+/// and lost the hour; so Nick, Roadman, Garrick and Aki (5 of 7 "no items named", sessions 2152-2156):
+/// goods sent under none of the bag names the chosen option takes, but all of a neighbour's, meant the neighbour.
+/// Only bags: Beard's band join sent as {"to": "#138783"} was taken as it was, and talk above it takes "to".
+fn neighbour_args(d: Decision, choices: &[actions::Choice]) -> Decision {
+    let bags = |i: usize| choices[i].args.split(", ").filter(|p| p.contains("{\"<item>\"")).filter_map(|p| p.split(' ').next()).collect::<Vec<_>>();
+    let Some(keys) = d.args.as_object().filter(|m| !m.is_empty()).map(|m| m.keys().cloned().collect::<Vec<_>>()) else { return d };
+    let own = bags(d.choice);
+    if own.is_empty() || choices[d.choice].args.split(", ").any(|p| keys.iter().any(|k| p.split([' ', '(']).next() == Some(k.as_str()))) {
+        return d;
+    }
+    let fits: Vec<usize> = [d.choice.wrapping_sub(1), d.choice + 1].into_iter().filter(|&i| i < choices.len() && keys.iter().all(|k| bags(i).contains(&k.as_str()))).collect();
+    match fits[..] {
+        [i] => Decision { choice: i, ..d },
+        _ => d,
+    }
+}
+
 /// For the day model's fast evaluation (scripts/ft/eval.py): what the engine makes of a reply as the tick loop would act on it, on a copy of the world:
 /// (verb, a wait at full health, refusal). A reply that does not parse is a refusal too.
 pub fn judge(world: &World, content: &Content, id: &str, raw: &str) -> (String, bool, Option<String>) {
     let choices = actions::choices(world, content, id);
     let d = match crate::brain::parse_decision(raw, choices.len()) {
-        Ok(d) => placeholder_then(d, &choices),
+        Ok(d) => placeholder_then(neighbour_args(d, &choices), &choices),
         Err(e) => return ("?".into(), false, Some(format!("{e}"))),
     };
     let ch = &choices[d.choice];
@@ -1831,7 +1849,7 @@ impl<'a> Sim<'a> {
             let (outcome, action_text, why, raw) = match reply {
                 Err(e) => (Err(format!("{e}")), String::new(), String::new(), String::new()),
                 Ok((d, raw)) => {
-                    let d = placeholder_then(d, &choices);
+                    let d = placeholder_then(neighbour_args(d, &choices), &choices);
                     let ch = &choices[d.choice];
                     verb = ch.template["verb"].as_str().unwrap_or("?").to_string();
                     // The night's plan said "deposit 20 wheat" long after it was stored (session 164):
@@ -4310,6 +4328,17 @@ mod tests {
         // Bug (sessions 995-999): sleep {"hours": 0} is "until rested", not a stand-in; the sleep was lost.
         let sleep = [actions::Choice { label: String::new(), template: json!({"verb": "sleep"}), args: "hours 1-12, or 0 until rested" }, choice("offer")];
         assert_eq!(placeholder_then(d(json!({"hours": 0})), &sleep).choice, 0);
+    }
+
+    // Bug (session 2155): Will took from the store with the market's sell args, the option below.
+    #[test]
+    fn args_of_the_next_option_go_to_it() {
+        let ch = |verb: &str, args: &'static str| actions::Choice { label: String::new(), template: json!({"verb": verb}), args };
+        let choices = [ch("deposit", "items {\"<item>\": n}"), ch("withdraw", "items {\"<item>\": n}"), ch("market", "sell {\"<item>\": n}, buy {\"<item>\": n}"), ch("explore", "")];
+        let d = |choice: usize, args: Value| Decision { choice, args, why: String::new(), plan: None, then: None, ask_voice: None };
+        assert_eq!(neighbour_args(d(1, json!({"sell": {"bones": 11}})), &choices).choice, 2);
+        assert_eq!(neighbour_args(d(1, json!({"items": {"bones": 11}})), &choices).choice, 1);
+        assert_eq!(neighbour_args(d(3, json!({"sell": {"bones": 11}})), &choices).choice, 3);
     }
 
     // Rule (the Crimson Pact's proposal, session 681): a steady gather whose source runs dry
