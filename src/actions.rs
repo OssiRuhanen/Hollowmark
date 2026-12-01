@@ -8734,7 +8734,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let going = pay == 0 || store && pay * 3 < worth;
             let pay = if going { worth } else { pay };
             // Corvin and Velora named "none" and themselves as maker (sessions 1530-1536): that is the board.
-            let maker = if maker == cid || matches!(maker.as_str(), "none" | "any" | "anyone" | "board" | "nobody") { String::new() } else { maker };
+            // Session 2172: Mara, Pete and Ilyra named a place as maker (their home, Bloodbriar, the Fir Windthrow
+            // where plank grows) and were refused 3 times: a place is the board here too.
+            let maker = if maker == cid || world.places.contains_key(&maker) && !world.factions.contains_key(&maker) || matches!(maker.as_str(), "none" | "any" | "anyone" | "board" | "nobody") { String::new() } else { maker };
             if let Some(why) = unmakeable(world, content, &item) {
                 return Err(why);
             }
