@@ -4901,7 +4901,10 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // Foundry was never named, as forge was neither its folk's path nor its deepest (uptake wake 1811).
         let hall = v["paths"].as_array().into_iter().flatten().filter(|p| p["hall_level"].as_u64().unwrap_or(0) > 1).max_by_key(|p| p["hall_level"].as_u64());
         for p in v["paths"].as_array().into_iter().flatten() {
-            let own = p["suited"] == true || [deep, hall].iter().flatten().any(|d| d["path"] == p["path"]);
+            // Any of its own (single-cost) paths: the Library stood at faith 26, its second path, and its
+            // night never named the stillroom (20) or the High Basilica, as land was deepest and trade's hall
+            // highest; neither was laid in 20+ sessions (craft wake 2169).
+            let own = p["suited"] == true || top.iter().any(|t| p["path"] == t.as_str()) || [deep, hall].iter().flatten().any(|d| d["path"] == p["path"]);
             if let Some(g) = p["great"].as_str().filter(|_| own || p["great_ready"] == true) {
                 let _ = writeln!(s, "Your people's great work of {}: the {g}.", p["name"].as_str().unwrap_or(""));
             }
