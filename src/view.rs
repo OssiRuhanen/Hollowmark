@@ -2609,10 +2609,39 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "How your people stands with others (-100 to 100): {}. Killing, burning and robbing theirs lowers it, war most; trade at their market and gifts raise it to {} at most without a treaty or alliance, peace and alliance more; it fades with time. Below {} their market is shut to you and yours to them; from {} neither asks the other a toll.", stands.join(", "), crate::state::WARM_CAP, crate::state::SHUT, crate::state::WARM);
             // The smugglers' route stood nowhere for 45 sessions while the Pact's market, with 236
             // isinglass Alban sought, was shut to the Brotherhood, Library and League (uptake wake 2179).
-            let shut: Vec<String> = world.factions.iter().filter(|(o, x)| **o != c.faction && world.markets.contains_key(&x.home) && !world.is_hostile(o, &c.faction) && !crate::economy::grievance_shut(world, o, &c.faction) && !crate::economy::open_to(world, &c.faction, &x.home)).map(|(o, _)| world.people_name(o)).collect();
+            let shut: Vec<(&String, &crate::state::Faction)> = world.factions.iter().filter(|(o, x)| **o != c.faction && world.markets.contains_key(&x.home) && !world.is_hostile(o, &c.faction) && !crate::economy::grievance_shut(world, o, &c.faction) && !crate::economy::open_to(world, &c.faction, &x.home)).collect();
             if let (Some(d), false, false) = (content.buildings.get("smugglers_route"), shut.is_empty(), world.holds_power(&c.faction, "smuggles")) {
                 if d.path.as_deref().is_some_and(|p| world.path_rank(content, &c.faction, p) >= d.path_rank) {
-                    let _ = writeln!(s, "The markets of {} are shut to you by standing or shunning: a {} (open to your people, a builder of {}: {}) lets your folk and wagons trade there as if open.", shut.join(", "), d.name, d.min_skill, content.bag_text(&World::priced(content, d, 0, &world.top_paths(content, &c.faction))));
+                    // Still laid nowhere after uptake wake 2179: the League (shadow 10) held all of it and read
+                    // the line nightly, but never what the shut markets meant to it (uptake wake 2191).
+                    let ours = &world.factions[&c.faction].stockpile;
+                    let lack = crate::economy::wants(world, &c.faction);
+                    let worth: Vec<String> = shut.iter().map(|(o, x)| {
+                        let (mut left, mut sell) = (x.treasury, Vec::new());
+                        for (v, k, m) in crate::economy::spare_for(world, content, &c.faction, o).into_iter().take(3) {
+                            let m = m.min(left / v);
+                            if m > 0 {
+                                left -= m * v;
+                                sell.push(format!("{m} {}", content.item_name(&k)));
+                            }
+                        }
+                        let buy: Vec<String> = world.markets[&x.home].stock.iter().filter(|(k, n)| **n > 0 && lack.get(*k).is_some_and(|w| ours.get(*k).copied().unwrap_or(0) < *w)).take(3).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect();
+                        let mut t = world.people_name(o);
+                        if x.treasury - left < 20 {
+                            sell.clear();
+                        }
+                        if !sell.is_empty() {
+                            let _ = write!(t, " (their works want of your spare {}, {} coins from their treasury", sell.join(", "), x.treasury - left);
+                        }
+                        if !buy.is_empty() {
+                            let _ = write!(t, "{}their market sells what your works lack: {}", if sell.is_empty() { " (" } else { "; " }, buy.join(", "));
+                        }
+                        if !sell.is_empty() || !buy.is_empty() {
+                            t.push(')');
+                        }
+                        t
+                    }).collect();
+                    let _ = writeln!(s, "The markets of {} are shut to you by standing or shunning: a {} (open to your people, a builder of {}: {}) lets your folk and wagons trade there as if open, and your wagons sell there what their works want.", worth.join("; "), d.name, d.min_skill, content.bag_text(&World::priced(content, d, 0, &world.top_paths(content, &c.faction))));
                 }
             }
         }

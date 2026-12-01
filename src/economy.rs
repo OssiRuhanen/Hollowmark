@@ -762,7 +762,7 @@ fn finished_by<'a>(world: &'a World, o: &str, got: &Bag) -> Option<&'a str> {
 }
 
 /// Of what people `o` wants, what `fid`'s store can spare (worth, item, how many), dearest first.
-fn spare_for(world: &World, content: &Content, fid: &str, o: &str) -> Vec<(u32, String, u32)> {
+pub fn spare_for(world: &World, content: &Content, fid: &str, o: &str) -> Vec<(u32, String, u32)> {
     let (f, of) = (&world.factions[fid], &world.factions[o]);
     let mine = wants(world, fid);
     // What wagons already carry to them: three of the Pact's took the Library the same 2 parchment.
