@@ -6219,14 +6219,17 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 // Numbers and bags crossed: a minion order's {"kind": 0} meant every kind (6 failed, sessions 1347-1349),
                 // Beard's {"put": 2743} his coins and his loan's {"back": {"coins": 1}} a number (session 1350).
                 // So is {"kind": "all"}: Roadman George's 7 minions at Grey Quarry "had not the wits" for stone (session 1400).
-                if (val.as_u64() == Some(0) && matches!(k.as_str(), "kind" | "item" | "place")) || (k == "kind" && matches!(val.as_str(), Some("all" | "any"))) {
+                // Any count there is no word either: {"kind": 1} lost Ted's, Aurelia's and Beard's minion orders and
+                // {"item": 1} Rufus's drugging (sessions 2150-2156).
+                if (val.is_number() && matches!(k.as_str(), "kind" | "item" | "place")) || (k == "kind" && matches!(val.as_str(), Some("all" | "any"))) {
                     continue;
                 }
                 let val = match val.as_u64() {
                     Some(n) if matches!(k.as_str(), "put" | "take") => json!({ COINS: n }),
                     _ => val.as_object().filter(|o| o.len() == 1 && matches!(k.as_str(), "coins" | "back" | "count" | "pay")).and_then(|o| o.get(COINS)).filter(|n| n.is_u64()).cloned().unwrap_or_else(|| val.clone()),
                 };
-                let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(&val) } else { val };
+                // The market's bags too: Nick's {"buy": [{"item": "sword", "count": 1}, ...]} failed (session 2160).
+                let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take" | "buy" | "sell") { one_bag(&val) } else { val };
                 // A flag sent as a word, {"mock": "true"}: 6 ballads failed in sessions 885-897.
                 let val = match val.as_str() { Some("true") => Value::Bool(true), Some("false") => Value::Bool(false), _ => val };
                 // Any other word in a flag: "", "no" is no; a line of jeering ("they tread the wet stones
@@ -6240,6 +6243,8 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                     || (k == "order" && obj["verb"] != "command");
                 // A construction named by its bare number, {"to": 22940}, is a word here (session 483: 3 purses unfilled).
                 let word = val.as_u64().filter(|_| k == "to").map(|n| Value::from(format!("#{n}")));
+                // Half hours, {"hours": 1.5}, are whole ones: Fuocanti's gather failed (session 2153).
+                let val = match val.as_f64().filter(|_| val.is_f64() && numeric) { Some(f) => Value::from(f.round().max(0.0) as u64), None => val };
                 obj.insert(k.clone(), num.filter(|_| numeric).map(Value::from).or(word).unwrap_or(val));
             }
         }
@@ -27824,6 +27829,9 @@ mod tests {
         let Ok(Action::Command { kind, .. }) = resolve(&ch, &json!({"order":"gather","item":"stone","count":0,"kind":0})) else { panic!() };
         assert_eq!(kind, "");
         let Ok(Action::Command { kind, .. }) = resolve(&ch, &json!({"order":"gather","item":"stone","count":0,"kind":"all"})) else { panic!() };
+        assert_eq!(kind, "");
+        // Sessions 2150-2156: {"kind": 1} lost three minion orders.
+        let Ok(Action::Command { kind, .. }) = resolve(&ch, &json!({"order":"gather","item":"plank","count":1,"kind":1})) else { panic!() };
         assert_eq!(kind, "");
         let ch = Choice { label: String::new(), template: json!({"verb":"stash","put":{},"take":{}}), args: "put" };
         let Ok(Action::Stash { put, .. }) = resolve(&ch, &json!({"put":2743})) else { panic!() };
