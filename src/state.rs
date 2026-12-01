@@ -2649,6 +2649,9 @@ pub enum Deal {
     Open,
     Broken,
     Fulfilled,
+    /// A broken debt's tally sold to a people's counting house (Bob's idea, session 2194): owed
+    /// them in coins, taken from the debtor's purse and chest each dawn till paid.
+    Sold,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1166,7 +1166,10 @@ impl<'a> Sim<'a> {
         // Settled debts live on in the archive only; a broken one stays three days to be made good
         // late (Will gave Archeon the missing loaf and Mikey Jaquki 18 plank after theirs broke,
         // session 1353, and nothing counted it).
-        self.world.contracts.retain(|k| k.status == Deal::Open || (k.status == Deal::Broken && tick < k.due + LATE_HOURS));
+        self.world.contracts.retain(|k| k.status == Deal::Open || (k.status == Deal::Broken && tick < k.due + LATE_HOURS) || (k.status == Deal::Sold && self.world.characters.get(&k.debtor).is_some_and(|d| d.alive)));
+        if hour_of(tick) == DAWN_HOUR {
+            actions::dun(&mut self.world, &mut self.log);
+        }
         for mut k in broken {
             // Store credit owed a people (actions::Credit) burns the standing that bought it.
             if self.world.factions.contains_key(&k.creditor) {
@@ -5130,6 +5133,27 @@ mod tests {
         assert_eq!((sim.world.characters["wren"].coins, sim.world.characters["edda"].coins), (0, price * 3));
         assert!(sim.log.events.iter().any(|e| e.kind == "debt_coin"));
         assert!(sim.log.events.iter().any(|e| e.kind == "debt_broken" && e.text.contains("(2 wood)")));
+    }
+
+    // Rule (Bob's tally, session 2194): a broken debt sold to a counting house outlives the late
+    // hour, and its people take the debtor's coins at dawn till paid.
+    #[test]
+    fn a_sold_tally_is_dunned_past_the_late_hour() {
+        let (mut w, content) = world();
+        let (place, fid) = (w.characters["edda"].place.clone(), w.characters["edda"].faction.clone());
+        w.places.get_mut(&place).unwrap().buildings.push(Building { id: 997, kind: "counting_house".into(), faction: Some(fid.clone()), ..Default::default() });
+        w.factions.get_mut(&fid).unwrap().treasury = 100;
+        w.characters.get_mut("wren").unwrap().place = place.clone();
+        w.contracts.push(Contract { id: 1, debtor: "wren".into(), creditor: "edda".into(), owed: Bag::from([(COINS.to_string(), 80)]), due: w.tick, status: Deal::Broken });
+        let mut log = Log::default();
+        let c = w.characters["edda"].clone();
+        actions::begin(&mut w, &content, "edda", actions::Action::SellDebt { debt: 1 }, "", &mut log).unwrap();
+        assert_eq!((w.factions[&fid].treasury, w.characters["edda"].coins), (60, c.coins + 40));
+        w.characters.get_mut("wren").unwrap().coins = 50;
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.world.tick = (sim.world.tick / 24 + 5) * 24 + DAWN_HOUR;
+        sim.contracts();
+        assert_eq!((sim.world.factions[&fid].treasury, sim.world.contracts[0].owed[COINS]), (110, 30));
     }
 
     // Bug: two-sided talk deals broke both ways while each side held its part (6 of 27 kept, Days

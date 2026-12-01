@@ -2548,8 +2548,13 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         if k.debtor == c.id {
             let _ = writeln!(s, "You BROKE your debt to {} ({} was due {}): give it to them by {} to make it good and win back your name.", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due), clock(k.due + LATE_HOURS));
         } else if k.creditor == c.id {
-            let _ = writeln!(s, "{} broke their debt to you ({}); paid by {}, it is made good.", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due + LATE_HOURS));
+            let house = world.places.keys().filter(|p| actions::debt_buyer(world, content, p).is_some()).min_by_key(|p| **p != c.place).map(|p| world.place_name(p));
+            let sell = house.map_or(String::new(), |h| format!(" A counting house (one at {h}) buys its tally for half."));
+            let _ = writeln!(s, "{} broke their debt to you ({}); paid by {}, it is made good.{sell}", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due + LATE_HOURS));
         }
+    }
+    for k in world.contracts.iter().filter(|k| k.status == Deal::Sold && k.debtor == c.id) {
+        let _ = writeln!(s, "{} bought the tally of your broken debt: {} owed them, taken from your purse and chest each dawn till paid, or give it to their store.", world.true_name(&k.creditor), bag_text_coins(content, &k.owed));
     }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         if let Some(f) = world.factions.get(&k.creditor) {
@@ -3353,11 +3358,15 @@ fn moved_today(world: &World, content: &Content, c: &Character) -> String {
 /// 260.1); Artefici, away from Nick, spent 168 of the 300 coins he owed him an hour before it fell due
 /// and the debt broke (session 2134).
 fn debts_due(world: &World, content: &Content, c: &Character) -> String {
-    let due: Vec<_> = world.contracts.iter().filter(|k| k.debtor == c.id && matches!(k.status, Deal::Open | Deal::Broken)).filter(|k| {
+    let due: Vec<_> = world.contracts.iter().filter(|k| k.debtor == c.id && matches!(k.status, Deal::Open | Deal::Broken | Deal::Sold)).filter(|k| {
         (k.status == Deal::Open && k.due <= world.tick + DUE_SOON) || world.characters.get(&k.creditor).is_some_and(|o| o.place == c.place) || world.factions.get(&k.creditor).is_some_and(|f| f.home == c.place) || k.owed.keys().any(|i| i != "coins" && c.inventory.get(i).copied().unwrap_or(0) > 0)
     }).collect();
     let lines: Vec<String> = due.iter().map(|k| {
-        let by = if k.status == Deal::Broken { format!("BROKEN, made good by {}", clock(k.due + LATE_HOURS)) } else { format!("by {}", clock(k.due)) };
+        let by = match k.status {
+            Deal::Broken => format!("BROKEN, made good by {}", clock(k.due + LATE_HOURS)),
+            Deal::Sold => "its tally sold: taken each dawn till paid".into(),
+            _ => format!("by {}", clock(k.due)),
+        };
         format!("{} to {} ({by})",bag_text_coins(content, &k.owed), world.true_name(&k.creditor))
     }).collect();
     if lines.is_empty() { return String::new() }

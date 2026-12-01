@@ -46,6 +46,8 @@ pub enum Action {
     Bribe { to: String, coins: u32 },
     /// Goods from another people's store on one's word, for one they trust (CREDIT_HOURS).
     Credit { #[serde(default)] people: String, items: Bag },
+    /// A broken debt owed one sold to the counting house standing here, for half its worth.
+    SellDebt { debt: u64 },
     Deposit { items: Bag },
     Withdraw { items: Bag },
     /// Trade with the caravan while it is here.
@@ -5502,6 +5504,18 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
             });
         }
     }
+    // A broken debt's tally sold where a counting house stands (Bob's idea, session 2194: two debts
+    // of 500-570 coins broke past every counting house and were lost at the late hour).
+    if let Some(fid) = debt_buyer(world, content, &c.place) {
+        for k in world.contracts.iter().filter(|k| k.creditor == c.id && k.status == Deal::Broken && k.debtor != c.id) {
+            let worth = debt_worth(world, content, &k.owed);
+            out.push(Choice {
+                label: format!("sell the tally of {}'s broken debt to {}'s counting house: {} coins now for its {worth}; they collect it from the debtor", world.char_name(&k.debtor), world.people_name(&fid), worth / 2),
+                template: json!({"verb":"sell_debt","debt":k.id}),
+                args: "",
+            });
+        }
+    }
     // Amends for one's own theft, to the thief alone, while the grievance shuts that market to their people.
     for w in world.wrongs.iter().filter(|w| w.thief == c.id && w.until > world.tick && w.taken < w.by_force()) {
         let owed = grievance_owed(w);
@@ -8720,6 +8734,25 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             world.contracts.push(Contract { id, debtor: cid.to_string(), creditor: fid.clone(), owed: Bag::from([(COINS.to_string(), worth)]), due: tick + CREDIT_HOURS, status: Deal::Open });
             log.push_data(tick, "credit", Some(&home), &[cid], format!("{me} takes {} from {} on their word, as one they trust: {worth} coins' worth, owed by {}.", content.bag_text(&items), stockpile_of(&name), clock(tick + CREDIT_HOURS)), json!({"news_for": fid, "worth": worth}));
             start(world, cid, action, "taking goods on credit".into(), 1, why, Bag::new());
+        }
+        Action::SellDebt { debt } => {
+            let k = world.contracts.iter().find(|k| k.id == debt && k.creditor == cid && k.status == Deal::Broken).cloned().ok_or("no broken debt owed you has that number")?;
+            let fid = debt_buyer(world, content, &here).ok_or("no counting house stands here to buy a broken tally")?;
+            let worth = debt_worth(world, content, &k.owed);
+            let f = world.factions.get_mut(&fid).unwrap();
+            let pay = worth / 2;
+            if f.treasury < pay {
+                return Err(format!("{}'s treasury holds only {} coins, and the tally is worth {pay} to them", f.name, f.treasury));
+            }
+            f.treasury -= pay;
+            let people = f.name.clone();
+            world.characters.get_mut(cid).unwrap().coins += pay;
+            if let Some(s) = world.contracts.iter_mut().find(|s| s.id == debt) {
+                (s.creditor, s.owed, s.status) = (fid.clone(), Bag::from([(COINS.to_string(), worth)]), Deal::Sold);
+            }
+            let debtor = world.true_name(&k.debtor);
+            log.push_data(tick, "sell_debt", Some(&here), &[cid, &k.debtor], format!("{me} sells {people}'s counting house the tally of {debtor}'s broken debt for {pay} coins: {debtor} owes {people} {worth} coins now, taken from their purse and chest each dawn till paid."), json!({"news_for": fid, "worth": worth}));
+            start(world, cid, action, "selling a debt".into(), 1, why, Bag::new());
         }
         Action::Withdraw { items } => {
             withdraw(world, content, cid, items, log)?;
@@ -12833,7 +12866,7 @@ fn repay_credit(world: &mut World, content: &Content, cid: &str, fid: &str, item
         log.push_data(tick, "credit_paid", None, &[cid], format!("{} pays down their credit with {}: {left} coins' worth still owed.", world.char_name(cid), world.people_name(fid)), json!({"news_for": fid, "left": left}));
         return;
     }
-    let late = k.status == Deal::Broken;
+    let late = k.status != Deal::Open;
     k.status = Deal::Fulfilled;
     let id = k.id;
     world.contracts.retain(|k| k.id != id);
@@ -12845,6 +12878,44 @@ fn repay_credit(world: &mut World, content: &Content, cid: &str, fid: &str, item
     let how = if late { "late, and makes good the broken word" } else { "in full, and stands higher among them" };
     log.push_data(tick, "debt_paid", None, &[cid], format!("{} repays their credit with {} {how}.", world.char_name(cid), world.people_name(fid)), json!({"news_for": fid, "credit": true}));
     live(world, content, cid, "keep_word", log);
+}
+
+/// The people whose counting house stands at `place`, who buy broken tallies there.
+pub fn debt_buyer(world: &World, content: &Content, place: &str) -> Option<String> {
+    world.places.get(place)?.buildings.iter().find(|b| content.buildings.get(&b.kind).is_some_and(|d| d.collects)).and_then(|b| b.faction.clone())
+}
+
+/// What is owed, in coins at going prices.
+pub fn debt_worth(world: &World, content: &Content, owed: &Bag) -> u32 {
+    owed.iter().map(|(k, n)| if k == COINS { *n } else { n * going_price(world, content, k).max(1) }).sum()
+}
+
+/// Each dawn a sold tally's people take what coins its debtor's purse and chest hold, till paid.
+pub fn dun(world: &mut World, log: &mut Log) {
+    let tick = world.tick;
+    for i in 0..world.contracts.len() {
+        let k = &world.contracts[i];
+        let (Some(d), Some(f)) = (world.characters.get(&k.debtor), world.factions.get(&k.creditor)) else { continue };
+        let owed = k.owed.get(COINS).copied().unwrap_or(0);
+        if k.status != Deal::Sold || owed == 0 || (d.coins == 0 && d.chest.get(COINS).copied().unwrap_or(0) == 0) {
+            continue;
+        }
+        let (debtor, fid, people, name) = (k.debtor.clone(), k.creditor.clone(), f.name.clone(), d.name.clone());
+        let d = world.characters.get_mut(&debtor).unwrap();
+        let purse = owed.min(d.coins);
+        d.coins -= purse;
+        let chest = (owed - purse).min(d.chest.get(COINS).copied().unwrap_or(0));
+        bag_take(&mut d.chest, COINS, chest);
+        let left = owed - purse - chest;
+        world.factions.get_mut(&fid).unwrap().treasury += purse + chest;
+        world.contracts[i].owed.insert(COINS.to_string(), left);
+        if left == 0 {
+            world.contracts[i].status = Deal::Fulfilled;
+        }
+        let rest = if left == 0 { "the tally is paid".to_string() } else { format!("{left} still owed") };
+        log.push_data(tick, "dun", None, &[&debtor], format!("{people}'s counting house takes {} coins from {name}'s purse and chest on the debt it bought: {rest}.", purse + chest), json!({"news_for": fid}));
+    }
+    world.contracts.retain(|k| k.status != Deal::Fulfilled);
 }
 
 /// Credit unpaid by its day: the people's trust is gone at once, and its folk are angry.
