@@ -76,7 +76,7 @@ pub struct Fleet {
     #[serde(default)]
     pub road: bool,
     /// It buys what lies idle where it lies: from the store of the home it draws up at, through
-    /// any of that people's folk standing there (FleetDef road and held).
+    /// any of that people's folk standing there (FleetDef held).
     #[serde(default)]
     pub heap: bool,
 }
@@ -425,8 +425,12 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         // forge, drew up at Isola's and the Athenaeum's 3 times in 20 sessions and bought once, while
         // 336 broken pieces (69 swords, 22 longbows) lay in the Brotherhood's store at Spice Isle (2082).
         let heap = |f: &&crate::state::Faction| d.wants.iter().map(|k| f.stockpile.get(k).copied().unwrap_or(0)).sum::<u32>();
-        let heaps: Vec<_> = world.factions.values().filter(|f| d.road && d.held && heap(f) > 0 && open(&f.home)).collect();
-        let Some(place) = (if let Ok(f) = heaps.choose_weighted(&mut rng, heap) { Some(&f.home) } else if d.road { inns.choose(&mut rng).copied() } else if d.cove { coves.choose(&mut rng) } else if !sought.is_empty() { sought.choose(&mut rng).copied() } else { harbours.choose(&mut rng).copied() }).cloned() else { continue };
+        // By sea too, at a free home port: the jewel carracks, war-galleys, settlers' cogs and herring
+        // busses put in 2-3 times each in sessions 2138-2158 and bought nothing, while the
+        // Brotherhood's store held 216 pearls, 183 garnets, 154 whalebone and 273 swords (wake 2158).
+        let heaps: Vec<_> = world.factions.values().filter(|f| d.held && heap(f) > 0 && if d.road { open(&f.home) } else { !d.cove && free.contains(&&f.home) }).collect();
+        let store = heaps.choose_weighted(&mut rng, heap).ok().copied();
+        let Some(place) = (if let Some(f) = store { Some(&f.home) } else if d.road { inns.choose(&mut rng).copied() } else if d.cove { coves.choose(&mut rng) } else if !sought.is_empty() { sought.choose(&mut rng).copied() } else { harbours.choose(&mut rng).copied() }).cloned() else { continue };
         if d.road && world.fleets.iter().any(|f| f.road && f.place == place) {
             continue;
         }
@@ -439,8 +443,9 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         let held = |k: &String| world.characters.values().filter_map(|c| c.inventory.get(k)).chain(world.factions.values().filter_map(|f| f.stockpile.get(k))).sum::<u32>() >= if d.held { 1 } else { 3 };
         // A fence asks after treasures the valley holds: Adanneon cried 4 stolen ones at his Ashford
         // stall for 320-900 coins and carried 15 more, and no market or buyer took one (session 1914).
+        // A buyer drawn by a store's heap asks for what that store holds.
         if d.held {
-            pool.retain(|k| held(k));
+            pool.retain(|k| store.map_or(held(k), |f| f.stockpile.get(*k).is_some_and(|n| *n > 0)));
             if pool.is_empty() {
                 continue;
             }
@@ -466,7 +471,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
         log.push(tick, "world_event", Some(&place), &[], text);
         let hold = d.hold.iter().map(|(k, r)| (k.clone(), between(&mut rng, *r))).filter(|(_, n)| *n > 0).collect();
-        world.fleets.push(Fleet { place, until, wants, prices, pays, comes, crew, ashore, name: d.name.clone(), hold, guard: d.guard, boarded: false, road: d.road, heap: d.road && d.held });
+        world.fleets.push(Fleet { place, until, wants, prices, pays, comes, crew, ashore, name: d.name.clone(), hold, guard: d.guard, boarded: false, road: d.road, heap: d.held });
     }
 }
 
