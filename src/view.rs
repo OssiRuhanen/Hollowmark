@@ -1754,7 +1754,8 @@ fn relic_line(world: &World, content: &Content, c: &Character) -> String {
     // Seraphine (exploring 60) read "the Last Marshal's Spear in battlefield country" for many sessions
     // and never searched Crowfield, the valley's one battlefield: name the places one knows and the prize.
     let tales: Vec<String> = content.explore.relics.iter().filter(|r| !world.relics_found.contains(&r.item) && lvl + 10 >= r.min_skill).map(|r| {
-        let at: Vec<String> = world.places.iter().filter(|(id, p)| r.kinds.contains(&p.kind) && world.knows_way(&c.id, id)).map(|(id, _)| world.place_name(id)).collect();
+        // A tale may name one place by id (actions::untold_relic), told by its name, not "princesargosy country".
+        let at: Vec<String> = world.places.iter().filter(|(id, p)| (r.kinds.contains(&p.kind) || r.kinds.contains(*id)) && world.knows_way(&c.id, id)).map(|(id, _)| world.place_name(id)).collect();
         let at = if at.is_empty() { format!("in {} country", r.kinds.join(" or ")) } else { format!("at {}", at.join(" or ")) };
         let d = content.items.get(&r.item);
         let what = d.map_or(String::new(), |d| match d.kind.as_str() {

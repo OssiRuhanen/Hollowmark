@@ -409,6 +409,8 @@
   "marshals_spear": {"look": "#c9b48a", "reach": true, "pierce": 2, "weight": 2, "arm": "spears", "name": "the Last Marshal's Spear", "kind": "weapon", "value": 300, "power": 13, "wear": 0, "renown": 150},
   "diver_stone": {"weight": 1, "name": "the Pearl-Diver's Stone", "kind": "tool", "value": 300, "work": 3.5, "skills": ["fishing", "foraging"], "wear": 0, "renown": 100},
   "hive_crown": {"weight": 1, "name": "the Hermit's Hive-Crown", "kind": "tool", "value": 300, "work": 3.5, "skills": ["beekeeping", "herbalism"], "wear": 0, "renown": 100},
+  "argosy_signet": {"weight": 0, "name": "the Drowned Prince's Signet", "kind": "tool", "value": 300, "work": 3.0, "skills": ["trading", "forgery"], "haggle": 20, "wear": 0, "renown": 100},
+  "reeve_black_book": {"weight": 1, "name": "the Hanged Reeve's Black Book", "kind": "tool", "value": 300, "work": 3.0, "skills": ["investigation", "tracking"], "audits": true, "traces": true, "wear": 0, "renown": 100},
   "warden_eye": {"name": "the Barrow-Warden's Eye", "kind": "tool", "value": 300, "sees": 7, "work": 3.0, "skills": ["exploring", "hunting"], "wear": 0, "renown": 100},
   "last_codex": {"weight": 2, "name": "the Last Librarian's Codex", "kind": "tool", "value": 300, "teaches": 45, "shelves": true, "work": 3.0, "skills": ["exploring", "investigation"], "wear": 0, "renown": 100},
   "moneyers_die": {"weight": 1, "name": "the Moneyers' Die", "kind": "tool", "value": 300, "haggle": 25, "work": 3.5, "skills": ["goldsmithing", "forgery"], "wear": 0, "renown": 100},

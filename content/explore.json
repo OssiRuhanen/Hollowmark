@@ -85,6 +85,8 @@
     { "item": "treasurers_coffer", "kinds": ["archive"], "tale": "the last treasurer sank an iron coffer under the archive's floor, so made that a thief who breaks into a store where it stands finds only the cheapest goods, and took its secret to the gallows", "min_skill": 35 },
     { "item": "marshals_spear", "kinds": ["battlefield"], "tale": "the last marshal of the valley's kings fell holding the field with his spear, and the crows' field closed over him and it", "min_skill": 40 },
     { "item": "diver_stone", "kinds": ["reef"], "tale": "the first pearl-diver tied a holed stone to her ankle that took her down twice as deep and brought her up twice as full, and her line parted over the shoals", "min_skill": 30 },
-    { "item": "hive_crown", "kinds": ["grove"], "tale": "a hermit who kept wild bees in the old oaks wore a crown of comb and wax, and his bees and his herbs throve twice over; it hangs in a hollow tree no one has climbed", "min_skill": 30 }
+    { "item": "hive_crown", "kinds": ["grove"], "tale": "a hermit who kept wild bees in the old oaks wore a crown of comb and wax, and his bees and his herbs throve twice over; it hangs in a hollow tree no one has climbed", "min_skill": 30 },
+    { "item": "argosy_signet", "kinds": ["princesargosy"], "tale": "the drowned prince sealed every bill of his fleet with a sea-green signet that no harbour-master questioned, and wore it to the bottom when his argosy broke; the divers who strip her strongroom have never found his cabin", "min_skill": 15 },
+    { "item": "reeve_black_book", "kinds": ["crossroads"], "tale": "the old kings' reeves wrote every thief they hanged at the crossroads gallows in a black book, with where each had hidden his take, and buried it under the gallows-stone when the last reeve was hanged there himself", "min_skill": 20 }
   ]
 }
