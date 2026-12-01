@@ -386,8 +386,6 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     }
     let ports: Vec<String> = peopled_homes(world).into_iter().map(|(_, h)| h).filter(|h| coast(world, h)).collect();
     let gates: u32 = ports.iter().map(|h| berths(world, content, h)).sum();
-    let best = ports.iter().map(|h| berths(world, content, h)).max().unwrap_or(0);
-    let harbours: Vec<String> = ports.iter().filter(|h| berths(world, content, h) == best).cloned().collect();
     let homes: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
     let mut coves: Vec<String> = world.lanes.iter().flat_map(|(a, b)| [a, b]).filter(|p| !homes.contains(p) && world.places.get(*p).is_some_and(|x| !x.hidden)).cloned().collect();
     coves.sort();
@@ -402,14 +400,20 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
     // once, the far lord's marshal (1906) and the fence's galley (1914) never.
     // By road, one at a time at each place: twelve fairs shared one road, near always taken, and the
     // ore-wains (wake 2122) never came in 20 sessions while 1,613 iron ore waited at Bloodbriar.
-    let way = |road: bool, cove: bool| (road, cove && !road);
+    // By sea, one at a time at each home port, not one for all: a harbour fleet lay 7 days at Isola,
+    // the only port with berths, and the war, jewel, whaling, plague and settlers' fleets never came
+    // in 20 sessions (2134-2154) while the Athenaeum's and Spice Isle's quays stood empty.
     for d in kinds {
-        let busy = !d.road && world.fleets.iter().any(|f| way(f.road, coves.contains(&f.place)) == way(d.road, d.cove));
+        let lying = |p: &String| world.fleets.iter().any(|f| !f.road && &f.place == p);
+        let busy = !d.road && d.cove && coves.iter().any(|p| lying(p));
         if busy || !rng.gen_bool((d.chance * (1 + gates) as f64).clamp(0.0, 1.0)) {
             continue;
         }
         let stands = |p: &String| world.places[p].buildings.iter().any(|b| b.level > 0 && d.seeks.contains(&b.kind));
-        let sought: Vec<&String> = ports.iter().filter(|h| stands(h)).collect();
+        let free: Vec<&String> = ports.iter().filter(|h| !lying(h)).collect();
+        let sought: Vec<&String> = free.iter().copied().filter(|h| stands(h)).collect();
+        let most = free.iter().map(|h| berths(world, content, h)).max().unwrap_or(0);
+        let harbours: Vec<&String> = free.iter().copied().filter(|h| berths(world, content, h) == most).collect();
         // A fair by road goes to any open place with an inn: the Brotherhood's revels at the Stair's
         // 13 inns drew 1-4 listeners, mostly brothers (chat note 61.1), and every fleet put in at Isola.
         // A people's home is open to the far road though its own roads are hidden: Bloodbriar's 9
@@ -422,7 +426,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         // 336 broken pieces (69 swords, 22 longbows) lay in the Brotherhood's store at Spice Isle (2082).
         let heap = |f: &&crate::state::Faction| d.wants.iter().map(|k| f.stockpile.get(k).copied().unwrap_or(0)).sum::<u32>();
         let heaps: Vec<_> = world.factions.values().filter(|f| d.road && d.held && heap(f) > 0 && open(&f.home)).collect();
-        let Some(place) = (if let Ok(f) = heaps.choose_weighted(&mut rng, heap) { Some(&f.home) } else if d.road { inns.choose(&mut rng).copied() } else if d.cove { coves.choose(&mut rng) } else if !sought.is_empty() { sought.choose(&mut rng).copied() } else { harbours.choose(&mut rng) }).cloned() else { continue };
+        let Some(place) = (if let Ok(f) = heaps.choose_weighted(&mut rng, heap) { Some(&f.home) } else if d.road { inns.choose(&mut rng).copied() } else if d.cove { coves.choose(&mut rng) } else if !sought.is_empty() { sought.choose(&mut rng).copied() } else { harbours.choose(&mut rng).copied() }).cloned() else { continue };
         if d.road && world.fleets.iter().any(|f| f.road && f.place == place) {
             continue;
         }
