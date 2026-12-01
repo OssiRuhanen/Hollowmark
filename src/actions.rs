@@ -9888,6 +9888,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let want = spread;
             let mut got = Bag::new();
             let mut room = content.room(&c.inventory);
+            // Roadman George, hungry, his pack 113 of 100 with a raid's spoils, was refused the 15 cheese
+            // at his feet three times (session 2152): what the hungry or thirsty cannot carry they eat where it lies.
+            let (mut hunger, mut thirst) = (c.hunger, c.thirst);
+            let mut eaten = Bag::new();
             // A count of 0 means all there is: Garrick, starving, asked {"cooked fish": 0, "wheat": 0},
             // was told his pack (36 of 100) was full, and died of hunger that day (session 827).
             for (k, v) in &want {
@@ -9896,8 +9900,28 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 room -= n * w;
                 bag_take(ground, k, n);
                 bag_add(&mut got, k, n);
+                if let Some(d) = content.items.get(k).filter(|d| d.hunger > 0 || d.thirst > 0) {
+                    while (hunger >= 50.0 && d.hunger > 0 || thirst >= 50.0 && d.thirst > 0) && ground.get(k).is_some_and(|g| *g > 0) && (*v == 0 || n + eaten.get(k).copied().unwrap_or(0) < *v) {
+                        bag_take(ground, k, 1);
+                        bag_add(&mut eaten, k, 1);
+                        hunger = (hunger - d.hunger as f32).max(0.0);
+                        thirst = (thirst - d.thirst as f32).max(0.0);
+                    }
+                }
             }
             got.retain(|_, v| *v > 0);
+            if !eaten.is_empty() {
+                let me_c = world.characters.get_mut(cid).unwrap();
+                (me_c.hunger, me_c.thirst) = (hunger, thirst);
+                for k in eaten.keys() {
+                    crate::sim::boon(me_c, &content.items[k].boons);
+                }
+                log.push(tick, "gathered", Some(&here), &[cid], format!("{me} has their fill of {} where it lies.", content.bag_text(&eaten)));
+                if got.is_empty() {
+                    start(world, cid, action, "eating".into(), 1, why, Bag::new());
+                    return Ok(());
+                }
+            }
             if got.is_empty() {
                 return Err(if want.iter().any(|(k, _)| ground.get(k).is_some_and(|n| *n > 0)) { content.full(&c.inventory) } else { "nothing of that lies on the ground here".into() });
             }
