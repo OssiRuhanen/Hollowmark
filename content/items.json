@@ -360,7 +360,6 @@
   "nine_books": {"name": "the Nine Books of Nagash", "kind": "tool", "work": 3.0, "skills": ["necromancy"], "weight": 3, "renown": 150, "value": 1500, "wear": 0},
   "truffle": {"name": "black truffle", "kind": "food", "hunger": 20, "value": 45, "spoils": 0.02, "boons": {"work": 12}, "found": {"with": ["berries", "mushrooms"], "min_skill": 30, "chance": 0.03}},
   "angelica": {"name": "angelica root", "kind": "material", "value": 35, "found": {"with": ["berries", "acorns", "mushrooms"], "min_skill": 40, "chance": 0.05}},
-  "ghost_orchid": {"name": "ghost orchid", "kind": "material", "value": 60, "weight": 0, "found": {"with": ["berries", "mushrooms"], "min_skill": 55, "chance": 0.03}},
   "saffron": {"name": "wild saffron", "kind": "material", "value": 40, "weight": 0, "found": {"with": ["berries", "acorns", "mushrooms"], "min_skill": 40, "chance": 0.04}},
   "saffron_attar": {"name": "saffron-and-angelica attar", "kind": "tool", "value": 140, "weight": 0, "work": 1.5, "skills": ["performing"], "charm": 18, "wear": 0.04},
   "old_relic": {"name": "saint's knucklebone", "kind": "ward", "value": 80, "power": 4, "wear": 0.02, "found": {"with": ["bones"], "min_skill": 30, "chance": 0.005}},

@@ -417,7 +417,7 @@
   "ironstone_maul": "star_pick",
   "hew_ironstone_maul": "set_star_pick",
   "fire_set_face": "blast_face",
-  "dig_pit_coal": "stack_clamp",
+  "dig_pit_coal": "burn_charcoal",
   "cupel_silver": "cupel_galena",
   "star_lock": "tumbler_lock",
   "forge_star_lock": "set_tumbler_lock",
@@ -764,5 +764,9 @@
   "chattering_skull": "trip_cord",
   "steep_hand_of_glory": "set_master_picks",
   "light_hand_of_glory": "set_master_picks",
-  "hand_of_glory": "star_picks"
+  "hand_of_glory": "star_picks",
+  "stack_clamp": "burn_charcoal",
+  "run_ballast_stone": "dress_ashlar",
+  "steep_orchid_lustral": "bless_holy_water",
+  "ghost_orchid": "herbs"
 }
