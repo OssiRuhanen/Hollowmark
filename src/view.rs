@@ -2606,6 +2606,14 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         let stands: Vec<String> = world.factions.keys().filter(|o| **o != c.faction).filter_map(|o| Some((o, world.relation(&c.faction, o))).filter(|(_, r)| *r != 0)).map(|(o, r)| format!("{} {r:+}", world.people_name(o))).collect();
         if !stands.is_empty() {
             let _ = writeln!(s, "How your people stands with others (-100 to 100): {}. Killing, burning and robbing theirs lowers it, war most; trade at their market and gifts raise it to {} at most without a treaty or alliance, peace and alliance more; it fades with time. Below {} their market is shut to you and yours to them; from {} neither asks the other a toll.", stands.join(", "), crate::state::WARM_CAP, crate::state::SHUT, crate::state::WARM);
+            // The smugglers' route stood nowhere for 45 sessions while the Pact's market, with 236
+            // isinglass Alban sought, was shut to the Brotherhood, Library and League (uptake wake 2179).
+            let shut: Vec<String> = world.factions.iter().filter(|(o, x)| **o != c.faction && world.markets.contains_key(&x.home) && !world.is_hostile(o, &c.faction) && !crate::economy::grievance_shut(world, o, &c.faction) && !crate::economy::open_to(world, &c.faction, &x.home)).map(|(o, _)| world.people_name(o)).collect();
+            if let (Some(d), false, false) = (content.buildings.get("smugglers_route"), shut.is_empty(), world.holds_power(&c.faction, "smuggles")) {
+                if d.path.as_deref().is_some_and(|p| world.path_rank(content, &c.faction, p) >= d.path_rank) {
+                    let _ = writeln!(s, "The markets of {} are shut to you by standing or shunning: a {} (open to your people, a builder of {}: {}) lets your folk and wagons trade there as if open.", shut.join(", "), d.name, d.min_skill, content.bag_text(&World::priced(content, d, 0, &world.top_paths(content, &c.faction))));
+                }
+            }
         }
         // An embassy hears how the others stand with one another (court 20), and who guarantees whom is the valley's to know.
         if world.holds_power(&c.faction, "standings") {
