@@ -4153,7 +4153,16 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
                 let what = what.split_once(": ").filter(|(pre, _)| pre.contains(" rank ")).map_or(what, |(_, w)| w);
                 let what = if what.len() <= 220 { what.to_string() } else { what[..what.floor_char_boundary(220)].rsplit_once(", ").map_or(what, |(a, _)| a).to_string() };
                 let needs = if d.requires.is_empty() { String::new() } else { format!(", needs {}", d.requires.iter().map(|k| content.buildings.get(k).map_or(k.as_str(), |b| b.name.as_str())).collect::<Vec<_>>().join(", ")) };
-                format!("{} ({}; a builder of {}{needs}; each level adds one to the rank): {what}", d.name, World::price_text(content, d, &top), d.min_skill)
+                // What the store lacks of it, and that it may be laid now: the Pact stood at court 20 for
+                // 8 sessions past its embassy, short only 31 candles and 92 plank the League's market
+                // held, and its night named the cost alone (uptake wake 2155).
+                let lack: Bag = World::priced(content, d, 0, &top).into_iter().filter_map(|(k, n)| { let h = f.stockpile.get(&k).copied().unwrap_or(0); (h < n).then(|| (k, n - h)) }).collect();
+                let lack = if lack.is_empty() { "; all of it in your store".to_string() } else {
+                    let sold: Vec<String> = lack.keys().filter_map(|k| world.markets.iter().filter(|(_, m)| m.stock.get(k).copied().unwrap_or(0) > 0).max_by_key(|(_, m)| m.stock[k]).map(|(pid, m)| format!("{} {} at {}", m.stock[k], content.item_name(k), world.places.get(pid).map_or(pid.as_str(), |x| x.name.as_str())))).collect();
+                    let sold = if sold.is_empty() { String::new() } else { format!(" (markets sell {})", sold.join(", ")) };
+                    format!("; your store lacks {}{sold}; laid free, its goods go in as they come", content.bag_text(&lack))
+                };
+                format!("{} ({}; a builder of {}{needs}{lack}; each level adds one to the rank): {what}", d.name, World::price_text(content, d, &top), d.min_skill)
             }).collect();
         let r = rank as f32;
         json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost), "cheap": cheap,
