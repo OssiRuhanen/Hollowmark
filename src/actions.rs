@@ -9901,8 +9901,15 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let mut spread = Bag::new();
             for (k, v) in want {
                 let short = bare(&content.item_name(&k));
-                let m: Vec<&String> = ground.keys().filter(|g| bare(&content.item_name(g)).contains(&short)).collect();
-                let same = m.iter().all(|g| content.item_name(g) == content.item_name(m[0]));
+                let mut m: Vec<&String> = ground.keys().filter(|g| bare(&content.item_name(g)).contains(&short)).collect();
+                // Works of the kind asked for are it, whoever made them: Vittoria's "wright's damask bow saw",
+                // with Jaquki's and Handyman Pete's masterworks at her feet, failed as "nothing of that lies on
+                // the ground" (session 2187).
+                let works: Vec<&String> = m.iter().copied().filter(|g| g.split('@').next() == Some(k.as_str())).collect();
+                let same = !works.is_empty() || m.iter().all(|g| content.item_name(g) == content.item_name(m[0]));
+                if !works.is_empty() {
+                    m = works;
+                }
                 if ground.contains_key(&k) || m.is_empty() || (m.len() > 1 && !same) {
                     *spread.entry(k).or_insert(0) += v;
                     continue;
@@ -27782,6 +27789,14 @@ mod tests {
         // Session 513: "Rowena's tally board" came as "rowenas_tally_board", and the apostrophe kept it apart.
         begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([(find_item(&c, "garnet-hilted master's"), 1)]) }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("masters_sword"), Some(&3));
+        // Session 2187: a kind's name failed on two makers' works of it, a broken one beside them.
+        for (i, m) in ["Jaquki", "Pete"].iter().enumerate() {
+            w.works.insert(format!("wrights_saw@{}", 950 + i), crate::content::Work { item: "wrights_saw".into(), maker: (*m).into(), tier: 1, ..Default::default() });
+        }
+        crate::content::know_works(&w.works);
+        w.places.get_mut(&here).unwrap().ground = Bag::from([("wrights_saw@950".into(), 1), ("wrights_saw@951".into(), 1), (find_item(&c, "broken wright's damask bow saw"), 1)]);
+        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([(find_item(&c, "wright's damask bow saw"), 1)]) }, "", &mut log).unwrap();
+        assert_eq!(w.places[&here].ground.len(), 2);
     }
 
     // Seraphine Voss failed three crafts under 52 water no store would take (session 930):
