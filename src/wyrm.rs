@@ -1757,14 +1757,20 @@ mod tests {
         strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0, goods: 0 }, &mut log);
         assert_eq!(w.factions[&fid].treasury, 9_000);
         assert_eq!(w.factions[&w.characters[&id].faction].treasury, 1_000);
-        // Now with fighters at home: some harm, less taken, all alive.
-        w.factions.get_mut(&fid).unwrap().treasury = 10_000;
+        // Now with fighters at home: some harm, less taken, all alive. Four fighters all miss
+        // its AC 17 in about one strike of 200 (the gate failed on 9000 on Dec 1 2026), so the
+        // harm is asked of the best of five strikes, never of one.
         for c in w.characters.values_mut().filter(|c| !is(c) && c.faction == fid) {
             c.place = home.clone();
             c.skills.insert("blades".into(), 2500.0);
         }
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0, goods: 0 }, &mut log);
-        assert!(w.factions[&fid].treasury > 9_000, "{}", w.factions[&fid].treasury);
+        let mut kept = 0;
+        for _ in 0..5 {
+            w.factions.get_mut(&fid).unwrap().treasury = 10_000;
+            strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0, goods: 0 }, &mut log);
+            kept = kept.max(w.factions[&fid].treasury);
+        }
+        assert!(kept > 9_000, "{kept}");
         assert!(w.characters.values().all(|c| c.alive));
     }
 
