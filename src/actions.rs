@@ -6262,6 +6262,12 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 obj.insert("join".into(), Value::from(n));
             }
         }
+        // A show named as "what": Corvin's harp tune failed as unnamed (session 2180).
+        if obj["verb"] == "perform" && obj.get("act").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty()) {
+            if let Some(w) = obj.remove("what").filter(Value::is_string) {
+                obj.insert("act".into(), w);
+            }
+        }
         // The take-back option's goods named as "items": Will's stall stayed full, "say what to put out" (session 1760).
         if obj["verb"] == "stall" && choice.template.get("take").is_some() && obj.get("take").and_then(Value::as_object).is_some_and(|b| b.is_empty()) {
             if let Some(items) = obj.remove("items").filter(Value::is_object) {
@@ -10227,10 +10233,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             start(world, cid, action, "spying".into(), 3, why, Bag::new());
         }
         Action::Perform { act, of, mock } => {
+            // An unnamed act is a plain show: Aki's {} failed 3 times and Father Cain's once as "say what
+            // you perform" in sessions 2160-2180, the deed itself never in doubt.
             let act: String = act.trim().chars().take(200).collect();
-            if act.is_empty() {
-                return Err("say what you perform".into());
-            }
+            let act = if act.is_empty() { "a show for those here".to_string() } else { act };
             // A ballad of oneself is a show like any other: tips and the crowd's liking, but the
             // valley's word of one rises only from another's song. Seraphine sang of herself 3 times
             // in session 711 and failed each time.
