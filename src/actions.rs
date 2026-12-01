@@ -11120,7 +11120,13 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 // at the Old Barrow, and were told only that an enemy stockpile may hold some.
                 let at = grows_at(&|_| true);
                 let still = if at.is_empty() { String::new() } else { format!("; {} still lies at {at}", content.item_name(&item)) };
-                return Err(format!("{} has no {item} left to gather{still}{then}; an enemy stockpile may hold some", p.name));
+                // The Pact sent hands to the spent Mirelake clay 5 times in session 2168, told an enemy
+                // stockpile may hold some, while Ashford's store held 32 and the Brotherhood's Rustwater 120.
+                let regen: f32 = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.regen_per_day).sum();
+                let grows = if regen >= 1.0 { format!(" (it grows back about {regen:.0} a day; hands sent there already wait on it)") } else { String::new() };
+                let elsewhere = where_to_get(world, content, &c, &item, false);
+                let other = if elsewhere.is_empty() && still.is_empty() { "; an enemy stockpile may hold some".to_string() } else { elsewhere };
+                return Err(format!("{} has no {} left to gather{grows}{still}{then}{other}", p.name, content.item_name(&item)));
             }
             if let Some(why) = p.resources.iter().filter(|r| r.def.item == item).map(|r| held_from(world, &c, &place, r)).collect::<Option<Vec<_>>>().and_then(|v| v.into_iter().next()) {
                 return Err(format!("the {item} at {} is {why}", p.name));
