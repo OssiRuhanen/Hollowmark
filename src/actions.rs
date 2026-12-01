@@ -18479,13 +18479,18 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "put {\"<item>\": n}, prices {\"<item>\": coins}, take {\"<item>\": n}, name",
         });
     }
-    if !place.ground.is_empty() && (content.room(&c.inventory) > 0 || place.ground.contains_key(COINS)) {
+    // Only what fits is named: Roadman George, his pack at 105 of 100, reached three times for an
+    // iron ingot the option listed (session 2196; 36 such pickups failed since tick 203000).
+    let room = content.room(&c.inventory);
+    let fits: Bag = place.ground.iter().filter(|(k, _)| *k == COINS || content.items.get(*k).map_or(1, |d| d.weight) <= room).map(|(k, n)| (k.clone(), *n)).collect();
+    if !fits.is_empty() {
         // Dead characters' belongings lay on the ground for good: nothing could lift them (balance study).
         // Saint Aud's Bell lay unguarded among 20 kinds of litter for 3 sessions after its Sexton fell
         // (sessions 1008-1010); Jack and Adanneon stood over it and boiled salt: a relic says so.
         let relics: String = place.ground.keys().filter_map(|k| content.items.get(k).filter(|d| d.renown > 0)).map(|d| format!("; {} is a relic: {} renown to the people that carries or stores it", d.name, d.renown)).collect();
+        let heavy = if fits.len() < place.ground.len() { "; more lies here than your pack can take: drop, store or sell some first" } else { "" };
         out.push(Choice {
-            label: format!("pick up what lies on the ground here (your pack has room for weight {}): {}{relics}", content.room(&c.inventory), bag_text_coins(content, &place.ground)),
+            label: format!("pick up what lies on the ground here (your pack has room for weight {room}): {}{heavy}{relics}", bag_text_coins(content, &fits)),
             template: json!({"verb":"pickup","items":{}}),
             args: "items {\"<item>\": n} (empty: all)",
         });
