@@ -4144,7 +4144,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         // sessions and never raised the stillroom opened at 20 (all it asks in its store or a smith's
         // hour away), its night naming only the next opening and a 40-row list cut before what it does
         // (uptake wake 1927).
-        let unlaid: Vec<String> = content.buildings.iter().filter(|(k, d)| d.ranks == 0 && d.path_rank > 0 && d.path_rank <= rank && d.path.as_deref() == Some(id.as_str()) && **k != p.hall)
+        let unlaid: Vec<(String, bool)> = content.buildings.iter().filter(|(k, d)| d.ranks == 0 && d.path_rank > 0 && d.path_rank <= rank && d.path.as_deref() == Some(id.as_str()) && **k != p.hall)
             .filter(|(k, _)| !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid)))
             .map(|(_, d)| {
                 let what = d.note.split_once("): ").map_or(d.note.as_str(), |(_, w)| w).split("; ").next().unwrap_or("");
@@ -4157,16 +4157,22 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
                 // 8 sessions past its embassy, short only 31 candles and 92 plank the League's market
                 // held, and its night named the cost alone (uptake wake 2155).
                 let lack: Bag = World::priced(content, d, 0, &top).into_iter().filter_map(|(k, n)| { let h = f.stockpile.get(&k).copied().unwrap_or(0); (h < n).then(|| (k, n - h)) }).collect();
-                let lack = if lack.is_empty() { "; all of it in your store".to_string() } else {
+                let ready = lack.is_empty();
+                let lack = if ready { "; all of it in your store".to_string() } else {
                     let sold: Vec<String> = lack.keys().filter_map(|k| world.markets.iter().filter(|(_, m)| m.stock.get(k).copied().unwrap_or(0) > 0).max_by_key(|(_, m)| m.stock[k]).map(|(pid, m)| format!("{} {} at {}", m.stock[k], content.item_name(k), world.places.get(pid).map_or(pid.as_str(), |x| x.name.as_str())))).collect();
                     let sold = if sold.is_empty() { String::new() } else { format!(" (markets sell {})", sold.join(", ")) };
                     format!("; your store lacks {}{sold}; laid free, its goods go in as they come", content.bag_text(&lack))
                 };
-                format!("{} ({}; a builder of {}{needs}{lack}; each level adds one to the rank): {what}", d.name, World::price_text(content, d, &top), d.min_skill)
+                (format!("{} ({}; a builder of {}{needs}{lack}; each level adds one to the rank): {what}", d.name, World::price_text(content, d, &top), d.min_skill), ready)
             }).collect();
+        // Off its own paths too, once the store holds the whole (doubled) cost, as a great work is: the Pact
+        // stood at faith 26 with an infirmary, a still and all but one pot still of the stillroom in store,
+        // never told, raised nowhere in 150+ sessions (uptake wake 2171).
+        let unlaid_ready: Vec<&String> = unlaid.iter().filter(|(_, r)| *r).map(|(s, _)| s).collect();
+        let unlaid: Vec<&String> = unlaid.iter().map(|(s, _)| s).collect();
         let r = rank as f32;
         json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost), "cheap": cheap,
-            "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "great_ready": ready, "unlaid": unlaid, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
+            "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "great_ready": ready, "unlaid": unlaid, "unlaid_ready": unlaid_ready, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
     }).collect();
     let mut rows: Vec<(i32, serde_json::Value)> = vec![];
     for (bid, d) in &content.buildings {

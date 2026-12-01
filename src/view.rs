@@ -4908,7 +4908,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             if let Some(g) = p["great"].as_str().filter(|_| own || p["great_ready"] == true) {
                 let _ = writeln!(s, "Your people's great work of {}: the {g}.", p["name"].as_str().unwrap_or(""));
             }
-            if let Some(u) = p["unlaid"].as_array().filter(|u| own && !u.is_empty()) {
+            if let Some(u) = p[if own { "unlaid" } else { "unlaid_ready" }].as_array().filter(|u| !u.is_empty()) {
                 let u: Vec<&str> = u.iter().filter_map(|x| x.as_str()).collect();
                 let _ = writeln!(s, "Opened to your people on the {} path and raised nowhere of theirs: {}.", p["name"].as_str().unwrap_or(""), u.join("; "));
             }
