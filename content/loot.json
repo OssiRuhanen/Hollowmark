@@ -88,7 +88,11 @@
     { "id": "star_readers", "chance": 0.05, "men": [2, 5], "pay": [20, 40], "gives": "star_iron", "days": 3, "foes": ["drake", [1, 2]],
       "called": "the far king's star-readers", "kinds": ["crater"],
       "news": "A green glare in the night sky and a roar after it: the star-readers of a far king, sent to dig the heart of the star that fell at {place}, were set on in their camp by the ember drakes that nest in its glassy pit, and {n} of them lie burnt among their picks, the {foes} drakes still coiled over them: no one lifts a reader there while one of them stands. The readers will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the king's purse and {gives}: each kept the black lump he cut from the star's heart, the root every damask steel is poured from.",
-      "gone": "The last of the far king's star-readers at {place} die in the glassy pit, unborne, and the drakes settle back over their picks." }
+      "gone": "The last of the far king's star-readers at {place} die in the glassy pit, unborne, and the drakes settle back over their picks." },
+    { "id": "waylaid_copyists", "chance": 0.05, "men": [2, 4], "pay": [15, 30], "gives": "blank_codex", "days": 3, "foes": ["highwayman", [2, 3]],
+      "called": "the far abbey's copyists", "kinds": ["crossroads", "ford", "forest", "wilds", "abbey", "archive", "ruin", "marsh"],
+      "news": "A mule runs riderless into the valley with its saddlebags slit: the copyists of a far abbey, bound over the passes with bound blank books for the valley's scribes and masters, were fallen on by highwaymen in the night, and {n} of them lie hurt at {place}, where the {foes} highwaymen still sort the bales: no one lifts a copyist there while one of them stands. The copyists will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the abbey's alms and {gives}, the one each hid under his habit: eight leaves of vellum sewn and bound, ready for a master's treatise, a songbook or a grimoire.",
+      "gone": "The last of the far abbey's copyists at {place} die where they fell, unborne, and the rain gets into the books they hid." }
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
