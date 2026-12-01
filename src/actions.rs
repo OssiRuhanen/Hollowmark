@@ -3620,7 +3620,7 @@ pub fn rite_ways(world: &World, content: &Content, c: &Character, r: &RecipeDef,
         .filter_map(|(pid, m)| Some((*hours.get(pid)?, pid, m.stock[item]))).filter(|x| x.0 <= 12).min_by_key(|x| x.0);
     if let Some((h, pid, n)) = mart {
         let at = if h == 0 { "here".to_string() } else { format!("{h}h away") };
-        src.push(format!("buy at the market at {} ({at}; {n} at {}c)", world.place_name(pid), crate::economy::asks(world, content, pid, item)));
+        src.push(crate::view::market_way(world, content, c, pid, &at, n, item));
     }
     // Other peoples' folk here first among those to ask.
     src.sort_by_key(|s| !s.starts_with("offer ") || kin.iter().any(|k| s.starts_with(k.as_str())));

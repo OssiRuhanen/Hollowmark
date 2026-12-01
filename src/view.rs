@@ -371,8 +371,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     for (pid, m) in world.markets.iter().filter(|(pid, _)| **pid == c.place || world.factions.get(&c.faction).is_some_and(|f| f.home == **pid)) {
         if let (Some(n), Some(&h), true) = (m.stock.get(item).filter(|n| **n > 0), hours.get(pid), !c.lich && crate::economy::open_to(world, &c.faction, pid)) {
             let at = if h == 0 { "here".to_string() } else { format!("{h}h away") };
-            let ask = crate::economy::asks(world, content, pid, item);
-            out.push(format!("buy at the market at {} ({at}; {n} at {ask}c)", world.place_name(pid)));
+            out.push(market_way(world, content, c, pid, &at, *n, item));
         }
     }
     // A craft with an input none can reach goes last: Father Cain, short of beeswax for candles, was told
@@ -663,6 +662,18 @@ fn source_rank(x: &str) -> u8 {
         _ if x.starts_with("offer ") => 7,
         _ if x.starts_with("your enemy") => 9,
         _ => 8,
+    }
+}
+
+/// A market that sells the good, or, past one's purse, that it does: told "buy at the market at Ashford
+/// (here; 2 at 240c)" with 40 coins, Viihdyttäjä Aki asked it for heartwood, damask steel and hive-varnish
+/// some 30 times in sessions 2156-2176, the 37 market buys that failed on the purse (ranked last so).
+pub fn market_way(world: &World, content: &Content, c: &Character, pid: &str, at: &str, n: u32, item: &str) -> String {
+    let ask = crate::economy::asks(world, content, pid, item);
+    if ask <= c.coins {
+        format!("buy at the market at {} ({at}; {n} at {ask}c)", world.place_name(pid))
+    } else {
+        format!("the market at {} ({at}) sells {n} at {ask}c, beyond your {} coins: earn them first", world.place_name(pid), c.coins)
     }
 }
 
