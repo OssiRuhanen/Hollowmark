@@ -399,6 +399,7 @@
   "pour_damask_steel": {"inputs": {"steel": 3, "charcoal": 6, "star_iron": 1}, "outputs": {"damask_steel": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 50, "path_rank": 10},
   "braid_silk_cord": {"inputs": {"silk": 3, "linen": 2}, "outputs": {"silk_cord": 2}, "hours": 5, "skill": "weaving", "station": "loom", "min_skill": 60},
   "rear_queens_skep": {"inputs": {"swarm_queen": 1, "royal_jelly": 1, "honeycomb": 4, "wood": 2}, "outputs": {"queens_skep": 1}, "hours": 4, "skill": "beekeeping", "min_skill": 90},
+  "brew_guest_tun": {"inputs": {"honeycomb": 40, "royal_jelly": 1, "cask": 1, "spice": 2}, "outputs": {"guest_tun": 1}, "hours": 6, "skill": "beekeeping", "station": "hearth", "min_skill": 95},
   "boil_amber_varnish": {"inputs": {"beeswax": 4, "honey": 2, "royal_jelly": 1}, "outputs": {"amber_varnish": 2}, "hours": 4, "skill": "beekeeping", "min_skill": 55},
   "consecrate_chrism": {"inputs": {"linseed_oil": 2, "herbs": 2, "honey": 1}, "outputs": {"chrism": 2}, "hours": 3, "skill": "devotion", "station": "church", "min_skill": 50},
   "smelt_deep_bloom": {"inputs": {"iron_ore": 8, "star_iron": 1, "charcoal": 4}, "outputs": {"deep_bloom": 1}, "hours": 6, "skill": "mining", "station": "forge", "min_skill": 55},
