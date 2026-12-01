@@ -18228,6 +18228,12 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // and tried 4 times to buy a 135c black pearl with the coin it never fetched (session 1848).
         let (hot_goods, unsold): (Vec<&String>, Vec<&String>) = c.inventory.keys().filter(|k| hot(world, &c.id, k) > 0).partition(|k| crate::economy::price_at(content, 0, k) > 0);
         let names = |v: &[&String]| v.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
+        // Told the fence takes his stolen 4,499c bow saw at full worth, Bob offered it 4 times to a purse
+        // of 8-120 coins (session 2164): what the purse cannot pay half of is named apart.
+        let (hot_goods, dear): (Vec<&String>, Vec<&String>) = hot_goods.into_iter().partition(|k| crate::economy::pays(world, content, &c.place, k) > 0);
+        if !dear.is_empty() {
+            label += &format!("; its purse of {}c cannot pay for your stolen {}: sell to folk (offer) or a richer market", world.markets[&c.place].purse, names(&dear));
+        }
         if sells && !hot_goods.is_empty() {
             let den = world.places[&c.place].buildings.iter().any(|b| content.buildings.get(&b.kind).is_some_and(|d| d.fence));
             label += &format!("; your {} are stolen: {}", names(&hot_goods), if den { "the fence here takes them at full worth, a fifth to its people" } else { "this market pays half for them and onlookers learn whose they were; a fence's shop here would pay full" });
