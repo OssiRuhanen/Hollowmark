@@ -1324,7 +1324,16 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
         }
         return Some(format!("Your people have no wagon: a tilt wagon (a carpenter's, at 20: a handcart under 6 linen) laid in the store at home goes on the roads at dawn, bringing your works' goods home and trading your surplus at other peoples' markets."));
     }
-    let trade = [(!sell.is_empty()).then(|| format!("sell {}", sell.iter().take(5).map(|(k, _)| content.item_name(k)).collect::<Vec<_>>().join(", "))), (!buy.is_empty()).then(|| format!("buy up to {}", buy.iter().take(5).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", ")))].into_iter().flatten().collect::<Vec<_>>().join("; ");
+    // The Brotherhood's wagons bought 40 blue clay at others' markets while their own Rustwater Gully
+    // held 120, theirs alone to dig and untouched 120 days, beyond the night's 6h roll of places;
+    // four kilns waited on clay and Mikey offered 30c a piece (session 2192).
+    let own = |k: &str| {
+        let lands = world.places.iter().filter(|(_, p)| p.occupier.as_ref().or(p.owner.as_ref()).is_some_and(|o| o == fid));
+        let at: Vec<(&str, f32)> = lands.filter_map(|(_, p)| Some((p.name.as_str(), p.resources.iter().filter(|r| r.def.item == k).map(|r| r.def.stock).sum::<f32>())).filter(|(_, n)| *n >= 1.0)).collect();
+        let first = at.first().map(|(name, _)| *name);
+        first.map_or(String::new(), |name| format!(" ({:.0} lie on your own land at {name}: send hands to gather it)", at.iter().map(|(_, n)| n).sum::<f32>()))
+    };
+    let trade = [(!sell.is_empty()).then(|| format!("sell {}", sell.iter().take(5).map(|(k, _)| content.item_name(k)).collect::<Vec<_>>().join(", "))), (!buy.is_empty()).then(|| format!("buy up to {}", buy.iter().take(5).map(|(k, n)| format!("{n} {}{}", content.item_name(k), own(k))).collect::<Vec<_>>().join(", ")))].into_iter().flatten().collect::<Vec<_>>().join("; ");
     let trade = if trade.is_empty() { String::new() } else { format!(" They {trade}.") };
     let pace = world.fleet_pace(fid);
     let sea = if pace > 1.0 { format!(" With the ship in your store they cross the sea lanes at {pace:.1} times the pace.") } else { String::new() };
