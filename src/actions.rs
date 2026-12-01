@@ -1209,7 +1209,7 @@ pub fn night_aim(world: &mut World, content: &Content, cid: &str, v: &Value, log
 }
 
 /// The deeds an aim may name, as the night and a refused motion are told them.
-pub const AIM_KINDS: &str = "path:<path> (its rank up 5), hall:<path> (its hall up a level), trade:<people id> (6 trades, deliveries or filled orders with them), take:<place id> (hold it), treasure (one more treasure or relic in your hands)";
+pub const AIM_KINDS: &str = "path:<path> (its rank up 5), hall:<path> (its hall up a level), trade:<people id> (6 trades, deliveries, filled orders or oaths with them; an oath sworn in talk counts 1, kept 14 days 2 more), take:<place id> (hold it), treasure (one more treasure or relic in your hands)";
 
 /// An aim's words as its deed and its why: "hall:forge: our smiths first" -> ("hall:forge", "our smiths first").
 /// A free aim is refused: the engine never saw one kept, and councils set chores no verb does (the
@@ -1292,7 +1292,7 @@ pub fn aim_line(world: &World, content: &Content, fid: &str, a: &Law) -> String 
     let what = match a.deed.split_once(':') {
         Some(("path", p)) => format!("{p} path rank +{AIM_RANKS}"),
         Some(("hall", p)) => format!("{} a level", content.paths.get(p).map_or(p.to_string(), |d| content.building_name(&d.hall))),
-        Some(("trade", o)) => format!("{AIM_TRADES} trades, deliveries or filled orders with {}", people_name(world, o)),
+        Some(("trade", o)) => format!("{AIM_TRADES} trades, deliveries, filled orders or oaths with {}", people_name(world, o)),
         Some(("take", p)) => format!("hold {}", world.place_name(p)),
         _ if a.deed == "treasure" => "one more treasure or relic".into(),
         _ => return a.text.clone(),
