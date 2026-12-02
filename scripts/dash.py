@@ -226,6 +226,26 @@ def work():
     return {"procs": procs[:20], "trees": trees, "units": units}
 
 
+def mirror(method, path, body=None):
+    """The mirror's admin API (the site's own config, as `hollowmark site`)."""
+    cfg = json.loads((Path.home() / ".config/hollowmark/site.json").read_text())
+    req = urllib.request.Request(cfg["url"].rstrip("/") + path, method=method, data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {cfg['key']}", "Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(req, timeout=10))
+
+
+def accounts():
+    """Accounts made on the site that wait for Ossi's yes, each with those made from the same place, and the open seats."""
+    try:
+        codes, seats = mirror("GET", "/admin/codes"), mirror("POST", "/admin/seats", {})["seats"]
+    except (OSError, ValueError, KeyError):
+        return None
+    waiting = [{"name": c["name"], "code": c["code"], "t": c["created"],
+                "same": [o["name"] or o["code"] for o in codes if o["code"] != c["code"] and o.get("place") and o["place"] == c.get("place")]}
+               for c in codes if c.get("state") == "waiting"]
+    return {"waiting": waiting, "seats": seats, "named": sum(1 for c in codes if c.get("name") and not c.get("state"))}
+
+
 def report_lists():
     md = (WORLD / f"reports/session-{newest_report()}.md")
     md = md.read_text() if md.exists() else ""
@@ -233,7 +253,7 @@ def report_lists():
 
 
 data = cached(lambda: {"world": WORLD.name, "now": int(time.time()), "sessions": sessions(), "state": peoples(), "logos": logos(),
-                       "loop": loop(), "reviews": reviews(), "lists": report_lists(), "shadows": shadows(), "trials": trials(), "work": work()})
+                       "loop": loop(), "reviews": reviews(), "lists": report_lists(), "shadows": shadows(), "trials": trials(), "work": work(), "accounts": accounts()})
 
 
 def daily_writer():
@@ -310,6 +330,19 @@ class Door(BaseHTTPRequestHandler):
                 (WORLD / f"trials/queue/ossi-{time.strftime('%m%d-%H%M')}-{slug}.md").write_text(text + "\n\n(Ossi, from the dashboard)\n")
                 data.cache_clear()
             return self.send(303, "", extra=[("Location", "/dash/#trials")])
+        if path == "/dash/account" and self.authed():
+            # Let an account in, turn it away, or set the seats for new ones (SameSite=Strict cookie: same-site only).
+            body = self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096)).decode(errors="replace")
+            f = {k: v[0] for k, v in parse_qs(body).items()}
+            try:
+                if f.get("state") in ("open", "refused") and f.get("who"):
+                    mirror("POST", "/admin/accounts", {"who": f["who"], "state": f["state"]})
+                elif f.get("seats", "").isdigit():
+                    mirror("POST", "/admin/seats", {"n": int(f["seats"])})
+            except (OSError, ValueError):
+                pass
+            data.cache_clear()
+            return self.send(303, "", extra=[("Location", "/dash/#accounts")])
         if path == "/dash/code" and self.authed():
             # A new invite code for a friend (the user asked for one by hand a dozen times).
             out = sh(str(BIN), "site", "codes", "--new", "1")
