@@ -10682,6 +10682,15 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
     if b.level >= def.top_level() {
         return Err(format!("the {} is already at the highest level ({})", def.name, def.top_level()));
     }
+    // One raising of a kind at a time a place, as one foundation (begun_site): naming "great foundry"
+    // picks the lowest copy whose upgrade is not stalled, so each try laid a fresh one beside the
+    // stalled, and the Pact stood 8 Great Foundry upgrades at Bloodbriar on 2,600 clay, the Library 4
+    // Great Granaries on 3,000 stone, none finished (fix wake 2204). Joining it says what it waits on.
+    if def.stash == 0 && let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == b.kind && s.upgrade.is_some() && s.faction.as_deref() == Some(c.faction.as_str())).map(|s| s.id) {
+        begin_here(world, content, cid, Action::Work { site, hours: (def.work as u32).min(4) }, why, log)?;
+        log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on raising the {} #{site}, the one of its kind already rising here.", def.name));
+        return Ok(());
+    }
     if let Some(why) = no_need(world, content, &c, &here, &b.kind, b.owner.as_deref(), Some(&b)) {
         return Err(why);
     }
@@ -26101,6 +26110,21 @@ mod tests {
         edda.skills.insert("building".into(), 1e9);
         edda.inventory.extend([("plank".to_string(), 999), ("stone".to_string(), 999), ("iron_ingot".to_string(), 99), ("tools".to_string(), 9)]);
         begin(&mut w, &c, "edda", Action::Upgrade { building: 990 }, "", &mut log).unwrap();
+    }
+
+    // Bug (w1, session 2204): the Pact stood 8 Great Foundry upgrades at Bloodbriar at once, each laid
+    // beside a stalled one; a second copy's raising joins the one already rising there instead.
+    #[test]
+    fn one_upgrade_of_a_kind_rises_at_a_time() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let p = w.places.get_mut("ashford").unwrap();
+        p.buildings.push(Building { id: 993, kind: "forge".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        p.buildings.push(Building { id: 994, kind: "forge".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        w.characters.get_mut("edda").unwrap().skills.insert("building".into(), 1e9);
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 993 }, "", &mut log).unwrap();
+        let _ = begin(&mut w, &c, "edda", Action::Upgrade { building: 994 }, "", &mut log);
+        assert_eq!(w.places["ashford"].sites.iter().filter(|s| s.kind == "forge").count(), 1);
     }
 
     // Bug (w1, session 1572): the Brotherhood raised a quarter's third level at the Stair with 37 plots
