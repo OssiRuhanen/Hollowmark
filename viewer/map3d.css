@@ -86,7 +86,7 @@ header #tabs { display: none; }
 /* A phone has one bar at the top instead of the menu and the row of views: two lists to pick from (realm.js). */
 #phone-bar { display: none; }
 @media (max-width: 700px) {
-  #rail, #m3-side.on-stage #m3-modes, .fold-peoples #m3-peoples { display: none !important; }
+  #rail, #m3-side.on-stage #m3-modes { display: none !important; }
   #phone-bar { position: absolute; z-index: 3; top: 6px; left: 6px; right: 6px; display: flex; gap: 6px; padding: 4px; font-family: Georgia, serif; }
   #phone-bar select { flex: 1 1 0; min-width: 0; font: inherit; font-size: 15px; padding: 7px 6px; border: 1px solid #5a4a36; border-radius: 6px; background: #2c251d; color: #e8dcc0; }
   #m3-side.inside ~ #phone-bar [data-pick=view] { display: none; }
@@ -115,8 +115,11 @@ header #tabs { display: none; }
 #m3-modes .legend-open { position: static; }
 /* Folding (realm.js): a panel's fold button shows – while open and the panel's name while folded, alone. */
 [data-fold]::before { content: "–"; } [data-fold] { flex: none; }
-.fold-modes #m3-modes [data-fold="modes"]::before, .fold-rail #rail [data-fold="rail"]::before, .fold-peoples #m3-peoples [data-fold="peoples"]::before, .fold-alerts #alerts [data-fold="alerts"]::before { content: attr(data-label); }
-.fold-modes #m3-modes > :not([data-fold]):not(.legend-open), .fold-rail #rail > :not([data-fold]), .fold-peoples #m3-peoples > :not(.m3-head), .fold-peoples #m3-peoples .m3-head > span, .fold-alerts #alerts > :not([data-fold]) { display: none !important; }
+/* The peoples' list is shut unless opened from the views' List button; the land view's yields stay. */
+.fold-peoples #m3-peoples:not(.yields) { display: none !important; }
+#m3-list-open::before { content: none; }
+.fold-modes #m3-modes [data-fold="modes"]::before, .fold-rail #rail [data-fold="rail"]::before, .fold-alerts #alerts [data-fold="alerts"]::before { content: attr(data-label); }
+.fold-modes #m3-modes > :not([data-fold]):not(.legend-open), .fold-rail #rail > :not([data-fold]), .fold-alerts #alerts > :not([data-fold]) { display: none !important; }
 .m3-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
 .m3-head button, #rail [data-fold] { font: inherit; font-size: 12px; padding: 0 7px; border: 1px solid #5a4a36; border-radius: 6px; background: #2c251d; color: inherit; cursor: pointer; white-space: nowrap; }
 #rail [data-fold] { align-self: stretch; padding: 1px 0; }

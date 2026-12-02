@@ -365,7 +365,6 @@ function realmAlerts(fid, f) {
   // A fight one's folk fought with others in the last day.
   const fought = pvpFights(state.tick - 24, fid)[0];
   if (fought) add("⚔️", fought.text.length > 70 ? `${fought.text.slice(0, 68)}…` : fought.text, "war", fought.place, /\bkills\b|\bslain\b/.test(fought.text));
-  if ((f.proposals || []).length) add("📜", `${f.proposals.length} motion${f.proposals.length > 1 ? "s" : ""} before your council`, "council");
   return out;
 }
 
@@ -380,11 +379,18 @@ function flyTo(pid) {
 
 // The map's panels fold away to a small button each (the user, Nov 10 2026: every one of them should
 // minimise): a button with data-fold names its panel, the choice is kept in the browser, and a phone begins
-// with the peoples' list folded.
-const folded = (() => { try { return new Set(JSON.parse(localStorage.getItem("hollowmark-folded") || (innerWidth < 700 ? '["peoples","alerts"]' : "[]"))); } catch { return new Set(); } })();
-const foldShow = () => { const w = document.querySelector(".stage-wrap"); for (const k of ["modes", "rail", "peoples", "alerts"]) w?.classList.toggle(`fold-${k}`, folded.has(k)); };
+// with the alerts folded. The peoples' list stays shut until opened from the views (the user, Dec 2 2026: it
+// should not stand in the stack at the left): "peoples-open" is kept, not "peoples".
+const folded = (() => { try { return new Set(JSON.parse(localStorage.getItem("hollowmark-folded") || (innerWidth < 700 ? '["alerts"]' : "[]"))); } catch { return new Set(); } })();
+const foldShow = () => {
+  const w = document.querySelector(".stage-wrap");
+  for (const k of ["modes", "rail", "alerts"]) w?.classList.toggle(`fold-${k}`, folded.has(k));
+  w?.classList.toggle("fold-peoples", !folded.has("peoples-open"));
+  document.querySelector("#m3-list-open")?.classList.toggle("on", folded.has("peoples-open"));
+};
 foldShow();
 const foldFlip = (k) => {
+  if (k === "peoples") k = "peoples-open";
   folded.has(k) ? folded.delete(k) : folded.add(k);
   try { localStorage.setItem("hollowmark-folded", JSON.stringify([...folded])); } catch {}
   foldShow();
@@ -447,13 +453,14 @@ function railSync(f) {
   const now = $("#rail button.on"), modes = [...document.querySelectorAll("#m3-modes button[data-mode]:not([hidden])")];
   const lists = {
     menu: opt("", now ? "✕ Close" : "☰ Menu") + (f ? `<optgroup label="${esc(f.name)}">${REALM_TABS.map(([t, l]) => opt(`realm:${t}`, l, now?.dataset.realm === t)).join("")}</optgroup>` : "") + `<optgroup label="The world">${WORLD_TABS.map(([t, l]) => opt(`win:${t}`, l, now?.dataset.win === t)).join("")}</optgroup>`,
-    view: (modes.length ? `<optgroup label="The map shows">${modes.map((b) => opt(`mode:${b.dataset.mode}`, `🗺 ${b.textContent}`, b.classList.contains("on"))).join("")}</optgroup>` : opt("", "🗺 Map")) + `<optgroup label="More">${opt("#legend-open", "Legend: what the signs mean")}${opt("#m3-show-open", "What is drawn…")}${modes.length ? opt("list", folded.has("peoples") ? "List of peoples" : "Hide the list of peoples") : ""}${$("#m3-flat") ? opt("#m3-flat", modes.length ? "Flat 2D map" : "Relief 3D map") : ""}</optgroup>`,
+    view: (modes.length ? `<optgroup label="The map shows">${modes.map((b) => opt(`mode:${b.dataset.mode}`, `🗺 ${b.textContent}`, b.classList.contains("on"))).join("")}</optgroup>` : opt("", "🗺 Map")) + `<optgroup label="More">${opt("#legend-open", "Legend: what the signs mean")}${opt("#m3-show-open", "What is drawn…")}${modes.length ? opt("list", folded.has("peoples-open") ? "Hide the list of peoples" : "List of peoples") : ""}${$("#m3-flat") ? opt("#m3-flat", modes.length ? "Flat 2D map" : "Relief 3D map") : ""}</optgroup>`,
   };
   for (const el of $("#phone-bar").children) if (el.dataset.html !== lists[el.dataset.pick] && el !== document.activeElement) el.innerHTML = el.dataset.html = lists[el.dataset.pick];
 }
 
 // Draws the menu, the bar and the open panel; a panel one is typing in is left alone until one is done.
 function realmSync(force) {
+  foldShow();
   const side = $("#m3-side");
   if (!side || !state) return;
   if (!$("#realm-bar")) {

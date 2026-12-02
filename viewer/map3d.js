@@ -796,31 +796,31 @@ function placeLabels() {
 }
 
 function drawPeoples() {
-  const lands = {};
-  for (const pl of field.places) if (pl.p.owner) lands[pl.p.owner] = (lands[pl.p.owner] || 0) + 1;
   const me = mine(), of = (o) => esc(state.factions[o]?.name || o);
-  // What the list says of each people in this view: its lands, its troops and wars with their tallies, or how it stands with one's own.
+  // What the list says of each people in this view: its troops and wars with their tallies, or how it stands with one's own.
   const says = (fid, f) => {
     if (mode === 3) {
       const wars = (f.hostile || []).map((o) => { const k = fid < o ? `${fid}|${o}` : `${o}|${fid}`, w = state.wars?.[k], n = w ? (fid < o ? 1 : -1) * (w.standing || 0) : 0; return `${of(o)}${w ? ` (${n > 0 ? "+" : ""}${n}, day ${w.days})` : ""}`; });
       return `🛡 ${state.creatures.filter((m) => m.faction === fid).length}${wars.length ? " · at war with " + wars.join(", ") : ""}`;
     }
     if (mode === 4 && me) return fid === me ? "your people" : `${(state.factions[me].hostile || []).includes(fid) ? "at war · " : (state.factions[me].allies || []).includes(fid) ? "allies · " : ""}stands ${standWith(me, fid) > 0 ? "+" : ""}${standWith(me, fid)}`;
-    return `${lands[fid] || 0} land${lands[fid] === 1 ? "" : "s"}`;
+    return "";
   };
   // The list's head says what its numbers are, and folds the list away (realm.js: data-fold).
-  const head = (title, short) => `<div class="m3-head"><span class="muted">${title}</span><button data-fold="peoples" data-label="${short} ▸" title="Fold away, or open"></button></div>`;
+  const head = (title, short) => `<div class="m3-head"><span class="muted">${title}</span>${short ? `<button data-fold="peoples" data-label="${short} ▸" title="Fold away, or open"></button>` : ""}</div>`;
   if (mode === 0) {
     // The land view's list is what the land yields: a good chosen shows where it is found.
     const found = {};
     for (const pl of field.places) for (const g of new Set((pl.p.resources || []).map((r) => r.item))) found[g] = (found[g] || 0) + 1;
     if (landGood && !found[landGood]) landGood = null;
-    const html = `${head("What the land yields · pick one to see where", "Yields")}<div class="goods">${Object.keys(found).sort((a, b) => words(a).localeCompare(words(b))).map((g) => `<span data-good="${esc(g)}" class="${g === landGood ? "on" : ""}">${esc(words(g))} <span class="muted">${found[g]}</span></span>`).join("")}</div>`;
+    const html = `${head("What the land yields · pick one to see where")}<div class="goods">${Object.keys(found).sort((a, b) => words(a).localeCompare(words(b))).map((g) => `<span data-good="${esc(g)}" class="${g === landGood ? "on" : ""}">${esc(words(g))} <span class="muted">${found[g]}</span></span>`).join("")}</div>`;
+    $("#m3-peoples").classList.add("yields");
     if ($("#m3-peoples").dataset.html !== html) $("#m3-peoples").innerHTML = $("#m3-peoples").dataset.html = html;
     return;
   }
+  $("#m3-peoples").classList.remove("yields");
   $("#m3-peoples").dataset.html = "";
-  $("#m3-peoples").innerHTML = head(mode === 3 ? "Peoples · their troops and wars" : mode === 4 ? "Peoples · how each stands with yours" : "Peoples · places each holds as land · click one to go to its home", "Peoples") + peopleEntries().map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${landColor(fid)}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${says(fid, f)}</span></div>`).join("") + (mode === 4 && !me ? '<div class="muted">Enter your code (Players) to see how each people stands with yours.</div>' : "");
+  $("#m3-peoples").innerHTML = head(mode === 3 ? "Peoples · their troops and wars" : mode === 4 ? "Peoples · how each stands with yours" : "Peoples · click one to go to its home", "Peoples") + peopleEntries().map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${landColor(fid)}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${says(fid, f)}</span></div>`).join("") + (mode === 4 && !me ? '<div class="muted">Enter your code (Players) to see how each people stands with yours.</div>' : "");
 }
 
 // A home's market: its purse, what it pays most for and what it holds most of.
@@ -1168,7 +1168,7 @@ function size(r) {
 function start() {
   // The map's own things: its canvas under the stage's, names over it, and a column of the views, the peoples and the card.
   const make = (tag, id, html = "") => { const el = document.createElement(tag); el.id = id; el.innerHTML = html; return el; };
-  const canvas = make("canvas", "map3d"), side = make("div", "m3-side", `<div id="m3-modes" class="m3-panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0" title="The land alone, and what each place yields">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button><button data-mode="4" title="How each people stands with yours">Diplomacy</button><button id="m3-show-open" title="What the map shows">Show ▾</button>${host ? '<button id="m3-flat" title="The old flat map, or this one">2D</button><button data-fold="modes" data-label="Views ▸" title="Fold away, or open"></button>' : ""}</div><div id="m3-show" class="m3-panel" hidden>${Object.entries(SHOWS).map(([k, text]) => `<label><input type="checkbox" data-show="${k}"> ${text}</label>`).join("")}</div><div id="m3-list"><div id="m3-peoples" class="m3-panel"></div><div id="m3-card" class="m3-panel" hidden></div></div>`);
+  const canvas = make("canvas", "map3d"), side = make("div", "m3-side", `<div id="m3-modes" class="m3-panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0" title="The land alone, and what each place yields">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button><button data-mode="4" title="How each people stands with yours">Diplomacy</button><button id="m3-show-open" title="What the map shows">Show ▾</button><button id="m3-list-open" data-fold="peoples" title="The list of peoples: click one to go to its home">List</button>${host ? '<button id="m3-flat" title="The old flat map, or this one">2D</button><button data-fold="modes" data-label="Views ▸" title="Fold away, or open"></button>' : ""}</div><div id="m3-show" class="m3-panel" hidden>${Object.entries(SHOWS).map(([k, text]) => `<label><input type="checkbox" data-show="${k}"> ${text}</label>`).join("")}</div><div id="m3-list"><div id="m3-peoples" class="m3-panel"></div><div id="m3-card" class="m3-panel" hidden></div></div>`);
   wrap.prepend(canvas);
   // Names lie under the stage's canvas, so its folk, plaques and words are over them.
   canvas.after(make("div", "m3-labels"));
