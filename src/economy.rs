@@ -921,6 +921,19 @@ fn rules(world: &World, content: &Content, fid: &str) -> (Vec<(String, u32)>, Ve
 
 /// Where a wagon goes next: its set route in turn, else its people's works away from home with goods
 /// waiting, then a market for what it carries to sell, then home.
+/// What a wagon may take up at a place: what lies in its people's common works there, not coins
+/// (left where they are) and not what is in a character's own building, though it bears the people's name.
+fn pickup(world: &World, fid: &str, place: &str) -> u32 {
+    world.places[place].buildings.iter().filter(|b| b.faction.as_deref() == Some(fid) && b.owner.is_none())
+        .flat_map(|b| b.stash.iter()).filter(|(k, _)| k.as_str() != COINS).map(|(_, n)| *n).sum()
+}
+
+/// Where a wagon calls to fetch: a far place of its people's, reached from here, with 10 or more to take.
+fn works_at(world: &World, fid: &str, far: &std::collections::BTreeMap<String, u64>) -> Vec<(String, u32)> {
+    let home = &world.factions[fid].home;
+    far.keys().filter(|p| *p != home).map(|p| (p.clone(), pickup(world, fid, p))).filter(|(_, n)| *n >= 10).collect()
+}
+
 fn next_stop(world: &World, content: &Content, fid: &str, w: &Wagon) -> String {
     let f = &world.factions[fid];
     if !w.route.is_empty() {
@@ -935,7 +948,7 @@ fn next_stop(world: &World, content: &Content, fid: &str, w: &Wagon) -> String {
     }
     let near =|pids: Vec<String>| pids.into_iter().filter(|p| far.contains_key(p) || *p == w.place).min_by_key(|p| far.get(p).copied().unwrap_or(0));
     if held(w) < load_of(w) {
-        let works: Vec<String> = world.places.iter().filter(|(pid, p)| **pid != f.home && **pid != w.place && p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && b.stash.values().sum::<u32>() >= 10)).map(|(k, _)| k.clone()).collect();
+        let works: Vec<String> = works_at(world, fid, &far).into_iter().map(|(p, _)| p).filter(|p| *p != w.place).collect();
         if let Some(p) = near(works) {
             return p;
         }
@@ -1046,7 +1059,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         // What home holds least of first, not by name: the Pact's iron mine would have sent 7,716 clay
         // before any of its 2,380 ore.
         let stock = &world.factions[fid].stockpile;
-        let mut lots: Vec<(usize, String, u32)> = world.places[&here].buildings.iter().enumerate().filter(|(_, b)| b.faction.as_deref() == Some(fid))
+        let mut lots: Vec<(usize, String, u32)> = world.places[&here].buildings.iter().enumerate().filter(|(_, b)| b.faction.as_deref() == Some(fid) && b.owner.is_none())
             .flat_map(|(i, b)| b.stash.iter().filter(|(k, _)| k.as_str() != COINS).map(move |(k, n)| (i, k.clone(), *n))).collect();
         lots.sort_by_key(|(_, k, _)| stock.get(k).copied().unwrap_or(0));
         let bs = &mut world.places.get_mut(&here).unwrap().buildings;
@@ -1093,8 +1106,9 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         // every wagon filled up with wares at home, so none had room to call there, and the Pact's iron
         // mine held 11,021 goods (7,716 clay) and its sawmill 9,079 while its folk ordered clay for
         // 1,205 coins in vain and its foundry stood 186 clay short (session 2224).
-        let waiting: u32 = world.places.iter().filter(|(p, _)| **p != home).flat_map(|(_, p)| &p.buildings)
-            .filter(|b| b.faction.as_deref() == Some(fid)).flat_map(|b| b.stash.iter()).filter(|(k, _)| k.as_str() != COINS).map(|(_, n)| *n).sum();
+        // Counted as the wagon would go for it (a works it reaches, 10 or more there, no coins, no one's own
+        // home): counted from every far store, a wagon went out empty to a works it never set out for.
+        let waiting: u32 = works_at(world, fid, &world.distances_at(&home, &guide(world, fid), world.fleet_pace(fid))).iter().map(|(_, n)| n).sum();
         let fetching = world.factions[fid].wagons.iter().any(|o| o.id != w.id && o.wares.is_empty() && o.sent.is_empty() && o.heading.as_ref().unwrap_or(&o.place) != &home);
         let fetch = w.route.is_empty() && w.haul.is_none() && waiting >= load_of(w) && !fetching;
         // Wares to sell, and coins to buy with, when some market is open to them.

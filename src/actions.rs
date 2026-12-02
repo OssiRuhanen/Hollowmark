@@ -21979,6 +21979,41 @@ mod tests {
         assert_eq!((wg.heading.as_deref(), wg.wares.is_empty()), (Some(near.as_str()), true), "it went to fetch, not to sell");
     }
 
+    // Bug (Dec 2 2026): a wagon went out empty for what it would never take up (coins, a character's own
+    // house bearing the people's name), and loading took from that house beside the people's pit.
+    #[test]
+    fn a_wagon_fetches_only_what_it_may_take_and_leaves_ones_own_home_be() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let near = w.roads_from(&home)[0].clone();
+        for x in w.factions.values_mut() {
+            (x.hostile, x.wagons, x.trade) = Default::default();
+        }
+        w.places.values_mut().for_each(|p| p.sites.clear());
+        let p = w.places.get_mut(&near).unwrap();
+        p.buildings.push(Building { id: 995, kind: "stone_pit".into(), faction: Some(f.clone()), level: 1, stash: Bag::from([(COINS.to_string(), 300)]), ..Default::default() });
+        p.buildings.push(Building { id: 996, kind: "house".into(), faction: Some(f.clone()), owner: Some("edda".into()), stash: Bag::from([("stone".to_string(), 300)]), ..Default::default() });
+        let fac = w.factions.get_mut(&f).unwrap();
+        (fac.asked, fac.stockpile) = (Default::default(), Bag::from([("padlock".to_string(), 400)]));
+        fac.close_day(0);
+        w.tick = 24 * 11;
+        let fac = w.factions.get_mut(&f).unwrap();
+        fac.close_day(11);
+        fac.wagons.push(crate::state::Wagon { id: 1, place: home.clone(), ..Default::default() });
+        crate::economy::step(&mut w, &c, &mut log);
+        assert!(w.factions[&f].wagons[0].heading.as_deref() != Some(near.as_str()), "nothing there it may take");
+        let pit = w.places.get_mut(&near).unwrap().buildings.iter_mut().find(|b| b.id == 995).unwrap();
+        pit.stash.insert("stone".into(), 20);
+        let fac = w.factions.get_mut(&f).unwrap();
+        fac.wagons = vec![crate::state::Wagon { id: 2, place: near.clone(), ..Default::default() }];
+        crate::economy::step(&mut w, &c, &mut log);
+        assert_eq!(w.factions[&f].wagons[0].cargo.get("stone"), Some(&20));
+        assert_eq!(w.places[&near].buildings.iter().find(|b| b.id == 996).unwrap().stash.get("stone"), Some(&300));
+    }
+
     // Rule: each dawn a treasury fills its market's purse up to a hundredth of itself, and no coin is made
     // (the purses stood at 2-118 coins beside treasuries of 189,000 in the w2 copy).
     #[test]
