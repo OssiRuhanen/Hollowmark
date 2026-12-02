@@ -126,7 +126,6 @@
       <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
       <button type="submit">Open</button>
       <div id="check-result"></div>
-      <label id="view-as" hidden>👁 Keeper: see the valley as <select onchange="setViewAs(this.value)"></select></label>
     </form>
     <div id="mine" hidden>
       <div class="join">
@@ -151,46 +150,6 @@
         <div id="add-result" class="muted"></div>
       </form>
       <div class="join">
-        <h3>Your voices</h3>
-        <p class="muted">What your code has whispered and proposed, newest first.</p>
-        <ul id="my-voices" class="plain changes"></ul>
-      </div>
-      <form id="whisper-form" class="join">
-        <h3>Whisper to your character</h3>
-        <p class="muted">Your character carries it as the voice that guides their fate, until it is done, made their own or (for a good reason) let go; by day they take a first step toward it, and each night (when they next sleep, which may be most of a day off) they answer it and set its next step. A concrete deed works best ("carry four wheat to the Blackthorn and tame a boar"); a great work, broken into steps: Whisper takes the place of what they carry, Then adds a step in line after it (up to four wait, each taken up when the last is set down: "add two beds to the inn", then "hire a guard"; ✕ on their card takes one back); the long way the whole people goes belongs in its course below. One whisper a minute per character (about four hours in the valley). Your people's players see it; other peoples do not.</p>
-        <label>Character <select name="to" required></select></label>
-        <label>Whisper <textarea name="text" required maxlength="400" rows="2"></textarea></label>
-        <button type="submit" value="now">Whisper</button> <button type="submit" value="then">➕ Then</button>
-        <div id="whisper-result" class="muted"></div>
-      </form>
-      <form id="gather-form" class="join" hidden>
-        <h3>Gather your characters</h3>
-        <p class="muted">A whisper to wait for someone does not hold: they find work of their own and leave. A gathering does. Those you pick go to the place as soon as each is free; whoever comes first waits there, working, until the rest come (at most 12 hours past the time the farthest needs). Then the others go with the one who leads as company for the hours you set: when the leader sets off, they go too. With "then", all set off together for that place once they are met (gathered at home and sent on to the Old Wyrm's lair, the leader takes up the Wardens' Chart from your people's store). A new gathering of any of them takes the place of the old.</p>
-        <label>Leads <select name="to" required></select></label>
-        <fieldset><legend>With</legend><div id="gather-with"></div></fieldset>
-        <label>At <select name="place"></select></label>
-        <label>Then together to <select name="then"></select></label>
-        <label>For <input name="for" maxlength="200" placeholder="what for, in a few words (they see it)"></label>
-        <label>Company for <input name="hours" type="number" min="1" max="48" value="12"> hours</label>
-        <button type="submit">Gather</button>
-        <div id="gather-result" class="muted"></div>
-      </form>
-      <form id="aim-form" class="join" hidden>
-        <h3>Set your people a course</h3>
-        <p class="muted">For a people you founded or your group joined: the long way it goes, for seasons, not one deed. Every member plans by it at night, told it comes from the voice that guides their fate, and their council or ruler sets the aims that carry it a step at a time. It stays until you (or another player of that people) send another. Say who they should become and what they want of the valley ("become the valley's smiths and weavers, so every people buys its iron and cloth from Bloodbriar and owes us for it", "bring the Wardens' road under our banner, by trade or by war"); a single deed like "raise the forge to level two" goes to one of them as a whisper. Your people's players see it; other peoples do not.</p>
-        <label>People <select name="to" required></select></label>
-        <label>Course <textarea name="text" required maxlength="500" rows="4"></textarea></label>
-        <button type="submit">Set the course</button>
-        <div id="aim-result" class="muted"></div>
-      </form>
-      <form id="propose-form" class="join">
-        <h3>Ask Logos for something</h3>
-        <p class="muted">Anything the world could have: an event (a storm, a plague, a caravan, a find), a new item, craft or building, a new thing people can do, or a rule that works differently. Logos reads every proposal after each session and builds one that fits, kind or cruel. Ten a day per group.</p>
-        <label>Your proposal <textarea name="text" required maxlength="1000" rows="4"></textarea></label>
-        <button type="submit">Propose</button>
-        <div id="propose-result" class="muted"></div>
-      </form>
-      <div class="join">
         <h3>Play with your own agent</h3>
         <p class="muted">An AI agent of yours (Claude, Codex, any MCP client) can play for you with this code: it reads the valley as you see it here and whispers, sets courses, proposes, asks Logos and talks in the tavern, as you do, under the same limits. Keep the code to yourself: whoever has it speaks for your group.</p>
         <p class="muted">MCP server (Streamable HTTP): <code id="agent-url"></code>, with the header <code>Authorization: Bearer <span class="agent-code"></span></code> (or <code>?code=</code> on the address, for a client that takes no headers). In Claude Code:</p>
@@ -199,14 +158,6 @@
         <pre id="agent-codex" class="agent-cmd"></pre>
         <p class="muted">It reads the wiki's rules and looks up any item, recipe or building through the server; the rules are also at <a href="rules.md" target="_blank">rules.md</a> for an agent without MCP.</p>
         <p class="muted">Then ask it to play, e.g. "Play Hollowmark for my group: look at my characters and the valley, then whisper each one a next deed and set our people a course."</p>
-      </div>
-      <div class="join">
-        <h3>Update your agent's MCP</h3>
-        <p class="muted">The valley moved to a new address on Oct 30, 2026. An agent added with the old one (hollowmark.ruhanen-ossi.workers.dev) still reaches it through a relay, but that relay may be gone one day: remove it and add it again with the address above. In Claude Code:</p>
-        <pre id="agent-cmd-update" class="agent-cmd"></pre>
-        <p class="muted">In Codex:</p>
-        <pre id="agent-codex-update" class="agent-cmd"></pre>
-        <p class="muted">When the server gains new tools, start a new session of your agent (or reconnect in <code>/mcp</code>) so it loads them.</p>
       </div>
     </div>
     <form id="join-form" class="join" hidden>

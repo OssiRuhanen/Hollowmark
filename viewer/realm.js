@@ -5,7 +5,7 @@
 // (each war's tally and what one would have at its end, land held, who patrols), Workers (its hands:
 // what they gather next, their keep, who leaves at dawn), Buildings (its builders and what they could raise,
 // the recommended first; 🏗 wishes one for its builders' nights), Spies (webs among
-// others and what they open) and People (its course, then one's own folk: follow, whisper, patrol, share). Everything
+// others and what they open) and People (its course, then one's own folk: follow, whisper, patrol, share, gather). Everything
 // goes out as the mailbox takes it (sendMessage), so it is the same on the mirror and on a world served here.
 
 const realm = { tab: "", fid: "", html: "", pick: null, good: "", sent: [], out: Object.assign(document.createElement("span"), { id: "realm-result", className: "muted" }) };
@@ -265,7 +265,35 @@ function realmPeople(fid, f) {
       <textarea name="whisper" maxlength="400" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed), or their long path"></textarea>
       <div class="buttons"><button data-act="whisper">🤫 Whisper</button><button data-act="whisper" data-arg="then" title="after the one they carry, up to four in line">➕ Then</button><button data-act="path" title="their long way: the nights set goals toward it">🧭 ${c.path ? "Change path" : "Set path"}</button>${c.path ? `<button data-act="path" data-arg="drop" title="set their path down">✕ Path</button>` : ""}</div>
       <div class="muted">What they bring home goes to <select name="share" data-change="share" data-to="${esc(c.id)}">${[["", "themselves"], ["half", "half to the people"], ["people", "the people"]].map(([v, t]) => `<option value="${v}"${(c.share || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></div></div>`).join("");
-  return head + (rows || `<p class="muted">None of this people's folk are yours to whisper to.</p>`);
+  return head + (rows || `<p class="muted">None of this people's folk are yours to whisper to.</p>`) + realmGather();
+}
+
+// Two or more of one's own living characters gathered at one place, to go on as company (Ossi, Dec 2 2026:
+// it stood alone on the Players tab). What is picked is kept in realm.gather through the panel's redraws.
+function realmGather() {
+  const ids = myIds.filter((id) => state.characters[id]?.alive);
+  if (ids.length < 2) return "";
+  const g = (realm.gather ||= { to: "", with: [], place: "", then: "", for: "", hours: 12 });
+  if (!ids.includes(g.to)) g.to = ids[0];
+  const name = (id) => esc(state.characters[id].name);
+  const places = Object.entries(state.places).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  const pick = (v, first) => `<option value="">${first}</option>` + places.map(([k, p]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+  return `<h4>🤝 Gather <span class="muted">a whisper to wait for someone does not hold; a gathering does: each goes to the place when free, the first wait there working till the rest come (at most 12 hours past the farthest), then all go with the leader as company</span></h4>
+    <div class="row gather">
+      <label>Leads <select name="g-to" data-change="gather">${ids.map((id) => `<option value="${esc(id)}"${id === g.to ? " selected" : ""}>${name(id)}</option>`).join("")}</select></label>
+      <div>With ${ids.filter((id) => id !== g.to).map((id) => `<label class="inline"><input type="checkbox" name="g-with" value="${esc(id)}" data-change="gather"${g.with.includes(id) ? " checked" : ""}> ${name(id)}</label>`).join(" ")}</div>
+      <label>At <select name="g-place" data-change="gather">${pick(g.place, "where the leader stands")}</select></label>
+      <label>Then together to <select name="g-then" data-change="gather">${pick(g.then, "stay (go as company)")}</select></label>
+      <label>For <input name="g-for" data-change="gather" maxlength="200" value="${esc(g.for)}" placeholder="what for, in a few words (they see it)"></label>
+      <label>Company for <input name="g-hours" data-change="gather" type="number" min="1" max="48" value="${g.hours}"> hours</label>
+      <button data-act="gather">🤝 Gather</button>
+    </div>`;
+}
+// The gather row as picked now.
+function gatherRead(row) {
+  const v = (n) => row.querySelector(`[name=${n}]`)?.value ?? "";
+  realm.gather = { to: v("g-to"), with: [...row.querySelectorAll("[name=g-with]:checked")].map((x) => x.value), place: v("g-place"), then: v("g-then"), for: v("g-for"), hours: +v("g-hours") || 12 };
+  return realm.gather;
 }
 
 // How one of one's folk fares and why they do what they do (the user, Nov 24 2026: players asked
@@ -491,6 +519,11 @@ function realmClick(e) {
     if (act === "path" && (text || arg === "drop")) sendPath(row.dataset.to, text, realm.out).then(clear);
     return;
   }
+  if (act === "gather") {
+    const g = gatherRead(row), w = g.with.filter((id) => id !== g.to);
+    if (!w.length) return (realm.out.textContent = "Pick at least one to come with them.");
+    return sendMessage({ kind: "gather", to: g.to, text: JSON.stringify({ with: w, place: g.place, then: g.then, for: g.for.trim(), hours: g.hours }) }, realm.out);
+  }
   if (act === "follow") return followPerson(arg);
   // A wagon's route is picked on the map: each place clicked is its next stop.
   if (act === "route-pick") { realm.pick = { wagon: +arg, stops: [] }; return realmSync(true); }
@@ -507,6 +540,7 @@ function realmChange(e) {
   if (what === "patrol") { pendingSet(`patrol:${el.dataset.to}`, el.value); return realmSend("patrol", el.value, el.dataset.to); }
   if (what === "war_plan") return realmSend("war_plan", `war=${el.value}`);
   if (what === "share") return realmSend("share", el.value, el.dataset.to);
+  if (what === "gather") { gatherRead(el.closest(".row")); if (el.name === "g-to") realmSync(true); }
 }
 
 // While a route is picked, a place clicked on the map is a stop, not a step in.

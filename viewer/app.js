@@ -1010,7 +1010,7 @@ function drawIdeas() {
     const notes = p.session == null ? "waiting for Logos" : p.notes.length ? p.notes.map(said).join("<br>")
       : `read after session ${p.session}; Logos left no word on it${p.loose.length ? `<br>said of that session's proposals, naming none: ${p.loose.map(said).join("<br>")}` : ""}`;
     return `<li><span class="muted">${clock(p.tick)}</span> ${who ? `<b>${esc(who)}:</b> ` : ""}${clip(what, 240)}<div class="muted">↳ ${notes}</div></li>`;
-  }).join("") || "<li class='muted'>No proposals yet. Players propose under Players.</li>";
+  }).join("") || "<li class='muted'>No proposals yet. Players propose in the chat (📨 Propose to Logos, or /p).</li>";
   const ideas = events.filter((e) => e.kind === "invent").slice(-40).reverse();
   $("#ideas").innerHTML = ideas.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${esc(e.text)}</li>`).join("") || "<li class='muted'>No ideas yet.</li>";
 }
@@ -1160,16 +1160,11 @@ async function openCode(code) {
   $("#mine").hidden = !ids.length;
   $("#join-form").hidden = !["none", "pending", "rejected"].includes(v.status);
   drawAdd(v, ids);
-  // The dead hear no whispers.
-  $("#whisper-form select[name=to]").innerHTML = ids.filter((id) => state?.characters[id]?.alive !== false).map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
-  drawGather(ids.filter((id) => state?.characters[id]?.alive !== false));
   // A people the code founded or its group joined takes a course through one of its characters there (the first living one).
   const peoples = (myPeoples = new Map());
   isKeeper = !!v.keeper;
-  $("#view-as").hidden = !v.keeper;
   if (!v.keeper) viewAs = "";
   else {
-    $("#view-as select").innerHTML = `<option value="">the whole valley</option>` + Object.entries(state.factions).map(([f, x]) => `<option value="${esc(f)}"${f === viewAs ? " selected" : ""}>${esc(x.name)}</option>`).join("");
     // Seen as a people, its levers show as its players see them (the mailbox takes them only from its own).
     const m = viewAs && Object.values(state.characters).find((c) => c.faction === viewAs && c.alive);
     if (m) peoples.set(viewAs, m.id);
@@ -1178,17 +1173,12 @@ async function openCode(code) {
     const f = state?.characters[id]?.faction;
     if (f && state.factions[f] && (!peoples.has(f) || state.characters[peoples.get(f)]?.alive === false)) peoples.set(f, id);
   }
-  $("#aim-form").hidden = !peoples.size;
-  $("#aim-form select[name=to]").innerHTML = [...peoples].map(([f, id]) => `<option value="${esc(id)}">${esc(state.factions[f].name)}</option>`).join("");
   const mcpUrl = new URL(`${BASE}mcp`, location.href).href;
   $("#agent-url").textContent = mcpUrl;
   for (const e of document.querySelectorAll(".agent-code")) e.textContent = myCode;
   $("#agent-cmd").textContent = `claude mcp add --transport http hollowmark ${mcpUrl} --header "Authorization: Bearer ${myCode}"`;
   $("#agent-codex").textContent = `codex mcp add hollowmark --url "${mcpUrl}?code=${encodeURIComponent(myCode)}"`;
-  $("#agent-cmd-update").textContent = `claude mcp remove hollowmark\n${$("#agent-cmd").textContent}`;
-  $("#agent-codex-update").textContent = `codex mcp remove hollowmark\n${$("#agent-codex").textContent}`;
   drawMine(ids);
-  drawMyVoices();
   $("#ask").hidden = !ids.length;
   $("#talk-open").hidden = !ids.length;
   chatPoll();
@@ -1432,31 +1422,9 @@ async function sendAway(id, out) {
     const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, kind: "leave", to: id, text: c.name }) });
     const v = await r.json();
     out.textContent = r.ok ? "Sent away: they leave between sessions, once the valley has heard it." : `Not sent: ${v.error}`;
-    if (r.ok) drawMyVoices();
   } catch {
     out.textContent = "Could not reach the mailbox.";
   }
-}
-
-// The code's own whispers and proposals; one is heard once the world, playing, has taken it in.
-async function drawMyVoices() {
-  let list = [];
-  try {
-    list = await fetch(`${BASE}api/messages/${encodeURIComponent(myCode)}`).then((r) => r.json());
-  } catch {}
-  const seen = state?.mailbox_seen || 0;
-  // Whispers to a character who has since died leave the list.
-  const gone = (m) => m.kind === "whisper" && state?.characters[m.target]?.alive === false;
-  $("#my-voices").innerHTML = (Array.isArray(list) ? list : []).filter((m) => !gone(m)).map((m) => {
-    const who = m.kind === "proposal" ? "to Logos" : `${m.kind === "resurrect" ? "asked back" : "to"} ${esc(state?.characters[m.target]?.name || m.target)}`;
-    const status = m.id > seen ? "on its way: it reaches the valley while the world plays" : m.kind === "whisper" ? "heard" : m.kind === "resurrect" ? "heard" : "read by Logos after the session";
-    const c = m.kind === "whisper" && m.id <= seen && state?.characters[m.target];
-    const w = whisperFor(c, m.text);
-    if (m.kind === "leave") return `<li>🧳 <b>sent away ${esc(m.text)}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way" : state?.characters[m.target] ? "leaves between sessions" : "left the valley"}</div></li>`;
-    if (m.kind === "aim" || m.kind === "course") return `<li>${m.kind === "aim" ? "🎯 <b>aim" : "🧭 <b>course"} for ${esc(state?.factions[state?.characters[m.target]?.faction]?.name || "your people")}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way: it reaches the valley while the world plays" : "set"}</div></li>`;
-    if (m.kind === "resurrect") return `<li>🕯️ <b>${who}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
-    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, ${setDown(w)} ${clock(w.done)}` : w && w === c.whisper ? (w.answer ? ", carried" : ", carried; they answer it when they next sleep") : inLine(c, w) ? ", waiting in line behind the one they carry" : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
-  }).join("") || "<li class='muted'>Nothing sent yet.</li>";
 }
 
 // A code keeps up to six living characters in at most two peoples it founded; a dead one frees its place.
@@ -1656,55 +1624,11 @@ async function sendMessage(body, to) {
     const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, ...body }) });
     const v = await r.json();
     out.textContent = r.ok ? "Sent. It reaches the valley within a minute while the world plays." : `Not sent: ${v.error}`;
-    if (r.ok) drawMyVoices();
     return r.ok;
   } catch {
     out.textContent = "Could not reach the mailbox.";
   }
 }
-
-$("#whisper-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = ev.target;
-  if (await sendWhisper(f.elements.to.value, f.elements.text.value, ev.submitter?.value === "then", "#whisper-result")) f.elements.text.value = "";
-});
-
-// Two or more living characters of one's own may be gathered; the choices keep what was picked across polls.
-function drawGather(ids) {
-  const f = $("#gather-form"), el = f.elements, keep = { to: el.to.value, place: el.place.value, then: el.then.value };
-  const ticked = new Set([...f.querySelectorAll("#gather-with input:checked")].map((x) => x.value));
-  f.hidden = !state || ids.length < 2;
-  if (f.hidden) return;
-  const name = (id) => esc(state.characters[id]?.name || id);
-  el.to.innerHTML = ids.map((id) => `<option value="${esc(id)}">${name(id)}</option>`).join("");
-  if (ids.includes(keep.to)) el.to.value = keep.to;
-  $("#gather-with").innerHTML = ids.filter((id) => id !== el.to.value).map((id) => `<label><input type="checkbox" value="${esc(id)}"${ticked.has(id) ? " checked" : ""}> ${name(id)}</label>`).join(" ");
-  const places = Object.entries(state.places).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name)}</option>`).join("");
-  el.place.innerHTML = `<option value="">where the leader stands</option>${places}`;
-  el.then.innerHTML = `<option value="">stay (go as company)</option>${places}`;
-  el.place.value = keep.place;
-  el.then.value = keep.then;
-}
-$("#gather-form select[name=to]").addEventListener("change", () => drawGather(myIds.filter((id) => state?.characters[id]?.alive !== false)));
-$("#gather-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const el = ev.target.elements, w = [...ev.target.querySelectorAll("#gather-with input:checked")].map((x) => x.value);
-  if (!w.length) return ($("#gather-result").textContent = "Pick at least one to come with them.");
-  const g = { with: w, place: el.place.value, then: el.then.value, for: el.for.value.trim(), hours: +el.hours.value || 12 };
-  await sendMessage({ kind: "gather", to: el.to.value, text: JSON.stringify(g) }, "#gather-result");
-});
-
-$("#aim-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = ev.target;
-  if (await sendMessage({ kind: "course", to: f.elements.to.value, text: f.elements.text.value }, "#aim-result")) f.elements.text.value = "";
-});
-
-$("#propose-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = ev.target;
-  if (await sendMessage({ kind: "proposal", text: f.elements.text.value }, "#propose-result")) f.elements.text.value = "";
-});
 
 $("#chronicle-more").addEventListener("click", loadOlder);
 
