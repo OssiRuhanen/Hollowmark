@@ -48,7 +48,10 @@ function realmEconomy(fid, f) {
   const store = `<h4>Your store <span class="muted">${kept.reduce((t, [, n]) => t + n, 0)} goods of ${kept.length} kinds</span></h4>
     ${kept.length > 12 ? `<div class="row"><input name="find" data-input="find" placeholder="Find a good…" value="${esc(realm.find || "")}" autocomplete="off">${find ? ` <span class="muted">${hits.length} of ${kept.length}</span>` : ""}</div>` : ""}
     <p class="store">${shown.map(([k, n]) => `<span class="chip">${n} ${esc(gn(k))}</span>`).join(" ") || `<span class="muted">${kept.length ? "none of that" : "bare"}</span>`}${hits.length > shown.length ? ` <a data-act="store-all">all ${hits.length} kinds…</a>` : ""}</p>`;
-  return `<p>💰 Treasury <b>${f.treasury ?? "?"}</b> coins${state.unrest?.[fid] > state.tick ? ` · <b class="bad">unrest: labourers at half pace until ${clock(state.unrest[fid])}</b>` : ""}</p>${keepLine}${book}
+  // Tallies its counting house bought are owed to the people itself, so no card of its folk shows them.
+  const tallies = (state.contracts || []).filter((k) => k.creditor === fid && k.status === "sold").map((k) => `${esc(state.characters[k.debtor]?.name || k.debtor)} ${k.owed?.coins || 0} (#${k.id})`);
+  const talliesLine = tallies.length ? `<p>⚖ Tallies bought, taken each dawn till paid: ${tallies.join(", ")}</p>` : "";
+  return `<p>💰 Treasury <b>${f.treasury ?? "?"}</b> coins${state.unrest?.[fid] > state.tick ? ` · <b class="bad">unrest: labourers at half pace until ${clock(state.unrest[fid])}</b>` : ""}</p>${talliesLine}${keepLine}${book}
 ${purses}${store}
     <p class="muted">What your hands gather, their keep and who would leave: <a data-act="tab" data-arg="workers">👷 Workers</a></p>
     <h4>Rates <span class="muted">each one changed goes to your council as a motion</span></h4>

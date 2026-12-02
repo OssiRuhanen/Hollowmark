@@ -443,6 +443,7 @@ table.diplo tr th:first-child { text-align: left; }
 .fight-log li { color: var(--muted); }
 .fight-log li.now { color: var(--ink); }
 .fight-log .harm { color: var(--red); font-weight: 600; }
+.fight-log .heal { color: var(--green, #7fae5b); font-weight: 600; }
 .fight-end { display: block; margin: 0; padding-top: 6px; border-top: 1px solid var(--line); }
 .fight-go { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .fight-go button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; }

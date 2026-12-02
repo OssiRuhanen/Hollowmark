@@ -700,19 +700,26 @@ impl Fight {
             d.out = Out::Down;
         }
         let a = &mut self.fighters[i];
-        a.hp = (a.hp + dealt * a.drain).min(a.max);
+        let healed = (a.hp + dealt * a.drain).min(a.max) - a.hp;
+        a.hp += healed;
         if thorns > 0 {
             a.hp = (a.hp - thorns as f32).max(0.0);
             if a.hp <= 0.0 {
                 a.out = Out::Down;
             }
         }
+        // [round, striker, struck, d20, harm, free?, thorns?, drained?]: the drain healed the striker
+        // in the engine and the replay never knew, so its bar and log fell behind (Dec 2 2026).
         let mut b = json!([self.round, i, t, roll, dmg]);
-        if free || thorns > 0 {
-            b.as_array_mut().unwrap().push(json!(free as u8));
+        let row = b.as_array_mut().unwrap();
+        if free || thorns > 0 || healed > 0.0 {
+            row.push(json!(free as u8));
         }
-        if thorns > 0 {
-            b.as_array_mut().unwrap().push(json!(thorns));
+        if thorns > 0 || healed > 0.0 {
+            row.push(json!(thorns));
+        }
+        if healed > 0.0 {
+            row.push(json!(healed));
         }
         self.blows.push(b);
     }
@@ -1697,6 +1704,19 @@ mod tests {
         };
         let (bare, warded) = (harm(&Fighter { mods: Mods::new(), ..f.clone() }), harm(&f));
         assert!(warded < bare * 0.7, "warded {warded} vs bare {bare}");
+    }
+
+    // Bug (Dec 2 2026): a draining blow healed its striker in the engine, and the replay, which
+    // knew only the harm, showed their bar and log behind. The row carries what was drained.
+    #[test]
+    fn a_draining_blow_tells_the_replay_what_it_healed() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let mut f = Fight::new(vec![Fighter { drain: 0.5, ..fighter(0, 50.0, 100, 10, (1, 6), 10) }, fighter(1, 100.0, 0, 0, (1, 4), 0)]);
+        f.strike(0, 1, f.fighters[0].blow(false, false), false, &mut rng);
+        let b = f.blows[0].as_array().unwrap();
+        assert!(b[4].as_i64().unwrap() > 0);
+        assert_eq!(b.len(), 8);
+        assert_eq!(b[7].as_f64().unwrap() as f32, f.fighters[0].hp - 50.0);
     }
 
     // Rule: a weaker fighter keeps a real chance (the old single roll gave none past a gap of 20),

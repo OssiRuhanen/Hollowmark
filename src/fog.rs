@@ -291,7 +291,8 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
     let people = eyes.people.clone().unwrap_or_default();
     filter(o, "creatures", &|m| m["faction"].as_str() == Some(people.as_str()) || mine(m, &["owner"]) || here(m));
     filter(o, "offers", &|x| mine(x, &["from", "to"]));
-    filter(o, "contracts", &|x| mine(x, &["debtor", "creditor"]));
+    // A tally sold to a counting house is owed to the people itself, not to one of its folk.
+    filter(o, "contracts", &|x| mine(x, &["debtor", "creditor"]) || x["creditor"].as_str() == Some(people.as_str()));
     filter(o, "orders", &|x| mine(x, &["by", "maker"]) || here(x));
     filter(o, "ambushes", &|x| x["faction"].as_str() == Some(people.as_str()));
     filter(o, "clues", &|x| mine(x, &["victim", "solved_by"]));
@@ -399,6 +400,20 @@ mod tests {
         // ...and the old people see through them, not the new people whole (the Library read the Brotherhood's store).
         let v = view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some("ashford")));
         assert!(v["factions"]["vel"].get("treasury").is_none());
+    }
+
+    // Bug (Dec 2 2026): a debt sold to a people's counting house names the people as creditor, and
+    // its players never saw what was left; a third people and a visitor still do not.
+    #[test]
+    fn a_sold_tally_shows_to_both_sides_only() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let debtor = w.characters.values().find(|c| c.faction == "ashford").unwrap().id.clone();
+        w.contracts.push(crate::state::Contract { id: 5, debtor, creditor: "vel".into(), owed: crate::content::Bag::from([("coins".into(), 70)]), due: 0, status: crate::state::Deal::Sold });
+        let third = w.factions.keys().find(|f| *f != "ashford" && *f != "vel").unwrap().clone();
+        let seen = |by: Option<&str>| view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, by))["contracts"].as_array().unwrap().len();
+        assert_eq!((seen(Some("ashford")), seen(Some("vel")), seen(Some(&third)), seen(None)), (1, 1, 0, 0));
     }
 
     // Rule: a secret alliance stays off every other people's page until one of them finds it out.

@@ -1707,7 +1707,8 @@ function bondsHtml(c) {
 function debtsHtml(c) {
   const nm = (id) => esc(state.characters[id]?.name || state.factions[id]?.name || id);
   const bag = (b) => Object.entries(b || {}).map(([k, v]) => `${v} ${esc(k === "coins" ? "coins" : iname(k))}`).join(", ");
-  const due = (k) => k.status === "broken" ? `<b>broken</b> ${clock(k.due)}` : `by ${clock(k.due)}`;
+  // A sold tally has no day left: its people take what they can each dawn (dun) till it is paid.
+  const due = (k) => k.status === "sold" ? "tally sold: taken each dawn till paid" : k.status === "broken" ? `<b>broken</b> ${clock(k.due)}` : `by ${clock(k.due)}`;
   const rows = (state.contracts || []).filter((k) => k.debtor === c.id || k.creditor === c.id).map((k) => k.debtor === c.id
     ? `<li>Owes ${nm(k.creditor)} ${bag(k.owed)} <span class="muted">(#${k.id}, ${due(k)})</span></li>`
     : `<li>Owed by ${nm(k.debtor)} ${bag(k.owed)} <span class="muted">(#${k.id}, ${due(k)})</span></li>`);

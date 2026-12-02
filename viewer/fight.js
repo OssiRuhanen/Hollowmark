@@ -1,10 +1,10 @@
 // A fight played back on a small field from its event (combat.rs settle): data.fighters (side,
 // health at the start and end, to hit, guard, dice, gear, stance, mercy, back rank), data.blows,
-// each [round, striker, struck, d20, harm] by index into fighters (round 0 from hiding, harm 0 a
-// miss), and data.marks, each [blow, fighter, text, then?]: a line before that blow, `then` what it
+// each [round, striker, struck, d20, harm, free?, thorns?, drained?] by index into fighters (round 0
+// from hiding, harm 0 a miss, drained what the striker's draining weapon healed them), and data.marks, each [blow, fighter, text, then?]: a line before that blow, `then` what it
 // changed ({out}, a spell's {at, harm, heal}). Older fights lack marks and gear.
 const REPLAYS = new Map();
-const fight = { e: null, steps: [], at: 0, timer: 0, who: -1 };
+const fight = { e: null, steps: [], at: 0, timer: 0, who: -1, later: [] };
 const fightKey = (e) => `${e.tick}:${e.place}:${e.actors?.[0] || ""}`;
 
 // A fight the event can play back: one with no blow (a flight or a yield at once) plays too.
@@ -123,15 +123,28 @@ function fightDo(what) {
 // Health before any blow: as the fight began (older events lack it: the end plus the harm taken).
 const fightStart = (fs, blows) => fs.map((f, i) => f.hp0 ?? Math.min(f.max, f.hp + blows.filter((b) => b[2] === i).reduce((s, b) => s + b[4], 0)));
 
-// Who stands how and where after the first `at` steps; at the end the event's own health and fates.
+// How many rounds a fight went, and how its length reads: one blow from hiding is round 0, not
+// "no blow struck" (Dec 2 2026).
+const fightRounds = (d) => Math.max(0, ...d.blows.map((b) => b[0]));
+const fightLength = (d) => {
+  const r = fightRounds(d);
+  return r ? `${r} round${r === 1 ? "" : "s"}` : d.blows.length ? "struck from hiding" : "no blow struck";
+};
+
+// Who stands how and where after the first `at` steps, and the log's lines; at the end the event's
+// own health and fates. The bars and the log walk the same steps in the engine's order (harm, the
+// striker's drain, then thorns; a mark's poison or heal): a log that counted blows alone left a foe
+// poisoned 4 and struck 7 of 10 at 3 while the bar stood at 0 (Dec 2 2026).
 function fightAt(d, steps, at) {
-  const fs = d.fighters, hp = fightStart(fs, d.blows), out = fs.map(() => ""), pos = fight.ground.pos.map((p) => [...p]);
+  const fs = d.fighters, hp = fightStart(fs, d.blows), out = fs.map(() => ""), pos = fight.ground.pos.map((p) => [...p]), lines = [];
   for (const s of steps.slice(0, at)) {
     if (s.blow) {
-      const [, a, t, , harm, , thorns] = s.blow;
+      const [, a, t, , harm, , thorns, drained] = s.blow;
       hp[t] = Math.max(0, hp[t] - harm); if (hp[t] <= 0) out[t] = "down";
+      if (drained) hp[a] = Math.min(fs[a].max, hp[a] + drained);
       if (thorns) { hp[a] = Math.max(0, hp[a] - thorns); if (hp[a] <= 0) out[a] = "down"; }
-    }
+      lines.push(blowLine(fs, s.blow, hp[t], hp[a]));
+    } else if (s.mark) lines.push(`<i class="mark">${esc(s.mark[2])}</i>`);
     if (s.move?.[2].length) pos[s.move[1]] = [...s.move[2].at(-1)];
     const then = s.mark?.[3];
     if (then) {
@@ -142,18 +155,19 @@ function fightAt(d, steps, at) {
     }
   }
   if (at >= steps.length) fs.forEach((f, i) => { hp[i] = f.hp; out[i] = { Down: "down", Fled: "fled", Yielded: "yielded" }[f.out] || ""; });
-  return { hp, out, pos };
+  return { hp, out, pos, lines };
 }
 
-function blowLine(fs, b, hp) {
-  const [r, s, t, roll, harm, free, thorns] = b, A = esc(fs[s].name), T = esc(fs[t].name);
+function blowLine(fs, b, hp, own) {
+  const [r, s, t, roll, harm, free, thorns, drained] = b, A = esc(fs[s].name), T = esc(fs[t].name);
   const d20 = `<span class="muted">d20 ${roll}${fs[s].hit ? ` ${fs[s].hit > 0 ? "+" : "−"}${Math.abs(fs[s].hit)}` : ""}</span>`;
   const when = r === 0 ? "From hiding" : `Round ${r}`;
   const how = free ? ` as ${T} breaks away` : "";
   if (!harm) return `<b>${when}</b> · ${A} swings at ${T}${how} ${d20}, and misses`;
   const telling = roll === 20 ? " — a telling blow!" : "";
-  const thorn = thorns ? ` · ${T}'s thorns bite ${A} <span class="harm">−${thorns}</span>` : "";
-  return `<b>${when}</b> · ${A} strikes ${T}${how} ${d20}${telling} <span class="harm">−${harm}</span>${hp <= 0 ? ` · <b>${T} falls</b>` : ""}${thorn}`;
+  const drain = drained ? ` · ${A} drains <span class="heal">+${Math.round(drained)}</span>` : "";
+  const thorn = thorns ? ` · ${T}'s thorns bite ${A} <span class="harm">−${thorns}</span>${own <= 0 ? ` · <b>${A} falls</b>` : ""}` : "";
+  return `<b>${when}</b> · ${A} strikes ${T}${how} ${d20}${telling} <span class="harm">−${harm}</span>${hp <= 0 ? ` · <b>${T} falls</b>` : ""}${drain}${thorn}`;
 }
 
 // A fighter's colour and face: a person's people and portrait, a creature's owners, else grey.
@@ -214,7 +228,12 @@ function drawFight(fresh) {
   const board = p?.querySelector(".board");
   if (!board) return;
   const d = fight.e.data, fs = d.fighters, steps = fight.steps, n = steps.length, at = fight.at;
-  const { hp, out, pos } = fightAt(d, steps, at);
+  // A walk's squares and a blow's pop still waiting belong to the step drawn before: ⏮ pressed in a
+  // three-square walk set the step to 0 and the old timers still walked the fighter on (Dec 2 2026).
+  fight.later.forEach(clearTimeout);
+  fight.later = [];
+  const later = (f, ms) => fight.later.push(setTimeout(f, ms));
+  const { hp, out, pos, lines } = fightAt(d, steps, at);
   const now = fresh ? steps[at - 1] : null, blow = now?.blow, mark = now?.mark, move = now?.move;
   const toks = board.querySelectorAll(".tok");
   board.querySelector(".fx").querySelectorAll(".bubble").forEach((b) => b.remove());
@@ -233,7 +252,7 @@ function drawFight(fresh) {
   if (move) {
     // Square by square, so the walk follows the ground the engine found.
     const el = toks[move[1]], path = move[2], beat = 140 / fight.speed;
-    path.forEach((q, k) => setTimeout(() => { el.style.setProperty("--x", q[0]); el.style.setProperty("--y", q[1]); }, k * beat));
+    path.forEach((q, k) => later(() => { el.style.setProperty("--x", q[0]); el.style.setProperty("--y", q[1]); }, k * beat));
   }
   if (blow) {
     const [, s, t, roll, harm] = blow, a = pos[s], b = pos[t];
@@ -247,7 +266,7 @@ function drawFight(fresh) {
       toks[s].style.setProperty("--dx", Math.sign(b[0] - a[0])); toks[s].style.setProperty("--dy", Math.sign(b[1] - a[1]));
       toks[s].classList.add("lunge");
     }
-    setTimeout(() => {
+    later(() => {
       if (harm) toks[t].classList.add("struck");
       fightFx(`pop${harm ? "" : " miss"}${roll === 20 ? " crit" : ""}`, b, harm ? `−${harm}` : "miss", 1000);
     }, far ? 320 / fight.speed : 150 / fight.speed);
@@ -257,11 +276,6 @@ function drawFight(fresh) {
     fightFx(`bubble${said ? "" : " deed"}${pos[mark[1]][0] > fight.ground.field.w / 2 ? " left" : ""}`, pos[mark[1]], esc(said ? mark[2].replace(/^[^:]+: /, "").replace(/^"|"$/g, "") : mark[2]));
   }
   // The log: lines up to this step, the last one bright; the panel keeps its size and the log scrolls.
-  const lines = [], run = fightStart(fs, d.blows);
-  steps.slice(0, at).forEach((s) => {
-    if (s.blow) { run[s.blow[2]] = Math.max(0, run[s.blow[2]] - s.blow[4]); lines.push(blowLine(fs, s.blow, run[s.blow[2]])); }
-    else if (s.mark) lines.push(`<i class="mark">${esc(s.mark[2])}</i>`);
-  });
   if (at >= n) lines.push(`<span class="fight-end">${linkText(fight.e.text)}</span>`);
   const log = p.querySelector(".fight-log");
   log.innerHTML = lines.map((l, i) => `<li${i === lines.length - 1 ? ' class="now"' : ""}>${l}</li>`).join("") || `<li class="muted">They square off…</li>`;
@@ -287,10 +301,9 @@ function openFightList() {
     return Object.entries(names).map(([nm, c]) => (c > 1 ? `${c}× ${esc(nm)}` : esc(nm))).join(", ");
   };
   const rows = all.map((e) => {
-    const d = e.data, rounds = Math.max(0, ...d.blows.map((b) => b[0]));
-    const pvp = fightPvp(e);
+    const d = e.data, pvp = fightPvp(e);
     return `<li><a data-fight="${esc(fightKey(e))}">▶</a> <span class="muted">${clock(e.tick)} · ${esc(state?.places?.[e.place]?.name || "")}</span><br>
-      <b>${side(d, 0)}</b> <span class="muted">vs</span> <b>${side(d, 1)}</b> <span class="muted">· ${d.blows.length ? `${rounds} round${rounds === 1 ? "" : "s"}` : "no blow struck"}${pvp ? " · people on both sides" : ""}</span></li>`;
+      <b>${side(d, 0)}</b> <span class="muted">vs</span> <b>${side(d, 1)}</b> <span class="muted">· ${fightLength(d)}${pvp ? " · people on both sides" : ""}</span></li>`;
   });
   p.innerHTML = `<div class="fight-head"><b>🗡️ Fights</b> <span class="muted">${all.length} in the days loaded</span>
       <label class="small"><input type="checkbox" data-do="beasts"${fight.beasts ? " checked" : ""}> with beasts and hired hands too</label><button data-do="close" title="Close">✕</button></div>
@@ -321,19 +334,19 @@ const fightPvp = (e) => watchable(e) && [0, 1].every((k) => e.data.fighters.some
 // Which peoples fought in it, by the characters the site knows (a mask's alias is known to none).
 const fightPeoples = (e) => new Set(e.data.fighters.map((f) => state.characters[f.id]?.faction).filter(Boolean));
 // How big a fight is: people in it, rounds, and a death or a kill.
-const fightWeight = (e) => e.data.fighters.filter(fightPerson).length * 2 + e.data.fighters.length + Math.max(0, ...e.data.blows.map((b) => b[0])) / 2 + (/\bkills\b|\bslain\b|\bdies\b/.test(e.text) ? 6 : 0);
+const fightWeight = (e) => e.data.fighters.filter(fightPerson).length * 2 + e.data.fighters.length + fightRounds(e.data) / 2 + (/\bkills\b|\bslain\b|\bdies\b/.test(e.text) ? 6 : 0);
 // The people fights in the log after `since`, newest first; `fid` keeps those its folk fought in.
 const pvpFights = (since, fid) => events.filter((e) => e.tick > since && fightPvp(e) && (!fid || fightPeoples(e).has(fid))).reverse();
 
 // A fight as a card: both sides with faces, where and when, how it ended, and a button to watch.
 function fightCard(e) {
-  const d = e.data, rounds = Math.max(0, ...d.blows.map((b) => b[0]));
+  const d = e.data;
   const side = (k) => d.fighters.filter((f) => f.side === k).map((f) => {
     const { col, face } = fighterLook(f), down = f.out === "Down" ? " down" : f.out === "Fled" || f.out === "Yielded" ? " gone" : "";
     return `<span class="fc-f${down}" title="${esc(fighterTitle(f))}"><span class="face" style="border-color:${col}">${face}</span>${fightPerson(f) ? esc(f.name.split(" ")[0]) : ""}</span>`;
   }).join("");
   return `<div class="fight-card"><div class="fc-sides"><div>${side(0)}</div><b class="fc-vs">⚔</b><div>${side(1)}</div></div>
-    <div class="muted small">${clock(e.tick)} · ${esc(state?.places?.[e.place]?.name || "")} · ${rounds ? `${rounds} round${rounds === 1 ? "" : "s"}` : "no blow struck"}</div>
+    <div class="muted small">${clock(e.tick)} · ${esc(state?.places?.[e.place]?.name || "")} · ${fightLength(d)}</div>
     <div>${clip(e.text, 240, linkText)}</div>
     <button class="fc-watch" data-fight="${esc(fightKey(e))}">▶ Watch the fight</button></div>`;
 }
