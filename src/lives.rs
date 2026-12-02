@@ -57,6 +57,9 @@ struct Proposal {
     tick: u64,
     text: String,
     session: Option<u64>,
+    /// The id Logos answers it by (P<id>); proposals before Dec 2 2026 have none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<u64>,
 }
 
 
@@ -265,7 +268,7 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
                 }
             }
             ("world_event", _) => out.valley.push(mark()),
-            ("proposal", _) if e.place.is_none() => out.proposals.push(Proposal { tick: e.tick, text: e.text.clone(), session: None }),
+            ("proposal", _) if e.place.is_none() => out.proposals.push(Proposal { tick: e.tick, text: e.text.clone(), session: None, id: e.data["proposal"].as_u64() }),
             // "Logos wakes to look at session 238."
             ("logos_wake", _) => {
                 let n = e.text.trim_end_matches('.').rsplit(' ').next().and_then(|n| n.parse().ok());

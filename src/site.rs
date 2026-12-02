@@ -977,7 +977,12 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 world.leaving.push(to.to_string());
             }
         }
-        Some("proposal") => log.push(tick, "proposal", None, &[], format!("{} propose: {text}", group)),
+        // Logos answers a proposal by its id (P<id>): answers matched by shared words gave a
+        // proposal on coins the "taken" Logos wrote of one on turnips (Dec 2 2026).
+        Some("proposal") => {
+            let id = world.new_id();
+            log.push_data(tick, "proposal", None, &[], format!("{} propose: {text}", group), serde_json::json!({"proposal": id}));
+        }
         _ => {}
     }
 }

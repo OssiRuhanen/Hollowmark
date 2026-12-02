@@ -977,22 +977,38 @@ async function loadReports() {
 
 function drawIdeas() {
   // Every proposal (lives.json, with the session after which Logos read it) and the newest from
-  // the log. Each line Logos wrote of proposals, in that session or the next three, goes to the
-  // one it shares the most words with; one matched by none gets all of its session's lines.
+  // the log. A line Logos wrote of proposals opens with the id it answers ("P123: taken"). Older
+  // lines, before ids (Dec 2 2026), go to the proposal of that session or the next three they share
+  // the most words with; a line matched by none is shown as said of its session, not as the answer
+  // to each proposal in it (one on coins read "Harvest turnips taken", written of another).
   const seen = lives?.tick ?? -1;
-  const props = [...(lives?.proposals || []), ...events.filter((e) => e.kind === "proposal" && !e.place && e.tick > seen)].map((p) => ({ ...p, notes: [] }));
+  const props = [...(lives?.proposals || []), ...events.filter((e) => e.kind === "proposal" && !e.place && e.tick > seen).map((e) => ({ ...e, id: e.data?.proposal }))].map((p) => ({ ...p, notes: [], loose: [] }));
   const words = (t) => new Set(t.toLowerCase().match(/[a-z]{5,}/g) || []);
+  const loose = {};
   for (const [n, lines] of Object.entries(logosSaid)) for (const line of lines) {
+    const id = line.match(/^\**P(\d+)\b\**:?\s*/);
+    if (id) {
+      const p = props.find((p) => p.id === +id[1]);
+      if (p) p.notes.push([n, line.slice(id[0].length)]);
+      continue;
+    }
     const w = words(line);
-    const best = props.filter((p) => p.session != null && p.session <= n && n <= p.session + 3)
+    const best = props.filter((p) => p.id == null && p.session != null && p.session <= n && n <= p.session + 3)
       .map((p) => ({ p, k: [...words(p.text.split(" propose: ")[1] || p.text)].filter((x) => w.has(x)).length }))
       .sort((a, b) => b.k - a.k || b.p.session - a.p.session)[0];
     if (best?.k) best.p.notes.push([n, line]);
+    else (loose[n] ||= []).push(line);
   }
-  for (const p of props) if (!p.notes.length) p.notes = (logosSaid[p.session] || []).map((line) => [p.session, line]);
+  // Alone in its session, an old proposal is what every unmatched line of it speaks of.
+  for (const p of props) if (!p.notes.length && p.id == null && p.session != null) {
+    const alone = props.filter((q) => q.session === p.session).length === 1;
+    (alone ? p.notes : p.loose).push(...(loose[p.session] || []).map((line) => [p.session, line]));
+  }
   $("#proposals").innerHTML = props.reverse().map((p) => {
     const [who, what] = p.text.includes(" propose: ") ? p.text.split(" propose: ") : ["", p.text];
-    const notes = p.session == null ? "waiting for Logos" : p.notes.length ? p.notes.map(([n, line]) => `${n}: ${esc(logosChange[n] ? line.replace(/\s*\(above\)|\s+as above/, ` (${logosChange[n]})`) : line)}`).join("<br>") : `read after session ${p.session}; Logos left no word on it`;
+    const said = ([n, line]) => `${n}: ${esc(logosChange[n] ? line.replace(/\s*\(above\)|\s+as above/, ` (${logosChange[n]})`) : line)}`;
+    const notes = p.session == null ? "waiting for Logos" : p.notes.length ? p.notes.map(said).join("<br>")
+      : `read after session ${p.session}; Logos left no word on it${p.loose.length ? `<br>said of that session's proposals, naming none: ${p.loose.map(said).join("<br>")}` : ""}`;
     return `<li><span class="muted">${clock(p.tick)}</span> ${who ? `<b>${esc(who)}:</b> ` : ""}${clip(what, 240)}<div class="muted">↳ ${notes}</div></li>`;
   }).join("") || "<li class='muted'>No proposals yet. Players propose under Players.</li>";
   const ideas = events.filter((e) => e.kind === "invent").slice(-40).reverse();
