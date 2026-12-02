@@ -3929,6 +3929,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             m if m >= 30 => format!(" ; master work, {} {m}", r.skill),
             m => format!(" ; needs {} {m}", r.skill),
         };
+        // A treasure shown for its held rare find may wait on a path rank, said here (craft wake 2237).
+        let master = master + &content.path_of(&r.skill).filter(|p| r.path_rank > 0 && !opened && world.path_rank(content, &c.faction, p) < r.path_rank)
+            .map_or(String::new(), |p| format!(" ; opens at your people's {p} rank {}", r.path_rank));
         // A station another kind of building serves is named where one's people has it, here or at
         // home first: the faith path's confessor's tincture was never made, read as wanting a "chapel"
         // none had raised, while the Pact and the Library each kept wayside altars at home that serve
