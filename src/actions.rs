@@ -7762,7 +7762,18 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 let who: Vec<&str> = busy.iter().map(|(o, _)| o.name.split(" — ").next().unwrap_or_default()).collect();
                 let get: String = s.needed.keys().map(|k| where_to_get(world, content, &c, k, true)).collect();
                 let does = if who.len() == 1 { "does" } else { "do" };
-                return Err(format!("{} already {does} all the work on the {name} #{site} that its materials allow; it still wants {}: bring some of it{get}", who.join(", "), content.bag_text(&s.needed)));
+                let err = format!("{} already {does} all the work on the {name} #{site} that its materials allow; it still wants {}: bring some of it{get}", who.join(", "), content.bag_text(&s.needed));
+                // Yet 115 works failed so in sessions 2221-2240, nine of the Pact's on its guildhall in one
+                // session: chosen in the same hour, the first to begin put in all the store's stone the
+                // others were offered. One turns to gathering here what it still wants, when it grows here.
+                let wants: Vec<String> = s.needed.keys().cloned().collect();
+                for item in wants {
+                    if begin_here(world, content, cid, Action::Gather { item: item.clone(), hours, at: None }, why, log).is_ok() {
+                        log.push(tick, "supply", Some(&here), &[cid], format!("{me} finds the {name} #{site} worked as far as its goods allow and gathers {} for it.", content.item_name(&item)));
+                        return Ok(());
+                    }
+                }
+                return Err(err);
             }
             let hours = hours.min((room.max(0.5) / build_speed(content, &c)).ceil().max(1.0) as u32);
             let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
@@ -26649,8 +26660,9 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Work { site: id, hours: 6 }, "", &mut log).unwrap();
         let a = w.characters["edda"].activity.as_ref().unwrap();
         assert!(a.ends - a.started < 6, "{}", a.ends - a.started);
-        let e = begin(&mut w, &c, "brann", Action::Work { site: id, hours: 2 }, "", &mut log).unwrap_err();
-        assert!(e.contains("already does all the work"), "{e}");
+        // Session 2240: nine such fails on the Pact's guildhall; one gathers here what it wants instead.
+        begin(&mut w, &c, "brann", Action::Work { site: id, hours: 2 }, "", &mut log).unwrap();
+        assert!(matches!(&w.characters["brann"].activity.as_ref().unwrap().action, Action::Gather { item, .. } if item == "plank"));
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Build { building: "storehouse".into(), owner: String::new() }, "", &mut log).unwrap();
     }
