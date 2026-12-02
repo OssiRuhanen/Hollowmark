@@ -924,7 +924,7 @@ impl<'a> Sim<'a> {
             let text = format!("Worn to nothing and unused for {} days, {whose}buildings fall to ruin ({}) at {}; half of what they were built of lies in the rubble.", actions::RUIN_DAYS, what.join(", "), places.join(", "));
             self.log.push_data(tick, "ruin", None, &[], text, serde_json::json!({"news_for": fid}));
         }
-        for (pid, id, put) in actions::needless_sites(&self.world, self.content) {
+        for (pid, id, put, why) in actions::needless_sites(&self.world, self.content) {
             let p = self.world.places.get_mut(&pid).unwrap();
             let Some(i) = p.sites.iter().position(|s| s.id == id) else { continue };
             let s = p.sites.remove(i);
@@ -935,7 +935,7 @@ impl<'a> Sim<'a> {
             for (k, v) in &put {
                 bag_add(&mut f.stockpile, k, *v);
             }
-            let text = format!("{}'s unfinished {name} #{id} at {at} is given up, as plots enough stand free there: its purse of {} coins goes back to the treasury and what was put into it ({}) to the stockpile.", f.name, s.purse, self.content.bag_text(&put));
+            let text = format!("{}'s unfinished {name} #{id} at {at} is given up, {why}: its purse of {} coins goes back to the treasury and what was put into it ({}) to the stockpile.", f.name, s.purse, self.content.bag_text(&put));
             self.log.push_data(tick, "abandoned", Some(&pid), &[], text, serde_json::json!({"news_for": s.faction}));
         }
         storm(&mut self.world, self.content, &mut self.log);

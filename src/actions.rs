@@ -4530,13 +4530,31 @@ fn room_only(b: &crate::content::BuildingDef) -> bool {
 /// quarter at Smugglers' Stair (37 plots free) wanted 5,445 stone for its third level, and its purse
 /// held 9,600 coins, much of it put there by Seraphine and Velora to fill the treasury, which held 4
 /// (session 1572). Each with what it was built of so far.
-pub fn needless_sites(world: &World, content: &Content) -> Vec<(String, u64, Bag)> {
+pub fn needless_sites(world: &World, content: &Content) -> Vec<(String, u64, Bag, &'static str)> {
+    let built = || world.places.values().flat_map(|p| p.buildings.iter());
+    let level = |s: &Site| s.upgrade.and_then(|u| built().find(|b| b.id == u)).map_or(0, |b| b.level);
+    // A people raises one great work of a kind at a time (begun_site, fix wakes 2184 and 2204), but the
+    // sites laid before stood: the Pact's 7 Great Foundry sites at Bloodbriar asked 2,232 blue clay of a
+    // valley growing some 50 a day, none finished, three raising foundries at level 1 beside its 3 (fix
+    // wake 2216). The one raising its highest with least still wanted is kept; the rest are given up.
+    let kept = |s: &Site| -> bool {
+        let top = built().filter(|b| b.kind == s.kind && b.faction == s.faction).map(|b| b.level).max().unwrap_or(0);
+        let key = |x: &Site| (level(x) < top, x.needed.values().sum::<u32>(), x.id);
+        world.places.values().flat_map(|p| p.sites.iter()).filter(|x| x.kind == s.kind && x.faction == s.faction).min_by_key(|x| key(x)).is_some_and(|x| x.id == s.id)
+    };
     world.places.iter().flat_map(|(pid, p)| p.sites.iter().filter_map(move |s| {
-        let d = content.buildings.get(&s.kind).filter(|d| room_only(d) && world.free_plots(pid, content) >= d.plots as i32)?;
-        let level = s.upgrade.and_then(|u| p.buildings.iter().find(|b| b.id == u)).map_or(0, |b| b.level);
+        let d = content.buildings.get(&s.kind)?;
+        let why = if room_only(d) && world.free_plots(pid, content) >= d.plots as i32 {
+            "as plots enough stand free there"
+        } else if d.path.is_some() && d.max_level >= 999 && !kept(s) {
+            "as its people raises one of its kind at a time, the highest"
+        } else {
+            return None;
+        };
+        let level = level(s);
         let cost = if level > 0 { World::upgrade_cost(content, d, level) } else { d.cost.clone() };
         let put: Bag = cost.iter().map(|(k, v)| (k.clone(), v.saturating_sub(s.needed.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
-        Some((pid.clone(), s.id, put))
+        Some((pid.clone(), s.id, put, why))
     })).collect()
 }
 
