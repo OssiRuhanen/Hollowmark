@@ -21,7 +21,7 @@ const PRIVATE: &[&str] = &[
 const KNOWN_LINES: &[&str] = &["withdraw", "deposit", "store_buy", "supply", "wagon", "vats", "bank", "keep", "keep_goods"];
 const TRUSTED_LINES: &[&str] = &["order", "minion_work", "minion_move", "company"];
 /// A character's whispers: only the people whose players send them read them.
-const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "paths", "asked", "asking", "called", "voice_seen", "tips"];
+const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "path", "paths", "asked", "asking", "called", "voice_seen", "tips"];
 /// What anyone may know of a stranger out of sight, and more when one of the people stands by them.
 const STRANGER: &[&str] = &["id", "name", "faction", "species", "alive", "died", "died_of", "player", "leader", "persona", "professions", "spirit", "offered", "relics", "wear"];
 const IN_SIGHT: &[&str] = &["place", "activity", "asleep", "health", "gaoled"];

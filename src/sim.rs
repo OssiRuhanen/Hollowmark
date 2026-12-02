@@ -3872,7 +3872,6 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     // Saying no wants a reason, given that night: Archeon let two whispers go in a line (Oct 26).
     let how = how.filter(|h| *h != "let go" || word.is_some());
     if let Some(how) = how.filter(|_| c.whisper.is_some()) {
-        c.heed = Some((c.heed.unwrap_or(0) + crate::state::heed_change(how)).clamp(crate::state::HEED.0, crate::state::HEED.1));
         c.set_down_whisper(tick, how);
     }
 }
@@ -3995,8 +3994,7 @@ mod tests {
     }
 
     // Rule: a player's whisper stays with the character until another comes or their night sets it
-    // down (done, made their own, or let go, which wants a reason), its own last word beside it;
-    // one carried through raises their trust in the voice.
+    // down (done, made their own, or let go, which wants a reason), its own last word beside it.
     // Rule: a whisper keeps one waiting, whole, at most 2 hours in a row; an hour's wait, waits
     // parted by a deed, or a wait before it came leave it carried (the Pact's "then rest" whispers held Jaquki 9h a day, Oct 29).
     #[test]
@@ -4057,8 +4055,6 @@ mod tests {
         apply_reflection(&mut world, &content, "edda", &json!({"whisper": "The gaol stands.", "whisper_done": "mine"}));
         let c = &world.characters["edda"];
         assert!(c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.done > 0 && w.how == "mine" && w.answer == "The gaol stands."));
-        // Carried through, it is trusted more.
-        assert_eq!(c.heed, Some(2));
     }
 
     // Rule: one's belief is a living memory, a line at a time and only when something stirs it; an

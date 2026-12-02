@@ -2995,13 +2995,9 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
     // A friend (Nov 7 2026): "help Ali" got help from a murderous thief as from anyone; the day
     // now acts on the night's own take on it (who one is), not on the bare words.
     let word = if w.answer.is_empty() { String::new() } else if day { format!(" You took it your way: \"{}\"", w.answer) } else { format!(" Your own last word on it: \"{}\"", w.answer) };
-    // Trust is earned: a voice that has led one well is followed readily, one let go is doubted.
-    let follow = match c.heed.unwrap_or(0) {
-        h if h >= 6 => "It has led you well many times and you trust it: follow it your way, as who you are, and set it aside only if it truly cannot be done.",
-        h if h >= 2 => "It has led you well before: follow it your way, as who you are (your nature, trade, flaw and secret), unless it cannot be done.",
-        h if h >= 0 => "Follow it your way, as who you are (your nature, trade, flaw and secret): what it asks is done, but how is yours.",
-        _ => "You have come to doubt it: weigh what it asks, and follow it where you see good in it.",
-    };
+    // One way for all (Ossi, Dec 2 2026): a trust in the voice earned by carried whispers was played
+    // to 10 with easy ones, and characters heeded the voice well enough without it.
+    let follow = "Follow it your way, as who you are (your nature, trade, flaw and secret): what it asks is done, but how is yours.";
     // Heard since one last slept, it is in no plan yet: players saw no answer for most of a day (Oct 27).
     let new = if day && w.answer.is_empty() { " It came after you made today's plan: take a first step toward it today, the way one like you would, unless something presses harder." } else { "" };
     // The Pact's agents whispered "only", "privately", "voluntary" and "without" into every deed, and

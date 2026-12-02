@@ -289,11 +289,6 @@ function needBars(c) {
 
 const portrait = (id, cls) => portraits[id] ? `<img class="${cls}" alt="" src="${BASE}api/portraits/${encodeURIComponent(id)}?v=${portraits[id]}">` : "";
 
-// How far they trust their whispers: up 2 for each carried through, down 1 for each let go.
-const heedText = (c) => c.heed ? ` · trusts the voice ${c.heed > 0 ? "+" : ""}${c.heed}` : "";
-// The same, as a line at the head of the card's Whispers tab, with what it does to them (-5 to 10).
-const heedLine = (c) => `<div class="whisper-now">🤫 Trusts the voice <b>${c.heed > 0 ? "+" : ""}${c.heed || 0}</b> <span class="muted">· ${
-  (c.heed || 0) >= 6 ? "follows it readily" : (c.heed || 0) >= 2 ? "it has led them well before" : (c.heed || 0) < 0 ? "weighs it before heeding" : "neither trusts nor doubts it yet"}</span></div>`;
 
 // A question one of one's own put to their voice and waits on (sim::ask_voice), and what it is about.
 const asking = (c) => c.alive && c.asked && !c.asked.answered;
@@ -513,7 +508,7 @@ function drawPerson() {
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
     ${lifeOf(c)}
     ${c.path ? `<p>🧭 <b>Path:</b> “${esc(c.path.text)}” <span class="muted">since ${clock(c.path.tick)}; their nights set goals toward it</span></p>` : ""}
-    ${(() => { const w = whispersOf(c) + pathsOf(c); return w ? fold(`Whispers, paths and what came of them${heedText(c)}`, w, true) : ""; })()}
+    ${(() => { const w = whispersOf(c) + pathsOf(c); return w ? fold("Whispers, paths and what came of them", w, true) : ""; })()}
     <div class="cols">
       <div>
         <h3>Now</h3>

@@ -181,7 +181,7 @@ function personCard(c) {
     <p>${esc(c.persona || "")}</p>${knownBlock(c, "What your people know of them")}${veiledNote}`;
   const ideas = lives?.people?.[c.id]?.ideas?.length || 0;
   const tabs = CARD_TABS.filter(([t]) => (t !== "whispers" || heard) && (t !== "ideas" || ideas));
-  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>${knownBlock(c, "What others think of them")}`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + askingLine(c) + whispersOf(c) + pathsOf(c), ideas: (c) => `<h3>💡 Ideas made real · ${ideas}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
+  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>${knownBlock(c, "What others think of them")}`, mind: mindTab, deeds: deedsTab, whispers: (c) => askingLine(c) + whispersOf(c) + pathsOf(c), ideas: (c) => `<h3>💡 Ideas made real · ${ideas}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
       <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${where}</div>${flawLine(c)}</div></div>
@@ -201,7 +201,7 @@ function nowTab(c) {
   // A whisper they carry steers what they do, so it stands first.
   const w = c.whisper;
   const { x, line } = lineOf(c, "#card-whisper-out");
-  const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}${heedText(c)}</span>${x(-1)}<div class="why">“${esc(w.text)}”</div>${downWarn(c.id, w.text)}${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}${w.step ? `<div class="muted">Next step: ${esc(w.step)}</div>` : ""}${failedOf(w)}${line}</div>` : "";
+  const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}</span>${x(-1)}<div class="why">“${esc(w.text)}”</div>${downWarn(c.id, w.text)}${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}${w.step ? `<div class="muted">Next step: ${esc(w.step)}</div>` : ""}${failedOf(w)}${line}</div>` : "";
   // Their path, the voice's long way for them, held until their night says it is walked or let go.
   const mine = BASE && myIds.includes(c.id), p = c.path;
   const first = esc(c.name.split(" ")[0]);

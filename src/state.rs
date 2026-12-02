@@ -1432,17 +1432,6 @@ pub const WHISPER_QUEUE: usize = 4;
 /// The hours a whisper may keep one waiting, whole, before it is set down ("idle").
 pub const WHISPER_IDLE: u32 = 2;
 
-/// The bounds of one's trust in one's whispers.
-pub const HEED: (i32, i32) = (-5, 10);
-
-/// What setting a whisper down does to one's trust in them: done or made one's own +2, let go -1.
-pub fn heed_change(how: &str) -> i32 {
-    match how {
-        "done" | "mine" => 2,
-        "let go" => -1,
-        _ => 0,
-    }
-}
 pub const OATH_MEMBERS: usize = 8;
 
 /// A scheme or tie one carries over days, in one's own words.
@@ -1764,10 +1753,6 @@ pub struct Character {
     /// Earlier whispers with what came of them, newest last (the last four).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub whispers: Vec<Whisper>,
-    /// How far they trust their whispers: up as one is carried through, down as one is let go.
-    /// None until counted from the whispers they remember (state from before Oct 27).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub heed: Option<i32>,
     /// The last thing they asked their voice, open until it answers (a friend of the user's, Nov 19 2026:
     /// a character that asks its player is a new way to play). The next is due by `asking`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2200,7 +2185,6 @@ impl Character {
             tired: 0.0,
             reflected: 0,
             whispers: vec![],
-            heed: Some(0),
             asked: None,
             tips: vec![],
             asking: String::new(),
@@ -3453,9 +3437,6 @@ impl World {
                 f.kept.drain(..over);
             }
             world.clues[i].people = people;
-        }
-        for c in world.characters.values_mut().filter(|c| c.heed.is_none()) {
-            c.heed = Some(c.whispers.iter().map(|w| heed_change(&w.how)).sum::<i32>().clamp(HEED.0, HEED.1));
         }
         // One faith written three ways ("The Silent One's Quiet", "...One’s Quiet", "the_silent_one's_quiet")
         // kept 13 believers in three flocks, deaf to each other's sermons (w1, Oct 29): the eldest name keeps them.

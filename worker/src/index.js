@@ -882,7 +882,7 @@ What you see (fog of war). Your own peoples whole; of others what everyone knows
 
 The rhythm. While the valley plays, an hour passes in about 15 seconds and a day in about six minutes; between sessions the clock stands still while Logos works, and what you send waits in the mailbox. A character sets a whisper down at night (done, made their own, let go with a reason, or still under way), so give one time.
 1. Start with world and my_group, then the characters, peoples, places and events you need.
-2. Whisper to a character whose last whisper is set down, or when things have truly changed. One pushed out unfinished is lost; many in a row leave them nothing carried through, and their trust in the voice grows only with whispers carried through.
+2. Whisper to a character whose last whisper is set down, or when things have truly changed. One pushed out unfinished is lost; many in a row leave them nothing carried through.
 3. Look at my_group again after a valley day or so (some six minutes), not every few seconds. Its record line for each character and the whisper tool's reply tell how their last whispers ended; if they end idle or replaced, change how you whisper.
 4. When a deed fails while they carry a whisper, my_group shows why (failed): the missing step is often the next whisper.
 5. Keep the since that events gives to read only what is new.
@@ -1026,7 +1026,7 @@ async function mcpTool(env, code, g, name, a) {
       const f = s.characters[id]?.faction;
       if (f && s.factions[f] && !voice[f]) voice[f] = { name: s.factions[f].name, course: s.factions[f].course, course_deeds: s.factions[f].course_deeds, aims: s.factions[f].aims };
     }
-    const mine = ids.map((id) => s.characters[id]).filter(Boolean).map((c) => ({ ...brief(c), health: c.health, coins: c.coins, whisper: c.whisper && { ...pick(c.whisper, ["text", "tick", "answer", "step"]), failed: (c.whisper.did || []).filter((t) => t.failed).slice(-2).map((t) => `${clockOf(t.tick)} ${t.action}: ${t.failed}`) }, waiting: (c.queued || []).map((w) => w.text), last_set_down: (c.whispers || []).slice(-1).map((w) => pick(w, ["text", "tick", "done", "how", "answer"]))[0], asked: c.asked && pick(c.asked, ["text", "tick", "kind", "from", "answered", "rated"]), told_you: (c.tips || []).map((t) => pick(t, ["text", "tick", "rated"])), asking: c.asking || "night:300", path: c.path?.text, last_path: (c.paths || []).slice(-1).map((p) => pick(p, ["text", "how", "answer"]))[0], record: record(c), trust_in_voice: c.heed }));
+    const mine = ids.map((id) => s.characters[id]).filter(Boolean).map((c) => ({ ...brief(c), health: c.health, coins: c.coins, whisper: c.whisper && { ...pick(c.whisper, ["text", "tick", "answer", "step"]), failed: (c.whisper.did || []).filter((t) => t.failed).slice(-2).map((t) => `${clockOf(t.tick)} ${t.action}: ${t.failed}`) }, waiting: (c.queued || []).map((w) => w.text), last_set_down: (c.whispers || []).slice(-1).map((w) => pick(w, ["text", "tick", "done", "how", "answer"]))[0], asked: c.asked && pick(c.asked, ["text", "tick", "kind", "from", "answered", "rated"]), told_you: (c.tips || []).map((t) => pick(t, ["text", "tick", "rated"])), asking: c.asking || "night:300", path: c.path?.text, last_path: (c.paths || []).slice(-1).map((p) => pick(p, ["text", "how", "answer"]))[0], record: record(c) }));
     // Each of one's peoples' halls: the other groups in that people and what was said last, so two agents of a
     // people keep in step there. The Pact's agent, not knowing Timo's group was its own, planned in the tavern (Oct 30).
     const hall = {}, groups = (await env.DB.prepare("SELECT code, ids, body FROM groups WHERE status = 'accepted'").all()).results;
@@ -1048,7 +1048,7 @@ async function mcpTool(env, code, g, name, a) {
     if (!c) throw new Error("no such character known to your peoples");
     const m = c.mind || {};
     return {
-      ...pick(c, ["id", "name", "species", "faction", "place", "alive", "died_of", "player", "persona", "seed_goal", "secret", "flaw", "flaw_does", "nature", "marks", "patrol", "hold", "share", "kit", "lent", "health", "hunger", "thirst", "tired", "coins", "purse", "inventory", "skills", "professions", "reputation", "activity", "leader", "gaoled", "heed", "whisper", "path", "paths", "intel", "standing"]),
+      ...pick(c, ["id", "name", "species", "faction", "place", "alive", "died_of", "player", "persona", "seed_goal", "secret", "flaw", "flaw_does", "nature", "marks", "patrol", "hold", "share", "kit", "lent", "health", "hunger", "thirst", "tired", "coins", "purse", "inventory", "skills", "professions", "reputation", "activity", "leader", "gaoled", "whisper", "path", "paths", "intel", "standing"]),
       whispers: (c.whispers || []).slice(-2).map((w) => (w.did ? { ...w, did: w.did.slice(-4).map((t) => ({ ...t, action: String(t.action).slice(0, 100) })) } : w)),
       mind: { ...pick(m, ["plan", "today", "goals", "story", "threads", "relations"]), memories: (m.memories || []).slice(-6) },
       thoughts: (c.thoughts || []).slice(-5).map((t) => ({ tick: t.tick, action: t.action, why: t.why })),
