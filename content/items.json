@@ -397,6 +397,7 @@
   "captains_glass": {"weight": 1, "name": "the Carrack-Captain's Glass", "kind": "tool", "value": 400, "work": 3.5, "skills": ["investigation", "tracking"], "sees": 6, "traces": true, "wear": 0, "renown": 150},
   "magpie_claw": {"weight": 1, "name": "the Magpie Queen's Claw", "kind": "tool", "value": 400, "deft": 20, "work": 3.5, "skills": ["stealing", "goldsmithing"], "wear": 0, "renown": 150},
   "heron_plume": {"weight": 1, "name": "the Mire-Heron's Plume", "kind": "tool", "value": 400, "work": 3.5, "skills": ["fishing", "herbalism"], "wear": 0, "renown": 150},
+  "wolf_circlet": {"weight": 1, "name": "the Wolf-Queen's Circlet", "kind": "tool", "value": 400, "charm": 12, "work": 3.5, "skills": ["investigation", "husbandry"], "wear": 0, "renown": 150},
   "giantslayer_bow": {"look": "#c9a24a", "name": "the Giant-Slayer's Bow", "kind": "weapon", "arm": "archery", "ranged": true, "two_hands": true, "value": 300, "power": 13, "pierce": 4, "work": 3.5, "skills": ["hunting"], "wear": 0, "renown": 100},
   "whalers_lance": {"look": "#d9e6ea", "name": "the First Whaler's Lance", "kind": "weapon", "arm": "spears", "reach": true, "value": 300, "power": 12, "work": 3.5, "skills": ["fishing"], "weight": 2, "wear": 0, "renown": 100},
   "bog_censer": {"name": "the Bog-Saint's Censer", "kind": "tool", "value": 300, "work": 3.5, "skills": ["devotion", "herbalism"], "wear": 0, "renown": 100},
