@@ -992,7 +992,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             if to != w.place {
                 if let Some((h, way)) = world.route_at(&w.place, &to, &guide(world, &fid), world.fleet_pace(&fid)) {
                     (w.way, w.set_out) = (way, tick);
-                    w.busy_until = tick + ((h as f32) * 3.0 / (3.0 + w.speed as f32)).ceil().max(1.0) as u64;
+                    let speed = w.speed + crate::state::works_sum(world, content, &fid, |d, l| d.wagon_speed * l);
+                    w.busy_until = tick + ((h as f32) * 3.0 / (3.0 + speed as f32)).ceil().max(1.0) as u64;
                     w.heading = Some(to);
                     if !w.route.is_empty() {
                         w.next = (w.next + 1) % w.route.len();

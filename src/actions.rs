@@ -4119,7 +4119,9 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         best.sort_by(|a, b| b.0.cmp(&a.0));
         // A great work open to them and laid nowhere of theirs: in 60 sessions none was ever laid, the
         // night naming only the hall while the Library stood at faith 25 and land 11 (uptake wake 1719).
-        let great = content.buildings.iter().filter(|(_, d)| d.ranks > 0 && d.path.as_deref() == Some(id.as_str()) && d.path_rank <= rank)
+        // Only the great works that rise without end: a synod, war council or drove road (ranks, with a
+        // top level) was hidden from both this and the unlaid list below (uptake wake 2207).
+        let great = content.buildings.iter().filter(|(_, d)| d.ranks > 0 && d.max_level >= 999 && d.path.as_deref() == Some(id.as_str()) && d.path_rank <= rank)
             .find(|(k, _)| !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid)));
         // Its whole cost in the store, so the night names it on any path: the Pact stood at faith 26
         // holding all its High Basilica asks (doubled), never told, as faith was neither its folk's
@@ -4146,7 +4148,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         // sessions and never raised the stillroom opened at 20 (all it asks in its store or a smith's
         // hour away), its night naming only the next opening and a 40-row list cut before what it does
         // (uptake wake 1927).
-        let unlaid: Vec<(String, bool)> = content.buildings.iter().filter(|(k, d)| d.ranks == 0 && d.path_rank > 0 && d.path_rank <= rank && d.path.as_deref() == Some(id.as_str()) && **k != p.hall)
+        let unlaid: Vec<(String, bool)> = content.buildings.iter().filter(|(k, d)| (d.ranks == 0 || d.max_level < 999) && d.path_rank > 0 && d.path_rank <= rank && d.path.as_deref() == Some(id.as_str()) && **k != p.hall)
             .filter(|(k, _)| !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid)))
             .map(|(_, d)| {
                 let what = d.note.split_once("): ").map_or(d.note.as_str(), |(_, w)| w).split("; ").next().unwrap_or("");
@@ -4165,7 +4167,8 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
                     let sold = if sold.is_empty() { String::new() } else { format!(" (markets sell {})", sold.join(", ")) };
                     format!("; your store lacks {}{sold}; laid free, its goods go in as they come", content.bag_text(&lack))
                 };
-                (format!("{} ({}; a builder of {}{needs}{lack}; each level adds one to the rank): {what}", d.name, World::price_text(content, d, &top), d.min_skill), ready)
+                let ranks = if d.ranks > 1 { format!("{} ranks", d.ranks) } else { "one".into() };
+                (format!("{} ({}; a builder of {}{needs}{lack}; each level adds {ranks} to the rank): {what}", d.name, World::price_text(content, d, &top), d.min_skill), ready)
             }).collect();
         // Off its own paths too, once the store holds the whole (doubled) cost, as a great work is: the Pact
         // stood at faith 26 with an infirmary, a still and all but one pot still of the stillroom in store,
