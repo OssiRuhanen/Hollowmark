@@ -380,18 +380,26 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         let owner = m.owner.clone().filter(|o| world.characters.get(o).is_some_and(|c| c.alive));
-        // The keep paid: the first the master carries, else the first the stores hold; goods before
+        // The keep paid: goods before
         // bare coins, so a sellsword drinks a beekeeper's mead where there is one (Nov 14 2026).
         let wage = |b: &&Bag| b.keys().all(|k| k == COINS);
         let order: Vec<&Bag> = options.iter().filter(|b| !wage(b)).chain(options.iter().filter(wage)).collect();
-        let carried = owner.as_ref().and_then(|o| order.iter().copied().find(|b| actions::char_has(&world.characters[o], b)));
         let stored = world.factions.get(&fid).and_then(|f| order.iter().copied().find(|b| {
             let goods: Bag = b.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
             f.treasury >= b.get(COINS).copied().unwrap_or(0) && bag_has(&f.stockpile, &goods)
         }));
+        // Hands that work for the people's store are kept by its treasury first, their master paying
+        // only what it lacks, and in coins, never the bread in their pack: Velora's 5 hired hands and
+        // 2 quarrymen gathered for the Brotherhood's store while she paid 80,308 coins and 777 bread
+        // of their keep in 2,350 days, starving 36 times, its treasury untouched at 4,354 (Dec 2026).
+        // A beast one tamed and the dead one raised stay their master's own.
+        let personal = content.wild.values().filter_map(|d| d.tame.as_ref()).any(|t| t.into == m.kind)
+            || content.recipes.values().any(|r| r.skill == "necromancy" && r.creature.as_deref() == Some(m.kind.as_str()));
+        let common = !personal && stored.is_some();
+        let carried = owner.as_ref().filter(|_| !common).and_then(|o| order.iter().copied().find(|b| (personal || wage(b)) && actions::char_has(&world.characters[o], b)));
         // Raivo's tamed bear left unfed at dawn while his home at Ashford held 4 jerky (session 858):
         // the master's home pays as if carried, as it does for crafts and gifts.
-        let homed = owner.as_ref().filter(|_| carried.is_none()).and_then(|o| actions::home_of(world, content, o)).and_then(|(pid, h)| {
+        let homed = owner.as_ref().filter(|_| carried.is_none() && !common).and_then(|o| actions::home_of(world, content, o)).and_then(|(pid, h)| {
             order.iter().copied().find(|b| bag_has(&h.stash, b)).map(|b| (pid.to_string(), h.id, b))
         });
         let cost = carried.or(homed.as_ref().map(|h| h.2)).or(stored).unwrap_or(&options[0]).clone();

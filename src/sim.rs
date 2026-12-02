@@ -3603,7 +3603,13 @@ pub fn ask_voice(world: &mut World, log: &mut Log, id: &str, q: &str, by: &str, 
     let Some((kind, _)) = c.may_ask(at, by).filter(|_| !q.is_empty()) else { return };
     let called = std::mem::take(&mut c.called);
     c.asked = Some(crate::state::Asked { tick, text: q.clone(), kind: kind.into(), from: by.into(), answered: 0, rated: 0 });
-    let (place, line) = (c.place.clone(), format!("{} asks the voice that guides them: \"{q}\"", c.name));
+    let (place, line, faction) = (c.place.clone(), format!("{} asks the voice that guides them: \"{q}\"", c.name), c.faction.clone());
+    // One asks for their people: a death of theirs is not asked of by every one of them.
+    if kind == "stir" {
+        for o in world.characters.values_mut().filter(|o| o.faction == faction) {
+            o.struck = 0;
+        }
+    }
     log.push_data(tick, "whisper", Some(&place), &[id], line, json!({"asked": kind, "from": by, "called": called}));
 }
 
@@ -4125,6 +4131,28 @@ mod tests {
         world.characters.get_mut(&to).unwrap().player = true;
         crate::site::apply_message(&mut world, &content, &mut log, "share", &to, "own".into(), "A player");
         assert!(world.characters["edda"].may_ask(world.tick, "night").is_some(), "woken by their people's player");
+    }
+
+    // Rule: one of their people slain by another's hand, a player's character asks soon after how
+    // their people should answer it, one for the people (a Brotherhood player, Dec 2 2026: never a
+    // question about revenge, war or a defensive pact while the Pact slew Rufus 13 times).
+    #[test]
+    fn a_slain_kin_brings_a_question_of_how_to_answer_it() {
+        let (mut world, content) = world();
+        world.tick = 20 * 24;
+        let c = world.characters.get_mut("edda").unwrap();
+        (c.player, c.asking) = (true, "night:300".into());
+        let (mut log, at) = (Log::default(), world.tick);
+        ask_voice(&mut world, &mut log, "edda", "Whom shall we trade with?", "night", at);
+        crate::site::apply_message(&mut world, &content, &mut log, "answer", "edda", "Ashford.".into(), "A player");
+        let kin = world.characters.values().find(|o| o.id != "edda" && o.faction == world.characters["edda"].faction).map(|o| o.id.clone()).unwrap();
+        world.tick += STIR_GAP * 24;
+        crate::actions::hurt(&mut world, &content, &kin, 1000.0, "Mordekai", &mut log);
+        assert_eq!(world.characters["edda"].may_ask(world.tick, "day").map(|(k, _)| k), None, "the day waits for the night");
+        assert_eq!(world.characters["edda"].may_ask(world.tick, "night").map(|(k, _)| k), Some("stir"));
+        let at = world.tick;
+        ask_voice(&mut world, &mut log, "edda", "Blood price or war?", "night", at);
+        assert!(world.characters.values().all(|o| o.struck == 0), "asked once for the people");
     }
 
     // Bug (Nov 2026): Beard the Blacksmith, his smithing marked ▼ by his player, begged in 31 night

@@ -4759,7 +4759,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         ",\n  \"ask\": \"optional, your word to your people for tomorrow, under 200 characters: the deed you go to, where and when, and the help or goods you need of them (they see it all day and choose; one in danger says so); leave out if you need nothing\""
     } else { "" };
     // The voice is near: one of its own may ask it something, as often as their player would be asked.
-    let voice = c.may_ask(world.tick, "night").map_or(String::new(), |(_, what)| format!(",\n  \"ask_voice\": \"the voice that guides your fate is near tonight, and may answer: ask it one thing, {what}, in your own voice and manner, from what you have lived with it, under 300 characters\""));
+    let voice = c.may_ask(world.tick, "night").map_or(String::new(), |(_, what)| format!(",\n  \"ask_voice\": \"the voice that guides your fate is near tonight, and may answer: ask it one thing, {what}, in your own voice and manner, from what you have lived, under 300 characters\""));
     let mood = crate::mood::night_field(content);
     // One's belief is a living memory: a line at a time, and only when something stirs it.
     let belief = crate::state::belief_stir(world, c).map_or(String::new(), |_| {

@@ -1784,6 +1784,10 @@ pub struct Character {
     /// prompt, by night or day, whatever `asking` says.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub called: bool,
+    /// When one of their people last fell to another's hand: their next question to the voice is
+    /// how the people should answer it (ask kind "stir"), and asking it clears this for all their kin.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub struck: u64,
     /// The people whose players whisper them, once a player character has gone over to another
     /// (empty: their own). The new people's players see no whispers on their card; the old see them still.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -2196,6 +2200,7 @@ impl Character {
             asking: String::new(),
             voice_seen: 0,
             called: false,
+            struck: 0,
             secret: String::new(),
             nature: String::new(),
             marks: BTreeMap::new(),
@@ -2317,10 +2322,19 @@ pub const ASK_EVERY: u64 = 300;
 /// What a question to the voice is about, dealt in turn so that every kind is tried (the user,
 /// Nov 19 2026: "I want to test all kinds of questions"): kind, and how the prompt asks for it.
 pub const ASK_KINDS: &[(&str, &str)] = &[
-    ("voice", "about the voice itself: what it is, what it wants of you, why it chose you, or whether it can be trusted"),
-    ("choice", "a crossroads in your life or aim, not the day's next step (which is yours to take): name the two or three ways it could go and ask which"),
-    ("open", "the thing you most want to know or need from it now"),
+    ("choice", "a crossroads for you and your people in the valley (a rival, an ally, a war, a great work, a market to win), not the day's next step nor your own doubts or what the voice is: name the two or three ways it could go and ask which"),
+    ("open", "what you most need of it now to get on in the valley (a deed to do, a foe to face, an ally to win, a prize to seek), not about yourself or what the voice is"),
 ];
+
+/// What a question asks when one of their people fell to another's hand (Character::struck). The
+/// kind that asked what the voice is, why it chose them and whether to trust it got 7 of a player's
+/// 15 👎 and no 👍: "it only questioned, never a smart question that moves the game, like planning
+/// revenge or war or a defensive pact when someone has killed your people" (a Brotherhood player,
+/// Dec 2 2026, while the Pact's defenders slew Rufus 13 times and his questions asked what the voice wanted).
+pub const STIR: &str = "about the blow your people took (kin of yours slain lately: by whose hand, and why): name two or three ways your people could answer it (a blood price, a war motion in council, a defensive pact with another people, a raid back, a truce) and ask which, and against whom";
+
+/// Game days between one's questions however often their people are struck.
+pub const STIR_GAP: u64 = 30;
 
 impl Whisper {
     pub fn new(tick: u64, text: String) -> Whisper {
@@ -2357,13 +2371,25 @@ impl Character {
         // One left unanswered when the next falls due puts asking to sleep until their people's player
         // is back on the site, and then the next is asked at once: three peoples' players never answered,
         // and their 13 questions stood 2 to 288 game days old on their cards (the user, Nov 22 2026).
+        let awake = self.asked.as_ref().is_none_or(|q| q.answered > 0 || self.voice_seen > q.tick);
+        let stir = awake && self.struck > 0 && self.asked.as_ref().is_none_or(|q| self.struck > q.tick && tick >= q.tick + STIR_GAP * 24);
         let due = self.called
+            || stir
             || match &self.asked {
-                Some(q) => tick >= q.tick + days * 24 && (q.answered > 0 || self.voice_seen > q.tick),
+                Some(q) => tick >= q.tick + days * 24 && awake,
                 None => mark || n % days == 0,
             };
-        if !self.player || !self.alive || (!self.called && from != by && from != "both") || !due {
+        // By day only what cannot wait for the night: the day's questions asked where to sell fish and
+        // which way to the candles, and got 👎 (Dec 2026); the rest wait for the night, whatever the setting.
+        let by_ok = match by {
+            "day" => self.called || ((stir || mark) && (from == "day" || from == "both")),
+            _ => true,
+        };
+        if !self.player || !self.alive || !by_ok || !due {
             return None;
+        }
+        if stir {
+            return Some(("stir", STIR.to_string()));
         }
         if mark {
             return Some(("mark", format!("about your {}, which it lets fade (▼) so no work or lesson teaches it: if you want it to grow, ask it to lift the mark and say why; if you are content to let it fade, ask what you most need of it instead", faded.join(" and "))));

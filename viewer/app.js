@@ -297,7 +297,7 @@ const heedLine = (c) => `<div class="whisper-now">🤫 Trusts the voice <b>${c.h
 
 // A question one of one's own put to their voice and waits on (sim::ask_voice), and what it is about.
 const asking = (c) => c.alive && c.asked && !c.asked.answered;
-const ASK_KINDS = { voice: "about you, the voice", choice: "a crossroads before them", open: "what they want of you", mark: "a faded skill of their trade" };
+const ASK_KINDS = { voice: "about you, the voice", stir: "how to answer a blow to their people", choice: "a crossroads before them", open: "what they want of you", mark: "a faded skill of their trade" };
 // How long ago in real time a question was asked: a game day is about 10 minutes.
 const askAge = (tick) => { const m = Math.round((state.tick - tick) / 24 * 10); return m < 90 ? `about ${Math.max(m, 1)} min ago` : m < 2880 ? `about ${Math.round(m / 60)} h ago` : `about ${Math.round(m / 1440)} days ago`; };
 // Who asks their player, and how often (Character::may_ask): by night, by day or both, every so many days.

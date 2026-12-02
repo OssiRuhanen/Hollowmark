@@ -13847,6 +13847,12 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
         c.died = tick;
         c.died_of = format!("{by} at {at}");
         c.whispers_die(tick);
+        // Their people would ask their voices how to answer it (Character::struck).
+        if by != "hard times" {
+            for o in world.characters.values_mut().filter(|o| o.faction == faction) {
+                o.struck = tick;
+            }
+        }
         world.contracts.retain(|k| k.debtor != cid && k.creditor != cid);
         // Dead by no one's hand in a fight, the price on their head goes back to whoever set it.
         for b in world.bounties.iter().filter(|b| b.target == cid) {
@@ -23978,6 +23984,29 @@ mod tests {
         crate::creatures::upkeep(&mut w, &c, &mut log);
         assert!(!w.creatures.iter().any(|m| m.id == ids[1]));
         assert_eq!(w.characters["edda"].coins, 343);
+    }
+
+    // Bug: Velora paid 80,308 coins and 777 bread of the keep of hands gathering for the Brotherhood's
+    // store, starving 36 times, while its treasury stood untouched (Dec 2026): the treasury pays first,
+    // the master only what it lacks, and never with the bread in their pack.
+    #[test]
+    fn the_treasury_keeps_hired_hands_before_their_master() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.creatures.retain(|m| m.faction.as_deref() != Some("ashford"));
+        let id = w.new_id();
+        w.creatures.push(Creature { health: 100.0, owner: Some("edda".into()), ..Creature::new(id, "hired_hand", Some("ashford"), "ashford") });
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.coins, e.inventory) = (500, Bag::from([("bread".to_string(), 3)]));
+        let f = w.factions.get_mut("ashford").unwrap();
+        (f.treasury, f.stockpile) = (500, Bag::new());
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        assert_eq!((w.characters["edda"].coins, w.characters["edda"].inventory["bread"]), (500, 3));
+        assert!(w.factions["ashford"].treasury < 500);
+        w.factions.get_mut("ashford").unwrap().treasury = 0;
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        assert_eq!(w.characters["edda"].inventory["bread"], 3);
+        assert!(w.characters["edda"].coins < 500);
     }
 
     // Rule (the user, Nov 25 2026): a keep's garrison takes no wage, one fallen is replaced at dawn,
