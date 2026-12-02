@@ -694,7 +694,7 @@
   "forge_troll_shoe": "cut_troll_nails",
   "poison_kit": "mortar",
   "fit_poison_kit": "hollow_mortar",
-  "howl_berserkergang": "ring_war_horn",
+  "howl_berserkergang": "raise_war_standard",
   "unhallow_grave_earth": "raise_skeleton",
   "wither_the_fields": "sow_blight",
   "kiln_bricks": "fire_bricks",
@@ -771,5 +771,10 @@
   "ghost_orchid": "herbs",
   "set_garnet_ring": "twist_gold_ring",
   "garnet_ring": "gold_ring",
-  "crown_coronet": "set_sapphire_diadem"
+  "crown_coronet": "set_sapphire_diadem",
+  "swear_sword_captain": "swear_banner_knight",
+  "drill_footwork": "raise_war_standard",
+  "ring_war_horn": "raise_war_standard",
+  "shoe_silver_partisan": "chase_silver_headsman",
+  "silver_partisan": "silver_headsman"
 }
