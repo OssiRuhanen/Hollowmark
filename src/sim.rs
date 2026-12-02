@@ -793,14 +793,21 @@ impl<'a> Sim<'a> {
         // A people's treasury pays the rest a week after the death, when it holds it; one sworn to raise
         // their own the first midnight (the user, Oct 31 2026: Ashford held 20,541 while Adanneon and Aki
         // waited, its only living player's character with none). Coins brought to the altar raise at once.
-        let sworn = |d: &crate::state::Character| (self.content.creeds.get(&d.faction).is_some_and(|k| k.raise_own) || tick >= d.died + crate::state::World::ALTAR_WAIT) && self.world.factions.get(&d.faction).is_some_and(|f| f.treasury + d.offered >= self.world.altar_price());
+        // A people with none left alive earns nothing, so the week's end raises one on all its treasury
+        // holds: the Brotherhood's six player characters fell at Bloodbriar in sessions 2203-2206 and
+        // waited on 1,764 coins against 2,500 each, dead for good (fix wake 2211; VALUES: no permanent death).
+        let lone = |w: &crate::state::World, d: &crate::state::Character| tick >= d.died + crate::state::World::ALTAR_WAIT && !w.characters.values().any(|o| o.alive && o.faction == d.faction);
+        let sworn = |d: &crate::state::Character| (self.content.creeds.get(&d.faction).is_some_and(|k| k.raise_own) || tick >= d.died + crate::state::World::ALTAR_WAIT) && self.world.factions.get(&d.faction).is_some_and(|f| f.treasury + d.offered >= self.world.altar_price() || lone(&self.world, d));
         // Most laid for them first, then the longest dead: by id order the Brotherhood's 3,457 raised
         // alban_, dead 29 hours, over Seraphine, waiting since tick 151050 (chat note 400.1).
         let mut passed: Vec<&crate::state::Character> = self.world.characters.values().filter(|d| self.world.at_altar(d) && sworn(d)).collect();
         passed.sort_by_key(|d| (std::cmp::Reverse(d.offered), d.died));
         let passed: Vec<String> = passed.into_iter().map(|d| d.id.clone()).collect();
         for id in passed {
-            let (fid, owed) = (self.world.characters[&id].faction.clone(), self.world.altar_price().saturating_sub(self.world.characters[&id].offered));
+            let (fid, mut owed) = (self.world.characters[&id].faction.clone(), self.world.altar_price().saturating_sub(self.world.characters[&id].offered));
+            if lone(&self.world, &self.world.characters[&id]) {
+                owed = owed.min(self.world.factions.get(&fid).map_or(0, |f| f.treasury));
+            }
             let altar = self.world.altar.clone();
             // Each pays in turn from what is left: 3,000 coins once raised two at 2,500 (Nov 5 2026 review).
             let (paid, fname) = match self.world.factions.get_mut(&fid) {
@@ -4473,6 +4480,24 @@ mod tests {
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.daily();
         assert_eq!(sim.world.characters.values().filter(|o| o.alive && o.faction == fid && o.leader).count(), 1);
+    }
+
+    // Bug: the Brotherhood's six player characters all fell and waited at the altar on 1,764 coins
+    // against 2,500 each; with none alive nothing could ever raise them (session 2211).
+    #[test]
+    fn a_people_all_dead_raises_one_on_what_it_holds() {
+        let (mut world, content) = world();
+        let fid = world.characters["edda"].faction.clone();
+        world.factions.get_mut(&fid).unwrap().treasury = 100;
+        world.tick = 1000;
+        for o in world.characters.values_mut().filter(|o| o.faction == fid) {
+            (o.alive, o.spirit, o.player, o.died) = (false, true, true, if o.id == "edda" { 10 } else { 20 });
+        }
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.daily();
+        assert!(sim.world.characters["edda"].alive);
+        assert_eq!(sim.world.characters.values().filter(|o| o.alive && o.faction == fid).count(), 1);
+        assert_eq!(sim.world.factions[&fid].treasury, 0);
     }
 
     // Rule: a spent sea comes back one find every few days (the seas beyond Isola Ardente and the
