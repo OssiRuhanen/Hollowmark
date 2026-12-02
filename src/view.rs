@@ -2996,8 +2996,9 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
     // now acts on the night's own take on it (who one is), not on the bare words.
     let word = if w.answer.is_empty() { String::new() } else if day { format!(" You took it your way: \"{}\"", w.answer) } else { format!(" Your own last word on it: \"{}\"", w.answer) };
     // One way for all (Ossi, Dec 2 2026): a trust in the voice earned by carried whispers was played
-    // to 10 with easy ones, and characters heeded the voice well enough without it.
-    let follow = "Follow it your way, as who you are (your nature, trade, flaw and secret): what it asks is done, but how is yours.";
+    // to 10 with easy ones, and players tire of folk who fight it; 31 of 34 live player characters
+    // stood at 6 or more, so all now hear what those did.
+    let follow = "It has led you well many times and you trust it: follow it your way, as who you are, and set it aside only if it truly cannot be done.";
     // Heard since one last slept, it is in no plan yet: players saw no answer for most of a day (Oct 27).
     let new = if day && w.answer.is_empty() { " It came after you made today's plan: take a first step toward it today, the way one like you would, unless something presses harder." } else { "" };
     // The Pact's agents whispered "only", "privately", "voluntary" and "without" into every deed, and
