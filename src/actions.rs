@@ -3428,6 +3428,18 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
     start(world, cid, Action::Work { site: id, hours: hours as u32 }, working, hours, why, Bag::new());
 }
 
+fn build_speed(content: &Content, o: &Character) -> f32 {
+    skill_mult(o, "building") * tool_mult(o, content, "building") * vigour(content, o)
+}
+
+/// The work a site's goods still allow once those at work on it now have done theirs, and who they are.
+fn site_room<'a>(world: &'a World, content: &Content, cid: &str, s: &Site) -> (f32, Vec<(&'a Character, u64)>) {
+    let busy: Vec<(&Character, u64)> = world.characters.values().filter(|o| o.id != cid && o.place == world.characters[cid].place && o.alive)
+        .filter_map(|o| o.activity.as_ref().filter(|a| matches!(a.action, Action::Work { site: x, .. } if x == s.id)).map(|a| (o, a.ends.saturating_sub(world.tick)))).collect();
+    let room = s.work_allowed() - s.work_done - busy.iter().map(|(o, h)| *h as f32 * build_speed(content, o)).sum::<f32>();
+    (room, busy)
+}
+
 /// Working on a construction brings what the worker has at hand of what it still wants.
 /// A construction of one's own takes only what its workers carry; a common one takes from stores too.
 pub fn own_site(content: &Content, s: &Site) -> bool {
@@ -7745,17 +7757,14 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // the same site (Bloodbriar's granary at 199/200 four times, a foundry at 376/400 six). One
             // begins only for the room left, and works no longer than it takes.
             let s = world.places[&here].sites.iter().find(|s| s.id == site).unwrap();
-            let speed = |o: &Character| skill_mult(o, "building") * tool_mult(o, content, "building") * vigour(content, o);
-            let busy: Vec<(&Character, u64)> = world.characters.values().filter(|o| o.id != cid && o.place == here && o.alive)
-                .filter_map(|o| o.activity.as_ref().filter(|a| matches!(a.action, Action::Work { site: x, .. } if x == site)).map(|a| (o, a.ends.saturating_sub(tick)))).collect();
-            let room = s.work_allowed() - s.work_done - busy.iter().map(|(o, h)| *h as f32 * speed(o)).sum::<f32>();
+            let (room, busy) = site_room(world, content, cid, s);
             if room < 0.5 && !s.needed.is_empty() && !brought && !busy.is_empty() {
                 let who: Vec<&str> = busy.iter().map(|(o, _)| o.name.split(" — ").next().unwrap_or_default()).collect();
                 let get: String = s.needed.keys().map(|k| where_to_get(world, content, &c, k, true)).collect();
                 let does = if who.len() == 1 { "does" } else { "do" };
                 return Err(format!("{} already {does} all the work on the {name} #{site} that its materials allow; it still wants {}: bring some of it{get}", who.join(", "), content.bag_text(&s.needed)));
             }
-            let hours = hours.min((room.max(0.5) / speed(&c)).ceil().max(1.0) as u32);
+            let hours = hours.min((room.max(0.5) / build_speed(content, &c)).ceil().max(1.0) as u32);
             let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
             if !s.hands.iter().any(|h| h == cid) {
                 s.hands.push(cid.to_string());
@@ -18279,7 +18288,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // Not to one shut out of the store: Velori and Artefici, barred for robbing each other,
             // were offered the store's 3 stone for their reeve's office and failed 3 times (session 1808).
             let stored = if own_site(content, s) && have.is_empty() && world.tick >= c.barred { cover(content, &usable, &s.needed).0 } else { Bag::new() };
-            let capped = have.is_empty() && s.work_done + 0.01 >= s.work_allowed();
+            // Nor while others at work on it already use all its goods allow: 67 works failed "Garrick
+            // already does all the work on the Great Granary", most of them its builders' (sessions 2213-2232).
+            let capped = have.is_empty() && (s.work_done + 0.01 >= s.work_allowed() || site_room(world, content, &c.id, s).0 < 0.5);
             if capped && stored.is_empty() {
                 continue;
             }
