@@ -21,7 +21,7 @@ const PRIVATE: &[&str] = &[
 const KNOWN_LINES: &[&str] = &["withdraw", "deposit", "store_buy", "supply", "wagon", "vats", "bank", "keep", "keep_goods"];
 const TRUSTED_LINES: &[&str] = &["order", "minion_work", "minion_move", "company"];
 /// A character's whispers: only the people whose players send them read them.
-const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "paths", "asked", "asking", "called", "voice_seen"];
+const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "paths", "asked", "asking", "called", "voice_seen", "tips"];
 /// What anyone may know of a stranger out of sight, and more when one of the people stands by them.
 const STRANGER: &[&str] = &["id", "name", "faction", "species", "alive", "died", "died_of", "player", "leader", "persona", "professions", "spirit", "offered", "relics", "wear"];
 const IN_SIGHT: &[&str] = &["place", "activity", "asleep", "health", "gaoled"];
@@ -394,9 +394,12 @@ mod tests {
         let c = w.characters.get_mut("grist").unwrap();
         (c.faction, c.voice_of) = ("vel".into(), "ashford".into());
         c.whisper = Some(crate::state::Whisper::new(0, "rob them for us".into()));
+        // What they tell the voice unasked is the voice's too (Dec 2 2026).
+        c.tips.push(crate::state::Tip { tick: 0, text: "the Brotherhood's vault is left open at dusk".into(), rated: 0 });
         let card = |by: &str| view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some(by)))["characters"]["grist"].clone();
         assert!(card("vel").get("whisper").is_none() && card("vel").get("mind").is_some());
         assert_eq!(card("ashford")["whisper"]["text"], "rob them for us");
+        assert!(card("vel").get("tips").is_none() && card("ashford")["tips"][0]["text"].is_string());
         // ...and the old people see through them, not the new people whole (the Library read the Brotherhood's store).
         let v = view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some("ashford")));
         assert!(v["factions"]["vel"].get("treasury").is_none());

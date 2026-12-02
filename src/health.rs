@@ -1016,9 +1016,20 @@ fn voice_questions(world: &World, events: &[Event]) -> String {
     let mut by: BTreeMap<String, [u32; 5]> = BTreeMap::new();
     let mut spoken: BTreeMap<&str, u32> = BTreeMap::new();
     let mut called = 0;
+    // What they told it unasked (sim::tell_voice): told, by whom, 👍, 👎.
+    let (mut told, mut tellers, mut tip) = (0, std::collections::BTreeSet::new(), [0u32; 2]);
     for e in events.iter().filter(|e| e.kind == "whisper") {
         let d = &e.data;
         called += u32::from(d["called"] == true);
+        if d["told"] == true {
+            told += 1;
+            tellers.extend(e.actors.first());
+            continue;
+        }
+        if let Some(r) = d["tip"].as_str() {
+            tip[usize::from(r != "up")] += 1;
+            continue;
+        }
         if d["voice"] == true {
             *spoken.entry(e.actors.first().map_or("?", String::as_str)).or_default() += 1;
             continue;
@@ -1041,8 +1052,11 @@ fn voice_questions(world: &World, events: &[Event]) -> String {
         *set.entry(if c.asking.is_empty() { "night (default)" } else { c.asking.as_str() }).or_default() += 1;
     }
     format!(
-        "- This session: {} ({called} asked for with 🔔)\n- Spoken with (site speak, words answered): {}\n- Open now: {open} of {} players' characters, {asleep} of them asleep till their player is back\n- Asking set: {}",
+        "- This session: {} ({called} asked for with 🔔)\n- Told it unasked (tips): {told} by {} characters, 👍 {} 👎 {}\n- Spoken with (site speak, words answered): {}\n- Open now: {open} of {} players' characters, {asleep} of them asleep till their player is back\n- Asking set: {}",
         if session.is_empty() { "none".into() } else { session.join("; ") },
+        tellers.len(),
+        tip[0],
+        tip[1],
         if spoken.is_empty() { "none".into() } else { spoken.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ") },
         players.len(),
         set.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")

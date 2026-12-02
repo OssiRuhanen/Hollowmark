@@ -1788,6 +1788,11 @@ pub struct Character {
     /// how the people should answer it (ask kind "stir"), and asking it clears this for all their kin.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub struck: u64,
+    /// What they told their voice of their own accord by night, newest last (at most TIPS): a find, a
+    /// secret, a weakness or a chance, and what could be done with it (a friend of the user's, Dec 2
+    /// 2026: "I never knew of the maps, or that some weakness was to be found").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tips: Vec<Tip>,
     /// The people whose players whisper them, once a player character has gone over to another
     /// (empty: their own). The new people's players see no whispers on their card; the old see them still.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -2197,6 +2202,7 @@ impl Character {
             whispers: vec![],
             heed: Some(0),
             asked: None,
+            tips: vec![],
             asking: String::new(),
             voice_seen: 0,
             called: false,
@@ -2309,6 +2315,18 @@ pub struct Asked {
     #[serde(default, skip_serializing_if = "is_zero_i8")]
     pub rated: i8,
 }
+
+/// What one of the voice's own told it unasked, and the player's 👍 (1) or 👎 (-1) on it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Tip {
+    pub tick: u64,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "is_zero_i8")]
+    pub rated: i8,
+}
+
+/// Tips a character keeps for their player, who may be away for days.
+pub const TIPS: usize = 4;
 
 fn is_zero_i8(n: &i8) -> bool {
     *n == 0

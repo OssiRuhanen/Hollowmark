@@ -2381,6 +2381,7 @@ impl<'a> Sim<'a> {
                         if let Some(q) = v.get("ask_voice").and_then(|q| q.as_str()) {
                             ask_voice(&mut self.world, &mut self.log, &id, q, "night", since);
                         }
+                        tell_voice(&mut self.world, &mut self.log, &id, &v);
                         actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                         actions::forgive(&mut self.world, &id, &v, &mut self.log);
                         believe(&mut self.world, self.content, &mut self.log, &id, &v);
@@ -2448,6 +2449,7 @@ impl<'a> Sim<'a> {
                     if let Some(q) = v.get("ask_voice").and_then(|q| q.as_str()) {
                         ask_voice(&mut self.world, &mut self.log, &id, q, "night", tick);
                     }
+                    tell_voice(&mut self.world, &mut self.log, &id, &v);
                     actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                     actions::forgive(&mut self.world, &id, &v, &mut self.log);
                     believe(&mut self.world, self.content, &mut self.log, &id, &v);
@@ -3611,6 +3613,18 @@ pub fn ask_voice(world: &mut World, log: &mut Log, id: &str, q: &str, by: &str, 
         }
     }
     log.push_data(tick, "whisper", Some(&place), &[id], line, json!({"asked": kind, "from": by, "called": called}));
+}
+
+/// What a night told its voice unasked (view: "tell_voice"): kept on their card for their player.
+pub fn tell_voice(world: &mut World, log: &mut Log, id: &str, v: &Value) {
+    let tick = world.tick;
+    let t: String = v.get("tell_voice").and_then(|t| t.as_str()).unwrap_or("").trim().chars().filter(|c| !c.is_control()).take(300).collect();
+    let Some(c) = world.characters.get_mut(id).filter(|c| c.player && c.alive && !t.is_empty()) else { return };
+    c.tips.push(crate::state::Tip { tick, text: t.clone(), rated: 0 });
+    let n = c.tips.len().saturating_sub(crate::state::TIPS);
+    c.tips.drain(..n);
+    let (place, line) = (c.place.clone(), format!("{} tells the voice that guides them: \"{t}\"", c.name));
+    log.push_data(tick, "whisper", Some(&place), &[id], line, json!({"told": true}));
 }
 
 pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Value) {

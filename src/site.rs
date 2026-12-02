@@ -765,6 +765,14 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 }
             }
         }
+        // 👍/👎 on the newest thing they told the voice unasked.
+        Some("rate") if text.trim().starts_with("tip ") => {
+            if let Some(t) = world.characters.get_mut(to).and_then(|c| c.tips.last_mut()) {
+                let r = text.trim().trim_start_matches("tip ");
+                t.rated = match r { "up" => 1, "down" => -1, _ => 0 };
+                log.push_data(tick, "whisper", None, &[], format!("A voice weighs what it was told: {r}"), serde_json::json!({"tip": r, "who": to}));
+            }
+        }
         Some("rate") => {
             if let Some(q) = world.characters.get_mut(to).and_then(|c| c.asked.as_mut()) {
                 q.rated = match text.trim() { "up" => 1, "down" => -1, _ => 0 };

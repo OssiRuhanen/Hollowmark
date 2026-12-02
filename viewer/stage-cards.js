@@ -222,10 +222,15 @@ function nowTab(c) {
   // A question they put to their voice stands first, for their player to answer.
   const q = c.asked, rate = (k, t) => `<button class="${q?.rated === (k === "up" ? 1 : -1) ? "on" : ""}" title="${k === "up" ? "a good question" : "not a good question"}" onclick="sendMessage({ kind: 'rate', to: '${esc(c.id)}', text: '${k}' }, '#card-ask-out')">${t}</button>`;
   const ask = mine && q && (!q.answered || state.tick - q.answered < 24) ? `<div class="whisper-now asked">❓ <b>${first} asks you</b> <span class="muted">${clock(q.tick)}, ${askAge(q.tick)} · ${ASK_KINDS[q.kind] || ""}</span> ${rate("up", "👍")} ${rate("down", "👎")}<div class="why">“${esc(q.text)}”</div>${q.answered ? `<div class="muted">You answered ${clock(q.answered)}: it reaches them as a whisper.</div>` : `<form class="card-whisper" onsubmit="cardAnswer(event, '${esc(c.id)}')"><textarea data-keep="answer" maxlength="400" rows="2" placeholder="Answer ${first} (it comes to them as a whisper, in place of the one they carry)" required></textarea><div class="row"><button>🗣 Answer</button></div></form>`}<span id="card-ask-out" class="muted">${esc(stage.askNote || "")}</span></div>` : "";
+  // What they told their voice unasked by night (sim::tell_voice): a find, a secret, a chance and what
+  // could be done with it; 🤫 starts a whisper about it.
+  const tips = mine ? c.tips || [] : [], t = tips[tips.length - 1];
+  const rateTip = (k, e) => `<button class="${t?.rated === (k === "up" ? 1 : -1) ? "on" : ""}" title="${k === "up" ? "this helped" : "this did not help"}" onclick="sendMessage({ kind: 'rate', to: '${esc(c.id)}', text: 'tip ${k}' }, '#card-tip-out')">${e}</button>`;
+  const tip = t ? `<div class="whisper-now">💡 <b>${first} tells you</b> <span class="muted">${clock(t.tick)}, ${askAge(t.tick)}</span> ${rateTip("up", "👍")} ${rateTip("down", "👎")} <button title="whisper them about it" onclick="tipWhisper()">🤫 Whisper of this</button><div class="why">“${esc(t.text)}”</div>${tips.length > 1 ? `<details><summary class="muted">Told before (${tips.length - 1})</summary>${tips.slice(0, -1).reverse().map((o) => `<div class="muted">${clock(o.tick)} “${esc(o.text)}”</div>`).join("")}</details>` : ""}<span id="card-tip-out" class="muted"></span></div>` : "";
   if (!c.alive) return `<h3>Dead</h3><div>☠️ ${deathOf(c)}</div>
     ${memory ? `<h3>Their last night's memory</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
   const talk = mine ? speechBlock(c, first) : "";
-  return `${ask}${patrol}${share}${gear}${path}${carried}${whisperForm}${talk}${needBars(c)}
+  return `${ask}${tip}${patrol}${share}${gear}${path}${carried}${whisperForm}${talk}${needBars(c)}
     <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
     ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
     ${c.mind?.goals?.length ? `<h3>Wants</h3><div>${esc(c.mind.goals[0].text)}</div>` : ""}
@@ -233,6 +238,14 @@ function nowTab(c) {
     <h3>Lately</h3>${c.thoughts.slice(-4).reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick).slice(-5)} · ${esc(shortAction(t.action))}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("") || "<div class='muted'>nothing yet</div>"}
     ${memory ? `<h3>Last night they remembered</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
 }
+
+// A whisper begun from what they told: the whisper box below takes it up, for the player to finish.
+window.tipWhisper = () => {
+  const box = document.querySelector('textarea[data-keep="whisper"]');
+  if (!box) return;
+  box.value = `Of what you told me: `;
+  box.focus();
+};
 
 // The gear their player sets them, a piece a slot, of what they carry or their people's store holds
 // (src/actions.rs kit_slot, kit_up): 🔒 they fight with it, keep it and take it up from the store at home.
