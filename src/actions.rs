@@ -17524,17 +17524,32 @@ fn complete_work(world: &mut World, content: &Content, cid: &str, act: Activity,
                         return;
                     }
                     // It replaces one's own people's old one, not a neighbour's palisade.
+                    let mut gone = vec![];
                     if let Some(old) = &def.replaces {
                         // A wall replaces every old wall; a barracks only the one watch post it rose over,
                         // not the Pact's other sixteen (w1, session 1319).
                         if def.plots > 0 {
-                            place.buildings.retain(|b| &b.kind != old || b.faction != s.faction);
+                            let (out, keep) = std::mem::take(&mut place.buildings).into_iter().partition(|b| &b.kind == old && b.faction == s.faction);
+                            (gone, place.buildings) = (out, keep);
                         // A common one before anyone's own: Archeon owns four of Bloodbriar's nine inns.
                         } else if let Some(i) = place.buildings.iter().enumerate().filter(|(_, b)| &b.kind == old && b.faction == s.faction).min_by_key(|(_, b)| (b.owner.is_some(), b.level)).map(|(i, _)| i) {
-                            place.buildings.remove(i);
+                            gone.push(place.buildings.remove(i));
                         }
                     }
-                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), owner: s.owner.clone().filter(|_| !def.common()), ..Default::default() });
+                    let mut new = Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), owner: s.owner.clone().filter(|_| !def.common()), ..Default::default() };
+                    // What the old one held goes on in the new: a cathedral over a consecrated church kept
+                    // neither its faith nor the coins in its offering box (Dec 2 2026). A stash stays its
+                    // owner's: in the new building if theirs, else on the ground, as when torn down.
+                    for b in gone {
+                        if new.faith.is_empty() {
+                            new.faith = b.faith;
+                        }
+                        new.offerings += b.offerings;
+                        for (k, v) in b.stash {
+                            bag_add(if b.owner.is_some() && b.owner == new.owner && def.stash > 0 { &mut new.stash } else { &mut place.ground }, &k, v);
+                        }
+                    }
+                    place.buildings.push(new);
                     if let Some(r) = &def.resource {
                         let mut r = r.clone();
                         r.stock = r.max / 2.0;
@@ -26360,6 +26375,24 @@ mod tests {
         // is refused while the first's next level opens a muster.
         let e = begin(&mut w, &c, "edda", Action::Build { building: "barracks".into(), owner: String::new() }, "", &mut log).unwrap_err();
         assert!(e.contains("upgrade it instead") && e.contains("muster_archer"), "{e}");
+    }
+
+    // Bug (Dec 2 2026): a cathedral finished over a consecrated church was a new building with
+    // defaults: the church's faith and the 37 coins in its offering box were gone.
+    #[test]
+    fn a_cathedral_keeps_its_churchs_faith_and_offering_box() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let p = w.places.get_mut("ashford").unwrap();
+        p.buildings.push(Building { id: 998, kind: "church".into(), faction: Some("ashford".into()), faith: "the Lamp".into(), offerings: 37, ..Default::default() });
+        p.sites.push(Site { id: 999, kind: "cathedral".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 999.0, work_needed: 1000.0, upgrade: None, owner: None, needed: Bag::new(), materials: 0, hands: vec![], purse: 0, cost: Bag::new() });
+        w.characters.get_mut("edda").unwrap().skills.insert("building".into(), 100.0);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Work { site: 999, hours: 1 }, "", &mut log).unwrap();
+        complete(&mut w, &c, "edda", &mut log);
+        let b = w.places["ashford"].buildings.iter().find(|b| b.kind == "cathedral").unwrap();
+        assert_eq!((b.faith.as_str(), b.offerings), ("the Lamp", 37));
+        assert!(!w.places["ashford"].buildings.iter().any(|b| b.kind == "church"));
     }
 
     // Bug (session 918): Alban's watchtower upgrade, waiting on plank and stone, counted as his one
