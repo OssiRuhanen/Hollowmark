@@ -3429,8 +3429,11 @@ pub fn own_site(content: &Content, s: &Site) -> bool {
 /// An upgrade begun here that has had all the work its goods allow, and one has none of what it wants:
 /// "upgrade" named it again only to fail, 38 times in w1 sessions 1830-1852 (the ossuary, a lighthouse
 /// short of isinglass, the thieves' guild short of candles), while working on it names what to fetch.
+/// Since a copy's raising joins the one of its kind rising here (fix wake 2204), that one's stall stalls
+/// every copy: Bennet, Stellari and Fuocanti were offered "Great Granary x4" and failed on the stalled one.
 fn stalled_upgrade(world: &World, content: &Content, c: &Character, b: &Building) -> bool {
-    world.places[&c.place].sites.iter().any(|s| s.upgrade == Some(b.id) && !s.needed.is_empty() && s.work_done + 0.01 >= s.work_allowed() && {
+    let joins = content.buildings.get(&b.kind).is_some_and(|d| d.stash == 0);
+    world.places[&c.place].sites.iter().any(|s| (s.upgrade == Some(b.id) || joins && s.upgrade.is_some() && s.kind == b.kind && s.faction.as_deref() == Some(c.faction.as_str())) && !s.needed.is_empty() && s.work_done + 0.01 >= s.work_allowed() && {
         let usable = if own_site(content, s) { own_goods(world, c) } else { usable_bag(world, c) };
         cover(content, &usable, &s.needed).1.is_empty()
     })
