@@ -14121,7 +14121,7 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     if rand::thread_rng().gen_range(0..100) >= p {
         noticed(world, content, &fid, &raiders, want, p, &awake, log);
         // At war the alarm calls its folk to arms and the raid is fought; at peace a thief is a thief.
-        return !foe_of(world, &me, &fid);
+        return !woken_to_arms(world, &me, &fid);
     }
     let name = world.char_name(cid);
     for r in &raiders {
@@ -14191,6 +14191,14 @@ fn slip_in(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mu
     true
 }
 
+/// Whether a steal-in seen by a people is fought out as a raid: at war or by a feud's right, not for
+/// an enemy stance alone. Held enemy without war, every caught steal-in of the Brotherhood on the
+/// Pact became a lost raid that killed (w1 sessions 2140-2227: Rufus 13 deaths, Adanneon 12, some
+/// 40 raisings at 2,500 coins from the Brotherhood's treasury); caught, they are named and held.
+fn woken_to_arms(world: &World, me: &Character, fid: &str) -> bool {
+    world.is_hostile(&me.faction, fid) || feud(world, me, fid).is_some()
+}
+
 /// A company seen stealing in: the alarm wakes the home, the masks come off and the thieves are
 /// named. At peace they carry nothing off, are known as thieves a week, and its folk there have
 /// worked them out (to seize and gaol, or to answer at night); where a gaol stands they are held
@@ -14207,7 +14215,7 @@ fn noticed(world: &mut World, content: &Content, fid: &str, raiders: &[String], 
     }
     let names: Vec<String> = raiders.iter().map(|r| world.char_name(r)).collect();
     let theirs = world.factions.get(&world.characters[&raiders[0]].faction).map_or(String::new(), |f| format!(" of {}", f.name));
-    if foe_of(world, &world.characters[&raiders[0]], fid) {
+    if woken_to_arms(world, &world.characters[&raiders[0]], fid) {
         log.push(tick, "notice", Some(&here), raiders.iter().map(String::as_str).collect::<Vec<_>>().as_slice(), format!("{} sees {}{theirs} creeping up on {fname}'s store at {at} by dark (unseen {p} in 100); the alarm goes up and the home wakes to arms.", cap_first(&seer), names.join(", ")));
         return;
     }
@@ -25260,6 +25268,26 @@ mod tests {
         assert!(!w.characters[&sleeper].asleep, "the alarm wakes the home");
         assert!(w.clues.iter().any(|k| k.thief == "grist" && k.solved_by.contains(&sleeper)));
         assert_eq!((w.factions[&fid].treasury, &w.factions[&fid].stockpile), (1000, &store));
+    }
+
+    // Bug (w1, sessions 2140-2227): the Brotherhood and the Pact held each other enemy without war, and
+    // every caught steal-in became a lost raid that killed (Rufus 13 times). Seen, they are named, not fought.
+    #[test]
+    fn a_steal_in_seen_by_an_enemy_without_war_is_not_fought() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for f in w.factions.values_mut() {
+            f.hostile.clear();
+        }
+        let fid = w.factions.iter().find(|(_, f)| f.home == "ashford").unwrap().0.clone();
+        let theirs = w.characters["grist"].faction.clone();
+        w.set_stance(&fid, &theirs, "enemy");
+        w.set_stance(&theirs, &fid, "enemy");
+        assert!(w.at_odds(&fid, &theirs));
+        w.characters.get_mut("grist").unwrap().place = "ashford".into();
+        noticed(&mut w, &c, &fid, &["grist".to_string()], &Bag::new(), 50, &[], &mut log);
+        assert_eq!(w.characters["grist"].caught, w.tick, "caught and named, as at peace");
+        assert!(!woken_to_arms(&w, &w.characters["grist"], &fid));
     }
 
     // Session 1463: no raid in 20 sessions, none at war, a mask offered 232 times and worn once, and
