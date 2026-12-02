@@ -21928,6 +21928,34 @@ mod tests {
         assert!(log.events.iter().any(|e| e.kind == "wagon_robbed"));
     }
 
+    // Bug: every wagon filled with wares at home and none had room to call at the works, while the
+    // Pact's iron mine held 7,716 clay its foundry wanted (session 2224): a full load waiting there
+    // sends one out empty to fetch it.
+    #[test]
+    fn a_full_load_at_the_works_is_fetched_before_wares_are_sold() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let near = w.roads_from(&home)[0].clone();
+        for x in w.factions.values_mut() {
+            (x.hostile, x.wagons, x.trade) = Default::default();
+        }
+        w.places.values_mut().for_each(|p| p.sites.clear());
+        w.places.get_mut(&near).unwrap().buildings.push(Building { id: 995, kind: "stone_pit".into(), faction: Some(f.clone()), level: 1, stash: Bag::from([("stone".to_string(), 300)]), ..Default::default() });
+        let fac = w.factions.get_mut(&f).unwrap();
+        (fac.asked, fac.stockpile) = (Default::default(), Bag::from([("padlock".to_string(), 400)]));
+        fac.close_day(0);
+        w.tick = 24 * 11;
+        let fac = w.factions.get_mut(&f).unwrap();
+        fac.close_day(11);
+        fac.wagons.push(crate::state::Wagon { id: 1, place: home.clone(), ..Default::default() });
+        crate::economy::step(&mut w, &c, &mut log);
+        let wg = &w.factions[&f].wagons[0];
+        assert_eq!((wg.heading.as_deref(), wg.wares.is_empty()), (Some(near.as_str()), true), "it went to fetch, not to sell");
+    }
+
     // Rule: each dawn a treasury fills its market's purse up to a hundredth of itself, and no coin is made
     // (the purses stood at 2-118 coins beside treasuries of 189,000 in the w2 copy).
     #[test]

@@ -1043,13 +1043,17 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
     if here != home && room > 0 {
         let mut left = room;
         let mut took = Bag::new();
-        for b in world.places.get_mut(&here).unwrap().buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(fid)) {
-            for (k, n) in b.stash.clone() {
-                if k == COINS || left == 0 {
-                    continue;
-                }
-                let m = n.min(left);
-                bag_take(&mut b.stash, &k, m);
+        // What home holds least of first, not by name: the Pact's iron mine would have sent 7,716 clay
+        // before any of its 2,380 ore.
+        let stock = &world.factions[fid].stockpile;
+        let mut lots: Vec<(usize, String, u32)> = world.places[&here].buildings.iter().enumerate().filter(|(_, b)| b.faction.as_deref() == Some(fid))
+            .flat_map(|(i, b)| b.stash.iter().filter(|(k, _)| k.as_str() != COINS).map(move |(k, n)| (i, k.clone(), *n))).collect();
+        lots.sort_by_key(|(_, k, _)| stock.get(k).copied().unwrap_or(0));
+        let bs = &mut world.places.get_mut(&here).unwrap().buildings;
+        for (i, k, n) in lots {
+            let m = n.min(left);
+            if m > 0 {
+                bag_take(&mut bs[i].stash, &k, m);
                 bag_add(&mut took, &k, m);
                 left -= m;
             }
@@ -1085,8 +1089,16 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
                 (w.sent, w.haul) = (bag, Some(id));
             }
         }
+        // One wagon at a time goes out empty to fetch, while a full load waits at its people's far works:
+        // every wagon filled up with wares at home, so none had room to call there, and the Pact's iron
+        // mine held 11,021 goods (7,716 clay) and its sawmill 9,079 while its folk ordered clay for
+        // 1,205 coins in vain and its foundry stood 186 clay short (session 2224).
+        let waiting: u32 = world.places.iter().filter(|(p, _)| **p != home).flat_map(|(_, p)| &p.buildings)
+            .filter(|b| b.faction.as_deref() == Some(fid)).flat_map(|b| b.stash.iter()).filter(|(k, _)| k.as_str() != COINS).map(|(_, n)| *n).sum();
+        let fetching = world.factions[fid].wagons.iter().any(|o| o.id != w.id && o.wares.is_empty() && o.sent.is_empty() && o.heading.as_ref().unwrap_or(&o.place) != &home);
+        let fetch = w.route.is_empty() && w.haul.is_none() && waiting >= load_of(w) && !fetching;
         // Wares to sell, and coins to buy with, when some market is open to them.
-        if world.markets.keys().any(|p| *p != home && open_to(world, fid, p)) {
+        if !fetch && world.markets.keys().any(|p| *p != home && open_to(world, fid, p)) {
             let mut room = load_of(w).saturating_sub(held(w));
             // Then what another people wants, unless the voice set it a route.
             if w.route.is_empty() && w.haul.is_none() {
