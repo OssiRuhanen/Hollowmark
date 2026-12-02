@@ -14,6 +14,8 @@ You do not move your characters. They live by themselves, hour by hour, and you 
 
 **6. Your people.** Set your people a course on the Players tab. The map's panels (Land, Trade, War, Diplomacy) and the Factions tab set its levers: trade, spies, stance toward others, motions for its council.
 
+**Build.** Click a place of your own land on the map and pick 🏗 Build here: your builders go there to lay it, and the store at home sends its goods. Up to 3 wishes at once.
+
 **7. Talk.** The chat at the bottom of the map: the tavern with other players, your people's hall, and @Logos to ask anything about the world. ✉ Feedback (top right) reaches the people who run the world. Ask Logos for something (Players tab) proposes a new thing for the world.
 
 **Tips.** Say the deed, not conditions: "raid when we are strong" or "strike when he carries a big purse" makes them wait for ever; name who, where and when. They know only what they and their people have seen (a stranger's card shows who of yours saw them, where, and the coins they carried), so a whisper about what no one saw is weighed as a guess. Tell them who they are, not only what to do: a whisper to their nature ("you are one for the shadows") is often taken up at once. One clear whisper a day beats many. They have their own nature and needs, so they may do it their way, or refuse for a good reason. You can also play through your own AI agent (Players tab, Play with your own agent).

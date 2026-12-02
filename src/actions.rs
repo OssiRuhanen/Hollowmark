@@ -4207,7 +4207,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         let unlaid: Vec<&String> = unlaid.iter().map(|(s, _)| s).collect();
         let r = rank as f32;
         json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost), "cheap": cheap,
-            "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "great_ready": ready, "unlaid": unlaid, "unlaid_ready": unlaid_ready, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.contains(&p.hall)})
+            "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "great_ready": ready, "unlaid": unlaid, "unlaid_ready": unlaid_ready, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.iter().any(|w| wish_parts(w).0 == p.hall)})
     }).collect();
     let mut rows: Vec<(i32, serde_json::Value)> = vec![];
     for (bid, d) in &content.buildings {
@@ -4234,7 +4234,7 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         let cover = (100 * have / need.max(1)) as i32;
         let standing = world.places.values().flat_map(|p| &p.buildings).filter(|b| b.kind == *bid && b.faction.as_deref() == Some(fid)).count();
         let crafts = d.station.as_ref().map_or(0, |st| content.recipes.values().filter(|r| r.station.as_deref() == Some(st.as_str()) && folk.iter().any(|c| c.professions.iter().any(|p| content.professions.get(p).is_some_and(|t| t.skills.contains(&r.skill))) && skill_level(c, &r.skill) >= r.min_skill)).count());
-        let wish = f.build.iter().position(|k| k == bid);
+        let wish = f.build.iter().position(|k| wish_parts(k).0 == bid);
         let mut score = if why.is_none() { 40 + cover * 3 / 10 } else { cover / 10 };
         if why.is_none() {
             score += if standing == 0 { 10 } else { 0 } + (crafts.min(5) as i32) * 3 + if at_war && d.defense > 0 { 15 } else { 0 } + if d.resource.is_some() { 5 } else { 0 };
@@ -4250,8 +4250,40 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         rows.push((score, json!({"kind": bid, "name": d.name, "up": hall.map(|b| b.level + 1), "cost": format!("{}{}", content.bag_text(&cost), World::off_note(d, &top)), "cover": cover, "at": at, "why": why, "score": score, "wish": wish.is_some(), "standing": standing, "min_skill": d.min_skill, "able": able, "crafts": crafts, "path": d.path, "note": format!("{}{}", d.note.chars().take(220).collect::<String>(), kind_layers(world, d, fid))})));
     }
     rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["name"].as_str().cmp(&b.1["name"].as_str())));
+    // Each wish as it stands: where, why not yet, or the foundation rising there and what it still wants.
+    let wished: Vec<serde_json::Value> = f.build.iter().filter_map(|w| {
+        let (kind, place) = wish_parts(w);
+        let d = content.buildings.get(kind)?;
+        let row = rows.iter().map(|r| &r.1).find(|r| r["kind"] == kind);
+        let site = place.and_then(|p| world.places.get(p)).and_then(|x| x.sites.iter().find(|s| s.kind == kind && s.upgrade.is_none() && s.faction.as_deref() == Some(fid)));
+        let (at, why) = match place {
+            Some(p) => (world.place_name(p), if site.is_some() { None } else { build_blocker(world, content, best, p, kind) }),
+            None => (row.and_then(|r| r["at"].as_str()).unwrap_or("").to_string(), row.and_then(|r| r["why"].as_str()).map(String::from)),
+        };
+        let rising = site.map(|s| format!("its foundation #{} rises, {:.0}/{:.0} work{}", s.id, s.work_done, s.work_needed, if s.needed.is_empty() { String::new() } else { format!(", still wanting {}", content.bag_text(&s.needed)) }));
+        Some(json!({"wish": w, "kind": kind, "name": d.name, "place": place, "at": at, "why": why, "rising": rising}))
+    }).collect();
     let builders: Vec<serde_json::Value> = builders.iter().map(|c| json!({"id": c.id, "name": c.name, "level": skill_level(c, "building"), "at": world.place_name(&c.place)})).collect();
-    json!({"builders": builders, "paths": paths, "kinds": rows.into_iter().map(|r| r.1).collect::<Vec<_>>(), "wishes": f.build})
+    json!({"builders": builders, "paths": paths, "kinds": rows.into_iter().map(|r| r.1).collect::<Vec<_>>(), "wishes": f.build, "wished": wished})
+}
+
+/// A 🏗 wish's building kind, and the place it is wanted at when one was named ("watch_post@colliers_burn").
+pub fn wish_parts(w: &str) -> (&str, Option<&str>) {
+    w.split_once('@').map_or((w, None), |(k, p)| (k, Some(p)))
+}
+
+/// What a people's best builder could lay at each place of its land, for the map's 🏗 here (the user,
+/// Dec 2 2026: the player picks what is built and where, so not everything rises at the capital).
+pub fn build_here(world: &World, content: &Content, fid: &str) -> serde_json::Value {
+    let Some(f) = world.factions.get(fid) else { return serde_json::json!({}) };
+    let mut builders: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.faction == fid && set_aside(content, c, "build").is_none()).collect();
+    builders.sort_by_key(|c| std::cmp::Reverse(skill_level(c, "building")));
+    let Some(best) = builders.first() else { return serde_json::json!({}) };
+    let lands = world.places.keys().filter(|pid| land_of(world, pid, fid));
+    lands.map(|pid| {
+        let kinds: Vec<&String> = content.buildings.iter().filter(|(bid, d)| !d.cost.is_empty() && !f.build.contains(&format!("{bid}@{pid}")) && build_blocker(world, content, best, pid, bid).is_none()).map(|(bid, _)| bid).collect();
+        (pid.clone(), serde_json::json!(kinds))
+    }).collect::<serde_json::Map<_, _>>().into()
 }
 
 /// The foundation this character laid at `at` that still waits on materials: one each at a time.
@@ -12385,7 +12417,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     }
     // Session 135: Cerys put a 400-wheat reserve to a vote as "pay" seven times and
     // Brann a leader choice as "peace" with his own faction; no motion does either.
-    let no_vote = "the council votes only on tearing down, paying out coins or bounties, the terms or sale of a common building, laws, aims, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
+    let no_vote = "the council votes only on tearing down, paying out coins or bounties, the terms or sale of a common building, laws, aims, war and peace, and the realm's levers (what its builders should raise and where: motion build, rule \"watch_post@<place id>=want\"); it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
     let common = |b: u64| world.places.values().flat_map(|p| &p.buildings).find(|x| x.id == b && x.owner.is_none() && x.faction.as_deref() == Some(c.faction.as_str())).cloned();
     // Session 567: Jaquki and Archeon put "shared use" of Archeon's own house to the council four
     // times; it was never the council's, and Jaquki already slept under it as one of its people.
@@ -12608,7 +12640,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 "spy" => "rule \"<people id>=on\"".into(),
                 "war_aim" => format!("rule \"<foe's people id>=land\" (land, tribute or any; at war with {})", foes.join(", ")),
                 "war_plan" => "rule \"war=defend\" (attack, defend or off)".into(),
-                "build" => "rule \"<building>=want\"".into(),
+                "build" => "rule \"<building>=want\", or \"<building>@<place id>=want\" for a place of your land".into(),
                 _ => "rule \"<place id>=on\"".into(),
             };
             let text = if rule.is_empty() { law.clone() } else { rule.clone() };
@@ -12621,7 +12653,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             let said = crate::economy::lever(&mut world.clone(), content, &c.faction, k, &text, &mut Log::default()).map_err(|e| format!("{e} (write it as {eg})"))?;
             Motion::Lever { kind: k.to_string(), text, said }
         }
-        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, pass, revoke, law, repeal, war, peace, ally, pact, treaty, break, produce, trade, route, wagon, spy, war_aim, war_plan or expand; building needs nobody's leave".into()),
+        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, pass, revoke, law, repeal, war, peace, ally, pact, treaty, break, produce, trade, route, wagon, spy, war_aim, war_plan, expand or build (what the builders should raise, rule \"<building>=want\" or \"<building>@<place id>=want\"); laying a building needs nobody's leave".into()),
     };
     let council = f.name.clone();
     let id = world.new_id();
@@ -17584,6 +17616,10 @@ fn complete_work(world: &mut World, content: &Content, cid: &str, act: Activity,
                         place.resources.push(Resource { def: r, building: Some(s.id), found: false, used: 0, sown: 0 });
                     }
                     log.push_data(tick, "built", Some(&here), &hands, format!("The {} #{} at {} is finished! ({name} completed the work.)", def.name, s.id, world.place_name(&here)), json!({"building": s.kind}));
+                    // A wish for one here is done once it stands; a wish with no place stays.
+                    if let Some(f) = s.faction.as_ref().and_then(|f| world.factions.get_mut(f)) {
+                        f.build.retain(|w| *w != format!("{}@{here}", s.kind));
+                    }
                     raised_with_pride(world, content, def, &hands, &format!("finished the {} at {}", def.name, world.place_name(&here)), log);
                     // Ships sail from a new harbour to the port and every other harbour.
                     if def.harbour {
@@ -17914,6 +17950,38 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 out.push(Choice { label: format!("raise {host} {} #{id} to level {}, as they commissioned, with their stores{purse}", content.building_name(&x.kind), x.level + 1), template: json!({"verb":"upgrade","building":id}), args: "" });
             },
             None => out.push(Choice { label: format!("build the {} {} commissioned, here or elsewhere on their land, with their stores at home{purse}", content.building_name(&p.build), world.people_name(&p.by)), template: json!({"verb":"build","building":p.build}), args: "" }),
+        }
+    }
+    // What the voice (or the council) wished raised at a place of the people's land, to its builders: laid
+    // there, or worked on, wherever they stand (the user, Dec 2 2026: not everything at the capital).
+    if let Some(f) = world.factions.get(&c.faction).filter(|_| mine.is_none() && !hostile_home) {
+        let roads = world.distances(&c.place, cid);
+        let goods = if f.wagons.is_empty() { "its goods carried there from your store" } else { "your wagons bring its goods from the store at home" };
+        for (kind, at) in f.build.iter().filter_map(|w| match wish_parts(w) { (k, Some(p)) => Some((k, p)), _ => None }) {
+            let (Some(d), Some(p)) = (content.buildings.get(kind), world.places.get(at)) else { continue };
+            let site = p.sites.iter().find(|s| s.kind == kind && s.upgrade.is_none() && s.faction.as_deref() == Some(c.faction.as_str()));
+            let here = at == c.place;
+            let Some(h) = (if here { Some(0) } else { roads.get(at).copied() }) else { continue };
+            match site {
+                // Here, the work on it is offered as any construction's.
+                Some(_) if here => {}
+                Some(s) => out.push(Choice {
+                    label: format!("go to {} ({h}h) to work on the {} #{} your people wish raised there ({:.0}/{:.0} work{})", p.name, d.name, s.id, s.work_done, s.work_needed, if s.needed.is_empty() { String::new() } else { format!("; {goods}") }),
+                    template: json!({"verb":"move","to":at}),
+                    args: "",
+                }),
+                None if build_blocker(world, content, c, at, kind).is_some() => {}
+                None if here => out.push(Choice {
+                    label: format!("lay the foundations of the {} your people wish raised here (free now; {goods} as the work goes)", d.name),
+                    template: json!({"verb":"build","building":kind}),
+                    args: "",
+                }),
+                None => out.push(Choice {
+                    label: format!("go to {} ({h}h) to lay the {} your people wish raised there (free; {goods})", p.name, d.name),
+                    template: json!({"verb":"move","to":at}),
+                    args: "",
+                }),
+            }
         }
     }
     if let Some(p) = commission(world, c, |p| !p.craft.is_empty() && p.done < p.count) {
@@ -22148,6 +22216,42 @@ mod tests {
         assert!(w.places[&far].sites[0].needed.is_empty(), "the wagon brought the site its planks");
         assert_eq!(w.factions[&f].stockpile.get("plank"), Some(&30), "it kept back what folk asked for and a little more");
         assert!(log.events.iter().any(|e| e.kind == "supply" && e.data["haul"] == 7));
+    }
+
+    // Rule (Ossi, Dec 2 2026: the player picks what is built and where, not all at the capital): a 🏗 wish
+    // with a place, only on one's own land, draws the people's builders there by day to lay it, and is
+    // done once it stands there.
+    #[test]
+    fn a_wish_at_a_place_draws_builders_there() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        for p in w.places.values_mut() {
+            p.sites.clear();
+        }
+        let homes: Vec<String> = w.factions.values().map(|x| x.home.clone()).collect();
+        let far = w.distances(&home, "edda").into_keys().find(|p| !homes.contains(p)).unwrap();
+        assert!(crate::economy::lever(&mut w, &c, &f, "build", &format!("well@{far}=want"), &mut log).is_err(), "not their land yet");
+        w.places.get_mut(&far).unwrap().owner = Some(f.clone());
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.professions, e.place) = (vec!["builder".into()], home.clone());
+        e.skills.insert("building".into(), 100.0);
+        let kind = build_here(&w, &c, &f)[&far][0].as_str().unwrap().to_string();
+        crate::economy::lever(&mut w, &c, &f, "build", &format!("{kind}@{far}=want"), &mut log).unwrap();
+        assert!(choices(&w, &c, "edda").iter().any(|ch| ch.template["verb"] == "move" && ch.template["to"] == far.as_str()), "drawn there from home");
+        w.characters.get_mut("edda").unwrap().place = far.clone();
+        assert!(choices(&w, &c, "edda").iter().any(|ch| ch.template["verb"] == "build" && ch.template["building"] == kind.as_str()), "laid there");
+        begin(&mut w, &c, "edda", Action::Build { building: kind.clone(), owner: String::new() }, "", &mut log).unwrap();
+        let s = &mut w.places.get_mut(&far).unwrap().sites[0];
+        s.needed.clear();
+        let site = s.id;
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Work { site, hours: 1 }, "", &mut log).unwrap();
+        w.places.get_mut(&far).unwrap().sites[0].work_done = 999.0;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!(w.places[&far].buildings.iter().any(|b| b.kind == kind), "it stands");
+        assert!(w.factions[&f].build.is_empty(), "the wish is done");
     }
 
     // Rule: a wagon takes what another people wants and its own store can spare to their home, and they

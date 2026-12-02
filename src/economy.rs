@@ -1461,19 +1461,35 @@ pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: 
                 None => format!("have its works make {b} {}", content.item_name(&item)),
             }
         }
-        // What its builders should raise next ("watchtower=want", "=off"): read by its builders at night.
+        // What its builders should raise next ("watchtower=want", "=off"), or where ("watch_post@colliers_burn=want":
+        // the user, Dec 2 2026, the player chooses what is built and where, not all at the capital): read by
+        // its builders at night, and a wish with a place draws them there by day.
         "build" => {
-            let key = actions::norm(a);
-            let kind = content.buildings.iter().find(|(id, d)| actions::norm(id) == key || actions::norm(&d.name) == key).map(|(id, _)| id.clone()).ok_or(format!("no building called {a}"))?;
+            let (what, at) = a.split_once('@').map_or((a, None), |(k, p)| (k.trim(), Some(p.trim())));
+            let key = actions::norm(what);
+            let kind = content.buildings.iter().find(|(id, d)| actions::norm(id) == key || actions::norm(&d.name) == key).map(|(id, _)| id.clone()).ok_or(format!("no building called {what}"))?;
             let name = content.building_name(&kind);
+            let at = match at {
+                Some(p) => {
+                    let key = actions::norm(p);
+                    let pid = world.places.iter().find(|(id, x)| actions::norm(id) == key || actions::norm(&x.name) == key).map(|(id, _)| id.clone()).ok_or(format!("no place called {p}"))?;
+                    if b == "want" && !actions::land_of(world, &pid, fid) {
+                        return Err(format!("{} is not your people's land: a building is wished at home or on a place your people holds", world.place_name(&pid)));
+                    }
+                    Some(pid)
+                }
+                None => None,
+            };
+            let wish = at.as_ref().map_or(kind.clone(), |p| format!("{kind}@{p}"));
+            let there = at.as_ref().map_or(String::new(), |p| format!(" at {}", world.place_name(p)));
             let f = world.factions.get_mut(fid).unwrap();
-            f.build.retain(|k| *k != kind);
+            f.build.retain(|k| *k != wish);
             match b.as_str() {
-                "off" => format!("no longer wish a {name} raised"),
+                "off" => format!("no longer wish a {name} raised{there}"),
                 "want" => {
-                    f.build.insert(0, kind);
+                    f.build.insert(0, wish);
                     f.build.truncate(BUILD_WISHES);
-                    format!("have its builders raise a {name}")
+                    format!("have its builders raise a {name}{there}")
                 }
                 _ => return Err("how is want or off".into()),
             }

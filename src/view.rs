@@ -4908,13 +4908,20 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     // What the voice would have raised, to its builders alone (its Buildings panel, Nov 16 2026).
     if world.factions.get(&c.faction).is_some_and(|f| !f.build.is_empty()) && actions::set_aside(content, c, "build").is_none() {
         let v = actions::build_view(world, content, &c.faction);
-        let wished: Vec<String> = v["kinds"].as_array().into_iter().flatten().filter(|k| k["wish"] == true).map(|k| {
-            let state = k["why"].as_str().map_or(format!("the store holds {}% of it", k["cover"]), |w| format!("not yet: {w}"));
-            let what = match k["up"].as_u64() { Some(l) => format!("the {} to level {l}", k["name"].as_str().unwrap_or("")), None => format!("a {}", k["name"].as_str().unwrap_or("")) };
-            format!("{what} at {} ({}; {state})", k["at"].as_str().unwrap_or(""), k["cost"].as_str().unwrap_or(""))
+        // Each wish at its own place: one named on the map is wanted there, not where the kind goes best.
+        let kinds = v["kinds"].as_array().cloned().unwrap_or_default();
+        let wished: Vec<String> = v["wished"].as_array().into_iter().flatten().map(|w| {
+            let k = kinds.iter().find(|k| k["kind"] == w["kind"]).cloned().unwrap_or_default();
+            let state = match (w["rising"].as_str(), w["why"].as_str()) {
+                (Some(r), _) => r.to_string(),
+                (None, Some(why)) => format!("not yet: {why}"),
+                (None, None) => format!("the store holds {}% of it", k["cover"]),
+            };
+            let what = match k["up"].as_u64().filter(|_| w["place"].is_null()) { Some(l) => format!("the {} to level {l}", w["name"].as_str().unwrap_or("")), None => format!("a {}", w["name"].as_str().unwrap_or("")) };
+            format!("{what} at {} ({}; {state})", w["at"].as_str().unwrap_or(""), k["cost"].as_str().unwrap_or(""))
         }).collect();
         if !wished.is_empty() {
-            let _ = writeln!(s, "The voice would have your people's builders raise {}.", wished.join("; "));
+            let _ = writeln!(s, "Your people would have its builders raise {}.", wished.join("; "));
         }
     }
     // The paths the folk are made for, to builders alone: what deepening them opens.

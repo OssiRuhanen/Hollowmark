@@ -439,6 +439,7 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         v["factions"][fid]["trade_view"] = crate::economy::trade_view(&world, content, fid);
         v["factions"][fid]["work_view"] = crate::creatures::work_view(&world, content, fid);
         v["factions"][fid]["build_view"] = crate::actions::build_view(&world, content, fid);
+        v["factions"][fid]["build_view"]["here"] = crate::actions::build_here(&world, content, fid);
         v["factions"][fid]["renown_from"] = json!(world.renown_parts(fid, content));
     }
     for (id, c) in world.characters.iter().filter(|(_, c)| c.alive) {

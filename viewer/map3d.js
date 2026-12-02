@@ -862,6 +862,17 @@ function seatHtml(pl) {
   if (pl.p.owner !== me) return "";
   return `<p><button data-seat="${esc(pl.pid)}=on" title="In 3 days the council, store and market move here; needs a house or hall of your people's here">🏰 Move our seat here</button></p>`;
 }
+// What to build here (the build lever with a place, "kind@place=want"; the user, Dec 2 2026: the player picks
+// what is built and where, so not all rises at the capital): on one's own land, what its best builder could lay.
+function buildHereHtml(pl) {
+  const me = host && mine(), f = me && state.factions[me], bv = f?.build_view;
+  if (!bv || !myPeoples.has(me) || ((pl.p.occupier || pl.p.owner) !== me && f.home !== pl.pid)) return "";
+  const name = (k) => (bv.kinds || []).find((x) => x.kind === k)?.name || k;
+  const wished = (bv.wished || []).filter((w) => w.place === pl.pid).map((w) => `<p class="good">🏗 ${esc(w.name)}: <span class="small">${esc(w.rising || (w.why ? `not yet: ${w.why}` : "your builders are drawn here"))}</span> <button data-buildhere="${esc(w.wish)}=off">Let go</button></p>`).join("");
+  const can = (bv.here?.[pl.pid] || []).map((k) => [k, name(k)]).sort((a, b) => a[1].localeCompare(b[1]));
+  if (!can.length) return wished;
+  return `${wished}<p><select data-buildpick>${can.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("")}</select> <button data-buildhere="${esc(pl.pid)}" title="Your builders go here to lay it; its goods come from your store at home (by wagon). At most 3 wishes, the oldest drops">🏗 Build here</button></p>`;
+}
 function growHtml(pl) {
   const me = host && mine(), p = pl.p;
   if (!me || !myPeoples.has(me)) return "";
@@ -907,7 +918,7 @@ function drawCard() {
   const here = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid);
   card.innerHTML = `<button data-close="1" title="Close">×</button><h3>${placeIcon(p.kind)} ${esc(p.name)}</h3>
     ${host ? `<button class="m3-enter" data-enter="${esc(pl.pid)}" title="Or click the place twice">Step in ›</button>` : ""}
-    ${warHtml(pl, here)}${growHtml(pl)}${seatHtml(pl)}
+    ${warHtml(pl, here)}${growHtml(pl)}${seatHtml(pl)}${buildHereHtml(pl)}
     <div class="muted">${esc(p.kind)} · ${p.owner ? "land of " + name(p.owner) : "no one's land"}${p.occupier ? " · held by " + name(p.occupier) : ""}</div>
     <p>${esc((p.description || "").split(/(?<=[.;]) /)[0])}</p>
     ${p.resources?.length ? `<p><span class="muted">Yields</span> ${p.resources.map((r) => esc(r.item.replace(/_/g, " "))).join(", ")}</p>` : ""}
@@ -1172,7 +1183,7 @@ function start() {
     const pl = field.places.find((p) => p.pid === e.target.closest("[data-home]")?.dataset.home);
     if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
   };
-  $("#m3-card").onclick = (e) => { if (e.target.dataset.grow) { realmSend("expand", e.target.dataset.grow); e.target.disabled = true; e.target.textContent = "🧭 Sent: set the next hour played"; return; } if (e.target.dataset.seat) { realmSend("seat", e.target.dataset.seat); e.target.disabled = true; e.target.textContent = "🏰 Sent: set the next hour played"; return; } if (e.target.dataset.claim) { realmSend("spy", e.target.dataset.claim); e.target.disabled = true; e.target.textContent = "⚑ Sent: forged the next hour played"; return; } if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); if (e.target.dataset.enter || e.target.dataset.close) pick(null); };
+  $("#m3-card").onclick = (e) => { if (e.target.dataset.buildhere) { const v = e.target.dataset.buildhere, pick = e.target.closest("p")?.querySelector("[data-buildpick]")?.value; realmSend("build", v.includes("=") ? v : `${pick}@${v}=want`); e.target.disabled = true; e.target.textContent = "🏗 Sent: set the next hour played"; return; } if (e.target.dataset.grow) { realmSend("expand", e.target.dataset.grow); e.target.disabled = true; e.target.textContent = "🧭 Sent: set the next hour played"; return; } if (e.target.dataset.seat) { realmSend("seat", e.target.dataset.seat); e.target.disabled = true; e.target.textContent = "🏰 Sent: set the next hour played"; return; } if (e.target.dataset.claim) { realmSend("spy", e.target.dataset.claim); e.target.disabled = true; e.target.textContent = "⚑ Sent: forged the next hour played"; return; } if (e.target.dataset.enter) enterPlace(e.target.dataset.enter); if (e.target.dataset.enter || e.target.dataset.close) pick(null); };
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   scene = new THREE.Scene();
   scene.background = new THREE.Color(...HAZE);

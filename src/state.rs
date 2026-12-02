@@ -630,6 +630,8 @@ pub struct Faction {
     pub hold: BTreeMap<String, u32>,
     /// What the voice would have its builders raise next (building kinds, at most BUILD_WISHES): its
     /// builders read it at night (the user, Nov 16 2026: a buildings window with recommended ones).
+    /// "kind@place" wants it at that place of its land, drawing builders there by day, and is
+    /// done once it stands (Dec 2 2026); a bare kind is wanted wherever it best goes, and stays.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub build: Vec<String>,
     /// Its wagons, and what the voice would have them sell (negative: keep that many at home, sell
