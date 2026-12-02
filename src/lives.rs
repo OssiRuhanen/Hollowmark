@@ -189,7 +189,12 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
                         continue;
                     }
                     add(&mut out, id, "fights", 1);
-                    let down: Vec<bool> = fighters.iter().filter(|g| side(g) != side(f) && g["out"] == "Down").map(|g| g["id"].as_str().unwrap_or("").starts_with("creature:")).collect();
+                    // One's own: a foe down whose last wounding blow was theirs. Each of a side once got every
+                    // foe its side felled, one who fled too (Dec 2 2026). Fights logged before blows: the side's.
+                    let me = fighters.iter().position(|g| std::ptr::eq(g, f)).unwrap_or(usize::MAX) as u64;
+                    let blows = e.data.get("blows").and_then(|v| v.as_array());
+                    let felled_by_me = |t: usize| blows.is_none_or(|bs| bs.iter().rev().find(|b| b[2].as_u64() == Some(t as u64) && b[4].as_f64().unwrap_or(0.0) > 0.0).is_some_and(|b| b[1].as_u64() == Some(me)));
+                    let down: Vec<bool> = fighters.iter().enumerate().filter(|(t, g)| side(g) != side(f) && g["out"] == "Down" && felled_by_me(*t)).map(|(_, g)| g["id"].as_str().unwrap_or("").starts_with("creature:")).collect();
                     let people = down.iter().filter(|beast| !**beast).count() as u32;
                     add(&mut out, id, "slain", down.len() as u32 - people);
                     if people > 0 {
@@ -295,4 +300,33 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir.join("reports"))?;
     std::fs::write(dir.join("reports/lives.json"), serde_json::to_vec(&out)?)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Each of a three-strong side got the foe their side felled, the one who fled too (Dec 2 2026):
+    // a card counts the felling blow's striker only.
+    #[test]
+    fn a_kill_is_the_felling_strikers_own() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let world = World::from_def(&def, &content);
+        let ids: Vec<String> = world.characters.keys().take(3).cloned().collect();
+        let dir = std::env::temp_dir().join(format!("hollowmark-lives-{}-{}", std::process::id(), rand::random::<u64>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        world.save(&dir).unwrap();
+        let f = |id: &str, side: u32, out: &str| serde_json::json!({"id": id, "side": side, "out": out});
+        let data = serde_json::json!({"fighters": [f(&ids[0], 0, "Standing"), f(&ids[1], 0, "Standing"), f(&ids[2], 0, "Fled"), f("creature:7", 1, "Down")],
+            "blows": [[1, 0, 3, 15, 4], [1, 1, 3, 18, 9], [2, 0, 3, 3, 0]]});
+        let e = serde_json::json!({"tick": 5, "kind": "combat", "actors": ids, "text": "", "data": data});
+        std::fs::write(dir.join("events.jsonl"), format!("{e}\n")).unwrap();
+        write(&dir, &content).unwrap();
+        let lives: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("reports/lives.json")).unwrap()).unwrap();
+        let slain = |i: usize| lives["people"][&ids[i]]["deeds"]["slain"].as_u64().unwrap_or(0);
+        assert_eq!((slain(0), slain(1), slain(2)), (0, 1, 0));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
