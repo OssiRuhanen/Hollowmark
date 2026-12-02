@@ -20,7 +20,7 @@ if [ "${1:-}" = --play ]; then   # one shadow: <out> <session> <ticks> <tree>
   for try in 1 2 3; do
     t=$(jq .tick "$s/state.json"); [ "$t" -ge "$end" ] && exit 0
     # shellcheck disable=SC2046
-    "$s/hollowmark" run "$s" --ticks $(( end - t )) $(cat "$w1/run-args" 2>/dev/null) >> "$s/run.out" 2>> "$s/run.err" && exit 0
+    "$s/hollowmark" run "$s" --ticks $(( end - t )) $(cat "$s/run-args") >> "$s/run.out" 2>> "$s/run.err" && exit 0
     echo "[shadow] run failed; trying again in 5 min" >> "$s/run.err"; sleep 300
   done
   exit 1
@@ -106,7 +106,20 @@ for k in $sessions; do
     base="$rev (the change would not lay on the code of then)"
   fi
   (cd "$tree" && cargo build --release -q) && cp "$CARGO_TARGET_DIR/release/hollowmark" "$s/hollowmark"
-  echo "session $k: ticks $start+$ticks, $(wc -l < "$s/replay-mail.jsonl") mail, base $base" >> "$out/about.txt"
+  # The run flags (models, B shares) session k was played with, kept by cycle.sh since Dec 2 2026;
+  # before that w1's run-args of now, which may name other models than were live then: say so.
+  args=$(jq -r "select(.session == $k) | .args" "$w1/run-args.jsonl" 2>/dev/null | tail -1)
+  if [ -n "$args" ] || jq -e "select(.session == $k)" "$w1/run-args.jsonl" > /dev/null 2>&1; then how="as session $k had them"
+  else
+    args=$(cat "$w1/run-args" 2>/dev/null || true)
+    was=$(jq -r "select(.session == $k) | .b.model // \"none\"" "$w1/usage.jsonl" 2>/dev/null | tail -1)
+    now=$(sed -nE 's/.*--day-model-b +([^ ]+).*/\1/p' <<< "$args"); now=${now:-none}
+    if [ -z "$was" ]; then how="w1's of now; session $k's not kept"
+    elif [ "$was" = "$now" ]; then how="w1's of now; day B model $now as in session $k (shares and night B not kept)"
+    else how="w1's of now; NOT as session $k: its day B model was $was, now $now"; fi
+  fi
+  printf '%s\n' "$args" > "$s/run-args"
+  echo "session $k: ticks $start+$ticks, $(wc -l < "$s/replay-mail.jsonl") mail, base $base, flags \"$args\" ($how)" >> "$out/about.txt"
   echo "$k $ticks $tree" >> "$out/runs"
 done
 cat "$out/about.txt"

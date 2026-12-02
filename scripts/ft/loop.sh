@@ -41,11 +41,13 @@ while [ ! -e $dir/STOP ]; do
     [ "$t1" -ge "$target" ] && [ "$t2" -ge "$target" ] && break
     sleep 300
   done
-  if verdict=$(cd "$wt" && python3 -I "$root/scripts/ft/compare.py" "$root/worlds/lab/loop-$r-champ" "$root/worlds/lab/loop-$r-chal"); then
-    echo "$chal" > $dir/champion; log "$r: new champion"
-  else
-    log "$r: ${champ%%=*} stays"
-  fi
+  verdict=$(cd "$wt" && python3 -I "$root/scripts/ft/compare.py" "$root/worlds/lab/loop-$r-champ" "$root/worlds/lab/loop-$r-chal"); won=$?
+  # Exit 1 is a loss; anything else (a lab that could not be read) is no verdict, not a loss.
+  case $won in
+    0) echo "$chal" > $dir/champion; log "$r: new champion" ;;
+    1) log "$r: ${champ%%=*} stays" ;;
+    *) log "$r: no verdict (compare.py exit $won); ${champ%%=*} stays, $r not judged" ;;
+  esac
   echo "$verdict" | tee -a $dir/loop.log
 done
 log "stopped (loop/STOP)"

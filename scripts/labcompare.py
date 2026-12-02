@@ -49,7 +49,9 @@ def lab(d):
         m[f"/100 ticks: {k}"] = ek[k] * per
     talks = [e for e in ev if e["kind"] == "say"]
     m["/100 ticks: said lines"] = len(talks) * per
-    m["/100 ticks: oaths"] = sum(bool(re.search(r"swear|sworn|oath", e["text"], re.I)) for e in ev) * per
+    # Oaths sworn (and secret weddings), from the engine's events: matching "swear|oath" in any text
+    # counted "I will never swear that oath." as one (Dec 2 2026); a wedding refused is no oath.
+    m["/100 ticks: oaths"] = sum(e["kind"] == "oath" and "would wed, but" not in e["text"] for e in ev) * per
     why = [len(r.get("why") or "") for r in days]
     m["why chars"] = sum(why) / len(why)
     return m
