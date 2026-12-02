@@ -1292,6 +1292,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
         if m.busy_until > tick {
             continue;
         }
+        let arrived = m.heading.is_some();
         if let Some(h) = m.heading.take() {
             m.place = h;
         }
@@ -1604,8 +1605,11 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             Order::Raid { place } => {
                 if m.place != place {
                     travel(world, &mut m, &place);
-                } else if !crate::sim::is_night(tick) && world.factions.values().any(|f| f.home == place) {
+                } else if arrived || (!crate::sim::is_night(tick) && world.factions.values().any(|f| f.home == place)) {
                     // Come by day, they lie up outside and strike after dark, when its sleepers do not stand.
+                    // Come by night, they lie up the hour they arrive, so the company strikes together: each
+                    // struck as it landed, before the rest had, and fell alone; the Pact's 44, told 100 in 100,
+                    // lost 22 at the Stair and every minion raid in 40 sessions failed (w1, session 2206).
                 } else {
                     let target = world.factions.iter().find(|(fid, f)| f.home == place && !world.sheltered(fid, &place)).map(|(k, _)| k.clone());
                     if let Some(fid) = target {

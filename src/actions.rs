@@ -25162,6 +25162,24 @@ mod tests {
         assert_eq!(minion_raid_defense(&w, &c, &fid, "ashford"), g.defense - g.folk);
     }
 
+    // Session 2206: raiding minions come by night struck each as it landed, before the rest had, and
+    // fell alone: every minion raid in 40 sessions failed. They lie up the hour they arrive.
+    #[test]
+    fn raiders_arriving_by_night_strike_together() {
+        let (mut w, c) = world();
+        w.creatures.clear();
+        w.tick = w.tick / 24 * 24 + 23;
+        let fid = w.factions.iter().find(|(_, f)| f.home == "ashford").map(|(k, _)| k.clone()).unwrap();
+        let foe = w.factions.keys().find(|k| **k != fid).unwrap().clone();
+        for id in [1, 2] {
+            let m = Creature { order: Order::Raid { place: "ashford".into() }, heading: Some("ashford".into()), ..Creature::new(id, "man_at_arms", Some(&foe), "crossroads") };
+            w.creatures.push(m);
+        }
+        let mut log = Log::default();
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(log.events.iter().all(|e| e.kind != "raid") && w.creatures.iter().filter(|m| m.place == "ashford").count() == 2);
+    }
+
     // Rule: at a people's home its allies' folk there stand against a raid, war or none (the user,
     // Nov 16 2026: in peace an alliance meant nothing).
     #[test]
