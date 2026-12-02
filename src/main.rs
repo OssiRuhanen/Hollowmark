@@ -211,6 +211,16 @@ enum SiteCmd {
         #[arg(long)]
         note: Option<String>,
     },
+    /// Accounts made on the site: those waiting, with any made from the same place; let one in with
+    /// --approve NAME, turn one away with --refuse NAME, open N seats for new accounts with --seats N (0 closes).
+    Accounts {
+        #[arg(long)]
+        approve: Option<String>,
+        #[arg(long)]
+        refuse: Option<String>,
+        #[arg(long)]
+        seats: Option<u64>,
+    },
     /// Feedback sent from the site, oldest first; --after N shows only what came after id N.
     Feedback {
         #[arg(long, default_value_t = 0)]
@@ -536,8 +546,25 @@ fn main() -> anyhow::Result<()> {
                 }
                 SiteCmd::Codes { new: None, .. } => {
                     for c in site.codes()? {
-                        println!("{}  {}  {}  {}", c["code"].as_str().unwrap_or(""), c["note"].as_str().unwrap_or("-"), c["status"].as_str().unwrap_or("unused"), c["reason"].as_str().unwrap_or(""));
+                        println!("{}  {}  {}  {}  {}", c["code"].as_str().unwrap_or(""), c["name"].as_str().unwrap_or("-"), c["note"].as_str().unwrap_or("-"), c["status"].as_str().unwrap_or("unused"), c["reason"].as_str().unwrap_or(""));
                     }
+                }
+                SiteCmd::Accounts { approve, refuse, seats } => {
+                    for (who, state) in [(approve, "open"), (refuse, "refused")] {
+                        if let Some(who) = who {
+                            for a in site.set_account(&who, state)? {
+                                println!("{} ({}): {state}", a["name"].as_str().unwrap_or("-"), a["code"].as_str().unwrap_or(""));
+                            }
+                        }
+                    }
+                    let codes = site.codes()?;
+                    let place = |c: &serde_json::Value| c["place"].as_str().unwrap_or("").to_string();
+                    for c in codes.iter().filter(|c| c["state"].as_str() == Some("waiting")) {
+                        let same: Vec<&str> = codes.iter().filter(|o| o["code"] != c["code"] && !place(o).is_empty() && place(o) == place(c)).map(|o| o["name"].as_str().or(o["code"].as_str()).unwrap_or("")).collect();
+                        let also = if same.is_empty() { String::new() } else { format!("  ⚠ same place as {}", same.join(", ")) };
+                        println!("waiting  {}  {}{also}", c["name"].as_str().unwrap_or("-"), c["code"].as_str().unwrap_or(""));
+                    }
+                    println!("seats open: {}", site.seats(seats)?);
                 }
                 SiteCmd::Feedback { after } => {
                     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;

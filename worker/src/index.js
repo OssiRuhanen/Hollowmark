@@ -291,7 +291,9 @@ async function submit(env, req) {
     return json({ error: "send JSON" }, 400);
   }
   const code = String(body.code || "").trim().toLowerCase();
-  if (!(await env.DB.prepare("SELECT 1 FROM codes WHERE code = ?").bind(code).first())) return json({ error: "unknown invite code" }, 403);
+  const acc = await env.DB.prepare("SELECT state FROM codes WHERE code = ?").bind(code).first();
+  if (!acc) return json({ error: "unknown invite code" }, 403);
+  if (acc.state) return json({ error: acc.state === "waiting" ? "your account waits for the keeper's approval" : "this account was not approved" }, 403);
   const err = checkGroup(body.group);
   if (err) return json({ error: err }, 400);
   const g = body.group;
@@ -611,6 +613,55 @@ async function askLogos(env, code, text, room) {
 
 // A line in the tavern from a player with a code, under the name they give and their group's, or in
 // the hall ("room") of a people the code has someone in; "@Logos" in it asks Logos, who answers there.
+// ---------- accounts (Ossi, Dec 2 2026): a newcomer makes one on the site, no email: a name of their own, shown
+// in the tavern and wherever players speak, and a code the worker makes (the login, kept by the browser). A new
+// account waits for the keeper's yes (`hollowmark site accounts`), so one player does not come as many; the
+// keeper opens seats (blob "seats", 0: closed), each signup takes one. The address is kept hashed, so the keeper
+// sees two accounts made from one place. Codes handed out by hand are accounts too (state NULL: open). ----------
+const CODE_WORDS = ["ash", "bone", "crow", "dusk", "ember", "fen", "grave", "hollow", "iron", "lantern", "mire", "oak", "raven", "salt", "thorn", "wren"];
+
+async function placeOf(env, req) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${env.ADMIN_KEY}:${req.headers.get("CF-Connecting-IP") || ""}`));
+  return [...new Uint8Array(d).slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// What is wrong with a name (null: it may be taken): 3-24 letters, digits, spaces and ' . _ -, not another's.
+async function badName(env, name, code) {
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} '._-]{1,22}[\p{L}\p{N}]$/u.test(name)) return "a name is 3-24 letters or digits (spaces, ' . _ - between)";
+  if (/^logos\b/i.test(name)) return "that name is Logos's";
+  if (await env.DB.prepare("SELECT 1 FROM codes WHERE name = ? COLLATE NOCASE AND code != ?").bind(name, code).first()) return "someone already goes by that name";
+  return null;
+}
+
+async function signup(env, req) {
+  let body;
+  try { body = await req.json(); } catch { return json({ error: "send JSON" }, 400); }
+  const name = String(body.name || "").trim().replace(/\s+/g, " ");
+  const bad = await badName(env, name, "");
+  if (bad) return json({ error: bad }, 400);
+  const place = await placeOf(env, req);
+  if (await env.DB.prepare("SELECT 1 FROM codes WHERE place = ? AND created > ?").bind(place, now() - 86400).first()) return json({ error: "one new account a day from one place" }, 429);
+  const seat = await env.DB.prepare("UPDATE blobs SET value = CAST(value AS INTEGER) - 1 WHERE key = 'seats' AND CAST(value AS INTEGER) > 0 RETURNING value").first();
+  if (!seat) return json({ error: "no new accounts are open just now; ask the keeper" }, 403);
+  const r = new Uint32Array(3);
+  crypto.getRandomValues(r);
+  const code = `${CODE_WORDS[r[0] % 16]}-${CODE_WORDS[r[1] % 16]}-${String(r[2] % 1000000).padStart(6, "0")}`;
+  await env.DB.prepare("INSERT INTO codes (code, note, created, name, state, place) VALUES (?, 'signup', ?, ?, 'waiting', ?)").bind(code, now(), name, place).run();
+  return json({ code, name, status: "waiting" });
+}
+
+// An account takes or changes its name (one handed out by hand has none until then).
+async function rename(env, req) {
+  let body;
+  try { body = await req.json(); } catch { return json({ error: "send JSON" }, 400); }
+  const code = String(body.code || "").trim().toLowerCase(), name = String(body.name || "").trim().replace(/\s+/g, " ");
+  if (!(await env.DB.prepare("SELECT 1 FROM codes WHERE code = ?").bind(code).first())) return json({ error: "unknown code" }, 403);
+  const bad = await badName(env, name, code);
+  if (bad) return json({ error: bad }, 400);
+  await env.DB.prepare("UPDATE codes SET name = ?, place = COALESCE(place, ?) WHERE code = ?").bind(name, await placeOf(env, req), code).run();
+  return json({ ok: true, name });
+}
+
 async function talk(env, req) {
   let body;
   try {
@@ -624,6 +675,10 @@ async function talk(env, req) {
   const text = String(body.text || "").trim(), name = String(body.name || "").trim();
   if (!text || text.length > 500) return json({ error: "a line is 1-500 characters" }, 400);
   if (!name || name.length > 30 || /^logos$/i.test(name)) return json({ error: "pick a name (up to 30 characters)" }, 400);
+  // The account's name is who speaks; a code with none takes the first it speaks under, if free.
+  const own = (await env.DB.prepare("SELECT name FROM codes WHERE code = ?").bind(code).first())?.name;
+  if (!own && !name.endsWith(" 🤖") && !(await badName(env, name, code))) await env.DB.prepare("UPDATE codes SET name = ? WHERE code = ? AND name IS NULL").bind(name, code).run();
+  const who = own ? (name.endsWith(" 🤖") ? `${own} 🤖` : own) : name;
   // A room is one's people's hall ("ashford") or the letters between two peoples ("ashford+the_crimson_pact",
   // sorted), read by the players of both.
   const pair = String(body.room || "").trim().split("+").filter(Boolean).sort(), room = pair.join("+") || null;
@@ -636,7 +691,7 @@ async function talk(env, req) {
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM talk WHERE code = ? AND created > ?").bind(code, now() - 86400).first();
   if (n.n >= TALK_A_DAY) return json({ error: `${TALK_A_DAY} lines a day per group` }, 429);
   const r = await env.DB.prepare("INSERT INTO talk (code, name, grp, text, created, room) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(code, name, JSON.parse(g.body).name, text, now(), room).run();
+    .bind(code, who, JSON.parse(g.body).name, text, now(), room).run();
   const logos = /@logos\b/i.test(text) ? await askLogos(env, code, text, r.meta.last_row_id) : undefined;
   return json({ ok: true, logos });
 }
@@ -849,8 +904,21 @@ async function admin(env, req, path, ctx) {
     return json(results);
   }
   if (m === "GET" && path === "/admin/codes") {
-    const { results } = await env.DB.prepare("SELECT c.code, c.note, g.status, g.reason FROM codes c LEFT JOIN groups g ON g.code = c.code ORDER BY c.created").all();
+    const { results } = await env.DB.prepare("SELECT c.code, c.note, c.name, c.state, c.place, c.created, g.status, g.reason FROM codes c LEFT JOIN groups g ON g.code = c.code ORDER BY c.created").all();
     return json(results);
+  }
+  // An account let in (state "open") or turned away ("refused"), by its name or code.
+  if (m === "POST" && path === "/admin/accounts") {
+    const { who, state } = await req.json();
+    if (!["open", "refused"].includes(state)) return json({ error: "state is open or refused" }, 400);
+    const r = await env.DB.prepare("UPDATE codes SET state = ? WHERE code = ? OR name = ? COLLATE NOCASE RETURNING code, name").bind(state === "open" ? null : state, String(who).toLowerCase(), String(who)).all();
+    return r.results.length ? json(r.results) : json({ error: `no account ${who}` }, 404);
+  }
+  // How many new accounts the site takes (n: set it).
+  if (m === "POST" && path === "/admin/seats") {
+    const { n } = await req.json();
+    if (Number.isInteger(n) && n >= 0) await putBlob(env, "seats", String(n));
+    return json({ seats: +((await blob(env, "seats")) ?? 0) });
   }
   return json({ error: "not found" }, 404);
 }
@@ -1349,7 +1417,7 @@ export default {
       // digits) could otherwise be swept in an hour.
       const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/") || path.startsWith("/api/talk/") || path.startsWith("/api/voices/") || path.startsWith("/api/speak/");
       if (coded && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
-      if (coded && path !== "/api/feedback") {
+      if (coded && path !== "/api/feedback" && path !== "/api/accounts") {
         const code = (req.method === "POST" ? String((await req.clone().json().catch(() => ({}))).code || "") : decodeURIComponent(path.split("/")[3] || "")).trim().toLowerCase();
         if (await wrongCode(env, code)) return json({ error: "too many wrong codes on the site; wait an hour" }, 429);
       }
@@ -1392,6 +1460,10 @@ export default {
       }
       if (req.method === "POST" && path === "/api/feedback") return await feedback(env, req);
       if (req.method === "POST" && path === "/api/talk") return await talk(env, req);
+      if (req.method === "POST" && path === "/api/accounts") return await signup(env, req);
+      if (req.method === "POST" && path === "/api/accounts/name") return await rename(env, req);
+      // Whether the site takes new accounts now (the gate offers one only then).
+      if (req.method === "GET" && path === "/api/accounts") return json({ open: +((await blob(env, "seats")) ?? 0) > 0 });
       // The tavern's lines, the halls of the code's own peoples and their letters with other peoples after ?after= (the last 100 at first), for players with a code only.
       if (req.method === "GET" && path.startsWith("/api/talk/")) {
         const code = decodeURIComponent(path.slice("/api/talk/".length)).trim().toLowerCase();
@@ -1445,12 +1517,14 @@ export default {
       if (req.method === "GET" && path.startsWith("/api/groups/")) {
         const code = decodeURIComponent(path.slice("/api/groups/".length)).trim().toLowerCase();
         // A code no invite has (a retired one too): the viewer forgets it.
-        if (!(await env.DB.prepare("SELECT 1 FROM codes WHERE code = ?").bind(code).first())) return json({ status: "unknown" });
+        const acc = await env.DB.prepare("SELECT name, state FROM codes WHERE code = ?").bind(code).first();
+        if (!acc) return json({ status: "unknown" });
+        if (acc.state) return json({ status: acc.state, name: acc.name });
         const r = await env.DB.prepare("SELECT body, status, reason, ids FROM groups WHERE code = ?").bind(code).first();
-        if (!r) return json({ status: "none" });
+        if (!r) return json({ status: "none", name: acc.name });
         const { results: adds } = await env.DB.prepare("SELECT body, status, reason FROM additions WHERE code = ? ORDER BY id DESC LIMIT 6").bind(code).all();
         const additions = adds.map((a) => ({ name: JSON.parse(a.body).name, status: a.status, reason: a.reason }));
-        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body), additions, founded: await founded(env, code), founders: r.status === "accepted" ? await founders(env, code, r) : [], keeper: isKeeper(env, r, code) });
+        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body), additions, founded: await founded(env, code), founders: r.status === "accepted" ? await founders(env, code, r) : [], keeper: isKeeper(env, r, code), name: acc.name });
       }
       return json({ error: "not found" }, 404);
     } catch (e) {

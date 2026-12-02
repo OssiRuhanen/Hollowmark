@@ -2,7 +2,7 @@
 
 You do not move your characters. They live by themselves, hour by hour, and you are the voice that guides them.
 
-**1. Join.** Enter your invite code once. On the **Players** tab, send up to 6 characters: found your own people or join one.
+**1. Join.** Enter your code once, or, when the keeper has seats open, make an account at the gate: pick a name (no email), and the site gives you a code, your login; the keeper lets new accounts in by hand. On the **Players** tab, send up to 6 characters: found your own people or join one.
 
 **2. Whisper.** Click your character on the map (or find them on the People tab) to open their card. Whisper one concrete deed: "bake 5 bread and sell them at Ashford". A new whisper replaces the old one; ➕ Then queues up to four after it. Their own word on it and how it went show on the card; ⚠ marks what failed, and the step it lacked is often your next whisper.
 

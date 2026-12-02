@@ -308,6 +308,16 @@ impl Site {
         Ok(self.req("GET", "/admin/codes").call()?.into_json()?)
     }
 
+    pub fn set_account(&self, who: &str, state: &str) -> anyhow::Result<Vec<Value>> {
+        Ok(self.req("POST", "/admin/accounts").send_json(json!({"who": who, "state": state}))?.into_json()?)
+    }
+
+    /// Seats for new accounts: set with Some(n), read with None.
+    pub fn seats(&self, n: Option<u64>) -> anyhow::Result<u64> {
+        let r: Value = self.req("POST", "/admin/seats").send_json(json!({"n": n}))?.into_json()?;
+        Ok(r["seats"].as_u64().unwrap_or(0))
+    }
+
     pub fn feedback(&self, after: u64) -> anyhow::Result<Vec<Value>> {
         Ok(self.req("GET", &format!("/admin/feedback?after={after}")).call()?.into_json()?)
     }

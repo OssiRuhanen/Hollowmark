@@ -1,7 +1,11 @@
 -- Hollowmark mailbox and public mirror (Cloudflare D1).
 CREATE TABLE IF NOT EXISTS blobs (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS events (idx INTEGER PRIMARY KEY, line TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, note TEXT, created INTEGER NOT NULL);
+-- A code is an account (Dec 2 2026): its name (shown where players speak), its state (NULL open, 'waiting' for
+-- the keeper's yes, 'refused') and the hashed address it was made from. Added with:
+-- ALTER TABLE codes ADD COLUMN name TEXT; ALTER TABLE codes ADD COLUMN state TEXT; ALTER TABLE codes ADD COLUMN place TEXT;
+CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, note TEXT, created INTEGER NOT NULL, name TEXT, state TEXT, place TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS codes_name ON codes (name COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS groups (
   code TEXT PRIMARY KEY, body TEXT NOT NULL, status TEXT NOT NULL,
   reason TEXT, ids TEXT, submitted INTEGER NOT NULL, updated INTEGER NOT NULL

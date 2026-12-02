@@ -116,6 +116,16 @@
       <input name="code" required maxlength="40" autocomplete="off" placeholder="Invite code">
       <button type="submit">Enter the valley</button>
       <div id="gate-result"></div>
+      <div id="gate-new" hidden>
+        <p class="muted">New here? Pick the name you go by among the players. No email: the site gives you a code, your login.</p>
+        <input name="newname" maxlength="24" autocomplete="off" placeholder="Your name">
+        <button type="button" id="gate-signup">Make an account</button>
+      </div>
+      <div id="gate-made" hidden>
+        <p>Welcome, <b id="gate-made-name"></b>. Your code is <code id="gate-made-code"></code></p>
+        <p class="muted">This browser remembers it. Write it down to come in from another device: whoever has it is you. The keeper lets new accounts in by hand; until then you may look around.</p>
+        <button type="button" id="gate-made-go">Enter the valley</button>
+      </div>
       <a id="gate-skip">Look around without a code ›</a>
     </form>
   </div>
@@ -126,6 +136,13 @@
       <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
       <button type="submit">Open</button>
       <div id="check-result"></div>
+    </form>
+    <form id="name-form" class="join" hidden>
+      <h3>Your name</h3>
+      <p class="muted">Who you are among the players: in the tavern, letters and wherever players speak.</p>
+      <label>Name <input name="name" required maxlength="24" autocomplete="off"></label>
+      <button type="submit">Save</button>
+      <div id="name-result" class="muted"></div>
     </form>
     <div id="mine" hidden>
       <div class="join">

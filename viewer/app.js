@@ -1093,7 +1093,7 @@ $("#join-form").addEventListener("submit", async (ev) => {
 });
 
 // ---------- your code: your group, its characters, whispers and proposals ----------
-let myCode = "";
+let myCode = "", myName = "";
 // A keeper's code may look through one people's eyes (its fog and levers) in place of the whole valley.
 let isKeeper = false;
 let viewAs = (() => { try { return localStorage.getItem("hollowmark-as") || ""; } catch { return ""; } })();
@@ -1147,7 +1147,12 @@ async function openCode(code) {
     myCode = "";
     try { localStorage.removeItem("hollowmark-code"); } catch {}
   }
+  myName = v.name || "";
+  $("#name-form").hidden = v.status === "unknown" || !v.status;
+  $("#name-form").elements.name.value = myName;
   $("#check-result").textContent = {
+    waiting: `Your account ${v.name || ""} waits for the keeper to let it in. Look around meanwhile; once in, bring a group below.`,
+    refused: "This account was not let in.",
     none: "No group sent with this code yet. Bring one in below.",
     pending: `${v.group?.name} is waiting for the next session. You can still change it and send it again below.`,
     taken: `${v.group?.name} is being taken into the valley; it can no longer be changed.`,
@@ -1272,7 +1277,7 @@ function chatDraw() {
   const kind = chatKind(chatTo);
   f.text.maxLength = CHAT_TO[kind].max;
   f.text.placeholder = CHAT_TO[kind].hint(chatTo.slice(2));
-  f.name.hidden = !talks(kind);
+  f.name.hidden = !talks(kind) || !!myName;
   const all = chatEntries(), list = all.filter((e) => chatShow[e.ch] && (!chatShow.mine || e.mine));
   const html = list.map((e) => e.html).join("") || "<div class='muted'>Nothing here yet. Write below, or /help for the commands.</div>";
   const log = $("#chat-log");
@@ -1314,7 +1319,7 @@ $("#ask-form").elements.to.addEventListener("change", (ev) => {
   chatKeep("hollowmark-voice", (chatTo = ev.target.value));
   if (!chatShow[chatChannel(chatTo)]) chatShow[chatChannel(chatTo)] = true, chatKeep("hollowmark-chat-show", JSON.stringify(chatShow));
   chatDraw();
-  $("#ask-form").elements[talks(chatKind(chatTo)) && !$("#ask-form").elements.name.value ? "name" : "text"].focus();
+  $("#ask-form").elements[talks(chatKind(chatTo)) && !myName && !$("#ask-form").elements.name.value ? "name" : "text"].focus();
 });
 
 // New lines every 15 s (the addresses' limit is 30 calls a minute), none in a hidden tab; one's own
@@ -1375,13 +1380,17 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   const [to, text] = chatCommand(f.text.value.trim().replace(/^\/n\s/i, "/w "));
   if (!to) return (out.textContent = text);
   if (!text.trim()) return (out.textContent = "Write something to send.");
-  const kind = chatKind(to), name = f.name.value.trim();
+  const kind = chatKind(to), name = myName || f.name.value.trim();
   if (talks(kind) && !name) {
     f.name.hidden = false;
     out.textContent = "Pick the name you go by in the tavern first.";
     return f.name.focus();
   }
-  if (talks(kind)) chatKeep("hollowmark-name", name);
+  if (talks(kind) && !myName) {
+    chatKeep("hollowmark-name", name);
+    myName = name;
+    f.name.hidden = true;
+  }
   let sent;
   if (kind === "c" || kind === "p" || kind === "proposal") {
     sent = kind === "c" ? await sendWhisper(to.slice(2), text, then, "#ask-result")
@@ -1541,6 +1550,45 @@ if (savedCode) {
   $("#gate-form").elements.code.focus();
 }
 $("#gate-skip").addEventListener("click", () => ($("#gate").hidden = true));
+// A newcomer makes an account at the gate while the keeper has seats open: a name, and the code the site gives.
+if (!savedCode) fetch(`${BASE}api/accounts`).then((r) => r.json()).then((r) => ($("#gate-new").hidden = !r.open)).catch(() => {});
+$("#gate-signup").addEventListener("click", async () => {
+  const name = $("#gate-form").elements.newname.value.trim(), out = $("#gate-result");
+  if (!name) return (out.textContent = "Pick a name first.");
+  out.textContent = "Making it...";
+  let r;
+  try {
+    r = await fetch(`${BASE}api/accounts`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }).then((r) => r.json());
+  } catch {
+    return (out.textContent = "Could not reach the mailbox. Try again in a moment.");
+  }
+  if (r.error) return (out.textContent = r.error);
+  out.textContent = "";
+  try { localStorage.setItem("hollowmark-code", r.code); } catch {}
+  $("#gate-made-name").textContent = r.name;
+  $("#gate-made-code").textContent = r.code;
+  $("#gate-new").hidden = true;
+  $("#gate-made").hidden = false;
+});
+$("#gate-form").elements.newname.addEventListener("keydown", (ev) => ev.key === "Enter" && (ev.preventDefault(), $("#gate-signup").click()));
+$("#gate-made-go").addEventListener("click", () => {
+  const code = $("#gate-made-code").textContent;
+  $("#code-form").elements.code.value = code;
+  $("#gate").hidden = true;
+  openCode(code);
+  $("#join-button").click();
+});
+$("#name-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const name = ev.target.elements.name.value.trim(), out = $("#name-result");
+  try {
+    const r = await fetch(`${BASE}api/accounts/name`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, name }) }).then((r) => r.json());
+    out.textContent = r.error || "Saved.";
+    if (!r.error) myName = r.name;
+  } catch {
+    out.textContent = "Could not reach the mailbox.";
+  }
+});
 $("#gate-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const code = ev.target.elements.code.value;

@@ -365,6 +365,8 @@ table.diplo tr th:first-child { text-align: left; }
 #gate-form p { margin: 0; }
 #gate-form input { font-size: 16px; padding: 9px 10px; text-align: center; }
 #gate-form button { padding: 9px; font-size: 15px; }
+#gate-new:not([hidden]), #gate-made:not([hidden]) { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+#gate-made code { user-select: all; font-size: 15px; }
 #gate-result { min-height: 1.2em; font-size: 13px; }
 #gate-skip { cursor: pointer; font-size: 13px; opacity: .75; }
 
