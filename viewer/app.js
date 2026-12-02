@@ -557,7 +557,9 @@ function drawChronicle() {
   const kind = kindSel.value, who = whoSel.value, talk = $("#f-talk").checked;
   const shown = events.filter((e) =>
     (!kind || e.kind === kind) && (!who || (e.actors || []).includes(who)) && (talk || e.kind !== "say") &&
-    (kind || !["night", "dawn", "work"].includes(e.kind)));
+    (kind || !["night", "dawn", "work"].includes(e.kind)))
+    // A line written once for each people (a wagon's delivery) shows once.
+    .filter((e, i, xs) => !(i && xs[i - 1].tick === e.tick && xs[i - 1].text === e.text));
   // Group the lines of one conversation (same tick, same pair) into a dialogue.
   const blocks = [];
   for (const e of shown) {
