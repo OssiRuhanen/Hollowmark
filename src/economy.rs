@@ -540,11 +540,10 @@ fn keep(world: &mut World, content: &Content, log: &mut Log) {
         for (k, n) in &goods {
             bag_take(&mut f.stockpile, k, *n);
         }
-        let m = world.markets.get_mut(&home).unwrap();
-        m.purse += paid;
-        for (k, n) in &goods {
-            bag_add(&mut m.stock, k, *n);
-        }
+        // The townsfolk use up the goods they take: put into the home market's stock, priced at a far
+        // market's want, the Library's surplus filled its own market past glut each dawn (123 fish, 409
+        // wheat), and sales to glutted markets failed some 200 times in sessions 2117-2236, Ilyra's 58 there.
+        world.markets.get_mut(&home).unwrap().purse += paid;
         if !goods.is_empty() {
             log.push_data(tick, "keep_goods", Some(&home), &[], format!("{}'s townsfolk take {} from its store toward their keep (worth {worth} coins at the dearest market its wagons reach), and {paid} coins from its treasury.", world.factions[&fid].name, content.bag_text(&goods)), serde_json::json!({"news_for": fid, "worth": worth, "coins": paid}));
         }
