@@ -441,6 +441,11 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         v["factions"][fid]["build_view"] = crate::actions::build_view(&world, content, fid);
         v["factions"][fid]["build_view"]["here"] = crate::actions::build_here(&world, content, fid);
         v["factions"][fid]["renown_from"] = json!(world.renown_parts(fid, content));
+        // Where each people is heading, the valley's to know (Ossi, Dec 2 2026: players should see
+        // which way the other peoples grow): its rank on each path it has started, highest first.
+        let mut paths: Vec<(u32, String)> = content.paths.iter().map(|(id, p)| (world.path_rank(content, fid, id), format!("{} {}", p.icon, p.name))).filter(|r| r.0 > 0).collect();
+        paths.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        v["factions"][fid]["path_ranks"] = json!(paths.into_iter().map(|(r, n)| (n, r)).collect::<Vec<_>>());
     }
     for (id, c) in world.characters.iter().filter(|(_, c)| c.alive) {
         let (gear, odds) = crate::combat::sheet(c, content);

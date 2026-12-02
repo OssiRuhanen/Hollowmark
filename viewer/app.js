@@ -890,7 +890,10 @@ function drawRealms() {
   // One's own peoples' levers first; a keeper picks whose eyes to see through here as well.
   const keeper = isKeeper ? `<div class="realm diplo-board"><label>👁 Keeper: see the valley as <select onchange="setViewAs(this.value)"><option value="">the whole valley</option>${Object.entries(state.factions).map(([id, x]) => `<option value="${esc(id)}"${id === viewAs ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label> <span class="muted">${viewAs ? "its players' levers show below; the mailbox takes them only from its own players" : "pick a people to see its levers as its players do"}</span></div>` : "";
   // One's own people's levers are on the map (the realm's menu); here is every people as it is known.
-  $("#realms").innerHTML = keeper + diplomacyBoard() + board + famed.map(([fid, f]) => {
+  // Paths are public too (Ossi, Dec 2 2026): which way each people grows, its ranks highest first.
+  const grown = famed.filter(([, f]) => f.path_ranks?.length);
+  const pathBoard = grown.length ? `<div class="realm renown-board"><h2>🧭 Paths</h2><div class="muted">Where each people is heading: each kind of a path's buildings adds its level to the rank, and higher ranks open its best goods and works.</div><ol class="laws">${grown.map(([fid, f]) => `<li>${sig(fid)}${esc(f.name)} ${f.path_ranks.map(([n, r]) => `<span class="chip">${esc(n)} <b>${r}</b></span>`).join("")}</li>`).join("")}</ol></div>` : "";
+  $("#realms").innerHTML = keeper + diplomacyBoard() + board + pathBoard + famed.map(([fid, f]) => {
     const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
     const home = state.places[f.home];
     const minions = state.creatures.filter((m) => m.faction === fid);

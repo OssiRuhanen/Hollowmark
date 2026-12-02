@@ -26,7 +26,7 @@ const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "pa
 const STRANGER: &[&str] = &["id", "name", "faction", "species", "alive", "died", "died_of", "player", "leader", "persona", "professions", "spirit", "offered", "relics", "wear"];
 const IN_SIGHT: &[&str] = &["place", "activity", "asleep", "health", "gaoled"];
 /// What anyone knows of another people.
-const PEOPLE: &[&str] = &["name", "home", "governance", "hostile", "allies", "truces", "creed", "sigil", "renown", "renown_from", "broken", "exiled", "shelter", "guarantees"];
+const PEOPLE: &[&str] = &["name", "home", "governance", "hostile", "allies", "truces", "creed", "sigil", "renown", "renown_from", "path_ranks", "broken", "exiled", "shelter", "guarantees"];
 
 /// What a people knows: its members, where its eyes stand now (living members not on the road,
 /// its minions) and the places it knows of.
