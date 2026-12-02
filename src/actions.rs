@@ -7649,8 +7649,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let hours = hours.clamp(1, 6);
             let s = world.places[&here].sites.iter().find(|s| s.id == site).ok_or("there is no such construction here")?;
             let name = content.building_name(&s.kind);
+            let mut brought = false;
             if !s.needed.is_empty() {
                 let got = bring(world, content, cid, &here, site, None);
+                brought = !got.is_empty();
                 let s = world.places[&here].sites.iter().find(|s| s.id == site).unwrap();
                 if !got.is_empty() {
                     let rest = if s.needed.is_empty() { String::new() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
@@ -7662,6 +7664,22 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                     return Err(format!("the {name} #{site} has had all the work its materials allow; it still wants {}, and you have none of it at hand{stores}{get}", content.bag_text(&s.needed)));
                 }
             }
+            // What others at work on it now will still do comes off the room its goods allow: of 357
+            // works that added nothing in sessions 2190-2212, 191 ended within 2 hours of another's on
+            // the same site (Bloodbriar's granary at 199/200 four times, a foundry at 376/400 six). One
+            // begins only for the room left, and works no longer than it takes.
+            let s = world.places[&here].sites.iter().find(|s| s.id == site).unwrap();
+            let speed = |o: &Character| skill_mult(o, "building") * tool_mult(o, content, "building") * vigour(content, o);
+            let busy: Vec<(&Character, u64)> = world.characters.values().filter(|o| o.id != cid && o.place == here && o.alive)
+                .filter_map(|o| o.activity.as_ref().filter(|a| matches!(a.action, Action::Work { site: x, .. } if x == site)).map(|a| (o, a.ends.saturating_sub(tick)))).collect();
+            let room = s.work_allowed() - s.work_done - busy.iter().map(|(o, h)| *h as f32 * speed(o)).sum::<f32>();
+            if room < 0.5 && !s.needed.is_empty() && !brought && !busy.is_empty() {
+                let who: Vec<&str> = busy.iter().map(|(o, _)| o.name.split(" — ").next().unwrap_or_default()).collect();
+                let get: String = s.needed.keys().map(|k| where_to_get(world, content, &c, k, true)).collect();
+                let does = if who.len() == 1 { "does" } else { "do" };
+                return Err(format!("{} already {does} all the work on the {name} #{site} that its materials allow; it still wants {}: bring some of it{get}", who.join(", "), content.bag_text(&s.needed)));
+            }
+            let hours = hours.min((room.max(0.5) / speed(&c)).ceil().max(1.0) as u32);
             let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
             if !s.hands.iter().any(|h| h == cid) {
                 s.hands.push(cid.to_string());
@@ -26252,6 +26270,17 @@ mod tests {
         w.characters.get_mut("brann").unwrap().inventory.clear();
         let e = begin(&mut w, &c, "brann", Action::Upgrade { building: 998 }, "", &mut log).unwrap_err();
         assert!(e.contains("all the work its materials allow"), "{e}");
+        // Sessions 2190-2212: 191 works added nothing, begun beside another who would use up the room
+        // the site's goods allowed. One joining is told so; one alone works only as long as it takes.
+        let s = &mut w.places.get_mut("ashford").unwrap().sites[0];
+        (s.work_needed, s.work_done, s.materials, s.needed) = (4.0, 0.0, 10, [("plank".to_string(), 5)].into());
+        let id = s.id;
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Work { site: id, hours: 6 }, "", &mut log).unwrap();
+        let a = w.characters["edda"].activity.as_ref().unwrap();
+        assert!(a.ends - a.started < 6, "{}", a.ends - a.started);
+        let e = begin(&mut w, &c, "brann", Action::Work { site: id, hours: 2 }, "", &mut log).unwrap_err();
+        assert!(e.contains("already does all the work"), "{e}");
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Build { building: "storehouse".into(), owner: String::new() }, "", &mut log).unwrap();
     }
