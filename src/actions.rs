@@ -3906,6 +3906,19 @@ const IDLE_DAYS: u64 = 7;
 /// A building worn to nothing and unused this long falls to ruin.
 pub const RUIN_DAYS: u64 = 30;
 
+/// Built of this many goods or more, a building is too dear to lose to wear or weather.
+const LASTING_COST: u32 = 200;
+
+/// Whether a building only falls to a hand (burnt, raided, pulled down), never to ruin or a storm:
+/// raised past its first level, a path's hall or what its rank opened, or dear to build. Worn, it
+/// works at half till mended. In w1 (days 8282-8782) 79 fell so: thieves' guilds 9 times, a
+/// merchants' guild of level 6, an admiralty, harvest halls, and the path's rank went with them (the user, Dec 2 2026:
+/// a whole build order lost to wear is only annoying).
+pub fn lasting(content: &Content, b: &Building) -> bool {
+    let Some(d) = content.buildings.get(&b.kind) else { return true };
+    b.level > 1 || d.path_rank > 0 || content.paths.values().any(|p| p.hall == b.kind) || d.cost.values().sum::<u32>() >= LASTING_COST
+}
+
 /// Buildings worn to nothing that nobody has worked at, gathered from or mended for
 /// RUIN_DAYS: they fall in. In w1 (session 475) 328 of 339 buildings stood below 25%
 /// and none had been mended in ten days; about 160 did nothing. Defences, halls that
@@ -3918,7 +3931,7 @@ pub fn ruins(world: &World, content: &Content) -> Vec<(String, u64)> {
             let Some(d) = content.buildings.get(&b.kind) else { continue };
             // A harbour is used by the ships that sail its lanes and the caravan's boats, not by hands
             // at it: all six the valley built fell to ruin, the League's with its shipyard beside it (session 1514).
-            if d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.harbour || d.yard || (d.storage > 0 || d.housing > 0) && (home(b) || b.owner.is_some()) {
+            if lasting(content, b) || d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.harbour || d.yard || (d.storage > 0 || d.housing > 0) && (home(b) || b.owner.is_some()) {
                 continue;
             }
             let used = p.resources.iter().filter(|r| r.building == Some(b.id)).map(|r| r.used).fold(b.used, u64::max);
@@ -27440,8 +27453,12 @@ mod tests {
         let b = |id, kind: &str, used| Building { id, kind: kind.into(), faction: Some("ashford".into()), condition: 0.0, used, ..Default::default() };
         let site = w.places.get_mut(&home).unwrap();
         site.buildings.extend([b(990, "oven", 50), b(991, "oven", w.tick - 24), b(992, "storehouse", 50), b(993, "harbour", 50)]);
+        // Rule: what took levels, a path's hall or a dear building never falls to wear (w1 lost nine thieves' guilds, Dec 2026).
+        let mut raised = b(994, "oven", 50);
+        raised.level = 2;
+        site.buildings.extend([raised, b(995, "thieves_guild", 50), b(996, "house", 50)]);
         let fell: Vec<u64> = ruins(&w, &c).into_iter().map(|(_, id)| id).collect();
-        assert!(fell.contains(&990) && !fell.contains(&991) && !fell.contains(&992) && !fell.contains(&993));
+        assert_eq!(fell, vec![990]);
     }
 
     // Rule: a building nobody needs (a second oven, a source unworked for a week) is anyone's to pull

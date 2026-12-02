@@ -2531,7 +2531,7 @@ fn storm(world: &mut World, content: &Content, log: &mut Log) {
             // first passer-by, its owner never told (chat note 309.2, tick 141504).
             // So does a path's hall or what its rank opened: the Library's wax-house (land 30) blew down
             // some 45 days after each of its two raisings, and thieves' guilds some 20 times (sessions 1990-2125).
-            let kept = d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.storage > 0 || !b.stash.is_empty()
+            let kept = actions::lasting(content, b) || d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || d.storage > 0 || !b.stash.is_empty()
                 || d.path_rank > 0 || content.paths.values().any(|p| p.hall == b.kind);
             if flimsy && b.condition <= 0.0 && d.work <= w.blows_down && !kept && !warded {
                 down.push((b.id, f));
