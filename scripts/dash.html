@@ -152,7 +152,7 @@ async function load() {
     tile("Petos ja valhe", I("deceit"), { total: true, digits: 0 }),
     tile("Politiikka", I("politics"), { total: true, digits: 0 }),
     tile("Yhteistyö kansojen yli", I("coop_across"), { total: true, digits: 0 }),
-    tile("Uutta (ennennäkemätöntä)", I("new"), { total: true, digits: 0 }),
+    tile("Uutta kansojen välillä (ei 20 edellisessä sessiossa)", I("new"), { total: true, digits: 0 }),
     tile("Ryöstöretket", E("raid"), { total: true, digits: 0 }),
     tile("Taistelut", E("combat"), { total: true, digits: 0 }),
     tile("Varkaudet", col((s) => s.thefts ? s.thefts.taken : (s.events?.theft ?? 0) + (s.events?.steal ?? 0)), { total: true, digits: 0 }),

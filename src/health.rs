@@ -383,7 +383,7 @@ const COOP: &[&str] = &["trade", "market", "offer", "deal", "meeting", "company"
 // Too common to be news: a pair of peoples trading or meeting is no surprise.
 const ROUTINE: &[&str] = &["say", "crafted", "gathered", "arrive", "depart", "failed", "talk", "deposit", "store_buy", "perform", "market", "withdraw", "stall", "give", "upkeep", "stash", "order", "work", "supply", "whisper", "notice", "decline", "repair", "caravan", "minion_move", "night", "dawn", "mend", "virtue", "armoury", "pour", "minion_idle", "drink", "tend", "logos_wake", "logos", "herd", "collapse", "fever", "broke", "command", "deliver", "preach", "teach", "rite", "offer", "trade"];
 
-fn interest(dir: &Path, world: &World, session: u64, events: &[Event]) -> (String, Value) {
+fn interest(dir: &Path, world: &World, session: u64, events: &[Event], before: &[Event]) -> (String, Value) {
     let people = |id: &str| world.characters.get(id).map(|c| c.faction.as_str());
     let peoples = |e: &Event| -> Vec<&str> { e.actors.iter().filter_map(|a| people(a)).collect() };
     let across = |e: &Event| { let f = peoples(e); f.len() >= 2 && f.iter().any(|x| *x != f[0]) };
@@ -408,7 +408,9 @@ fn interest(dir: &Path, world: &World, session: u64, events: &[Event]) -> (Strin
         if e.kind == "combat" && !e.data["fighters"].as_array().into_iter().flatten().any(|f| f["side"] == 1 && people(f["id"].as_str().unwrap_or("")).is_some()) {
             continue; // a beast or a guard, not a person
         }
-        let prep: Vec<&str> = events.iter().filter(|p| p.tick < e.tick && p.tick + 48 >= e.tick && p.actors.first() == Some(who) && PREP.contains(&p.kind.as_str())).map(|p| p.kind.as_str()).collect();
+        // Prepared in the session before counts too: a pry at its last hour and a theft at the next's
+        // first went uncounted (Dec 2 2026). The strike's session counts it, once.
+        let prep: Vec<&str> = before.iter().chain(events).filter(|p| p.tick < e.tick && p.tick + 48 >= e.tick && p.actors.first() == Some(who) && PREP.contains(&p.kind.as_str())).map(|p| p.kind.as_str()).collect();
         if !prep.is_empty() {
             let mut prep = prep;
             prep.sort();
@@ -418,9 +420,10 @@ fn interest(dir: &Path, world: &World, session: u64, events: &[Event]) -> (Strin
     }
     schemes.sort();
     schemes.dedup();
-    // What happened between which peoples, against the last 20 sessions' reports.
+    // What happened between which peoples, against the last 20 sessions' reports. Between two at least:
+    // one people's own new building read as new between peoples (Dec 2 2026).
     let sig = |e: &Event| { let mut f = peoples(e); f.sort(); f.dedup(); format!("{} {}", e.kind, f.join("+")) };
-    let now: std::collections::BTreeSet<String> = events.iter().filter(|e| !ROUTINE.contains(&e.kind.as_str()) && !e.actors.is_empty()).map(sig).collect();
+    let now: std::collections::BTreeSet<String> = events.iter().filter(|e| !ROUTINE.contains(&e.kind.as_str()) && across(e)).map(sig).collect();
     let mut seen = std::collections::BTreeSet::new();
     let mut back = 0;
     for k in 1..=20 {
@@ -524,7 +527,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let end = sessions.iter().find(|s| s["session"] == session + 1).and_then(|s| s["start_tick"].as_u64()).unwrap_or(u64::MAX);
     let in_range = |t: u64| t > start && t <= end;
 
-    let events: Vec<Event> = read_jsonl(&dir.join("events.jsonl")).into_iter().filter_map(|v| serde_json::from_value(v).ok()).filter(|e: &Event| in_range(e.tick)).collect();
+    // The two days before, for schemes prepared then and struck now.
+    let (events, before): (Vec<Event>, Vec<Event>) = read_jsonl(&dir.join("events.jsonl")).into_iter().filter_map(|v| serde_json::from_value(v).ok()).filter(|e: &Event| in_range(e.tick) || e.tick + 48 > start && e.tick <= start).partition(|e| in_range(e.tick));
     // One file a session; worlds older than that keep everything in decisions.jsonl.
     let own = dir.join(format!("decisions-{session}.jsonl"));
     let (decisions, nights): (Vec<Value>, Vec<Value>) = read_jsonl(&if own.exists() { own } else { dir.join("decisions.jsonl") })
@@ -708,7 +712,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_coin", "debt_broken", "raised", "invent", "combat", "steal", "poison", "defect", "blood", "avenge", "avenged", "forgive", "wergild", "feud", "distraint", "wyrm"].contains(&e.kind.as_str())) {
         let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
     }
-    let (interest_text, interest) = interest(dir, &world, session, &events);
+    let (interest_text, interest) = interest(dir, &world, session, &events, &before);
     let _ = writeln!(s, "\n## Interest\n\n{interest_text}");
     let stale_tick = sessions.iter().find(|s| s["session"] == session.saturating_sub(STALE_PATH)).and_then(|s| s["start_tick"].as_u64()).unwrap_or(0);
     let (course_text, course_deeds) = courses(&world, content, &decisions, &events, total - failed + carried_on, stale_tick);
@@ -891,6 +895,29 @@ mod tests {
         assert!(report(&dir, &content, Some(1)).unwrap().contains("No end state of session 1"));
         assert!(report(&dir, &content, Some(7)).is_err());
         assert!(!dir.join("reports").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // One people's own building read as new between peoples, and a scheme prepared in the hour
+    // before a session and struck in its first went uncounted (Dec 2 2026).
+    #[test]
+    fn new_needs_two_peoples_and_schemes_cross_the_session_line() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let world = World::from_def(&def, &content);
+        let a = world.characters.values().next().unwrap();
+        let b = world.characters.values().find(|c| c.faction != a.faction).unwrap();
+        let ev = |tick, kind: &str, actors: &[&str]| Event { tick, kind: kind.into(), place: None, actors: actors.iter().map(|s| s.to_string()).collect(), text: String::new(), data: Value::Null };
+        let dir = std::env::temp_dir().join(format!("hollowmark-interest-{}-{}", std::process::id(), rand::random::<u64>()));
+        std::fs::create_dir_all(dir.join("reports")).unwrap();
+        std::fs::write(dir.join("reports/session-1.json"), json!({"interest": {"signatures": []}}).to_string()).unwrap();
+        let before = [ev(96, "pry", &[&a.id])];
+        let now = [ev(97, "steal", &[&a.id, &b.id]), ev(98, "built", &[&a.id])];
+        let (_, v) = interest(&dir, &world, 2, &now, &before);
+        assert_eq!((v["new"].as_u64(), v["schemes"].as_u64()), (Some(1), Some(1)));
+        let (_, v) = interest(&dir, &world, 2, &[ev(97, "steal", &[&a.id, &b.id])], &[]);
+        assert_eq!(v["schemes"], 0);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
