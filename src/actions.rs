@@ -9238,6 +9238,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 }
                 if let [a, b, ..] = named.as_slice() {
                     world.relate(a, b, -slander);
+                    // The mill works by its word, not by hands at it: unmarked, the Brotherhood's fell to
+                    // ruin "unused" in session 2185 while Bob's rumours set peoples against each other.
+                    for x in world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).filter(|x| x.faction.as_deref() == Some(c.faction.as_str()) && content.buildings.get(&x.kind).is_some_and(|d| d.powers.contains_key("slander"))) {
+                        x.used = tick;
+                    }
                 }
             }
             if let Some((tid, tname)) = rumoured(world, cid, &text) {
@@ -24273,6 +24278,19 @@ mod tests {
         begin(&mut w, &c, "brann", Action::Rumor { text: "Edda Marrow robs the dead".into() }, "", &mut log).unwrap();
         assert_eq!(w.characters["grist"].mind.relations["edda"].trust, -1);
         assert_eq!(w.characters["edda"].trust["vel"], 17.0);
+    }
+
+    // Bug (w1, session 2185): the Brotherhood's rumour mill fell to ruin as unused while its word set
+    // peoples against each other; a rumour it carries marks it used.
+    #[test]
+    fn a_rumour_mill_is_used_by_its_word() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 5000;
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 990, kind: "rumour_mill".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        w.characters.get_mut("edda").unwrap().place = "crossroads".into();
+        begin(&mut w, &c, "edda", Action::Rumor { text: "Vel and the Wyrm plot together".into() }, "", &mut log).unwrap();
+        assert_eq!(w.places["ashford"].buildings.iter().find(|b| b.id == 990).unwrap().used, 5000);
     }
 
     // Rule: a deed a profession names (a builder's foundations) is that trade's alone.
