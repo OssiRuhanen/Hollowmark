@@ -284,6 +284,7 @@
   "chase_silver_headsman": {"inputs": {"greataxe": 1, "wyrm_scale": 3, "silver_bar": 1, "holy_water": 2},"outputs": {"silver_headsman": 1}, "hours": 6, "skill": "axes", "station": "forge", "min_skill": 40},
   "draw_chart": {"inputs": {"parchment": 1, "charcoal": 1}, "outputs": {"survey_chart": 1}, "hours": 1, "skill": "exploring", "min_skill": 3},
   "seat_resonance_cell": {"inputs": {"glass": 2, "garnet": 1, "grave_ash": 1, "salt": 2, "stone": 1}, "outputs": {"resonance_cell": 1}, "hours": 4, "skill": "exploring", "min_skill": 15},
+  "set_drowned_astrolabe": {"inputs": {"glass": 2, "grave_dust": 4, "steel": 2, "salt": 2}, "outputs": {"drowned_astrolabe": 1}, "hours": 4, "skill": "exploring", "min_skill": 20},
   "set_lodestone_needle": {"inputs": {"star_iron": 1, "rope": 1, "plank": 1, "bones": 2}, "outputs": {"lodestone_needle": 1}, "hours": 3, "skill": "exploring", "min_skill": 15},
   "draw_valley_mappa": {"inputs": {"parchment": 6, "dye": 2, "lodestone_needle": 1, "survey_chart": 2}, "outputs": {"valley_mappa": 1}, "hours": 6, "skill": "exploring", "min_skill": 30},
   "read_route_guide": {"inputs": {"survey_chart": 1, "parchment": 1}, "outputs": {}, "rite": {"brief": true}, "hours": 2, "skill": "exploring", "min_skill": 25},

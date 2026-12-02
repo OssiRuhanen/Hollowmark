@@ -472,6 +472,8 @@
   "delvers_plan": {"name": "delvers' gallery-plan", "kind": "material", "value": 60, "weight": 0, "chart": "delvers_gallery"},
   "muster_roll": {"name": "Free Company muster roll", "kind": "material", "value": 70, "weight": 0, "chart": "war_chest"},
   "resonance_cell": {"name": "saltglass resonance cell", "kind": "material", "value": 140, "weight": 1, "chart": "sunken_chest"},
+  "drowned_astrolabe": {"name": "drowned-eye astrolabe", "kind": "material", "value": 220, "weight": 1, "chart": "witch_counting_room"},
+  "witch_ledger": {"name": "the sea-witch's ledger", "kind": "material", "value": 260, "weight": 1, "treasure": true, "ledgers": true},
   "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},
   "damask_steel": {"weight": 2, "name": "damask steel", "kind": "material", "value": 180},
   "silk_cord": {"name": "sea-silk lacing cord", "kind": "material", "value": 70},
