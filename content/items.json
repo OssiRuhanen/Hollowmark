@@ -231,7 +231,6 @@
   "hand_quern": {"weight": 4, "name": "hand quern", "kind": "tool", "value": 14, "work": 1.8, "skills": ["milling"], "wear": 0.02},
   "white_flour": {"name": "white flour", "kind": "material", "value": 6, "spoils": 0.02},
   "burr_millstone": {"weight": 10, "name": "star-banded burr millstone", "kind": "tool", "value": 110, "work": 4.0, "skills": ["milling"], "wear": 0.005},
-  "frame_saw": {"weight": 6, "name": "great frame saw", "kind": "tool", "value": 120, "work": 3.5, "skills": ["carpentry", "woodcutting"], "wear": 0.01},
   "gin_pole": {"weight": 8, "name": "gin-pole and tackle", "kind": "tool", "value": 120, "work": 3.5, "skills": ["building", "mining"], "wear": 0.01},
   "vault_arch": {"weight": 10, "name": "vaulted stone arch", "kind": "material", "value": 90, "stands_for": {"plank": 60}},
   "gargoyle": {"weight": 10, "name": "sneering gargoyle", "kind": "material", "value": 110, "alarm": 0.9},
