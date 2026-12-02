@@ -759,7 +759,14 @@ pub fn not_here(world: &World, cid: &str, id: &str) -> String {
         // Jack and Jaquki were told Voss was "nowhere to be seen" three times while she was on the road
         // from the Library's hidden home (session 1008): a hideout hides those in it from outsiders only.
         Some(o) if !travelling(o) && world.characters.get(cid).is_none_or(|c| c.faction != o.faction) && world.hideout(&o.faction, &o.place) => {
-            format!("{} is nowhere to be seen: {} keep out of outsiders' sight at their hideout; meet them elsewhere, or join them here once one of them trusts you", o.name, world.factions.get(&o.faction).map_or("they", |f| f.name.as_str()))
+            let people = world.factions.get(&o.faction).map_or("they", |f| f.name.as_str());
+            // Ted gave Ilyra plank three times from Bloodbriar, told she hid "here", and went on looking
+            // for her there while she sat at the Library's hideout 10h off (session 2228).
+            if world.characters.get(cid).is_some_and(|c| c.place == o.place) {
+                format!("{} is nowhere to be seen: {people} keep out of outsiders' sight at their hideout; meet them elsewhere, or join them here once one of them trusts you", o.name)
+            } else {
+                format!("{} is not here: they keep to {people}'s hideout at {}, out of outsiders' sight; send word to meet them elsewhere, or fill an order of theirs", o.name, world.place_name(&o.place))
+            }
         }
         Some(o) => match o.activity.as_ref().filter(|_| travelling(o)) {
             Some(a) => format!("{} is not here: last seen leaving {}, {}", o.name, world.place_name(&o.place), a.label),
