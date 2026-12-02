@@ -1435,6 +1435,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     log.push(tick, "minion_move", Some(&m.place), &[], format!("A {} of {} finds the {item} at {from} spent and goes on to gather it at {to}.", world.kind_name(&m.kind), m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                     m.order = Order::Gather { place: next.clone(), item, mend };
                     travel(world, &mut m, &next);
+                // Sent by mending to a spent source with none other near, they go back to mend what the store covers.
+                } else if dry && mend {
+                    m.order = Order::Mend;
                 // The richest source: the Verge's bare roadside stone held 1 while its two pits held 100,
                 // and the sellswords dug the bare one (w1, session 162).
                 // Its own people's works before the bare land: a mine's ore face before the
@@ -1458,7 +1461,12 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 (Some(h), _) if &m.place != h => travel(world, &mut m, h),
                 (Some(h), Some(f)) => {
                     let pts = actions::REPAIR_PER_HOUR * kind.as_ref().map_or(0.5, |k| k.gather_rate);
-                    let worn = world.places[h].buildings.iter().filter(|b| b.faction.as_deref() == Some(f.as_str()) && b.condition < 100.0).min_by(|a, b| a.condition.total_cmp(&b.condition)).map(|b| (b.id, b.clone()));
+                    // What the store covers first, the most worn of those; only when it covers none do they
+                    // fetch: the Pact's 12 waited at spent Mirelake for the clay of one house while some 30 of
+                    // its buildings stood at 26-30% (w1, session 2200).
+                    let store = &world.factions[&f].stockpile;
+                    let ready = |b: &Building| actions::covers(content, store, &actions::mend_need(content, b, pts.min(100.0 - b.condition)));
+                    let worn = world.places[h].buildings.iter().filter(|b| b.faction.as_deref() == Some(f.as_str()) && b.condition < 100.0).min_by(|a, b| ready(b).cmp(&ready(a)).then(a.condition.total_cmp(&b.condition))).map(|b| (b.id, b.clone()));
                     let why = match worn {
                         None => Some(("every building at home is sound".to_string(), Bag::new())),
                         Some((bid, b)) => {
