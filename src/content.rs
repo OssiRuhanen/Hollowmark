@@ -827,7 +827,7 @@ impl RiteDef {
             parts.push("every theft done here this week by another people is named, thief and take, to you and your people here awake, and any of you may seize the thief where a gaol stands".to_string());
         }
         if self.cleanse > 0 {
-            parts.push(format!("every fever here, anyone's, breaks, and for {} days a sickening lord's breath passes over this place: work it in a people's home, yours or one you are paid by", self.cleanse));
+            parts.push(format!("every fever here, anyone's, breaks, and for {} days no fever breaks out here and a sickening lord's breath passes over: work it in a people's home, yours or one you are paid by", self.cleanse));
         }
         if self.brief {
             parts.push("your people here awake learn all you last saw of every place: how much stone, ore, wood or game is left there, what lies on the ground and what the stalls sell, so none of them hauls to a bare quarry on rumour".to_string());

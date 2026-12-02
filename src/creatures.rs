@@ -952,7 +952,11 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
     if let Some((fid, home)) = homes.choose(&mut rng).cloned().filter(|_| rng.gen_bool(content.fever.outbreak.clamp(0.0, 1.0))) {
         let what = ["A sweating sickness", "A spotted fever", "A bloody flux", "A lung-rot cough"].choose(&mut rng).copied().unwrap_or("A fever");
         let level = world.station_level(&home, "infirmary", content);
-        let text = if rng.gen_bool((0.4 * level as f64).min(0.8)) {
+        // A cleansing (broth, or Aki's fever vigil, world wake 2202) kept off only a lord's wind,
+        // while plain outbreaks took Aki at Ashford four times in 40 sessions.
+        let text = if world.places[&home].cleansed > world.tick {
+            format!("{what} stirs at {}, but the place was cleansed and it dies away.", world.place_name(&home))
+        } else if rng.gen_bool((0.4 * level as f64).min(0.8)) {
             format!("{what} stirs at {}, but the infirmary's sickbeds take the first sick in, and it goes no further.", world.place_name(&home))
         } else {
             let mut here: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c) && c.fever.is_none()).map(|c| c.id.clone()).collect();
@@ -965,7 +969,9 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
             // ward", and in 85 sessions angelica water was distilled once while 44 outbreaks came.
             let mut wards: Vec<&str> = content.items.values().filter(|d| d.wards_fever).map(|d| d.name.as_str()).collect();
             wards.sort();
-            format!("{} breaks out at {}: {names}{stored}. It passes to anyone beside the sick, awake or asleep, wherever no infirmary keeps them apart; a healing item tended by a herbalist breaks it, surer in an infirmary, and a ward carried, or one each in the store at home, keeps it off: {}.", what, world.place_name(&home), wards.join(", "))
+            let mut cleanses: Vec<String> = content.recipes.iter().filter(|(_, r)| r.rite.as_ref().is_some_and(|r| r.cleanse > 0)).map(|(k, r)| format!("{k}, {} {}", r.skill, r.min_skill)).collect();
+            cleanses.sort();
+            format!("{} breaks out at {}: {names}{stored}. It passes to anyone beside the sick, awake or asleep, wherever no infirmary keeps them apart; a healing item tended by a herbalist breaks it, surer in an infirmary, and a ward carried, or one each in the store at home, keeps it off: {}; a cleansing breaks every fever here and keeps the place for days: {}.", what, world.place_name(&home), wards.join(", "), cleanses.join("; "))
         };
         log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
