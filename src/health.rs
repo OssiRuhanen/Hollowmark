@@ -77,18 +77,33 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
     let mut held = crate::content::Bag::new();
     for f in world.factions.keys() {
         for (k, n) in world.holdings(f) {
-            bag_add(&mut held, &k, n);
+            // A masterwork is held as "guest_tun@N": Ted's guest-tun read unused (session 2219).
+            bag_add(&mut held, k.split('@').next().unwrap_or(&k), n);
         }
     }
-    let (mut unused, mut used, mut young) = (vec![], vec![], vec![]);
+    // An opening past every people's rank on its path is out of reach, not unused: 20 of the 26
+    // "unused" at session 2219 were, and uptake wakes chased them.
+    let reach = |path: Option<&str>, rank: u32| path.is_none_or(|p| world.factions.keys().any(|f| world.path_rank(content, f, p) >= rank));
+    let (mut unused, mut used, mut young, mut far) = (vec![], vec![], vec![], vec![]);
     for (key, at) in seen.iter().filter(|(_, at)| **at > 0 && **at + 150 > session) {
         let (kind, id) = key.split_once(':').unwrap_or(("", key));
+        let open = match kind {
+            "recipe" => content.recipes.get(id).is_none_or(|r| reach(content.path_of(&r.skill), r.path_rank)),
+            "building" => content.buildings.get(id).is_none_or(|d| reach(d.path.as_deref(), d.path_rank)),
+            _ => true,
+        };
         let use_ = match kind {
+            _ if !open => {
+                far.push(format!("{kind} {id}"));
+                continue;
+            }
             "recipe" if content.recipes.contains_key(id) => world.made.get(id).map(|t| format!("made {}h ago", world.tick.saturating_sub(*t))),
             "building" if content.buildings.contains_key(id) => Some(world.places.values().flat_map(|p| &p.buildings).filter(|b| b.kind == id).count()).filter(|n| *n > 0).map(|n| format!("{n} standing")),
             // A broken piece is made by wear, not chosen (20 of the unused list, Nov 19 2026).
             "item" if id.starts_with("broken_") => continue,
-            "item" if content.items.contains_key(id) => held.get(id).filter(|n| **n > 0).map(|n| format!("{n} held")),
+            // A map is read and gone: made counts (the drowned-eye astrolabe, session 2219).
+            "item" if content.items.contains_key(id) => held.get(id).filter(|n| **n > 0).map(|n| format!("{n} held"))
+                .or_else(|| content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(id)).find_map(|(k, _)| world.made.get(k)).map(|t| format!("made {}h ago", world.tick.saturating_sub(*t)))),
             _ => continue, // folded away or removed since
         };
         let line = |u: &str| format!("{kind} {id} (session {at}{u})");
@@ -99,8 +114,8 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
         }
     }
     format!(
-        "\n## New in the world (last 150 sessions; unused ones are fixed or folded before adding more)\n\n- Unused after 10+ sessions: {}\n- Taken up: {}\n- Too new to tell: {}\n",
-        unused.join(", "), used.join(", "), young.join(", ")
+        "\n## New in the world (last 150 sessions; unused ones are fixed or folded before adding more)\n\n- Unused after 10+ sessions: {}\n- Taken up: {}\n- Too new to tell: {}\n- Past every people's rank on its path: {}\n",
+        unused.join(", "), used.join(", "), young.join(", "), far.join(", ")
     )
 }
 
