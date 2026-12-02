@@ -1564,7 +1564,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 let name = kind.as_ref().map_or(m.kind.clone(), |k| k.name.clone());
                 // Set alight, it burns down once the fire has taken (4h), if its people have not come:
                 // six men-at-arms burnt 30 of the Brotherhood's buildings in 48 scripted hours, each at once.
-                let lit = m.burning.take().filter(|bid| actions::burnable(world, &f, &here).is_some() && world.places[&here].buildings.iter().any(|b| b.id == *bid));
+                // The fire set, not any here: with A's and B's buildings side by side, A's defender came
+                // to put out A's, and it burnt down all the same as B's stood unguarded (Dec 2 2026).
+                let lit = m.burning.take().filter(|bid| world.places[&here].buildings.iter().any(|b| b.id == *bid && actions::can_burn(world, &f, &here, b)));
                 if let Some(bid) = lit {
                     let b = world.places[&here].buildings.iter().find(|b| b.id == bid).cloned().unwrap();
                     let owner = b.faction.clone().unwrap();

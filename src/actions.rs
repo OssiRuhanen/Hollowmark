@@ -3955,11 +3955,14 @@ pub fn scorch(world: &mut World, content: &Content, place: &str, fid: &str) {
 /// An enemy building of `fid`'s here it may burn: away from its people's home, none of them awake
 /// by it and no minions of theirs holding the place.
 pub fn burnable(world: &World, fid: &str, place: &str) -> Option<u64> {
-    world.places[place].buildings.iter().find(|b| {
-        b.condition > 0.0 && b.faction.as_deref().is_some_and(|f| world.is_hostile(f, fid) && world.factions.get(f).is_some_and(|x| x.home != place)
-            && !world.characters.values().any(|o| o.alive && !o.asleep && o.faction == f && o.place == place)
-            && crate::creatures::holders(world, f, place).is_empty())
-    }).map(|b| b.id)
+    world.places[place].buildings.iter().find(|b| can_burn(world, fid, place, b)).map(|b| b.id)
+}
+
+/// Whether `fid` may burn this building here (see `burnable`).
+pub fn can_burn(world: &World, fid: &str, place: &str, b: &Building) -> bool {
+    b.condition > 0.0 && b.faction.as_deref().is_some_and(|f| world.is_hostile(f, fid) && world.factions.get(f).is_some_and(|x| x.home != place)
+        && !world.characters.values().any(|o| o.alive && !o.asleep && o.faction == f && o.place == place)
+        && crate::creatures::holders(world, f, place).is_empty())
 }
 
 /// Odds a patrol needs to fall on an enemy by itself.
@@ -24805,6 +24808,35 @@ mod tests {
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "arm_man_at_arms").is_some_and(|e| e.contains("level 3")));
         w.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == bid).unwrap().level = 3;
         assert!(!craft_blocker(&w, &c, &w.characters["edda"], "arm_man_at_arms").is_some_and(|e| e.contains("level 3")));
+    }
+
+    // Bug (Dec 2 2026): the fire was checked by any burnable building there, not the one set alight:
+    // with A's and B's side by side, A's defender came, and A's burnt down as B's stood unguarded.
+    #[test]
+    fn a_defended_building_is_spared_though_another_burnable_stands_by() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let mut rival = w.factions["vel"].clone();
+        rival.home = "crossroads".into();
+        w.factions.insert("rival".into(), rival);
+        w.factions.get_mut("ashford").unwrap().hostile = vec!["vel".into(), "rival".into()];
+        for o in w.characters.values_mut().filter(|o| o.faction == "vel") {
+            o.place = "necropolis".into();
+        }
+        let here = w.characters["edda"].place.clone();
+        let (a, b) = (w.new_id(), w.new_id());
+        let p = w.places.get_mut(&here).unwrap();
+        p.buildings.push(Building { id: a, kind: "crypt".into(), faction: Some("vel".into()), condition: 100.0, ..Default::default() });
+        p.buildings.push(Building { id: b, kind: "crypt".into(), faction: Some("rival".into()), condition: 100.0, ..Default::default() });
+        let mid = w.new_id();
+        w.creatures.push(Creature { order: Order::Patrol, health: 100.0, ..Creature::new(mid, "militia", Some("ashford"), &here) });
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert_eq!(w.creatures.iter().find(|m| m.id == mid).unwrap().burning, Some(a));
+        let defender = w.characters.values_mut().find(|o| o.faction == "vel" && o.alive).unwrap();
+        (defender.place, defender.asleep) = (here.clone(), false);
+        w.tick += 4;
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(w.places[&here].buildings.iter().any(|x| x.id == a));
     }
 
     // Rule (players, Nov 8 2026): a patrol finds the nearest unguarded enemy building to burn, and
