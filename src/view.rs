@@ -4848,6 +4848,7 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
             hire.iter().filter_map(|r| world.creature_kinds.get(content.recipes[*r].creature.as_ref()?)?.gathers.as_ref()).flatten().collect()
         };
         let far = world.distances(&f.home, fid);
+        let top = world.top_paths(content, fid);
         let mut could: Vec<(u64, String)> = vec![];
         for (kind, d) in &content.buildings {
             let (Some(r), Some(land)) = (&d.resource, &d.needs_land) else { continue };
@@ -4858,7 +4859,9 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
             if let Some((pid, p)) = at {
                 let a = if d.name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
                 let claim = if p.owner.as_deref() == Some(fid) { "" } else { ", on land a watch post there first makes yours" };
-                could.push((far.get(pid).copied().unwrap_or(0), format!("{a} {} at {} ({}; {}{claim})", d.name, p.name, content.item_name(&r.item), content.bag_text(&d.cost))));
+                // At the price the build asks: the Pact's night quoted a clay pit at 60 plank and 5 tools
+                // while its list and the day asked twice that, off its paths (wake 2220).
+                could.push((far.get(pid).copied().unwrap_or(0), format!("{a} {} at {} ({}; {}{}{claim})", d.name, p.name, content.item_name(&r.item), content.bag_text(&World::priced(content, d, 0, &top)), World::off_note(d, &top))));
             }
         }
         could.sort();
