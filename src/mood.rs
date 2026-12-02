@@ -284,7 +284,9 @@ fn stake(world: &World, content: &Content, loser: &str, winner: &str, challenger
         let paid = !bag.is_empty();
         return (bag, paid);
     }
-    let coins = (l.coins / 10).min(if challenger { 30 } else { 100 });
+    // A challenger stakes no more than the other would pay: offered 7 coins to win against 30 to
+    // lose, the furious let 20 of 21 call-outs pass in sessions 2195-2198 (uptake wake 2199).
+    let coins = (l.coins / 10).min(if challenger { (world.characters[winner].coins / 10).min(30) } else { 100 });
     (if coins > 0 { crate::content::Bag::from([(crate::state::COINS.to_string(), coins)]) } else { bag }, false)
 }
 
@@ -321,7 +323,7 @@ pub fn call_choice(world: &World, content: &Content, c: &Character) -> Option<Ch
     let mine = if mine.0.is_empty() && respite(world, &c.id, &t.id) { "nothing, the debt waits 2 days".to_string() } else { said(&mine.0, mine.1) };
     let seen = crate::actions::present(world, &c.id).iter().filter(|o| !o.asleep).count();
     Some(Choice {
-        label: format!("call out {} [{}], whom you are furious with: a fair fight to yield before {seen} here, no assault in anyone's eyes, nobody robbed or killed (you would win {p}); win: {} pays {}; lose: you pay {mine}", t.name, t.id, t.name, said(&theirs.0, theirs.1)),
+        label: format!("call out {} [{}], whom you are furious with: a fair fight to yield before {seen} here, no assault in anyone's eyes, nobody robbed or killed (you would win {p}); win: {} pays {} and you gain 3 in name; lose: you pay {mine}", t.name, t.id, t.name, said(&theirs.0, theirs.1)),
         template: serde_json::json!({"verb": "call_out", "target": t.id}),
         args: "",
     })
