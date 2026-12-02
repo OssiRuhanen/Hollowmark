@@ -4170,8 +4170,11 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
                     let sold = if sold.is_empty() { String::new() } else { format!(" (markets sell {})", sold.join(", ")) };
                     format!("; your store lacks {}{sold}; laid free, its goods go in as they come", content.bag_text(&lack))
                 };
+                // What its ranks would open: the League stood at land 74 and its drove road's 3 ranks a level
+                // would have opened the provender barns (75), unsaid, raised nowhere 60 sessions (uptake wake 2215).
                 let ranks = if d.ranks > 1 { format!("{} ranks", d.ranks) } else { "one".into() };
-                (format!("{} ({}; a builder of {}{needs}{lack}; each level adds {ranks} to the rank): {what}", d.name, World::price_text(content, d, &top), d.min_skill), ready)
+                let opening = opens.iter().find(|(r, _)| *r > rank && *r <= rank + d.ranks.max(1)).map_or(String::new(), |(r, n)| format!(", so its first opens {n} ({r})"));
+                (format!("{} ({}; a builder of {}{needs}{lack}; each level adds {ranks} to the rank{opening}): {what}", d.name, World::price_text(content, d, &top), d.min_skill), ready)
             }).collect();
         // Off its own paths too, once the store holds the whole (doubled) cost, as a great work is: the Pact
         // stood at faith 26 with an infirmary, a still and all but one pot still of the stillroom in store,
