@@ -471,7 +471,7 @@
   "muster_roll": {"name": "Free Company muster roll", "kind": "material", "value": 70, "weight": 0, "chart": "war_chest"},
   "resonance_cell": {"name": "saltglass resonance cell", "kind": "material", "value": 140, "weight": 1, "chart": "sunken_chest"},
   "drowned_astrolabe": {"name": "drowned-eye astrolabe", "kind": "material", "value": 220, "weight": 1, "chart": "witch_counting_room"},
-  "tide_letter": {"name": "drowned captain's bottle-letter", "kind": "material", "value": 90, "weight": 0, "chart": "tide_strongroom", "found": {"with": ["fish"], "min_skill": 55, "chance": 0.01, "tool": "pearl_net"}},
+  "tide_letter": {"name": "drowned captain's bottle-letter", "kind": "material", "value": 90, "weight": 0, "chart": "tide_strongroom", "found": {"with": ["fish"], "min_skill": 45, "chance": 0.015}},
   "witch_ledger": {"name": "the sea-witch's ledger", "kind": "material", "value": 260, "weight": 1, "treasure": true, "ledgers": true},
   "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},
   "damask_steel": {"weight": 2, "name": "damask steel", "kind": "material", "value": 180},
