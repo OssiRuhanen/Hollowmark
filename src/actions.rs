@@ -8441,7 +8441,7 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             world.characters.get_mut(cid).unwrap().coins -= cost;
             let roll: f32 = rand::thread_rng().r#gen();
             if roll < d.knife {
-                log.push(tick, "theft", Some(&here), &[cid], format!("{me}'s deal at the black market goes bad: the smugglers take {cost} coins and put a knife in them instead of {}.", content.bag_text(&items)));
+                log.push_data(tick, "theft", Some(&here), &[cid], format!("{me}'s deal at the black market goes bad: the smugglers take {cost} coins and put a knife in them instead of {}.", content.bag_text(&items)), json!({"taken": true}));
                 hurt(world, content, cid, d.harm.min(c.health - 5.0).max(0.0), "the black market's knives", log);
             } else {
                 let got: Bag = if roll < d.knife + d.short { items.iter().map(|(k, n)| (k.clone(), n / 2)).filter(|x| x.1 > 0).collect() } else { items.clone() };
@@ -15323,7 +15323,7 @@ fn lift_keep(world: &mut World, content: &Content, cid: &str, kind: &str, items:
     if coins > 0 {
         take.insert(COINS.into(), coins);
     }
-    log.push(tick, "steal", Some(&here), &[cid], format!("{me} slips into the {name}'s keep at {at} and lifts {} unseen, and it keeps on sleeping.", content.bag_text(&take)));
+    log.push_data(tick, "steal", Some(&here), &[cid], format!("{me} slips into the {name}'s keep at {at} and lifts {} unseen, and it keeps on sleeping.", content.bag_text(&take)), json!({"taken": true}));
     Ok(())
 }
 
@@ -15510,7 +15510,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         // Bells on a pack wake its owner; on a store with nobody near, the thief only flees.
         let woken = victim_awake || (bells.is_some() && victim_faction.is_none());
         if let (Some(fid), Some((k, _)), true, None) = (&victim_faction, &bells, watchers.is_empty() && !woken, &sentry) {
-            log.push_data(tick, "theft", None, &[cid], format!("The {} on {victim_name} gives the alarm; whoever reached in slips off empty-handed and unseen.", content.item_name(k)), json!({"news_for": fid}));
+            log.push_data(tick, "theft", None, &[cid], format!("The {} on {victim_name} gives the alarm; whoever reached in slips off empty-handed and unseen.", content.item_name(k)), json!({"news_for": fid, "taken": false}));
             return Ok(());
         }
         // With nobody awake by the store, its guard or tower's watch is who catches them.
@@ -15626,7 +15626,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 None => content.items.values().filter(|d| d.alarm > 0.0 && d.bane).min_by_key(|d| d.value).map_or(String::new(), |d| format!("; a {} chained at the store would have bayed", d.name)),
                 Some(_) => String::new(),
             };
-            log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}{forced}{sign}{dog}.", bag_text_coins(content, items)), json!({"news_for": fid}));
+            log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}{forced}{sign}{dog}.", bag_text_coins(content, items)), json!({"news_for": fid, "taken": true}));
         }
         None => {
             let v = world.characters.get_mut(from).unwrap();
@@ -15642,7 +15642,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                     None => String::new(),
                 },
             };
-            log.push(tick, "theft", None, &[from], format!("{victim_name} finds {} missing from their pack{forced}{sign}.", bag_text_coins(content, items)));
+            log.push_data(tick, "theft", None, &[from], format!("{victim_name} finds {} missing from their pack{forced}{sign}.", bag_text_coins(content, items)), json!({"taken": true}));
             if coins >= ROBBED {
                 afflict(world, content, from, "robbed", log);
             }
@@ -15959,7 +15959,7 @@ fn snared(world: &mut World, content: &Content, cid: &str, trap: &str, harm: f32
     let dmg = harm.min(world.characters[cid].health - 5.0).max(0.0);
     log.push(tick, "steal", None, &[cid], format!("{} reaches into {victim} and a {name} snaps shut on them; they flee hurt and empty-handed.", world.char_name(cid)));
     let told: Vec<&str> = told.iter().map(|s| s.as_str()).collect();
-    log.push(tick, "theft", None, &told, format!("The {name} in {victim} has sprung on someone's hand; blood, but nothing taken."));
+    log.push_data(tick, "theft", None, &told, format!("The {name} in {victim} has sprung on someone's hand; blood, but nothing taken."), json!({"taken": false}));
     hurt(world, content, cid, dmg, name.as_str(), log);
     let c = &world.characters[cid];
     if content.items[trap].curses && c.alive && world.has_needs(c) && c.fever.is_none() && fall_ill(world, content, cid, log) {
@@ -16468,7 +16468,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     if rng.gen_bool(risk) {
         // Bells with nobody near: the thief only flees.
         if watchers.is_empty() {
-            log.push(tick, "theft", None, &[&owner], format!("The {} gives the alarm at {victim}; whoever reached in slips off empty-handed and unseen.", bells.as_ref().map_or(String::new(), |b| content.item_name(&b.0))));
+            log.push_data(tick, "theft", None, &[&owner], format!("The {} gives the alarm at {victim}; whoever reached in slips off empty-handed and unseen.", bells.as_ref().map_or(String::new(), |b| content.item_name(&b.0))), json!({"taken": false}));
             return Ok(());
         }
         let catcher = if watchers.contains(&owner) { owner.clone() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
@@ -16495,7 +16495,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     let items = still_held(&items, stash);
     if items.is_empty() {
         let inside = if stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, stash) };
-        log.push(tick, "theft", None, &[&owner], format!("{} finds the lock on their home picked, though nothing is gone.", world.char_name(&owner)));
+        log.push_data(tick, "theft", None, &[&owner], format!("{} finds the lock on their home picked, though nothing is gone.", world.char_name(&owner)), json!({"taken": false}));
         log.push(tick, "steal", None, &[cid], format!("{} slips into {victim}{disarmed} unseen, looking for {}, but finds none; inside lie {inside}.", c.name, bag_text_coins(content, reach)));
         return Ok(());
     }
@@ -16504,7 +16504,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
         bag_take(&mut b.stash, k, *v);
     }
     char_give(world.characters.get_mut(cid).unwrap(), &items);
-    log.push(tick, "theft", None, &[&owner], format!("{} finds {} missing from their home, its lock picked.", world.char_name(&owner), bag_text_coins(content, &items)));
+    log.push_data(tick, "theft", None, &[&owner], format!("{} finds {} missing from their home, its lock picked.", world.char_name(&owner), bag_text_coins(content, &items)), json!({"taken": true}));
     if items.get(COINS).is_some_and(|n| *n >= ROBBED) {
         afflict(world, content, &owner, "robbed", log);
     }

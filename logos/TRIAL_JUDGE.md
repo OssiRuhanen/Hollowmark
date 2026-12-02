@@ -7,7 +7,9 @@ the control. Everything is in {OUT}:
   how to see it; commits.txt and change.diff: the change.
 - compare.md: numbers, each shadow beside its live session, the difference in units of how much
   the live world's sessions differ anyway (|z| >= 2 is past chance; with 3 sessions, a smaller
-  difference means nothing either way).
+  difference means nothing either way). A row with no z ("–", no spread) is one where w1's recent
+  sessions never varied (say 0 deaths in all): any difference there is new, not measured by chance,
+  so weigh what it is (3 deaths where there were none) rather than skipping it.
   A shadow with no change at all (calib-1, Nov 15 2026) differed from its live sessions about as
   much as live sessions differ from each other: 1 of 21 rows marked, and a long list of things
   "only in the shadows". So a single marked row, or that list, is not the change's doing unless

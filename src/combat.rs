@@ -1345,12 +1345,12 @@ fn plunder(world: &mut World, content: &Content, mid: u64, victim: &str, log: &m
     if took > 0 {
         world.characters.get_mut(victim).unwrap().coins -= took;
         bag_add(&mut world.creatures.iter_mut().find(|x| x.id == mid).unwrap().carrying, COINS, took);
-        log.push(world.tick, "theft", Some(&m.place), &[victim], format!("The {} cuts {took} coins from {me}'s purse and keeps them.", def.name));
+        log.push_data(world.tick, "theft", Some(&m.place), &[victim], format!("The {} cuts {took} coins from {me}'s purse and keeps them.", def.name), serde_json::json!({"taken": true}));
     }
     if let Some(item) = def.seeks.as_ref().filter(|i| world.characters[victim].inventory.contains_key(*i)) {
         bag_take(&mut world.characters.get_mut(victim).unwrap().inventory, item, 1);
         bag_add(&mut world.creatures.iter_mut().find(|x| x.id == mid).unwrap().carrying, item, 1);
-        log.push(world.tick, "theft", Some(&m.place), &[victim], format!("The {} tears {} from {me}'s hands and keeps it.", def.name, content.item_name(item)));
+        log.push_data(world.tick, "theft", Some(&m.place), &[victim], format!("The {} tears {} from {me}'s hands and keeps it.", def.name, content.item_name(item)), serde_json::json!({"taken": true}));
     }
 }
 

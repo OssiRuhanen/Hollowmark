@@ -92,12 +92,13 @@ function spark(vals) {
 function tile(label, series, { bad = null, unit = "", digits = 1, total = false } = {}) {
   const a = series.slice(-20).filter((x) => x != null), b = series.slice(-40, -20).filter((x) => x != null);
   const now = total ? sum(a) : avg(a), was = total ? sum(b) : avg(b);
-  const diff = now - was, rel = was ? diff / Math.abs(was) : 0;
-  const dir = Math.abs(rel) < 0.1 ? "flat" : diff > 0 ? "up" : "down";
-  const arrow = dir === "flat" ? "→" : diff > 0 ? "↑" : "↓";
+  // From 0 any rise is one: 0 → 20 read "→" (Dec 2 2026). With no sessions before, no arrow at all.
+  const diff = now - was, rel = was ? diff / Math.abs(was) : diff ? Infinity : 0;
+  const dir = !b.length || Math.abs(rel) < 0.1 ? "flat" : diff > 0 ? "up" : "down";
+  const arrow = !b.length ? "" : dir === "flat" ? "→" : diff > 0 ? "↑" : "↓";
   const show = (x) => (Math.round(x * 10 ** digits) / 10 ** digits).toLocaleString("fi-FI");
   const tone = bad ? (dir === "flat" ? "flat" : bad === dir ? "down" : "up") : "flat";
-  return `<div class="tile"><div class="k">${esc(label)}</div><div class="v">${show(now)}${unit}</div>
+  return `<div class="tile"><div class="k">${esc(label)}</div><div class="v">${a.length ? show(now) + unit : "–"}</div>
     <div class="d ${tone}">${arrow} ${b.length ? `oli ${show(was)}${unit}` : "ei vertailua"}</div>${spark(series.slice(-60))}</div>`;
 }
 
@@ -154,7 +155,8 @@ async function load() {
     tile("Uutta (ennennäkemätöntä)", I("new"), { total: true, digits: 0 }),
     tile("Ryöstöretket", E("raid"), { total: true, digits: 0 }),
     tile("Taistelut", E("combat"), { total: true, digits: 0 }),
-    tile("Varkaudet", col((s) => (s.events?.theft ?? 0) + (s.events?.steal ?? 0)), { total: true, digits: 0 }),
+    tile("Varkaudet", col((s) => s.thefts ? s.thefts.taken : (s.events?.theft ?? 0) + (s.events?.steal ?? 0)), { total: true, digits: 0 }),
+    tile("Tyhjät murrot", col((s) => s.thefts?.empty ?? null), { total: true, digits: 0 }),
     tile("Valmiit rakennukset", E("built"), { total: true, digits: 0 }),
     tile("Sopimukset puheessa", E("deal"), { total: true, digits: 0 }),
     tile("Kaupat torilla", E("market"), { total: true, digits: 0 }),

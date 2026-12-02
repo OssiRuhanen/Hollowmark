@@ -47,11 +47,16 @@ out = {}
 for key in pairs[0][1]:
     a = statistics.mean(p[1][key] for p in pairs); b = statistics.mean(p[2][key] for p in pairs)
     sd = statistics.pstdev([m[key] for m in past]) if len(past) > 2 else 0
-    z = (b - a) / (sd * math.sqrt(2 / n)) if sd > 0 else 0
     if a == b == 0: continue
+    # Where w1's sessions never varied there is no unit of chance: 0 deaths live and 3 in the shadow read
+    # z = +0.0, unmarked, to the judge (Dec 2 2026). No z then, and any difference is marked.
+    z = (b - a) / (sd * math.sqrt(2 / n)) if sd > 0 else None
     out[key] = {"live": a, "shadow": b, "z": z}
-    mark = " **" if abs(z) >= 2 else ""
-    print(f"| {key} | {a:.1f} | {b:.1f} | {b - a:+.1f} | {z:+.1f}{mark} |")
+    if z is None:
+        why = f"no spread: w1's last {len(past)} all {past[0][key]:g}" if len(past) > 2 else "no w1 history to measure chance by"
+        print(f"| {key} | {a:.1f} | {b:.1f} | {b - a:+.1f} | – ({why}){' **' if a != b else ''} |")
+    else:
+        print(f"| {key} | {a:.1f} | {b:.1f} | {b - a:+.1f} | {z:+.1f}{' **' if abs(z) >= 2 else ''} |")
 print("\n## Per session\n")
 for k, r, s, _ in pairs:
     print(f"- {k}: failed {r['failed %']:.1f}% → {s['failed %']:.1f}%, across peoples {r['across peoples']} → {s['across peoples']}, deaths {r['death']} → {s['death']}, built {r['built']} → {s['built']}")

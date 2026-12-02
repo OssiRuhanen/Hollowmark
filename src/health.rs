@@ -529,8 +529,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let own = dir.join(format!("decisions-{session}.jsonl"));
     let (decisions, nights): (Vec<Value>, Vec<Value>) = read_jsonl(&if own.exists() { own } else { dir.join("decisions.jsonl") })
         .into_iter()
-        // Steady repeats and fight answers are no day decisions: counted, they pulled the prompt median down.
-        .filter(|d| ((d["verb"].is_string() && d["verb"] != "steady") || d["night"].is_string()) && in_range(d["tick"].as_u64().unwrap_or(0)))
+        // Fight answers are no day decisions. Steady work carried on is counted as kept, as "then" is: left
+        // out, its gathers fell out of the verb counts and of kept (Dec 2 2026); it asks no model, so it
+        // stays out of failures and the prompt median.
+        .filter(|d| (d["verb"].is_string() || d["night"].is_string()) && in_range(d["tick"].as_u64().unwrap_or(0)))
         .partition(|d| d.get("who").is_some());
 
     let mut by_kind: BTreeMap<String, u32> = BTreeMap::new();
@@ -845,8 +847,12 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = write!(s, "{}{}", variants(dir, content, session, &arms), lineages(&world, content));
     let _ = write!(s, "{}", models(&decisions, &physical));
 
+    // One theft is a row for the victim and one for the thief, and an empty break-in the same pair: summed,
+    // the dashboard read one burglary as two thefts (Dec 2 2026). The victim's row says what was taken.
+    let theft = |t: bool| events.iter().filter(|e| e.data["taken"] == t).count();
+    let thefts = json!({"taken": theft(true), "empty": theft(false)});
     let summary = json!({
-        "session": session, "decisions": total, "kept": carried_on, "failed": failed, "productive": productive, "world_changing": world_changing,
+        "thefts": thefts, "session": session, "decisions": total, "kept": carried_on, "failed": failed, "productive": productive, "world_changing": world_changing,
         "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "course_deeds": course_deeds, "interest": interest, "variants": arms["variants"], "night_variants": arms["night_variants"], "rust_lines": src, "viewer_lines": viewer,
     });
     if write {
@@ -917,6 +923,7 @@ mod tests {
         }
         // A kept deed is no decision: its move counted as productive and its rows hid failures (Nov 20 2026).
         writeln!(trace, "{}", json!({"tick": 11, "who": "edda", "verb": "then", "kept": {"verb": "move", "to": "x"}})).unwrap();
+        writeln!(trace, "{}", json!({"tick": 12, "who": "edda", "verb": "steady", "kept": {"verb": "gather", "item": "wood"}})).unwrap();
         let report = report(&dir, &content, Some(1)).unwrap();
         let summary: Value = serde_json::from_slice(&std::fs::read(dir.join("reports/session-1.json")).unwrap()).unwrap();
         assert_eq!(summary["stuck_goals"], 1);
@@ -924,7 +931,8 @@ mod tests {
         assert!(!report.contains(&format!("{} well (2 nights)", world.char_name("edda"))));
         assert!(!report.contains("12345"));
         assert_eq!(summary["productive"], 2);
-        assert_eq!((&summary["decisions"], &summary["kept"], &summary["world_changing"]), (&json!(6), &json!(1), &json!(1)));
+        assert_eq!((&summary["decisions"], &summary["kept"], &summary["world_changing"]), (&json!(6), &json!(2), &json!(1)));
+        assert_eq!(summary["by_verb"]["gather"], 2);
         assert!(report.contains("not goal completion"));
         assert!(report.contains("Finished: 0 gathers, 0 crafts, 2 buildings"));
         std::fs::remove_dir_all(dir).unwrap();

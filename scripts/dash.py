@@ -90,6 +90,8 @@ def sessions():
             "failed": round(100 * j.get("failed", 0) / d, 1), "productive": round(100 * (j.get("productive", 0) - then) / d, 1),
             "bounces": j.get("bounces", 0), "prompt": int(median.group(1)) if median else None, "deaths": (j.get("events") or {}).get("death", 0),
             "interest": i, "events": {k: ev.get(k, 0) for k in KINDS if ev.get(k)},
+            # Reports before Dec 2 2026 have no thefts: theft + steal counted each burglary twice.
+            "thefts": j.get("thefts"),
         })
     return out
 
@@ -169,7 +171,7 @@ def shadows():
     for d in sorted((WORLD.parent / "lab/shadow").glob("*/"), key=lambda p: p.stat().st_mtime, reverse=True)[:8]:
         about = (d / "about.txt").read_text().splitlines() if (d / "about.txt").exists() else [""]
         c = read_json(d / "compare.json")
-        marked = [{"k": k, **v} for k, v in (c or {}).get("metrics", {}).items() if abs(v["z"]) >= 2]
+        marked = [{"k": k, **v} for k, v in (c or {}).get("metrics", {}).items() if (abs(v["z"]) >= 2 if v["z"] is not None else v["live"] != v["shadow"])]
         played = sum(1 for s in d.glob("s-*/reports/session-*.json") if s.stem.split("-")[1] == s.parent.parent.name[2:])
         out.append({"name": d.name, "change": about[0].removeprefix("change: "), "done": c is not None,
                     "played": played, "of": len(about) - 1, "marked": marked, "only": (c or {}).get("only_shadow", [])[:8]})
