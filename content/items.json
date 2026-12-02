@@ -486,5 +486,7 @@
   "heartwood_plough": {"weight": 4, "name": "heartwood plough", "kind": "tool", "value": 1500, "work": 5.0, "skills": ["farming", "milling"], "wear": 0.003},
   "silk_lamellar": {"look": "scale #46525e", "bulk": 1, "weight": 2, "name": "silk-laced damask lamellar", "kind": "armor", "value": 2000, "power": 15, "tight": true, "wear": 0.006},
   "damask_blade": {"look": "#a9bccf", "name": "damask war-blade", "kind": "weapon", "arm": "blades", "value": 2400, "power": 20, "parry": 4, "pierce": 2, "wear": 0.004},
+  "briar_water": {"name": "briar-red quench water", "weight": 1, "kind": "material", "value": 40},
+  "briar_blade": {"look": "#b04a3a", "name": "Bloodbriar-quenched war-blade", "kind": "weapon", "arm": "blades", "value": 3400, "power": 20, "parry": 4, "pierce": 4, "wear": 0.002},
   "valley_reliquary": {"weight": 2, "name": "chrism-sealed reliquary of the valley", "kind": "ward", "value": 1200, "power": 11, "treasure": true, "hallows": true, "wear": 0}
 }

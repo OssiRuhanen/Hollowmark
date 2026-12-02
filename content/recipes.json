@@ -406,5 +406,6 @@
   "frame_heartwood_plough": {"inputs": {"damask_steel": 2, "bog_oak": 1, "deep_bloom": 1, "linseed_oil": 2, "sturgeon_glue": 1}, "outputs": {"heartwood_plough": 1}, "hours": 10, "skill": "farming", "min_skill": 90},
   "lace_silk_lamellar": {"inputs": {"damask_steel": 3, "silk_cord": 5, "linseed_oil": 2}, "outputs": {"silk_lamellar": 1}, "hours": 12, "skill": "weaving", "station": "loom", "min_skill": 85},
   "forge_damask_blade": {"inputs": {"damask_steel": 3, "deep_bloom": 1, "bog_oak": 1, "leather": 2}, "outputs": {"damask_blade": 1}, "hours": 12, "skill": "smithing", "station": "forge", "min_skill": 60},
+  "quench_briar_blade": {"inputs": {"damask_blade": 1, "briar_water": 4, "charcoal": 4}, "outputs": {"briar_blade": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 70},
   "seal_valley_reliquary": {"inputs": {"chrism": 2, "deep_bloom": 1, "bog_oak": 1, "amber_varnish": 1, "silk_cord": 1}, "outputs": {"valley_reliquary": 1}, "hours": 10, "skill": "devotion", "station": "church", "min_skill": 90}
 }
