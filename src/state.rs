@@ -526,6 +526,10 @@ pub struct Site {
     /// Coins put in to pay who works on it and brings what it wants.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub purse: u32,
+    /// What it cost when laid (off a people's paths a cost doubles): what was put in is this less
+    /// `needed`. Counted from today's base cost, a 200-stone site given up with 80 put in gave back 0.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cost: Bag,
 }
 
 impl Site {
@@ -533,6 +537,18 @@ impl Site {
     pub fn work_allowed(&self) -> f32 {
         if self.materials == 0 { return self.work_needed }
         self.work_needed * (1.0 - self.needed.values().sum::<u32>() as f32 / self.materials as f32)
+    }
+
+    /// What was put into it so far. A site laid before `cost` was kept guesses its cost from `base`
+    /// (today's), scaled to the pieces it took in all.
+    pub fn put_in(&self, base: &Bag) -> Bag {
+        let cost = if !self.cost.is_empty() {
+            self.cost.clone()
+        } else {
+            let sum: u32 = base.values().sum();
+            if self.materials == 0 || sum == 0 { base.clone() } else { base.iter().map(|(k, v)| (k.clone(), (*v as u64 * self.materials as u64 / sum as u64) as u32)).collect() }
+        };
+        cost.iter().map(|(k, v)| (k.clone(), v.saturating_sub(self.needed.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect()
     }
 }
 
@@ -3363,7 +3379,11 @@ impl World {
     }
 
     pub fn load(dir: &Path) -> anyhow::Result<World> {
-        let text = std::fs::read_to_string(dir.join("state.json"))?;
+        World::load_file(&dir.join("state.json"))
+    }
+
+    pub fn load_file(path: &Path) -> anyhow::Result<World> {
+        let text = std::fs::read_to_string(path)?;
         let mut world: World = serde_json::from_str(&text)?;
         crate::content::know_works(&world.works);
         // Debts bind only across peoples now: those between kin are let go.

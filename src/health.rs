@@ -63,7 +63,7 @@ fn uptake(dir: &Path, world: &World, content: &Content, session: u64, verbs: &BT
 /// grand-master recipes Logos added Oct 31-Nov 5, 11 were never once chosen, and only a review
 /// by hand found it (Nov 5 2026). The session each id was first seen in is kept in
 /// reports/content-seen.json; ids there at its making count as old (0).
-fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> String {
+fn new_things(dir: &Path, world: &World, content: &Content, session: u64, write: bool) -> String {
     let path = dir.join("reports/content-seen.json");
     let ids = content.recipes.keys().map(|k| format!("recipe:{k}")).chain(content.buildings.keys().map(|k| format!("building:{k}"))).chain(content.items.keys().map(|k| format!("item:{k}")));
     let mut seen: BTreeMap<String, u64> = match std::fs::read(&path) {
@@ -73,7 +73,9 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
     for k in ids {
         seen.entry(k).or_insert(session);
     }
-    let _ = std::fs::write(&path, serde_json::to_vec_pretty(&seen).unwrap_or_default());
+    if write {
+        let _ = std::fs::write(&path, serde_json::to_vec_pretty(&seen).unwrap_or_default());
+    }
     let mut held = crate::content::Bag::new();
     for f in world.factions.keys() {
         for (k, n) in world.holdings(f) {
@@ -499,11 +501,26 @@ fn count_lines(dir: &Path, exts: &[&str]) -> usize {
     n
 }
 
+/// The report of a session; the last one is kept in reports/ (after play). An older session asked
+/// for later is read only: it once rewrote session-N.md/json from today's state.json, and the
+/// daily review, which picks reports by mtime, took the old session up as today's (Dec 2 2026).
+/// Its world is the snapshot taken before the next session (cycle.sh's backups/state-N+1.json).
 pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Result<String> {
-    let world = World::load(dir)?;
+    let mut world = World::load(dir)?;
     let sessions = read_jsonl(&dir.join("sessions.jsonl"));
     let session = session.unwrap_or(world.session);
-    let start = sessions.iter().find(|s| s["session"] == session).and_then(|s| s["start_tick"].as_u64()).unwrap_or(0);
+    let mut then = String::new();
+    let write = session == world.session;
+    if !write {
+        let snap = dir.join(format!("backups/state-{}.json", session + 1));
+        match World::load_file(&snap) {
+            Ok(w) => world = w,
+            Err(_) => then = format!("**No end state of session {session} is kept: characters, peoples, buildings, holdings and stores below are the world of session {} (tick {}), not then; read them as missing.**\n\n", world.session, world.tick),
+        }
+    }
+    let Some(start) = sessions.iter().find(|s| s["session"] == session).and_then(|s| s["start_tick"].as_u64()) else {
+        anyhow::bail!("session {session} is not in sessions.jsonl");
+    };
     let end = sessions.iter().find(|s| s["session"] == session + 1).and_then(|s| s["start_tick"].as_u64()).unwrap_or(u64::MAX);
     let in_range = |t: u64| t > start && t <= end;
 
@@ -561,6 +578,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let pct = |a: u32| if total == 0 { 0.0 } else { 100.0 * a as f32 / total as f32 };
     let mut s = String::new();
     let _ = writeln!(s, "# {} - session {session} health\n", world.name);
+    s.push_str(&then);
     let _ = writeln!(s, "Ticks {} .. {} (now {}).\n", start, world.tick.min(end), clock(world.tick));
     let _ = writeln!(s, "## Decisions\n");
     let _ = writeln!(s, "- {total} decisions asked, {failed} failed ({:.0}%), {productive} successful actions excluding move/rest/? ({:.0}%; not goal completion); {carried_on} deeds carried on unasked.", pct(failed), pct(productive));
@@ -819,8 +837,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let viewer = count_lines(Path::new("viewer"), &["js", "html", "css"]);
     let _ = writeln!(s, "\n## Codebase size\n\n- Rust {src} lines, viewer {viewer} lines.");
     let _ = write!(s, "{}", uptake(dir, &world, content, session, &by_verb, &by_kind));
-    std::fs::create_dir_all(dir.join("reports"))?;
-    let _ = write!(s, "{}", new_things(dir, &world, content, session));
+    if write {
+        std::fs::create_dir_all(dir.join("reports"))?;
+    }
+    let _ = write!(s, "{}", new_things(dir, &world, content, session, write));
     let arms = json!({"variants": arms(&decisions, &physical, "variant"), "night_variants": night_arms(&decisions, &nights, &physical)});
     let _ = write!(s, "{}{}", variants(dir, content, session, &arms), lineages(&world, content));
     let _ = write!(s, "{}", models(&decisions, &physical));
@@ -829,15 +849,44 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         "session": session, "decisions": total, "kept": carried_on, "failed": failed, "productive": productive, "world_changing": world_changing,
         "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "course_deeds": course_deeds, "interest": interest, "variants": arms["variants"], "night_variants": arms["night_variants"], "rust_lines": src, "viewer_lines": viewer,
     });
-    std::fs::create_dir_all(dir.join("reports"))?;
-    std::fs::write(dir.join(format!("reports/session-{session}.md")), &s)?;
-    std::fs::write(dir.join(format!("reports/session-{session}.json")), serde_json::to_vec_pretty(&summary)?)?;
+    if write {
+        std::fs::create_dir_all(dir.join("reports"))?;
+        std::fs::write(dir.join(format!("reports/session-{session}.md")), &s)?;
+        std::fs::write(dir.join(format!("reports/session-{session}.json")), serde_json::to_vec_pretty(&summary)?)?;
+    }
     Ok(s)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // An older session asked for later rewrote its report from today's state.json, and the daily
+    // review took it up as today's by mtime (Dec 2 2026): read only, from the snapshot after it.
+    #[test]
+    fn an_older_session_is_read_from_its_snapshot_and_written_nowhere() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let dir = std::env::temp_dir().join(format!("hollowmark-health-old-{}-{}", std::process::id(), rand::random::<u64>()));
+        std::fs::create_dir_all(dir.join("backups")).unwrap();
+        world.session = 2;
+        world.name = "Then".into();
+        std::fs::write(dir.join("backups/state-2.json"), serde_json::to_vec(&world).unwrap()).unwrap();
+        world.name = "Now".into();
+        world.save(&dir).unwrap();
+        mark_session(&dir, 1, 0).unwrap();
+        mark_session(&dir, 2, 48).unwrap();
+        let old = report(&dir, &content, Some(1)).unwrap();
+        assert!(old.starts_with("# Then"));
+        assert!(!dir.join("reports").exists());
+        std::fs::remove_file(dir.join("backups/state-2.json")).unwrap();
+        assert!(report(&dir, &content, Some(1)).unwrap().contains("No end state of session 1"));
+        assert!(report(&dir, &content, Some(7)).is_err());
+        assert!(!dir.join("reports").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     // Raw night replies can contain site ids that never become accepted goals.
     // A completed building of the right kind must also clear its builder's warning.

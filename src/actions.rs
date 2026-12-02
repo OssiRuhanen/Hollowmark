@@ -3405,6 +3405,7 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
         needed: needed.clone(),
         hands: vec![cid.to_string()],
         purse,
+        cost: cost.clone(),
     });
     let rest = if needed.is_empty() { String::new() } else { format!(" It still wants {}; anyone may bring it.", content.bag_text(&needed)) };
     let (said, laying, working) = match of {
@@ -4552,8 +4553,7 @@ pub fn needless_sites(world: &World, content: &Content) -> Vec<(String, u64, Bag
             return None;
         };
         let level = level(s);
-        let cost = if level > 0 { World::upgrade_cost(content, d, level) } else { d.cost.clone() };
-        let put: Bag = cost.iter().map(|(k, v)| (k.clone(), v.saturating_sub(s.needed.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
+        let put = s.put_in(&if level > 0 { World::upgrade_cost(content, d, level) } else { d.cost.clone() });
         Some((pid.clone(), s.id, put, why))
     })).collect()
 }
@@ -21086,7 +21086,7 @@ mod tests {
         // Bug: Tilda put the palisade's planks to a vote as pay to "100" five times (session 483):
         // a pay to a construction's number fills its purse.
         let home = w.factions[&council].home.clone();
-        w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(council.clone()), started_by: last.clone(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::new(), materials: 0, hands: vec![], purse: 0 });
+        w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(council.clone()), started_by: last.clone(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::new(), materials: 0, hands: vec![], purse: 0, cost: Bag::new() });
         w.characters.get_mut(last).unwrap().activity = None;
         let choice = Choice { label: String::new(), template: json!({"verb":"propose","motion":"pay"}), args: "to, coins" };
         let pay = normalize(&w, &c, resolve(&choice, &json!({"to": 901, "coins": 50})).unwrap());
@@ -21752,7 +21752,7 @@ mod tests {
         let cap = w.stock_capacity(&f, &c);
         w.factions.get_mut(&f).unwrap().stockpile.insert("iron_ore".into(), cap + 5);
         assert!(crate::creatures::no_room(&w, &c, &f, "stone"), "a full store wants no more");
-        w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("stone".into(), 193)]), materials: 0, hands: vec![], purse: 0 });
+        w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("stone".into(), 193)]), materials: 0, hands: vec![], purse: 0, cost: Bag::new() });
         assert!(!crate::creatures::no_room(&w, &c, &f, "stone"), "the site at home draws it from the store");
     }
 
@@ -22001,7 +22001,7 @@ mod tests {
         e.place = home.clone();
         e.inventory = Bag::from([("stone".to_string(), 200)]);
         w.factions.get_mut(&f).unwrap().stockpile.insert("plank".into(), 10);
-        w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("plank".into(), 16)]), materials: 16, hands: vec![], purse: 0 });
+        w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("plank".into(), 16)]), materials: 16, hands: vec![], purse: 0, cost: Bag::new() });
         begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("plank".to_string(), 10)]) }, "", &mut log).unwrap();
         assert_eq!(w.places[&home].sites.iter().find(|s| s.id == 901).unwrap().needed.get("plank"), Some(&6));
         assert!(!w.factions[&f].stockpile.contains_key("plank"));
@@ -22050,7 +22050,7 @@ mod tests {
             p.sites.clear();
         }
         let far = w.distances(&home, "").into_iter().find(|(p, _)| *p != home).unwrap().0;
-        w.places.get_mut(&far).unwrap().sites.push(Site { id: 7, kind: "well".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 1.0, work_needed: 18.0, upgrade: None, owner: None, needed: Bag::from([("plank".to_string(), 30)]), materials: 30, hands: vec![], purse: 0 });
+        w.places.get_mut(&far).unwrap().sites.push(Site { id: 7, kind: "well".into(), faction: Some(f.clone()), started_by: "edda".into(), work_done: 1.0, work_needed: 18.0, upgrade: None, owner: None, needed: Bag::from([("plank".to_string(), 30)]), materials: 30, hands: vec![], purse: 0, cost: Bag::new() });
         let fac = w.factions.get_mut(&f).unwrap();
         fac.stockpile.insert("plank".into(), 60);
         fac.asked = Bag::from([("plank".to_string(), 10)]);
@@ -25405,7 +25405,7 @@ mod tests {
     #[test]
     fn a_site_asks_no_more_than_its_building_now_costs() {
         let (mut w, c) = world();
-        let site = Site { id: 901, kind: "palisade".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("plank".into(), 9999)]), materials: 9999, hands: vec![], purse: 0 };
+        let site = Site { id: 901, kind: "palisade".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::from([("plank".into(), 9999)]), materials: 9999, hands: vec![], purse: 0, cost: Bag::new() };
         w.places.get_mut("greenwood").unwrap().sites.push(site);
         w.sync_rules(&crate::content::load_world_def(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content"), &c).unwrap(), &c);
         let s = w.places["greenwood"].sites.iter().find(|s| s.id == 901).unwrap();
@@ -25421,7 +25421,7 @@ mod tests {
         let p = w.places.get_mut("greenwood").unwrap();
         p.buildings.retain(|b| c.buildings[&b.kind].defense == 0);
         p.buildings.push(Building { id: 900, kind: "palisade".into(), level: 1, ..Default::default() });
-        p.sites.push(Site { id: 901, kind: "palisade".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 11.0, work_needed: 60.0, upgrade: Some(900), owner: None, needed: Bag::from([("plank".into(), 308)]), materials: 480, hands: vec![], purse: 0 });
+        p.sites.push(Site { id: 901, kind: "palisade".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 11.0, work_needed: 60.0, upgrade: Some(900), owner: None, needed: Bag::from([("plank".into(), 308)]), materials: 480, hands: vec![], purse: 0, cost: Bag::new() });
         w.batter_wall("greenwood", &c).unwrap();
         let s = &w.places["greenwood"].sites[0];
         assert_eq!((s.upgrade, s.needed["plank"], s.work_needed), (None, 68, 30.0));
@@ -26233,10 +26233,21 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", Action::Upgrade { building: 997 }, "", &mut log).unwrap_err().contains("room enough"));
         let mut needed = World::upgrade_cost(&c, &c.buildings["quarter"], 2);
         needed.insert("stone".into(), needed["stone"] - 100);
-        w.places.get_mut("ashford").unwrap().sites.push(Site { id: 996, kind: "quarter".into(), faction: Some("ashford".into()), upgrade: Some(997), needed, purse: 500, started_by: "edda".into(), work_done: 0.0, work_needed: 400.0, owner: None, materials: 0, hands: vec![] });
+        w.places.get_mut("ashford").unwrap().sites.push(Site { id: 996, kind: "quarter".into(), faction: Some("ashford".into()), upgrade: Some(997), needed, purse: 500, started_by: "edda".into(), work_done: 0.0, work_needed: 400.0, owner: None, materials: 0, hands: vec![], cost: Bag::new() });
         let gone = needless_sites(&w, &c);
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].2.get("stone"), Some(&100));
+        // Off its paths a site costs double: one given up gave back today's base cost less what it
+        // still wanted, 0 of 80 stone put in (Dec 2 2026). Its cost is kept; an older site's is guessed.
+        let cost: Bag = World::upgrade_cost(&c, &c.buildings["quarter"], 2).into_iter().map(|(k, v)| (k, v * 2)).collect();
+        let mut needed = cost.clone();
+        needed.insert("stone".into(), cost["stone"] - 80);
+        let s = &mut w.places.get_mut("ashford").unwrap().sites[0];
+        (s.needed, s.cost) = (needed, cost.clone());
+        assert_eq!(needless_sites(&w, &c)[0].2, Bag::from([("stone".into(), 80)]));
+        let s = &mut w.places.get_mut("ashford").unwrap().sites[0];
+        (s.cost, s.materials) = (Bag::new(), cost.values().sum());
+        assert_eq!(needless_sites(&w, &c)[0].2, Bag::from([("stone".into(), 80)]));
     }
 
     // Bug (w1, session 1523): the Brotherhood moved its seat to Spice Isle, its storehouse stayed at
@@ -27337,7 +27348,7 @@ mod tests {
         w.places.get_mut(&home).unwrap().buildings.iter_mut().find(|b| b.id == 995).unwrap().stash.insert("bread".into(), 5);
         let before = w.factions["ashford"].stockpile.get("bread").copied().unwrap_or(0);
         // Chat note 242.1: a dead owner's sites kept their name, so they would stand as the dead one's.
-        w.places.get_mut(&home).unwrap().sites.push(Site { id: 997, kind: "house".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 0.0, work_needed: 9.0, upgrade: None, owner: Some("edda".into()), needed: Bag::new(), materials: 0, hands: vec![], purse: 0 });
+        w.places.get_mut(&home).unwrap().sites.push(Site { id: 997, kind: "house".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 0.0, work_needed: 9.0, upgrade: None, owner: Some("edda".into()), needed: Bag::new(), materials: 0, hands: vec![], purse: 0, cost: Bag::new() });
         release(&mut w, "edda");
         assert_eq!(w.factions["ashford"].stockpile["bread"], before + 5);
         assert!(w.places[&home].sites.iter().all(|s| s.owner.is_none()));
