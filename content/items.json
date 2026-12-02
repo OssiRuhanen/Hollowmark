@@ -307,7 +307,6 @@
   "grindstone": {"name": "treadle grindstone", "kind": "tool", "value": 40, "work": 2.0, "skills": ["blades", "axes", "spears", "throwing"], "wear": 0.04},
   "rough_garnet": {"name": "rough garnet", "kind": "material", "value": 12, "found": {"with": ["stone", "iron_ore"], "min_skill": 30, "chance": 0.03}},
   "garnet": {"name": "cut garnet", "kind": "material", "value": 60, "weight": 0},
-  "garnet_ring": {"name": "garnet ring", "kind": "material", "value": 95, "treasure": true, "weight": 0, "amends": 2, "token": true},
   "paste_garnet": {"name": "paste garnet", "kind": "material", "value": 3, "weight": 0, "passes_for": "garnet"},
   "false_coin": {"name": "counterfeit crown", "kind": "material", "value": 1, "weight": 0, "false_coin": true},
   "galena": {"weight": 2, "name": "galena", "kind": "material", "value": 10},

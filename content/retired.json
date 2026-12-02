@@ -768,5 +768,8 @@
   "stack_clamp": "burn_charcoal",
   "run_ballast_stone": "dress_ashlar",
   "steep_orchid_lustral": "bless_holy_water",
-  "ghost_orchid": "herbs"
+  "ghost_orchid": "herbs",
+  "set_garnet_ring": "twist_gold_ring",
+  "garnet_ring": "gold_ring",
+  "crown_coronet": "set_sapphire_diadem"
 }
