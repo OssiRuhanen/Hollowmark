@@ -827,7 +827,7 @@ fn deliver(world: &mut World, content: &Content, fid: &str, to: &str, w: &mut Wa
     let tail = last.as_ref().map_or(String::new(), |b| format!(", the last they lacked for their {b}"));
     world.aim_trade(fid, to);
     // The seller's copy has no place: at the buyer's home it was the same line twice (Ossi, Dec 2 2026).
-    for (news, place) in [(fid, None), (to, Some(&here))] {
+    for (news, place) in [(fid, None), (to, Some(here.as_str()))] {
         log.push_data(world.tick, "delivery", place, &[], format!("{seller}'s wagon {} brings {buyer} {text} they wanted{tail}, for {paid} coins from their treasury.", w.id), serde_json::json!({"news_for": news, "coins": paid, "finished": last.is_some()}));
     }
 }
