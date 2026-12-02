@@ -857,6 +857,15 @@ fn wild_bound(world: &World, place: &str) -> usize {
 
 /// Dawn in the wilds: beasts breed where there are few. Raiders come as a
 /// band of three, while the valley holds few of them.
+/// The recipes making ward `item` at a building only some peoples may lay: (recipe, its def, building, its def).
+fn ward_stills<'a>(content: &'a Content, item: &str) -> Vec<(&'a String, &'a crate::content::RecipeDef, &'a String, &'a crate::content::BuildingDef)> {
+    content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(item)).filter_map(|(rid, r)| {
+        let st = r.station.as_deref()?;
+        let (bid, b) = content.buildings.iter().find(|(_, b)| b.station.as_deref() == Some(st) && !b.factions.is_empty())?;
+        Some((rid, r, bid, b))
+    }).collect()
+}
+
 /// A fever comes for these at their people's home: a ward in the store holds for one who carries
 /// none, and is spent (the Brotherhood kept 43 thieves' vinegar and 23 fever veils in its store,
 /// carried none, and five took the fever, w1 session 1165). Returns who fell ill and wards spent.
@@ -967,8 +976,24 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
             let stored = if stored > 0 { format!(" ({stored} kept off by wards from the store)") } else { String::new() };
             // Session 1907: angelica water and theriac ward fevers too, but the news named only "a fever
             // ward", and in 85 sessions angelica water was distilled once while 44 outbreaks came.
-            let mut wards: Vec<&str> = content.items.values().filter(|d| d.wards_fever).map(|d| d.name.as_str()).collect();
+            // Uptake wake 2203: Aki ordered a "league_fever_ward" that is no good, and the alchemist's
+            // cellar, the only still of fever wards, stood nowhere though the Brotherhood's store held
+            // all it and its wards take, as no one told them a cure was wanted. A ward named by its id
+            // and maker; a people that alone may lay the still hears who fell sick unwarded.
+            let mut wards: Vec<String> = content.items.iter().filter(|(_, d)| d.wards_fever).map(|(k, d)| {
+                let only: Vec<String> = ward_stills(content, k).iter().flat_map(|(_, _, _, b)| &b.factions).map(|f| world.people_name(f)).collect();
+                if only.is_empty() { format!("{} [{k}]", d.name) } else { format!("{} [{k}] (only {} make it)", d.name, only.join(", ")) }
+            }).collect();
             wards.sort();
+            if !sick.is_empty() && stored.is_empty() {
+                let sick: Vec<String> = sick.iter().map(|id| world.char_name(id)).collect();
+                for (rid, r, bid, b) in content.items.keys().flat_map(|k| ward_stills(content, k)) {
+                    for f in b.factions.iter().filter(|f| **f != fid && world.factions.contains_key(*f)) {
+                        let text = format!("Word comes from {}: {} took {}, and {} kept no ward. Only your people may lay a {} [{bid}] ({}), whose {rid} ({} {}: {}) makes {}: a cure they would pay for.", world.place_name(&home), what.to_lowercase(), sick.join(", "), world.people_name(&fid), b.name, content.bag_text(&b.cost), r.skill, r.min_skill, content.bag_text(&r.inputs), content.bag_text(&r.outputs));
+                        log.push_data(world.tick, "fever", None, &[], text, serde_json::json!({"news_for": f}));
+                    }
+                }
+            }
             let mut cleanses: Vec<String> = content.recipes.iter().filter(|(_, r)| r.rite.as_ref().is_some_and(|r| r.cleanse > 0)).map(|(k, r)| format!("{k}, {} {}", r.skill, r.min_skill)).collect();
             cleanses.sort();
             format!("{} breaks out at {}: {names}{stored}. It passes to anyone beside the sick, awake or asleep, wherever no infirmary keeps them apart; a healing item tended by a herbalist breaks it, surer in an infirmary, and a ward carried, or one each in the store at home, keeps it off: {}; a cleansing breaks every fever here and keeps the place for days: {}.", what, world.place_name(&home), wards.join(", "), cleanses.join("; "))
