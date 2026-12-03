@@ -4546,7 +4546,9 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
         }
     }
     let alive = world.characters.values().filter(|o| o.alive).count();
-    if b.housing > 0 && b.ranks == 0 && home_only(b) && alive >= crate::state::NEWCOMER_LIMIT && up.is_none_or(|x| x.owner.is_none()) {
+    // Nor beds on a path's building: the Pact's caravanserai, its aim's trade rank, was barred as "92 beds
+    // stand for your 11 people" in 5 tries and 87 day views over sessions 2254-2256 (fix wake 2256).
+    if b.housing > 0 && b.ranks == 0 && b.path.is_none() && home_only(b) && alive >= crate::state::NEWCOMER_LIMIT && up.is_none_or(|x| x.owner.is_none()) {
         let houses = || world.places[&f.home].buildings.iter().filter(|x| x.faction.as_deref() == Some(fid) && content.buildings.get(&x.kind).is_some_and(|d| d.housing > 0 && home_only(d)));
         let empty = houses().find(|x| x.owner.is_none());
         match own {
