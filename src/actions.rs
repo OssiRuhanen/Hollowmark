@@ -11115,11 +11115,13 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     }
     // Beard and Will, packs full of stone, failed 4 times to take the store's clay for the Pact's great
     // foundries beside it (session 2064; 19 site takes so in 20 sessions): what a site of one's people
-    // here wants goes into it straight from the store when the pack has no room for it.
+    // here wants goes into it straight from the store when the pack has no room for it. A stand-in
+    // the take named stays in the store: Seraphine's 413 plank and a wattle panel for the crafts
+    // guildhall failed 3 times on a full pack, as the panel was not on the site's list (session 2248).
     if coins == 0 && content.cut(content.room(&c.inventory), &goods) != goods
-        && let Some(s) = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.faction.as_ref() == Some(&c.faction) && goods.keys().all(|k| s.needed.contains_key(k)))
+        && let Some(s) = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.faction.as_ref() == Some(&c.faction) && goods.keys().any(|k| s.needed.contains_key(k)))
     {
-        let put: Bag = goods.iter().map(|(k, v)| (k.clone(), (*v).min(s.needed[k]))).collect();
+        let put: Bag = goods.iter().filter(|(k, _)| s.needed.contains_key(*k)).map(|(k, v)| (k.clone(), (*v).min(s.needed[k]))).collect();
         for (k, v) in &put {
             bag_take(&mut s.needed, k, *v);
         }
