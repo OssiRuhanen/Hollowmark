@@ -1296,8 +1296,19 @@ pub fn aim_progress(world: &World, content: &Content, fid: &str, a: &Law) -> Opt
 
 /// An aim's deed in words, how far it is and the days left: "Smiths' Guildhall a level (0/1, 9 days left)".
 pub fn aim_line(world: &World, content: &Content, fid: &str, a: &Law) -> String {
+    let mut ready = String::new();
     let what = match a.deed.split_once(':') {
-        Some(("path", p)) => format!("{p} path rank +{AIM_RANKS}"),
+        // The open work of the path its store already holds, most ranks first: the Pact's faith +5 aim
+        // lapsed while its pilgrims' road (faith 30, every good in store) stood laid nowhere 140 sessions,
+        // told only to its builders' nights, never to who set the aim (uptake wake 2275).
+        Some(("path", p)) => {
+            let (rank, top, store) = (world.path_rank(content, fid, p), world.top_paths(content, fid), world.factions.get(fid).map(|f| &f.stockpile));
+            ready = content.buildings.iter().filter(|(k, d)| d.path.as_deref() == Some(p) && d.path_rank > 0 && d.path_rank <= rank && d.max_level < 999
+                && !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid))
+                && store.is_some_and(|s| World::priced(content, d, 0, &top).iter().all(|(i, n)| s.get(i).copied().unwrap_or(0) >= *n)))
+                .max_by_key(|(_, d)| d.ranks.max(1)).map_or(String::new(), |(_, d)| format!("; {} adds {} a level, laid nowhere, all in store", d.name, d.ranks.max(1)));
+            format!("{p} path rank +{AIM_RANKS}")
+        }
         Some(("hall", p)) => format!("{} a level", content.paths.get(p).map_or(p.to_string(), |d| content.building_name(&d.hall))),
         Some(("trade", o)) => format!("{AIM_TRADES} trades, deliveries, filled orders or oaths with {}", people_name(world, o)),
         Some(("take", p)) => format!("hold {}", world.place_name(p)),
@@ -1306,7 +1317,7 @@ pub fn aim_line(world: &World, content: &Content, fid: &str, a: &Law) -> String 
     };
     let left = AIM_DAYS.saturating_sub(world.tick.saturating_sub(a.since) / 24);
     let (have, need) = aim_progress(world, content, fid, a).unwrap_or((0, 1));
-    format!("{what} ({have}/{need}, {left} days left)")
+    format!("{what} ({have}/{need}, {left} days left{ready})")
 }
 
 /// At dawn an aim whose deed is done is kept: renown for its people and pride for its folk. One older
