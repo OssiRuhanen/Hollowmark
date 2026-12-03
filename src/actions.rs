@@ -20466,14 +20466,11 @@ fn store_order(world: &mut World, content: &Content, cid: &str, action: Action, 
     let treasury = f.treasury;
     // Read "a maker or people of another" as any maker, Handyman Pete, Nick and Roadman ordered healing
     // salve of their own Ted, Mikey and Beard; this was the top failure three sessions running (1801-1804).
-    if let Some(m) = world.characters.get(&maker).filter(|m| m.faction == fid) {
-        let sold = world.stalls.get(&maker).filter(|s| s.place == here && s.goods.get(&item).is_some_and(|n| *n > 0))
-            .map(|s| format!("; their stall here sells it at {}c: buy it", s.prices.get(&item).copied().unwrap_or(0))).unwrap_or_default();
-        return Err(format!("{} is of your own people, who fill the store by depositing, unpaid: ask them in talk{sold}; the treasury pays only a maker of another people, or the board", m.name));
-    }
-    if maker == fid {
-        return Err("your own people fill the store by depositing: order of a maker of another people, or on the board".into());
-    }
+    // Refused so, store orders naming one's own people or kin failed some 110 times since session 2190
+    // (Beard's 32 iron hoops "of" the Pact, session 2272): as a place named, it goes on the board here,
+    // where only another people fills it, and the kin named hear the store wants it of them, unpaid.
+    let kin = world.characters.get(&maker).filter(|m| m.faction == fid && m.alive).map(|m| m.id.clone());
+    let maker = if kin.is_some() || maker == fid { String::new() } else { maker };
     if !maker.is_empty() && !world.factions.contains_key(&maker) && !world.characters.get(&maker).is_some_and(|m| m.alive) {
         return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
     }
@@ -20535,6 +20532,10 @@ fn store_order(world: &mut World, content: &Content, cid: &str, action: Action, 
     let from = if maker.is_empty() { format!("on the board at {}", world.place_name(&here)) } else { format!("of {}", world.characters.get(&maker).map_or_else(|| people_name(world, &maker).to_string(), |m| m.name.clone())) };
     let actors: &[&str] = if world.characters.contains_key(&maker) { &[cid, &maker] } else { &[cid] };
     log.push_data(tick, "store_order", Some(&here), actors, format!("{me} orders {what} for the store of {whose} {from} (#{id}), {paid} held for whoever brings them."), json!({"news_for": fid, "coins": coins, "patron": patron, "worth": worth, "kind": kind}));
+    if let Some(k) = kin {
+        let ask = format!("{:02}:00 {me} asks you for {what} for your people's store: deposit what you make of it there, unpaid (#{id} is on the board for strangers).", hour_of(tick));
+        world.characters.get_mut(&k).unwrap().mind.today.push_back(ask);
+    }
     start(world, cid, action, "placing an order".into(), 1, why, Bag::new());
     Ok(())
 }
