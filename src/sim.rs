@@ -4901,7 +4901,11 @@ mod tests {
         w.creatures.push(crate::state::Creature::new(777, "hare", None, &far));
         assert!(begin(&mut w, &content, "edda", Action::Band { target: "creature:777".into(), join: 0, rally: false, leave: false }, "", &mut log).is_err(), "no hoard, no band");
         w.creatures.last_mut().unwrap().carrying.insert(COINS.into(), 500);
-        begin(&mut w, &content, "edda", Action::Band { target: "creature:777".into(), join: 0, rally: false, leave: false }, "", &mut log).unwrap();
+        // Session 2250: bands on the Lantern-Man named it by its option's words and failed as "no enemy".
+        let named = format!("the {} at {} (12h; 500 coins)", content.wild["hare"].name, w.place_name(&far));
+        let Action::Band { target, .. } = crate::actions::normalize(&w, &content, Action::Band { target: named, join: 0, rally: false, leave: false }) else { panic!() };
+        assert_eq!(target, "creature:777");
+        begin(&mut w, &content, "edda", Action::Band { target, join: 0, rally: false, leave: false }, "", &mut log).unwrap();
         w.bands[0].march = w.tick + 24;
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.hunt("edda"));

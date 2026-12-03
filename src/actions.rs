@@ -6522,6 +6522,19 @@ pub fn find_char(world: &World, s: &str) -> String {
         .unwrap_or(n)
 }
 
+/// A nest-keeping beast named by its option's words: "the Lantern-Man at The Grey Moor (12h; 18000 coins...)"
+/// came back for creature:147216, and every band on its 21,000-coin nest failed as "no enemy" (session 2250).
+fn hoard_named(world: &World, content: &Content, s: &str) -> Option<String> {
+    let s = s.to_lowercase();
+    if s.starts_with("creature:") || world.characters.contains_key(&s) {
+        return None;
+    }
+    world.creatures.iter().filter(|m| m.faction.is_none() && m.carrying.get(COINS).is_some_and(|n| *n > 0))
+        .filter(|m| content.wild.get(&m.kind).is_some_and(|d| s.contains(&d.name.to_lowercase())))
+        .max_by_key(|m| s.contains(&world.place_name(&m.place).to_lowercase()))
+        .map(|m| format!("creature:{}", m.id))
+}
+
 /// Letters to add, drop or change to turn `a` into `b`.
 fn edits(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
@@ -6821,7 +6834,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             let b = world.bands.iter().find(|b| target.trim().trim_start_matches('#').parse() == Ok(b.id) || target.contains(&format!("{}'s against {}", b.leader, b.target))).unwrap();
             Action::Band { target: String::new(), join: b.id, rally, leave }
         }
-        Action::Band { target, join, rally, leave } => Action::Band { target: if target.is_empty() || world.factions.contains_key(&target) { target } else if rally { find_place(world, &target) } else { find_char(world, &target) }, join, rally, leave },
+        Action::Band { target, join, rally, leave } => Action::Band { target: if target.is_empty() || world.factions.contains_key(&target) { target } else if rally { find_place(world, &target) } else { hoard_named(world, content, &target).unwrap_or_else(|| find_char(world, &target)) }, join, rally, leave },
         // A masked prisoner is offered as "stranger999": freeing that name found nobody (review of Oct 23).
         Action::Free { who, bail } => Action::Free { who: find_char(world, &who), bail },
         Action::Arrest { who } => Action::Arrest { who: find_char(world, &who) },
