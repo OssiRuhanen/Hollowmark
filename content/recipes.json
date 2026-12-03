@@ -379,7 +379,7 @@
   "illuminate_house_chronicle": {"inputs": {"parchment": 6, "grave_gold": 3, "dye": 2}, "outputs": {"house_chronicle": 1}, "hours": 6, "skill": "performing", "min_skill": 70, "path_rank": 20},
   "seal_concord_roll": {"inputs": {"parchment": 2, "grave_gold": 1, "silk": 1, "beeswax": 1}, "outputs": {"concord_roll": 1}, "hours": 3, "skill": "performing", "min_skill": 85, "path_rank": 30},
   "pack_stockfish_tun": {"inputs": {"stockfish": 24, "plank": 4, "hoops": 2}, "outputs": {"stockfish_tun": 1}, "hours": 3, "skill": "fishing", "station": "ballast_quay", "min_skill": 25, "path_rank": 10},
-  "victual_the_fleet": {"inputs": {"stockfish": 8, "bread": 6, "cask": 1, "salt": 2}, "outputs": {"sea_victuals": 24}, "hours": 4, "skill": "fishing", "station": "ballast_quay", "min_skill": 35, "path_rank": 50},
+  "victual_the_fleet": {"inputs": {"stockfish": 8, "garrison_biscuit": 4, "salt": 4}, "outputs": {"sea_victuals": 24}, "hours": 4, "skill": "fishing", "station": "ballast_quay", "min_skill": 35, "path_rank": 50},
   "land_ballast": {"inputs": {"stockfish": 24},"outputs": {"stone": 30, "plank": 20}, "hours": 2, "skill": "seafaring", "station": "ballast_quay", "min_skill": 15, "path_rank": 20},
   "build_galley": {"inputs": {"plank": 50, "rope": 8, "pitch": 6, "linen": 6, "hoops": 8}, "outputs": {"galley": 1}, "hours": 14, "skill": "seafaring", "station": "shipyard", "min_skill": 15, "path_rank": 15},
   "kindle_witchlight": {"inputs": {"candle": 2, "salt": 1}, "outputs": {}, "rite": {"watch": 12}, "hours": 1, "skill": "magery"},
