@@ -103,7 +103,11 @@
     { "id": "waylaid_copyists", "chance": 0.05, "men": [2, 4], "pay": [15, 30], "gives": "blank_codex", "days": 3, "foes": ["highwayman", [2, 3]],
       "called": "the far abbey's copyists", "kinds": ["crossroads", "ford", "forest", "wilds", "abbey", "archive", "ruin", "marsh"],
       "news": "A mule runs riderless into the valley with its saddlebags slit: the copyists of a far abbey, bound over the passes with bound blank books for the valley's scribes and masters, were fallen on by highwaymen in the night, and {n} of them lie hurt at {place}, where the {foes} highwaymen still sort the bales: no one lifts a copyist there while one of them stands. The copyists will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the abbey's alms and {gives}, the one each hid under his habit: eight leaves of vellum sewn and bound, ready for a master's treatise, a songbook or a grimoire.",
-      "gone": "The last of the far abbey's copyists at {place} die where they fell, unborne, and the rain gets into the books they hid." }
+      "gone": "The last of the far abbey's copyists at {place} die where they fell, unborne, and the rain gets into the books they hid." },
+    { "id": "wrecked_divers", "chance": 0.05, "men": [2, 4], "pay": [20, 45], "gives": "black_pearl", "days": 3, "foes": ["wrecker", [1, 2]],
+      "called": "the far jeweller's divers", "kinds": ["reef", "strand", "wreck", "coast"],
+      "news": "False lights burned on the rocks in the night: wreckers lured a far jeweller's pearling boat onto {place}, and {n} of her divers lie half-drowned and beaten on the shingle, where the {foes} wreckers still turn out their pouches: no one lifts a diver there while one of them stands. The divers will live until {when}. Whoever bears one on a casualty litter to an infirmary, of any people, has {pay} coins of the boat's purse and {gives} he kept under his tongue: what a drowned-ward against the dead is knotted on, and what the jewel fleets pay dearly for.",
+      "gone": "The last of the far jeweller's divers at {place} die on the shingle, unborne, and the wreckers strip them to the skin." }
   ],
   "fleets": [
     { "id": "merchant_fleet", "chance": 0.06, "stays_days": 3,
