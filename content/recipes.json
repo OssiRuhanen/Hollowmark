@@ -367,7 +367,7 @@
   "swear_banner_knight": {"inputs": {"lance_bond": 1, "watered_blade": 1, "brigandine": 1, "fish": 10}, "outputs": {}, "creature": "banner_knight", "hours": 6, "skill": "blades", "station": "barracks", "min_skill": 70, "path_rank": 30},
   "swear_adamant_warden": {"inputs": {"adamant_plate": 1, "watered_blade": 1, "fish": 12}, "outputs": {}, "creature": "adamant_warden", "hours": 6, "skill": "blades", "station": "barracks", "min_skill": 75, "path_rank": 35},
   "set_master_picks": {"inputs": {"steel": 1, "hide": 1, "whetstone": 1}, "outputs": {"master_picks": 1}, "hours": 3, "skill": "stealing", "min_skill": 30, "path_rank": 10},
-  "sew_night_mantle": {"inputs": {"shadow_cloak": 1, "silk": 1, "lampblack": 2}, "outputs": {"night_mantle": 1}, "hours": 4, "skill": "stealth", "min_skill": 35, "path_rank": 15},
+  "sew_night_mantle": {"inputs": {"hide": 3, "spider_silk": 2, "lampblack": 2}, "outputs": {"night_mantle": 1}, "hours": 4, "skill": "stealth", "min_skill": 35, "path_rank": 15},
   "sew_ghost_gloves": {"inputs": {"silk": 2, "steel": 1, "beeswax": 1}, "outputs": {"ghost_gloves": 1}, "hours": 4, "skill": "stealing", "min_skill": 65, "path_rank": 20},
   "weave_umbral_cowl": {"inputs": {"night_mantle": 1, "silk": 2, "lampblack": 3}, "outputs": {"umbral_cowl": 1}, "hours": 5, "skill": "stealth", "min_skill": 80, "path_rank": 30},
   "compound_theriac": {"inputs": {"bones": 4, "mirewort": 3, "spice": 1}, "outputs": {"theriac": 2}, "hours": 4, "skill": "herbalism", "station": "infirmary", "min_skill": 30, "path_rank": 25},
