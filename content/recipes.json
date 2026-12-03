@@ -130,7 +130,7 @@
   "forge_greataxe": {"inputs": {"steel": 3, "plank": 1, "leather": 1}, "outputs": {"greataxe": 1}, "hours": 5, "skill": "smithing", "station": "forge", "min_skill": 25},
   "wax_cerecloth": {"inputs": {"linen": 1, "candle": 2}, "outputs": {"cerecloth": 3}, "hours": 1, "skill": "weaving", "station": "hearth", "min_skill": 5},
   "weave_arras": {"inputs": {"fleece": 30, "linen": 4, "dye": 3}, "outputs": {"arras": 1}, "hours": 6, "skill": "weaving", "station": "loom", "min_skill": 30},
-  "weave_house_tapestry": {"inputs": {"fleece": 150, "dye": 6, "saffron": 2, "grave_gold": 2, "silk_cord": 1}, "outputs": {"house_tapestry": 1}, "hours": 12, "skill": "weaving", "station": "loom", "min_skill": 80, "path_rank": 25},
+  "weave_house_tapestry": {"inputs": {"fleece": 150, "dye": 6, "saffron": 2, "grave_gold": 2, "silk_cord": 1}, "outputs": {"house_tapestry": 1}, "hours": 12, "skill": "weaving", "station": "loom", "min_skill": 80, "path_rank": 20},
   "seethe_flax_paper": {"inputs": {"flax": 6, "water": 3}, "outputs": {"parchment": 4}, "hours": 3, "skill": "forgery", "station": "hearth"},
   "cut_false_seal": {"inputs": {"parchment": 1, "dripping": 1, "dye": 1}, "outputs": {"false_seal": 2}, "hours": 2, "skill": "forgery", "min_skill": 0},
   "seal_safe_conduct": {"inputs": {"parchment": 2, "dye": 1, "dripping": 1}, "outputs": {"safe_conduct": 1}, "hours": 2, "skill": "forgery", "min_skill": 5},
