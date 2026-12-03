@@ -1177,6 +1177,27 @@ impl<'a> Sim<'a> {
         if hour_of(tick) == DAWN_HOUR {
             actions::dun(&mut self.world, &mut self.log);
         }
+        // A swap neither side kept falls through, and neither is held to it: Aki's 11 iron tools for
+        // Vaelith's 830 coins both broke in one hour (session 2244), Aki's runner paid 105 at the going
+        // price for tools never sent, and Vaelith still owed, and paid, all 830.
+        let void: Vec<(Contract, Contract)> = broken.iter()
+            .filter_map(|a| broken.iter().find(|b| b.id > a.id && b.due == a.due && b.debtor == a.creditor && b.creditor == a.debtor).map(|b| (a.clone(), b.clone())))
+            .collect();
+        for (a, b) in &void {
+            self.world.contracts.retain(|o| o.id != a.id && o.id != b.id);
+            for (x, y) in [(&a.debtor, &b.debtor), (&b.debtor, &a.debtor)] {
+                if let Some(c) = self.world.characters.get_mut(x) {
+                    c.mind.relations.entry(y.clone()).or_default().shift(-1);
+                }
+            }
+            let text = format!(
+                "The deal between {} and {} falls through: neither gave their part by the hour ({} owed {}, {} owed {}), so neither is held to it.",
+                self.world.char_name(&a.debtor), self.world.char_name(&b.debtor),
+                self.world.char_name(&a.debtor), actions::bag_text_coins(self.content, &a.owed), self.world.char_name(&b.debtor), actions::bag_text_coins(self.content, &b.owed)
+            );
+            self.log.push(tick, "deal_void", None, &[&a.debtor, &b.debtor], text);
+        }
+        broken.retain(|k| !void.iter().any(|(a, b)| a.id == k.id || b.id == k.id));
         for mut k in broken {
             // Store credit owed a people (actions::Credit) burns the standing that bought it.
             if self.world.factions.contains_key(&k.creditor) {
