@@ -442,6 +442,7 @@
   "star_sapphire": {"name": "rough star sapphire", "weight": 0, "kind": "material", "value": 180, "found": {"with": ["stone", "iron_ore"], "min_skill": 50, "chance": 0.02}},
   "deep_adamant": {"name": "shard of deep adamant", "weight": 2, "kind": "material", "value": 300, "found": {"with": ["stone", "iron_ore"], "min_skill": 60, "chance": 0.03}},
   "swarm_queen": {"name": "wild swarm-queen", "weight": 0, "kind": "material", "value": 150, "found": {"with": ["honeycomb"], "min_skill": 75, "chance": 0.04}},
+  "hive_amber": {"name": "black hive-amber", "weight": 0, "kind": "material", "value": 120, "found": {"with": ["honeycomb"], "min_skill": 90, "chance": 0.03}},
   "queens_skep": {"name": "queen's skep", "weight": 2, "kind": "material", "value": 600, "renown": 150},
   "guest_tun": {"name": "guest-tun of hall mead", "weight": 3, "kind": "material", "value": 300, "treasure": true, "credence": 30},
   "adamant_plate": {"look": "plate #5f6f8f", "bulk": 2, "weight": 3, "name": "adamant-lined plate", "kind": "armor", "value": 900, "power": 16, "wear": 0.004},
