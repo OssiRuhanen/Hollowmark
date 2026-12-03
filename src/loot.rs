@@ -639,7 +639,7 @@ fn read_maps(world: &mut World, content: &Content, log: &mut Log, rng: &mut impl
         let who = reader.as_ref().map_or_else(|| format!("{}'s store", world.factions[&fid].name), |c| world.char_name(c));
         let text = format!("A {} in {who} is read at dawn: it shows {} at {}, {} standing over it. The first who stands there with its guards slain digs it up, of whatever people.", content.item_name(&k), def.name, world.place_name(&place), guards_text(&kinds));
         let actors: Vec<&str> = reader.iter().map(|s| s.as_str()).collect();
-        log.push_data(world.tick, "treasure", Some(&place), &actors, text, serde_json::json!({"news_for": fid}));
+        log.push_data(world.tick, "treasure", Some(&place), &actors, text, serde_json::json!({"news_for": fid, "chart_item": k}));
         world.treasures.push(Treasure { id, cache, place, faction: fid, loot, read: world.tick });
     }
 }
@@ -1172,8 +1172,10 @@ mod tests {
         let cid = w.characters.keys().next().unwrap().clone();
         let fid = w.characters[&cid].faction.clone();
         bag_add(&mut w.characters.get_mut(&cid).unwrap().inventory, "brigand_map", 1);
-        read_maps(&mut w, &content, &mut Log::default(), &mut rand::thread_rng());
+        let mut log = Log::default();
+        read_maps(&mut w, &content, &mut log, &mut rand::thread_rng());
         assert_eq!(w.treasures.len(), 1);
+        assert!(log.events.iter().any(|e| e.kind == "treasure" && e.data["chart_item"] == "brigand_map"));
         assert!(!w.characters[&cid].inventory.contains_key("brigand_map"));
         let t = w.treasures[0].clone();
         assert_eq!(t.faction, fid);
