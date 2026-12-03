@@ -409,6 +409,7 @@
   "shipwright_adze": {"name": "the Shipwright's Adze", "kind": "tool", "value": 300, "work": 3.5, "skills": ["carpentry", "woodcutting"], "wear": 0, "renown": 100},
   "goldwasher_pan": {"name": "the Gold-Washer's Pan", "kind": "tool", "value": 300, "work": 3.5, "skills": ["goldsmithing", "digging"], "wear": 0, "renown": 100},
   "fen_shell": {"name": "the Fen-Witch's Listening Shell", "kind": "tool", "value": 300, "pries": 0.4, "ciphers": true, "work": 3.0, "skills": ["investigation"], "wear": 0, "renown": 100},
+  "grave_horn": {"name": "grave-reader's ear-horn", "kind": "tool", "value": 140, "work": 2.6, "skills": ["investigation"], "pries": 0.25, "reads_ruins": 12, "wear": 0.03},
   "treasurers_coffer": {"weight": 4, "name": "the Last Treasurer's Iron Coffer", "kind": "material", "value": 300, "hides": 60, "wear": 0, "renown": 100},
   "marshals_spear": {"look": "#c9b48a", "reach": true, "pierce": 2, "weight": 2, "arm": "spears", "name": "the Last Marshal's Spear", "kind": "weapon", "value": 300, "power": 13, "wear": 0, "renown": 150},
   "diver_stone": {"weight": 1, "name": "the Pearl-Diver's Stone", "kind": "tool", "value": 300, "work": 3.5, "skills": ["fishing", "foraging"], "wear": 0, "renown": 100},
