@@ -2696,7 +2696,7 @@ impl Content {
         } else if i.treasure && i.teaches > 0 {
             format!(" (a treasure: {} renown in your people's store; carried, or shelved there by a timber bookcase (join_bookcase, carpentry 20), below {} at {} you learn it twice as fast)", i.value, i.teaches, i.skills.join("/"))
         } else if i.treasure {
-            format!(" (a treasure: {} renown in your people's store, half for each more of its kind, or a gift that wins trust)", i.value)
+            format!(" (a treasure: {} renown in your people's store, half for each more of its kind, or given to another people, you stand {} higher among them)", i.value, (i.value as f32 / crate::actions::STATE_GIFT).round())
         } else if i.voice {
             format!(" (x{} at {}; carried, you lead the faith you keep before any elder: your sermon's words enter its canon every believer reads)", i.work, i.skills.join("/"))
         } else if i.wayside {

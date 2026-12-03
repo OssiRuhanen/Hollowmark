@@ -2211,6 +2211,18 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
 
 /// Move goods or coins from one person to another beside them, at once. Used
 /// by the give verb and by a gift made while talking.
+/// A treasure given to another people, to one of them or their store, is a gift of state: the giver
+/// stands a point higher among them for each STATE_GIFT of its worth, up to their inner circle. The
+/// valley's one weaver past 80 never wove the house tapestry (650) in 25 sessions: its renown was
+/// nothing to a people of 146k coins, and as a gift it moved one heart and its people by 2 (uptake wake 2263).
+fn state_gift(world: &mut World, from: &str, fid: &str, worth: u32) {
+    let Some(s) = world.characters.get(from).map(|c| c.trust.get(fid).copied().unwrap_or(0.0)) else { return };
+    if worth > 0 && s < INNER {
+        world.keep_standing(from, fid, (worth as f32 / STATE_GIFT).min(INNER - s));
+    }
+}
+pub const STATE_GIFT: f32 = 25.0;
+
 pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, items: &Bag, log: &mut Log) -> Result<(), String> {
     let items = norm_bag(content, items);
     bag_parse_check(content, &items)?;
@@ -2274,6 +2286,9 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
         // A treasure given wins the one given it, by its worth: the masterworks were made by no one.
         let worth: u32 = items.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| d.value * n)).sum();
         let won = if worth > 0 { (worth / crate::state::TREASURE_TRUST).max(1) as i32 } else { 0 };
+        if mine != theirs && world.guise(&world.characters[from]).is_none() {
+            state_gift(world, from, &theirs, worth);
+        }
         let generous = i32::from(virtue_of(content, &world.characters[from]).is_some_and(|v| v.generous));
         if won + generous > 0 {
             let r = world.characters.get_mut(to).unwrap().mind.relations.entry(from.to_string()).or_default();
@@ -7306,7 +7321,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     match &a {
         Action::Give { to, .. } if world.characters.contains_key(to) => world.befriend(cid, to, 2.0),
         // A gift to another people's store keeps one's standing there from fading (World::fade_standing).
-        Action::Give { to, .. } if world.factions.contains_key(to) && world.characters[cid].faction != *to && world.guise(&world.characters[cid]).is_none() => world.keep_standing(cid, to, 0.0),
+        Action::Give { to, items } if world.factions.contains_key(to) && world.characters[cid].faction != *to && world.guise(&world.characters[cid]).is_none() => {
+            world.keep_standing(cid, to, 0.0);
+            state_gift(world, cid, to, items.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| d.value * n)).sum());
+        }
         Action::Buy { from, .. } if !from.is_empty() => {
             let from = find_char(world, from);
             world.befriend(cid, &from, 1.0)
