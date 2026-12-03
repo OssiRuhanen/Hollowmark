@@ -19517,11 +19517,15 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         // those her plan or goals name, or the nearest beasts to fight are listed. What lies on the
         // ground is known by going there (every pile in the valley stood here, 900 characters, after
         // the ruins of session 484); the need lines name the piles one saw.
+        // The Weir-Wife's needle and the Salamander's tongs lay unfound 15-35 sessions (2251), told only
+        // in the night's relics roll, while Seraphine (exploring 65) searched the spent Ashen Ruins a
+        // dozen times: the day names where a relic lies that one's own exploring can find.
+        let relic = |p: &str| untold_relic(world, content, p).filter(|r| r.min_skill <= explore_level(c, content, &world.places[p].kind)).map_or(String::new(), |r| format!(" ({} lies hidden here, for your exploring)", content.item_name(&r.item)));
         let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
-            *i < 5 || **p == home || foe.as_ref() == Some(p) || hunts.contains(&p) || world.creatures.iter().any(|m| m.place == **p && hoarder(m)) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
+            *i < 5 || **p == home || foe.as_ref() == Some(p) || hunts.contains(&p) || world.creatures.iter().any(|m| m.place == **p && hoarder(m)) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase()) || !relic(p).is_empty()
         });
         let held = |p: &str| crate::creatures::held_against(world, c, p).map_or(String::new(), |(n, f)| format!(" ({n} of {f} hold it against you)"));
-        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), fight(p), held(p))).collect();
+        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}{}", world.place_name(p), fight(p), relic(p), held(p))).collect();
         let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
         // Björn set off 6h to Old Barrow at hunger 69 with no food, was beaten down there and starved (session 241).
         // Vaelith, robbed of their water at hunger 46, saw no warning and set off 22h with neither (session 914).
