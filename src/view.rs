@@ -4247,9 +4247,9 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
                 let _ = writeln!(s, "Bands against your enemies you may join by day, wherever you are: {}.", open.join(", "));
             }
             // No night named the Carrion Drake's nest of 17,819 coins 3h from Bloodbriar (session 1676).
-            let lords: Vec<String> = actions::hoarders_near(world, c).into_iter().map(|(m, h)| format!("the {} [creature:{}] at {} ({h}h), {} coins", content.wild.get(&m.kind).map_or(m.kind.as_str(), |d| d.name.as_str()), m.id, world.place_name(&m.place), m.carrying.get(crate::state::COINS).copied().unwrap_or(0))).collect();
+            let lords: Vec<String> = actions::hoarders_near(world, c).into_iter().map(|(m, h)| format!("the {} [creature:{}] at {} ({h}h), {}", content.wild.get(&m.kind).map_or(m.kind.as_str(), |d| d.name.as_str()), m.id, world.place_name(&m.place), actions::bag_text_coins(content, &m.carrying))).collect();
             if !lords.is_empty() {
-                let _ = writeln!(s, "Beasts keeping coins in their nests near you: {}. Too strong for one or two; by day raise a band against one (any people may join), rally it, and the gathered band falls on it together; its coins go alike to all who stand at its fall.", lords.join("; "));
+                let _ = writeln!(s, "Beasts keeping hoards in their nests near you: {}. Too strong for one or two; by day raise a band against one (any people may join), rally it, and the gathered band falls on it together; its coins go alike to all who stand at its fall.", lords.join("; "));
             }
         }
         None => {}

@@ -4900,9 +4900,11 @@ mod tests {
         (c.asleep, c.activity, c.alive, c.hunger, c.thirst, c.tired, c.health) = (false, None, true, 0.0, 0.0, 0.0, 100.0);
         w.creatures.push(crate::state::Creature::new(777, "hare", None, &far));
         assert!(begin(&mut w, &content, "edda", Action::Band { target: "creature:777".into(), join: 0, rally: false, leave: false }, "", &mut log).is_err(), "no hoard, no band");
-        w.creatures.last_mut().unwrap().carrying.insert(COINS.into(), 500);
+        // A nest of goods is a hoard too: the Sunken Cantor kept four masterworks and no coin, and no
+        // band could be raised on him (sessions 2259-2262).
+        w.creatures.last_mut().unwrap().carrying.insert("bread".into(), 1);
         // Session 2250: bands on the Lantern-Man named it by its option's words and failed as "no enemy".
-        let named = format!("the {} at {} (12h; 500 coins)", content.wild["hare"].name, w.place_name(&far));
+        let named = format!("the {} at {} (12h; 1 bread)", content.wild["hare"].name, w.place_name(&far));
         let Action::Band { target, .. } = crate::actions::normalize(&w, &content, Action::Band { target: named, join: 0, rally: false, leave: false }) else { panic!() };
         assert_eq!(target, "creature:777");
         begin(&mut w, &content, "edda", Action::Band { target, join: 0, rally: false, leave: false }, "", &mut log).unwrap();
