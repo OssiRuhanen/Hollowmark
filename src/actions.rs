@@ -12541,6 +12541,14 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             // "none", as the failure below says, and "open" were refused as troops (Mikey, session 1308).
             let want = if ["none", "open", "home", "sellsword", "sellswords"].contains(&want.as_str()) { String::new() } else { want };
             let want = if want.is_empty() || troop_recipe(content, &want).is_some() { want } else { want.trim_end_matches('s').to_string() };
+            // The League (a barracks, no inn, 257k coins) asked a home guard 10 times in sessions 2236-2260,
+            // told only to build an inn: none named, a barracks musters the best it can instead.
+            let inn = guard_hire(content).and_then(|(_, r)| r.station.clone()).unwrap_or_default();
+            let barracks = world.station_level(&f.home, "barracks", content);
+            let want = if want.is_empty() && world.station_level(&f.home, &inn, content) == 0 && barracks > 0 {
+                content.recipes.values().filter(|r| r.station.as_deref() == Some("barracks") && r.path_rank == 0 && r.station_level <= barracks)
+                    .max_by_key(|r| r.station_level).and_then(|r| r.creature.clone()).unwrap_or_default()
+            } else { want };
             let (kind, r) = troop_recipe(content, &want).ok_or_else(|| {
                 let troops: Vec<&str> = content.recipes.values().filter(|r| r.station.as_deref() == Some("barracks")).filter_map(|r| r.creature.as_deref()).collect();
                 format!("'{want}' is no troop to muster; a barracks musters {} (rule), or name none for sellswords", troops.join(", "))
