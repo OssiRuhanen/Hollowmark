@@ -63,7 +63,7 @@ fn uptake(dir: &Path, world: &World, content: &Content, session: u64, verbs: &BT
 /// grand-master recipes Logos added Oct 31-Nov 5, 11 were never once chosen, and only a review
 /// by hand found it (Nov 5 2026). The session each id was first seen in is kept in
 /// reports/content-seen.json; ids there at its making count as old (0).
-fn new_things(dir: &Path, world: &World, content: &Content, session: u64, write: bool) -> String {
+fn new_things(dir: &Path, world: &World, content: &Content, session: u64, write: bool, chart_reads: &BTreeMap<String, u64>) -> String {
     let path = dir.join("reports/content-seen.json");
     let ids = content.recipes.keys().map(|k| format!("recipe:{k}")).chain(content.buildings.keys().map(|k| format!("building:{k}"))).chain(content.items.keys().map(|k| format!("item:{k}")));
     let mut seen: BTreeMap<String, u64> = match std::fs::read(&path) {
@@ -103,8 +103,9 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64, write:
             "building" if content.buildings.contains_key(id) => Some(world.places.values().flat_map(|p| &p.buildings).filter(|b| b.kind == id).count()).filter(|n| *n > 0).map(|n| format!("{n} standing")),
             // A broken piece is made by wear, not chosen (20 of the unused list, Nov 19 2026).
             "item" if id.starts_with("broken_") => continue,
-            // A map is read and gone: made counts (the drowned-eye astrolabe, session 2219).
-            "item" if content.items.contains_key(id) => held.get(id).filter(|n| **n > 0).map(|n| format!("{n} held"))
+            // A chart can be found, then read and consumed without ever being made.
+            "item" if content.items.contains_key(id) => chart_reads.get(id).map(|t| format!("read {}h ago", world.tick.saturating_sub(*t)))
+                .or_else(|| held.get(id).filter(|n| **n > 0).map(|n| format!("{n} held")))
                 .or_else(|| content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(id)).find_map(|(k, _)| world.made.get(k)).map(|t| format!("made {}h ago", world.tick.saturating_sub(*t)))),
             _ => continue, // folded away or removed since
         };
@@ -527,8 +528,30 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let end = sessions.iter().find(|s| s["session"] == session + 1).and_then(|s| s["start_tick"].as_u64()).unwrap_or(u64::MAX);
     let in_range = |t: u64| t > start && t <= end;
 
-    // The two days before, for schemes prepared then and struck now.
-    let (events, before): (Vec<Event>, Vec<Event>) = read_jsonl(&dir.join("events.jsonl")).into_iter().filter_map(|v| serde_json::from_value(v).ok()).filter(|e: &Event| in_range(e.tick) || e.tick + 48 > start && e.tick <= start).partition(|e| in_range(e.tick));
+    let legacy_charts: Vec<_> = content.items.iter().filter(|(_, d)| d.chart.is_some())
+        .map(|(id, d)| (id.as_str(), format!("A {} in ", d.name))).collect();
+    let mut chart_reads = BTreeMap::<String, u64>::new();
+    let report_tick = world.tick.min(end);
+    // Keep chart use from earlier sessions too, without a second pass over the event log.
+    // The two days before the session are also retained for schemes prepared then and struck now.
+    let (events, before): (Vec<Event>, Vec<Event>) = read_jsonl(&dir.join("events.jsonl")).into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .inspect(|e: &Event| {
+            if e.kind != "treasure" || e.tick > report_tick {
+                return;
+            }
+            let item = e.data["chart_item"].as_str().or_else(|| {
+                // Older saves logged successful chart reads only in the event text.
+                let (reader, _) = e.text.split_once(" is read at dawn: it shows ")?;
+                legacy_charts.iter().find(|(_, prefix)| reader.starts_with(prefix.as_str())).map(|(id, _)| *id)
+            });
+            if let Some(id) = item.filter(|id| content.items.get(*id).is_some_and(|d| d.chart.is_some())) {
+                let latest = chart_reads.entry(id.to_owned()).or_default();
+                *latest = (*latest).max(e.tick);
+            }
+        })
+        .filter(|e| in_range(e.tick) || e.tick + 48 > start && e.tick <= start)
+        .partition(|e| in_range(e.tick));
     // One file a session; worlds older than that keep everything in decisions.jsonl.
     let own = dir.join(format!("decisions-{session}.jsonl"));
     let (decisions, nights): (Vec<Value>, Vec<Value>) = read_jsonl(&if own.exists() { own } else { dir.join("decisions.jsonl") })
@@ -846,7 +869,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     if write {
         std::fs::create_dir_all(dir.join("reports"))?;
     }
-    let _ = write!(s, "{}", new_things(dir, &world, content, session, write));
+    let _ = write!(s, "{}", new_things(dir, &world, content, session, write, &chart_reads));
     let arms = json!({"variants": arms(&decisions, &physical, "variant"), "night_variants": night_arms(&decisions, &nights, &physical)});
     let _ = write!(s, "{}{}", variants(dir, content, session, &arms), lineages(&world, content));
     let _ = write!(s, "{}", models(&decisions, &physical));
@@ -870,6 +893,40 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_counts_consumed_charts_from_current_and_older_events() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.session = 12;
+        world.tick = 144;
+        let dir = std::env::temp_dir().join(format!("hollowmark-chart-uptake-{}-{}", std::process::id(), rand::random::<u64>()));
+        std::fs::create_dir_all(dir.join("reports")).unwrap();
+        world.save(&dir).unwrap();
+        mark_session(&dir, 12, 96).unwrap();
+        std::fs::write(dir.join("reports/content-seen.json"), json!({
+            "item:tide_letter": 1, "item:brigand_map": 1, "item:muster_roll": 1,
+        }).to_string()).unwrap();
+
+        let mut log = crate::events::Log::default();
+        let old = format!("A {} in Ashford's store is read at dawn: it shows a cache.", content.item_name("tide_letter"));
+        log.push(24, "treasure", None, &[], old);
+        log.push_data(120, "treasure", None, &[], "A chart opens a cache.".into(), json!({"chart_item":"brigand_map"}));
+        log.push(121, "say", None, &[], format!("A {} in Ashford's store is read at dawn: it shows a cache.", content.item_name("muster_roll")));
+        log.push_data(145, "treasure", None, &[], "A future chart opens a cache.".into(), json!({"chart_item":"muster_roll"}));
+        log.flush(&dir).unwrap();
+
+        let output = report(&dir, &content, None).unwrap();
+        let taken_up = output.lines().find(|line| line.starts_with("- Taken up:")).unwrap();
+        let unused = output.lines().find(|line| line.starts_with("- Unused after")).unwrap();
+        assert!(taken_up.contains("item tide_letter (session 1, read 120h ago)"));
+        assert!(taken_up.contains("item brigand_map (session 1, read 24h ago)"));
+        assert!(unused.contains("item muster_roll (session 1)"));
+        assert!(!unused.contains("item tide_letter") && !unused.contains("item brigand_map"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     // An older session asked for later rewrote its report from today's state.json, and the daily
     // review took it up as today's by mtime (Dec 2 2026): read only, from the snapshot after it.
