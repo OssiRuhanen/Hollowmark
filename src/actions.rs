@@ -4443,6 +4443,12 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
     // chased blue clay for the 17th (fix wake 2184).
     if b.path.is_some() && b.max_level >= 999 && let Some((pid, x)) = world.places.iter()
         .flat_map(|(pid, p)| p.buildings.iter().map(move |x| (pid, x))).filter(|(_, x)| x.kind == bid && x.faction.as_deref() == Some(fid)).max_by_key(|(_, x)| x.level) {
+        // Adanneon, Alban and Seraphine Vex planned the Brotherhood's thieves' guild 2-3 nights each,
+        // told "upgrade #144848" while its raising stood begun as #149304 wanting dripping and padlocks
+        // (session 2268): a raising under way is named with what it wants.
+        if let Some(s) = world.places[pid].sites.iter().find(|s| s.upgrade == Some(x.id)) {
+            return Some(format!("your people's {} #{} at {} is being raised to level {} as #{} ({}/{} work; wants {}): work on #{} or bring its goods, anyone of your people may", b.name, x.id, world.place_name(pid), x.level + 1, s.id, s.work_done as u32, s.work_needed as u32, content.bag_text(&s.needed), s.id));
+        }
         return Some(format!("your people's {} #{} at {} (level {}) is the one your {} rank counts, the highest of its kind; a second adds nothing: raise that one a level (upgrade #{}), anyone of your people may", b.name, x.id, world.place_name(pid), x.level, b.path.as_deref().unwrap_or_default(), x.id));
     }
     // Ashford stood at Grey Quarry three days unable to start its own pit beside
