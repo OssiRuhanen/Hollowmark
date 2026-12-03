@@ -16660,6 +16660,10 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     let (tick, c) = (world.tick, world.characters[cid].clone());
     let mut told = vec![];
     let (power, of) = if c.species == "undead" { ("dread", "of the dead") } else { ("holy", "of the faithful") };
+    // A hymn, standard or mass heartens one's band too, whatever their people: the war mass stood
+    // unsung 300 sessions while bands of two peoples rallied at Bloodbriar for the lords (uptake wake 2259).
+    let band: Vec<String> = world.band_of(cid).map(|b| b.members.iter().chain([&b.leader]).cloned().collect()).unwrap_or_default();
+    let ours = |o: &Character| o.faction == c.faction || band.contains(&o.id);
     if rite.empower > 0 {
         let mut n = 0;
         for m in world.creatures.iter_mut().filter(|m| m.place == c.place && m.heading.is_none() && m.faction.as_deref() == Some(&c.faction)) {
@@ -16670,7 +16674,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     // Viihdyttäjä Aki (performing 60), Velora (45) and Hester (40) had nothing past the cradle-song (35).
     if rite.hearten > 0 {
         let mut names = vec![];
-        for o in world.characters.values_mut().filter(|o| o.alive && !o.asleep && o.place == c.place && o.faction == c.faction) {
+        for o in world.characters.values_mut().filter(|o| o.alive && !o.asleep && o.place == c.place && ours(o)) {
             o.heartened = Some((tick + rite.hours, rite.hearten));
             names.push(o.name.clone());
         }
@@ -16678,14 +16682,14 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     }
     if rite.guard > 0 {
         let mut names = vec![];
-        for o in world.characters.values_mut().filter(|o| o.alive && !o.asleep && o.place == c.place && o.faction == c.faction) {
+        for o in world.characters.values_mut().filter(|o| o.alive && !o.asleep && o.place == c.place && ours(o)) {
             o.guarded = Some((tick + rite.hours, rite.guard));
             names.push(o.name.clone());
         }
         told.push(format!("{} drill the footwork: {} harder to hit for {}h", names.join(", "), rite.guard, rite.hours));
     }
     if rite.mend > 0.0 {
-        for o in world.characters.values_mut().filter(|o| o.alive && o.place == c.place && o.faction == c.faction) {
+        for o in world.characters.values_mut().filter(|o| o.alive && o.place == c.place && ours(o)) {
             o.health = (o.health + rite.mend).min(100.0);
         }
         for m in world.creatures.iter_mut().filter(|m| m.place == c.place && m.faction.as_deref() == Some(&c.faction)) {
@@ -16993,7 +16997,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let names: Vec<String> = sick.iter().map(|g| world.char_name(g)).collect();
         told.push(format!("{}; until {} the plague wind passes over this place", if names.is_empty() { "no one here burns with fever".into() } else { format!("the fevers of {} break", names.join(", ")) }, crate::state::clock(tick + rite.cleanse * 24)));
     }
-    let what = if rite.cleanse > 0 { "drives the fever out".to_string() } else if rite.brief { "reads out a route guide".to_string() } else if rite.cry { "raises the hue and cry".to_string() } else if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.ward > 0 { "lights field-lamps against blight".to_string() } else if rite.thaw > 0 { "kindles fire-baskets against the frost".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.guard > 0 { "raises the war standard".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.guard > 0 { "drills the footwork of the guard".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    let what = if rite.cleanse > 0 { "drives the fever out".to_string() } else if rite.brief { "reads out a route guide".to_string() } else if rite.cry { "raises the hue and cry".to_string() } else if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.ward > 0 { "lights field-lamps against blight".to_string() } else if rite.thaw > 0 { "kindles fire-baskets against the frost".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.guard > 0 && rite.mend > 0.0 { "sings a war mass".to_string() } else if rite.hearten > 0 && rite.guard > 0 { "raises the war standard".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.guard > 0 { "drills the footwork of the guard".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
@@ -17938,7 +17942,8 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         let hours = (10.0 * r.hours as f32 / at.map_or(1.0, |b| b.power())).round() / 10.0;
         let fee = at.map_or(0, |b| b.fee_for(c));
         let fee = if fee > 0 { format!(", {fee} coins to use the {}", content.building_name(&at.unwrap().kind)) } else { String::new() };
-        let named = r.outputs.keys().any(|k| planned(k));
+        // A band's member is told first of what heartens it before the hunt (uptake wake 2259).
+        let named = r.outputs.keys().any(|k| planned(k)) || (r.rite.as_ref().is_some_and(|x| x.hearten > 0) && world.band_of(&c.id).is_some());
         // A trade's first work sorted last of what is short (min skill 0) and fell to the ids, so no
         // smith ever twisted a gold ring and goldsmithing stood at 0-1 in all 30 living, its 6
         // recipes unmade, while 72 grave gold lay in stores (session 1630): two lead the lacking.

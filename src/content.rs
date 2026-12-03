@@ -785,10 +785,10 @@ impl RiteDef {
             parts.push(format!("everyone awake here not of your people, save the dead and any in a bee veil, is stung for {:.0} health and runs down a road out, leaving watch and work behind", self.sting));
         }
         if self.hearten > 0 {
-            parts.push(format!("your people here awake, you too, fight {:+} to hit and on every blow for {}h, in a brawl, a raid or a defence", self.hearten, self.hours));
+            parts.push(format!("your people and band here awake, you too, fight {:+} to hit and on every blow for {}h, in a brawl, a raid, a hunt or a defence", self.hearten, self.hours));
         }
         if self.guard > 0 {
-            parts.push(format!("your people here awake, you too, are {} harder to hit for {}h, in a brawl, a raid or a defence, a spear's long reach or not", self.guard, self.hours));
+            parts.push(format!("your people and band here awake, you too, are {} harder to hit for {}h, in a brawl, a raid or a defence, a spear's long reach or not", self.guard, self.hours));
         }
         if self.blight > 0.0 {
             parts.push(format!("{:.0}% of the wheat and flax standing in the fields here rots, whoever sowed it", self.blight * 100.0));
