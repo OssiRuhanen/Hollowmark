@@ -6375,8 +6375,9 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
                 let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "back" | "pay_later_hours" | "join")
                     || (k == "order" && obj["verb"] != "command");
-                // A construction named by its bare number, {"to": 22940}, is a word here (session 483: 3 purses unfilled).
-                let word = val.as_u64().filter(|_| k == "to").map(|n| Value::from(format!("#{n}")));
+                // A construction named by its bare number, {"to": 22940}, is a word here (session 483: 3 purses unfilled),
+                // and so is a band or beast as {"target": 148784}: 13 band joins and raises failed so by session 2264.
+                let word = val.as_u64().filter(|_| matches!(k.as_str(), "to" | "target")).map(|n| Value::from(format!("#{n}")));
                 // Half hours, {"hours": 1.5}, are whole ones: Fuocanti's gather failed (session 2153).
                 let val = match val.as_f64().filter(|_| val.is_f64() && numeric) { Some(f) => Value::from(f.round().max(0.0) as u64), None => val };
                 obj.insert(k.clone(), num.filter(|_| numeric).map(Value::from).or(word).unwrap_or(val));
@@ -28505,6 +28506,9 @@ mod tests {
         assert_eq!(join, 75008);
         let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"":"#74486"})) else { panic!() };
         assert_eq!(join, 74486);
+        // Session 2264: Artefici's {"target": 148784} failed as "expected a string" (13 such by then).
+        let Ok(Action::Band { target, .. }) = resolve(&ch, &json!({"target":148784})) else { panic!() };
+        assert_eq!(target, "#148784");
         // Sessions 1347-1350: {"kind": 0} failed 6 minion orders; {"put": 2743} and {"back": {"coins": 1}} failed Beard.
         let ch = Choice { label: String::new(), template: json!({"verb":"command","order":"","place":"","item":"","count":0}), args: "order" };
         let Ok(Action::Command { kind, .. }) = resolve(&ch, &json!({"order":"gather","item":"stone","count":0,"kind":0})) else { panic!() };
