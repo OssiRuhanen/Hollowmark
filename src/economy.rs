@@ -33,7 +33,7 @@ const PURSE_SHARE: u32 = 2;
 /// The item a wagon is made from, and what each upgrade costs from the store.
 pub const WAGON_ITEM: &str = "tilt_wagon";
 pub const UPGRADES: [(&str, &[(&str, u32)]); 3] = [("capacity", &[("cart", 1)]), ("speed", &[("horse", 1)]), ("guards", &[("sword", 1), ("leather_armor", 1)])];
-const UPGRADE_MAX: u32 = 3;
+pub const UPGRADE_MAX: u32 = 3;
 
 /// Whose knowledge of hidden ways a people's wagons go by: a living member's, the leader's first.
 pub fn guide(world: &World, fid: &str) -> String {

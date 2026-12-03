@@ -12326,6 +12326,22 @@ pub fn voice_motion(world: &mut World, content: &Content, cid: &str, v: &Value, 
     }
 }
 
+/// A wagon lever read from the words of a guards or wagon motion with no what=how: the first wagon
+/// named (by number or word) that can take more, else the one with least; guards unless speed or load is said.
+fn wagon_rule(wagons: &[crate::state::Wagon], motion: &str, rule: &str, said: &str) -> Option<String> {
+    let said = format!("{rule} {said}").to_lowercase();
+    let words: Vec<&str> = said.split(|ch: char| !ch.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    if wagons.is_empty() || rule.contains('=') || !(motion == "wagon" || motion == "guards" && rule.is_empty() && words.iter().any(|w| w.starts_with("wagon"))) {
+        return None;
+    }
+    let up = if words.iter().any(|w| ["speed", "faster", "horse", "horses"].contains(w)) { "speed" } else if words.iter().any(|w| ["capacity", "load", "cart", "carts"].contains(w)) { "capacity" } else { "guards" };
+    let of = |w: &crate::state::Wagon| match up { "speed" => w.speed, "capacity" => w.capacity, _ => w.guards };
+    const NUMS: [&str; 9] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+    let named: Vec<u64> = words.iter().filter_map(|w| w.parse().ok().or_else(|| NUMS.iter().position(|n| n == w).map(|i| i as u64 + 1))).collect();
+    let w = named.iter().filter_map(|n| wagons.iter().find(|w| w.id == *n)).find(|w| of(w) < crate::economy::UPGRADE_MAX).or_else(|| wagons.iter().min_by_key(|w| of(w)))?;
+    Some(format!("{}={up}", w.id))
+}
+
 /// Put a motion to one's council for its next meeting.
 fn propose(world: &mut World, content: &Content, cid: &str, motion: String, building: u64, to: String, coins: u32, faction: String, reason: String, rule: String, wage: u32, law: String, ask: u32, clauses: Clauses, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
@@ -12335,6 +12351,13 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let f = world.factions.get(&c.faction).ok_or("you have no faction")?;
     let secret = motion == "pact";
     let motion = if secret { "ally".to_string() } else { motion };
+    // The League asked guards for its wagons 2 and 3 sixteen times in sessions 2239-2252, as motion guards
+    // (sellswords, wanting an inn) or as wagon with the rule left in why ("guards on wagons two and three"):
+    // a guards or wagon motion that speaks of a wagon and gives no what=how is read from its words.
+    let (motion, rule) = match wagon_rule(&f.wagons, &motion, &rule, &format!("{reason} {law}")) {
+        Some(r) => ("wagon".to_string(), r),
+        None => (motion, rule),
+    };
     // Session 1013: Nick named "Ashford Folk" under to for war, and Jack and Archeon put "break" with no
     // people at all; each was told the council does not vote on war, four times. A people named under to counts.
     let diplomacy = matches!(motion.as_str(), "war" | "peace" | "ally" | "treaty" | "break");
@@ -28090,6 +28113,17 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         let m = normalize(&w, &c, motion("trade", "wheat=sell 10"));
         begin(&mut w, &c, "edda", m, "", &mut log).unwrap();
+    }
+
+    // Bug: the League asked guards for wagons 2 and 3 sixteen times (sessions 2239-2252), the wagon only in
+    // why or under motion guards, and every motion failed: the words name the wagon and the upgrade.
+    #[test]
+    fn a_wagon_motion_is_read_from_its_words() {
+        let ws: Vec<crate::state::Wagon> = (1..=3).map(|id| crate::state::Wagon { id, guards: if id == 1 { 2 } else { 1 }, ..Default::default() }).collect();
+        assert_eq!(wagon_rule(&ws, "guards", "", "Protect wagon three with guards.").as_deref(), Some("3=guards"));
+        assert_eq!(wagon_rule(&ws, "wagon", "", "Set the rule for wagon three to 1=guards").as_deref(), Some("3=guards"));
+        assert_eq!(wagon_rule(&ws, "guards", "", "We need protection for our exposed wagon").as_deref(), Some("2=guards"));
+        assert_eq!(wagon_rule(&ws, "guards", "", "thieves at the store"), None, "sellswords stay sellswords");
     }
 
     // Bug: Sherlock, the Wardens' last, passed 49 guard hires that hired nobody, his store without the bread a
