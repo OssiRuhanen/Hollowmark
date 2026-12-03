@@ -16474,8 +16474,10 @@ pub fn cure_vats(world: &mut World, content: &Content, log: &mut Log) {
                 let Some(r) = content.recipes.get(rid) else { continue };
                 let store = &mut world.factions.get_mut(&fid).unwrap().stockpile;
                 // A water mill grinds only while flour is short: ground flour spoils in store (Will's mill, session 1634).
+                // Ale (2 in 100 a day) keeps long enough to be brewed on toward a hall's next level:
+                // the League's harvest hall stood at 19 asking 240 ale of a store of none (craft wake 2277).
                 let enough = |k: &String| {
-                    let keeps = content.items.get(k).is_some_and(|i| i.spoils == 0.0);
+                    let keeps = content.items.get(k).is_some_and(|i| i.spoils <= 0.02);
                     crate::creatures::STOCK_ENOUGH.max(if keeps { wanted.get(k).copied().unwrap_or(0) } else { 0 })
                 };
                 if r.outputs.keys().all(|k| store.get(k).copied().unwrap_or(0) >= enough(k)) {
