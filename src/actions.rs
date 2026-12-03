@@ -5700,7 +5700,8 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
         }
         // Their store on one's word, named with what it holds that one's own people's lacks.
         let limit = credit_limit(world, &c.id, fid);
-        if limit > 0 && credit_of(world, &c.id, fid).is_none() {
+        // Not into a full pack: Corvin Shadeblade, weight 191 of 120, asked Ashford's herbs on his word 4 times (session 2276).
+        if limit > 0 && credit_of(world, &c.id, fid).is_none() && content.room(&c.inventory) > 0 {
             let own = world.factions.get(&c.faction).map(|f| &f.stockpile);
             let mut goods: Vec<(u32, &String, u32)> = f.stockpile.iter().filter(|(k, n)| **n > 0 && lendable(content, k) && own.is_none_or(|s| s.get(*k).copied().unwrap_or(0) < 5))
                 .map(|(k, n)| (going_price(world, content, k).max(1), k, *n)).filter(|(p, _, _)| *p <= limit).collect();
@@ -18394,7 +18395,16 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let have = cover(content, if own_site(content, s) { &own } else { &usable }, &s.needed).0;
             // Not to one shut out of the store: Velori and Artefici, barred for robbing each other,
             // were offered the store's 3 stone for their reeve's office and failed 3 times (session 1808).
-            let stored = if own_site(content, s) && have.is_empty() && world.tick >= c.barred { cover(content, &usable, &s.needed).0 } else { Bag::new() };
+            let mut stored = if own_site(content, s) && have.is_empty() && world.tick >= c.barred { cover(content, &usable, &s.needed).0 } else { Bag::new() };
+            // Only what the pack has room for: offered 108 plank or 84 stone into full packs, some 20
+            // takes for buildings failed "your pack is full" (sessions 2150-2276).
+            let mut room = content.room(&c.inventory);
+            stored.retain(|k, n| {
+                let w = content.items.get(k).map_or(1, |d| d.weight.max(1));
+                *n = (*n).min(room / w);
+                room -= *n * w;
+                *n > 0
+            });
             // Nor while others at work on it already use all its goods allow: 67 works failed "Garrick
             // already does all the work on the Great Granary", most of them its builders' (sessions 2213-2232).
             let capped = have.is_empty() && (s.work_done + 0.01 >= s.work_allowed() || site_room(world, content, &c.id, s).0 < 0.5);
