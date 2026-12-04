@@ -1084,8 +1084,11 @@ impl BuildingDef {
     /// Walls and defences serve the whole place, so they are never one's own: Cerys laid
     /// Ashford's stone wall for herself, it took only what was carried, and five people's
     /// work on its 763 stone failed eight times in a session (session 291).
+    /// So are a path's rank buildings, whose levels are their whole people's rank: Artefici laid
+    /// the chandlers' hall as his own, it took only carried comb, and 557 of it waited while the
+    /// League's store held 2,360 and he gathered an apiary of 6 (uptake wake 2283).
     pub fn common(&self) -> bool {
-        self.plots > 0 || self.defense > 0
+        self.plots > 0 || self.defense > 0 || self.path_rank > 0
     }
 }
 
