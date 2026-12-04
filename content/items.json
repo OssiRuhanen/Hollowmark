@@ -475,6 +475,7 @@
   "synod_censer": {"name": "a far synod's silver censer", "kind": "tool", "value": 200, "weight": 1, "work": 1.5, "skills": ["devotion"], "wear": 0, "renown": 40},
   "reeve_knife": {"name": "a far reeve's silver harvest-knife", "kind": "tool", "value": 200, "weight": 1, "work": 1.5, "skills": ["farming", "mining", "woodcutting", "hunting"], "wear": 0, "renown": 40},
   "cellarers_mazer": {"name": "a far abbey's silver mazer", "kind": "tool", "value": 200, "weight": 1, "work": 1.5, "skills": ["beekeeping", "milling", "brewing"], "wear": 0, "renown": 40},
+  "khans_halter": {"name": "a far khan's silver-studded halter", "kind": "tool", "value": 180, "weight": 1, "work": 1.5, "skills": ["husbandry", "hunting"], "tames": 0.35, "wear": 0, "renown": 40},
   "brigand_map": {"name": "brigand's map", "kind": "material", "value": 40, "weight": 0, "chart": "brigand_cache"},
   "fence_ledger": {"name": "fence's tally-book", "kind": "material", "value": 60, "weight": 0, "chart": "fence_hoard"},
   "sea_chart": {"name": "corsair's sea-chart", "kind": "material", "value": 60, "weight": 0, "chart": "sunken_chest"},
