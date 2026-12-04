@@ -9708,6 +9708,14 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let (bird, _, hand) = bird_at_hand(world, content, &c).ok_or("you carry no messenger bird, nor does your people's stockpile or the market here hold one you can pay for; markets and the caravan sell messenger pigeons, and a farmer rears them (rear_pigeons at a farm)")?;
             // Two Rufus Slyshreads, one dead: a name means the living one.
             let name = world.characters.get(&to).map(|o| o.name.clone()).unwrap_or_default();
+            // A bird sent to a people finds one of its folk, one at its home first: Father Cain's word to the
+            // League for 100 wax candle, and another to the caravan's factors, fell to no one (session 2304).
+            let folk = world.factions.iter().find(|(fid, f)| **fid == to || f.name.eq_ignore_ascii_case(&to)).and_then(|(fid, f)| {
+                let mut m: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != cid && o.faction == *fid).collect();
+                m.sort_by_key(|o| (o.place != f.home, o.id.clone()));
+                m.first().map(|o| o.name.clone())
+            });
+            let name = if name.is_empty() { folk.unwrap_or_default() } else { name };
             let o = world.characters.values().find(|o| o.alive && o.id != cid && (o.id == to || o.name == name)).ok_or(format!("nobody living called {to} for a bird to find"))?;
             let (oid, oname) = (o.id.clone(), o.name.clone());
             // A falconer of another people where the bird is loosed or lands brings it down and reads it (session 1051).
@@ -18862,7 +18870,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let counts = fresh_counts(world, c);
         let tied = if counts.is_empty() { tied } else { format!("{tied}; it carries your count of {}'s home", counts.iter().map(|i| world.people_name(&i.about)).collect::<Vec<_>>().join(" and ")) };
         out.push(Choice {
-            label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it, and an offer to one away goes sealed by it ({have}){forge}{tied}", content.item_name(&bird)),
+            label: format!("send a message by {} to anyone in the valley or a people, wherever they are; only they read it, and an offer to one away goes sealed by it ({have}){forge}{tied}", content.item_name(&bird)),
             template: if seals > 0 { json!({"verb":"send","to":"","text":"","as":""}) } else { json!({"verb":"send","to":"","text":""}) },
             args: "to (a person), text",
         });
