@@ -8950,7 +8950,10 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // Corvin and Velora named "none" and themselves as maker (sessions 1530-1536): that is the board.
             // Session 2172: Mara, Pete and Ilyra named a place as maker (their home, Bloodbriar, the Fir Windthrow
             // where plank grows) and were refused 3 times: a place is the board here too.
-            let maker = if maker == cid || world.places.contains_key(&maker) && !world.factions.contains_key(&maker) || matches!(maker.as_str(), "none" | "any" | "anyone" | "board" | "nobody") { String::new() } else { maker };
+            // Session 2280: Adanneon named "baker", "ashford_baker" and "ashford_fields", 4 of 41 failures: any
+            // name that is no living soul nor people is the board.
+            let named = world.factions.contains_key(&maker) || world.characters.get(&maker).is_some_and(|m| m.alive);
+            let maker = if maker == cid || !named { String::new() } else { maker };
             if let Some(why) = unmakeable(world, content, &item) {
                 return Err(why);
             }
@@ -9036,9 +9039,6 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let people = world.factions.contains_key(&maker);
             if maker == c.faction {
                 return Err("your own people's store is yours to take from: withdraw it at home, or leave maker empty to post it on the board here".into());
-            }
-            if !maker.is_empty() && !people && (maker == cid || !world.characters.get(&maker).is_some_and(|m| m.alive)) {
-                return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
             }
             // Session 2004: the League ordered bread of its own folk some 20 times (Fuocanti of Aurelia, Aurelia
             // and Velori of Fuocanti, up to 678 coins), none of them carrying any, nor the wheat to make it.
@@ -20494,9 +20494,6 @@ fn store_order(world: &mut World, content: &Content, cid: &str, action: Action, 
     // where only another people fills it, and the kin named hear the store wants it of them, unpaid.
     let kin = world.characters.get(&maker).filter(|m| m.faction == fid && m.alive).map(|m| m.id.clone());
     let maker = if kin.is_some() || maker == fid { String::new() } else { maker };
-    if !maker.is_empty() && !world.factions.contains_key(&maker) && !world.characters.get(&maker).is_some_and(|m| m.alive) {
-        return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
-    }
     let open: Vec<&WorkOrder> = world.orders.iter().filter(|o| o.store == fid).collect();
     if let Some(o) = open.iter().find(|o| o.by == cid && tick < o.tick + 24) {
         return Err(format!("your store order #{} for {} {} stands till {}: one each, and an order takes a day to find its maker; do other work", o.id, o.count, content.item_name(&o.item), clock(o.tick + 24)));
