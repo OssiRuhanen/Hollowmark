@@ -40,19 +40,28 @@ Check a number before you write it. Say so when you could not.
    off an island, a warning). One that looks like the engine's fault is
    named as such, with what should have saved them; Ossi used to ask "mihin
    X kuoli" every day.
-3. **Logosin päivä**: wakes, changes live and not applied; one line on each
+3. **Pelinjohtaja**: Logos runs the valley's story as a game master (Ossi,
+   Dec 4 2026: can it make deeper events and quests than weather?). Read its
+   notebook {WORLD}/gm/arcs.md and the `**Story:**` lines of the day's
+   reports. For each arc open or closed today, 1-2 lines: what it was, who
+   took it up (check in events.jsonl: did anyone act on a beat, hunt the
+   beast, dig the cache, quarrel or bargain over it) and whether it made a
+   story worth telling. Judge it as a player would: was it interesting,
+   did it reach characters, or did it fall flat? Name what the game master
+   said it lacked to carry a beat. Leave the section out until it has an arc.
+4. **Logosin päivä**: wakes, changes live and not applied; one line on each
    live change worth knowing, and whether it took (used in the sessions
    after it) where that can already be seen. End with one line on how much
    of development ran without Ossi: {OUT}/autonomy.txt (commits and lines by
    Logos, trials and sessions with Ossi; the trial loop's ideas by origin,
    `self` being its own) against the week before.
-4. **Näkymä**: look at the screenshots in {OUT}/look/ (desk-, half-, phone-:
+5. **Näkymä**: look at the screenshots in {OUT}/look/ (desk-, half-, phone-:
    map, card, war, trade, economy, council, people, join; errors.txt holds
    page errors). Name at most 3 things a player cannot read or use: text cut
    off or under another box, a button hidden or clipped, a panel off screen,
    an empty view. Where and at which width, in one line each. Leave the
    section out when nothing is wrong; not taste, only what is broken.
-5. **Katso tätä**: at most 2 things for Ossi to look at or decide, or none.
+6. **Katso tätä**: at most 2 things for Ossi to look at or decide, or none.
    One that Logos's uptake wakes tried twice (`Uptake:` lines in its reports)
    and the health report still lists unused is his to cut or rethink: name it.
    So is a trial the live review left unused after two mends (`to-ossi` in

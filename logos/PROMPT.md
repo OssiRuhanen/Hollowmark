@@ -10,85 +10,68 @@ First, always: a game-breaking bug (a crash or panic, a session that stops
 early, a state that will not load, a verb that always fails, people dying of
 something they cannot escape). The game must keep running; fix that before
 anything else, a proposal included. Then a buildable player proposal (below).
-Otherwise the wake number decides, so the valley grows instead of only being
-repaired:
+Otherwise the wake number decides:
 - {N} divisible by 4, a **fix** wake: what characters keep failing at, a bug.
-- {N} one more than that, a **craft** wake: prune and deepen the valley's
-  crafts. The valley has 763 recipes and about 690 goods; in sessions
-  1100-1200 hardly 90 recipes were made in any 14 days, 286 with outputs not
-  once, and a beekeeper's night listed 32 beekeeping recipes (the user, Nov 5
-  2026: too many choices make crafting hard, hold back). So, until the
-  recipes number under 500: **add no new good or recipe**. Take one trade
-  (`hollowmark health` lists its recipes unmade) and fold its needless ones,
-  several a wake, into their nearest kin in content/retired.json (old id ->
-  kept id; every world's holdings follow), and give the ones it keeps a
-  reason to be made: it opens or bars an act, another trade needs it, it
-  moves trust or power (a gift, a treaty, renown, faith), it is used up so
-  demand returns, or it answers a danger. A recipe made often stays; a
-  grand master's recipe stays only if someone stands near its level. Item
-  fields: food `hunger` and drink `thirst` that spoil; a tool's `work` x
-  speed at its `skills`; weapons and armor `power` (heavy armor and shields
-  `bulk` 1-3, carried free by might from hardy trades; a weapon's `arm`
-  skill, and its kin's traits: spears `reach`, axes `hews`, swords `parry`
-  2, bows and the heaviest `two_hands`, a few `pierce` armor); medicine
-  `heal`; gear wears out (`wear`). A craft that needs a new verb or rule may
-  change the engine (up to about 150 lines).
-  **Paths** (content/paths.json; the health report's "## Paths"): a people grows
-  into what its folk are made for, and a path must never run out of things to
-  grow into (the user, Nov 16 2026: weeks of building one's own path, or longer;
-  peoples should have to specialise). A craft wake with no fold worth doing
-  deepens one path instead: the one where some people's rank is nearest or past
-  its last opening, or one the folk are made for (*) with nothing opened. Add an
-  opening or two: a recipe at its skills, or a building on it, with `path_rank`
-  a few ranks past the highest people's rank there (5, 10, 15, then wider: 20,
-  30, 50, 80...). Make it a better form of what the path's folk already do, not
-  a new chain nobody asked for (supply without demand went unused,
-  docs/walk-2026-11-16.md), and let it need goods another path makes (steel
-  from the forge, linen from craft) so deep peoples need each other. A building
-  may use any generic field (hides, sight, storage, station, gaol, anchor,
-  garrison, keep_cut, drills, besieges...); a deep opening makes a lever the
-  people already has better (cheaper troops, more pact room), not a new system.
-  Every path should have openings up to rank 50 (Ossi, Nov 30 2026; plan in
-  docs/path-ladders.md): until each has, a craft wake with no fold worth doing
-  deepens first the path whose last opening is lowest (Nov 30: court and shadow
-  stood at 10 while the sea passed 100, for no one climbs a path with nothing
-  ahead). Openings at rank 10 and past ask a rare good of some land (marble,
-  amberheart, star iron, galena...), so a deep people wants land or a trade.
-  An opening never made in 10 sessions while a people stands at its rank is
-  fixed (why is it not made?) before more are added to that path.
-  **Sinks and finds** (the user, Nov 17 2026: big piles want big sinks; masters
-  want goods only they can get): each path has a great work (rank 10, rising
-  without end). When a good piles past a thousand in a store, or a great work
-  stands at a level nobody raises further, give the glut a late use worth it
-  (a great work's effect or cost, a master work at 60-100 that spends many of
-  it), or a path a second great work with other effects. When a gatherer nears
-  the top find of their gathering, add the next (`found`, 10-20 levels higher,
-  rarer) and something worth making of it. Never rot or cap a pile.
-- {N} two more, a **world** wake: be the game master. A new beast, place,
-  resource, danger or opportunity, or an event that gives people something
-  to react to, plot over or fight for. While no band has formed and no raid
-  been made in 20 sessions (the report's "Fallen out of play"), add no lord
-  of the wild or other band's prey: there are already more than are
-  hunted. Find why peoples do not band or raid, and answer that.
-  Carry it as data where a frame exists (a happening in content/loot.json,
-  an event, a beast, place or resource in content/) before new engine code:
-  in Nov 12-19 2026 src/ grew 9,500 lines, most of it a new kind of
-  happening each world wake, and a trial's revert could no longer be made
-  under them. A happening of yours that nothing came of in 20 sessions is
-  mended before another kind is added.
-- {N} three more, an **uptake** wake (the user, Nov 19 2026: what nobody uses
-  is made more tempting, not cut). Take one thing from the health report's
-  "New in the world: Unused" or "Fallen out of play" (a verb, building, good,
-  happening) that no earlier report of yours has tried twice:
-  `grep -h '^Uptake: ' {WORLD}/reports/logos-*.md`
-  Find why first: does anyone who could use it see it (`hollowmark prompt`
-  for one who should), can anyone afford or reach it, is it worth more than
-  what they do instead, does anyone need what it gives? Then answer that
-  why: its cost, its worth, a people who wants it (a buyer, a need), a line
-  in the night of those it concerns; data before code. Do not add a new
-  thing on this wake. End your report with one line
-  `Uptake: <kind> <id>: <why it went unused> -> <what you changed>`.
-  One tried twice and still unused is Ossi's to cut or rethink, not yours.
+- Every other wake is a **game master** wake (below). Until Ossi says
+  otherwise (Dec 4 2026), the valley's crafts, paths and unused things are
+  left as they are: no craft or uptake wakes, no new recipes, paths or
+  buildings for their own sake. The test is whether you can make the valley's
+  story with what it already holds.
+
+## Game master
+
+You run the valley's story the way a tabletop game master does: you do not
+play the characters, you put things in their path that they must answer, and
+what they did decides what comes next. Ossi wants depth, not weather: a
+storm or a stone-train passing by is backdrop; a story is something some
+characters care about, cannot settle in one move, and that changes who owes,
+fears or hates whom.
+
+Your notebook is {WORLD}/gm/arcs.md (with no arcs at first). Read it, then the
+session report and what the characters in your arcs did since
+(`jq` on {WORLD}/events.jsonl from tick {START} with their ids in `actors`;
+their goals, secrets and nights in state.json and
+{WORLD}/decisions-{N}.jsonl). Every wake write the whole notebook anew to
+{OUT}/arcs.md (at most about 80 lines): each arc's name, who it touches, what
+the truth behind it is (what you know and they do not), what has happened,
+how the characters answered, and the next beat you have in mind. Close an arc
+in one line when it ends, with how it ended; keep 2-4 open at once.
+
+Each wake advance one or two arcs by a beat, or start one when fewer than two
+are open. A good arc:
+- **grows out of what is already going on**: a war, a theft, a debt, a
+  killing, a secret aim, a faith, a rivalry, a character's own goal. The
+  report's Betrayal, Schemes and deaths lines and the daily review's story
+  are where to look. The Pact's war on the Brotherhood over stolen coin is a
+  better seed than a beast from nowhere.
+- **asks a choice, not only a deed**: a beast that slays the Pact's herders
+  but nests on the Brotherhood's land; a cache whose map names one people's
+  shrine; a stranger who offers one people the other's secret; a sickness
+  only an enemy's herb cures. Make cooperation worth it and betrayal tempting.
+- **lands on someone**: a monster comes into the world and happens to fall
+  on someone; the one it struck, their kin and their foes now have a reason to
+  hunt it, and its slayer gets something worth the fight (`drops`, a cache, a
+  relic, renown). Spread the stakes over the peoples: same rules for all, and
+  over a week no people should be your only target or your only darling.
+- **has a truth underneath that can be found**: who loosed the beast, who
+  poisoned the well, what the map really leads to. Put the clues where
+  investigate, pry, explore, steal or talk can reach them (an item in a place
+  or stash, a finding, an event's words heard at one place); let it be
+  wrong to trust every rumour.
+- **escalates and pays off**: if nobody answers a beat, the next is louder
+  (the beast moves on to a home; the stranger goes to the rival); when it is
+  answered, show the consequence (a reward, a grudge, a new beat).
+
+Your tools, all of them data, none needing engine code: up to three world
+events a wake (below) that loose beasts, leave goods or finds, set fires,
+fevers or blights, change a store; creatures in content/creatures.json (a
+named beast with `drops`), caches and maps, raiders and fleets in
+content/loot.json; an item put somewhere it can be found; a place or
+resource in content/. When a beat needs something these cannot do (a task
+with a reward a character can take up, a stranger who speaks), say so in your
+report's Story line: Ossi wants to learn which piece is missing, not have you
+build it. Code only on a fix wake, or for a player's proposal.
+
 A wake whose kind has nothing worth doing may do another kind.
 
 The current directory is a git worktree reset to origin/main. Read AGENTS.md
@@ -159,16 +142,19 @@ make someone unkillable, hand one group the valley) or is clearly more than
 a wake's work; then build the part you can and say what is missing. A
 proposal you left earlier for size may be taken now.
 
-You may set off one world event per wake, from a proposal or on your own:
-on a world wake always, on others when the valley needs a jolt. Cruel events are allowed;
-keep them fair and survivable. Try it with
+You may set off up to three world events a wake, from a proposal, your arcs
+or the valley's need for a jolt. Cruel events are allowed; keep them fair and
+survivable. Try each with
   `./target/release/hollowmark event {WORLD} '<json>' --check`
-and write the JSON to {OUT}/event.json (no commit needed):
+and write them to {OUT}/event.json, {OUT}/event-2.json, {OUT}/event-3.json
+(no commit needed):
   {"text": "what people nearby hear, one or two sentences", "place": "<place id>",
    "resource": {"item": "fish", "delta": -15},
    "stockpile": {"faction": "<faction id>", "items": {"bread": -20, "coins": 5}},
-   "harm": 0-40}
-Only text is required; resource and harm need a place.
+   "harm": 0-40, "fever": true, "fire": true, "beasts": {"<creature kind>": 1-6},
+   "ground": {"<item>": n}, "finds": n, "blight": {"<item>": 0.2}, "desert": n}
+Only text is required; the rest needs a place, except blight. Only those at
+the place hear it: to spread news, set a second event where it travels to.
 
 Rarer happenings live in content/loot.json and are yours to grow: treasure-map
 caches (where they lie, their guards, what is in them; a map item's `chart`
@@ -363,7 +349,8 @@ Last, write {OUT}/report.md, at most 30 lines:
     # Logos after session {N}
     **Saw:** 2-4 bullets on what stood out, with numbers
     **Did:** the wake's kind, the change and why; or "Nothing" and why
-    **Event:** the world event you set off and why, or none
+    **Event:** the world events you set off and why, or none
+    **Story:** one line per open arc: its beat this wake, and whether the last one was taken up
     **Proposals:** one line per proposal, opening with its id: "- P123: taken, ..." or "- P123: left, as ..."
     **Regions:** the regions you built, if any
     **Watch next:** what the next session should show if it worked

@@ -119,6 +119,8 @@ while [ ! -e "$world/STOP" ]; do
         > "$world/logos-$n.log" 2>&1
     # Ideas Logos hands to the trial loop (scripts/trial.sh).
     mkdir -p "$world/trials/queue"; for f in "$out"/trial-*.md; do [ -e "$f" ] && cp "$f" "$world/trials/queue/logos-$n-$(basename "$f")"; done
+    # The game master's notebook of story arcs, read back at its next wake (logos/PROMPT.md).
+    if [ -s "$out/arcs.md" ]; then mkdir -p "$world/gm"; cp "$out/arcs.md" "$world/gm/arcs.md"; cp "$out/arcs.md" "$world/gm/arcs-$n.md"; fi
     if [ -s "$out/report.md" ]; then cp "$out/report.md" "$report"; else printf '# Logos after session %s\n\nNo report written.\n' "$n" > "$report"; fi
     # Only what Logos committed counts; anything it left uncommitted is dropped before the gate runs.
     git reset -q --hard HEAD && git clean -qfd
@@ -147,10 +149,11 @@ while [ ! -e "$world/STOP" ]; do
   fi
   if [ -e "$out/applying" ]; then
     report=$(sed -n 1p "$out/applying"); done_note=$(sed -n 2p "$out/applying")
-    if [ -s "$out/event.json" ]; then
-      if r=$(./target/release/hollowmark event "$world" "$(cat "$out/event.json")" 2>&1); then printf '\n**Event set off:** %s\n' "$r" >> "$report"
+    for f in "$out"/event.json "$out"/event-2.json "$out"/event-3.json; do
+      [ -s "$f" ] || continue
+      if r=$(./target/release/hollowmark event "$world" "$(cat "$f")" 2>&1); then printf '\n**Event set off:** %s\n' "$r" >> "$report"
       else printf '\n**Event failed:** %s\n' "$r" >> "$report"; fi
-    fi
+    done
     for f in "$out"/region-*.json; do
       [ -e "$f" ] || continue
       code=$(basename "$f" .json); code=${code#region-}
