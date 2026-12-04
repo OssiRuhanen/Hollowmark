@@ -18399,7 +18399,14 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             });
         }
     }
-    if let Some(p) = world.factions.get(&c.faction).filter(|f| f.governance != "despot").and_then(|f| f.proposals.iter().find(|p| p.by == cid)) {
+    // Withdrawing waits a day, unless the ballots cast run against it: offered at once, proposers took
+    // it back within hours, 3 of 5 alliance offers, 4 of 14 wars and 6 of 12 wagon motions against 4
+    // of 1,097 aims and sliders in sessions 2106-2310 ("or risk a commitment I no longer want"), and
+    // Ashford, whose course asked for allies, never had one answered. A plan to withdraw it still may.
+    let plan = c.mind.plan.to_lowercase();
+    let meant = plan.contains("withdraw") && (plan.contains("motion") || plan.contains('#'));
+    let losing = |p: &Proposal| p.ballots.values().filter(|y| !**y).count() > p.ballots.values().filter(|y| **y).count();
+    if let Some(p) = world.factions.get(&c.faction).filter(|f| f.governance != "despot").and_then(|f| f.proposals.iter().find(|p| p.by == cid)).filter(|p| meant || world.tick >= p.tick + 24 || losing(p)) {
         out.push(Choice {
             label: format!("withdraw your motion #{} ({}) before the council votes", p.id, motion_text(world, content, &p.motion)),
             template: json!({"verb":"propose","motion":"withdraw"}),
