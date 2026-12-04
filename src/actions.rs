@@ -14531,7 +14531,7 @@ pub fn waylay_sides(world: &World, content: &Content, c: &Character, fid: &str, 
     let mut company = crew(world, c, &c.place);
     company.push(c.id.clone());
     let atk = company.iter().map(|r| strength(&world.characters[r], content)).sum();
-    (company, atk, crate::economy::DRIVERS + crate::economy::GUARD * world.factions[fid].wagons[i].guards as i32)
+    (company, atk, crate::economy::DRIVERS + crate::economy::GUARD * crate::economy::guards(world, content, fid, &world.factions[fid].wagons[i]) as i32)
 }
 
 /// In how many of 100 a waylaying wins: the attack rolls three quarters to five quarters of itself.

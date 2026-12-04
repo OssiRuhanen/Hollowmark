@@ -905,6 +905,9 @@ pub struct BuildingDef {
     /// Its people's wagons go as if this much more speed were fitted, a level (economy::step).
     #[serde(default)]
     pub wagon_speed: u32,
+    /// Every wagon of its people rides with this many guards more, a level (economy::guards).
+    #[serde(default)]
+    pub wagon_guards: u32,
     /// Its people's toll is paid on coming into any place of their land, not only home and watch posts.
     #[serde(default)]
     pub tolls: bool,

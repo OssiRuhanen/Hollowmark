@@ -1209,6 +1209,11 @@ pub fn pirates(world: &World, fid: &str, here: &str) -> Vec<String> {
         .map(|c| c.id.clone()).collect()
 }
 
+/// A wagon's guards: those fitted to it and the riders its people's works send with every wagon.
+pub fn guards(world: &World, content: &Content, fid: &str, w: &Wagon) -> u32 {
+    w.guards + crate::state::works_sum(world, content, fid, |d, l| d.wagon_guards * l)
+}
+
 fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, by_sea: bool, log: &mut Log) -> bool {
     if held(w) == 0 && w.purse == 0 {
         return false;
@@ -1231,7 +1236,7 @@ fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, by_se
     let wild_strength: i32 = wild.iter().filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).filter_map(|m| content.wild.get(&m.kind)).map(|d| d.strength).sum();
     let foes: Vec<u64> = foes.into_iter().chain(wild.iter().copied()).collect();
     let attack: i32 = wild_strength + foes.iter().filter(|id| !wild.contains(id)).filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).map(|m| world.minion_strength(m)).sum::<i32>() + folk.iter().map(|id| actions::strength(&world.characters[id], content)).sum::<i32>();
-    let defend = DRIVERS + GUARD * w.guards as i32;
+    let defend = DRIVERS + GUARD * guards(world, content, fid, w) as i32;
     let roll: f32 = rand::random::<f32>() * 0.5 + 0.75;
     let (them, tick) = (world.factions[fid].name.clone(), world.tick);
     let who = foes.first().and_then(|id| world.creatures.iter().find(|m| m.id == *id)).and_then(|m| m.faction.clone()).or_else(|| folk.first().map(|c| world.characters[c].faction.clone())).unwrap_or_default();
@@ -1324,10 +1329,11 @@ pub fn road_eta(world: &World, w: &Wagon, place: &str) -> Option<u64> {
 pub fn roads_due(world: &World, content: &Content, c: &Character) -> Vec<(u64, u32, String, String)> {
     let far = world.distances(&c.place, &c.id);
     let atk = crate::actions::strength(c, content);
-    let mut due: Vec<(u64, u32, String, String)> = world.factions.iter().filter(|(fid, _)| **fid != c.faction && !world.spares_wagons(fid, &c.faction)).flat_map(|(_, f)| f.wagons.iter().map(move |w| (f, w))).filter_map(|(f, w)| {
+    let mut due: Vec<(u64, u32, String, String)> = world.factions.iter().filter(|(fid, _)| **fid != c.faction && !world.spares_wagons(fid, &c.faction)).flat_map(|(fid, f)| f.wagons.iter().map(move |w| (fid, f, w))).filter_map(|(fid, f, w)| {
         let (eta, p, reach) = w.way.iter().filter_map(|p| Some((road_eta(world, w, p)?, p, if *p == c.place { 0 } else { *far.get(p)? }))).filter(|(eta, _, reach)| reach <= eta && *eta <= 24).min_by_key(|t| t.0)?;
-        let odds = crate::actions::waylay_chance(atk, DRIVERS + GUARD * w.guards as i32);
-        Some((eta, odds, p.clone(), format!("{}'s wagon {} passes {} in {eta}h ({reach}h from you; {} coins, {} goods, {} guards; alone you win {odds} in 100)", f.name, w.id, world.place_name(p), w.purse, held(w), w.guards)))
+        let g = guards(world, content, fid, w);
+        let odds = crate::actions::waylay_chance(atk, DRIVERS + GUARD * g as i32);
+        Some((eta, odds, p.clone(), format!("{}'s wagon {} passes {} in {eta}h ({reach}h from you; {} coins, {} goods, {g} guards; alone you win {odds} in 100)", f.name, w.id, world.place_name(p), w.purse, held(w))))
     }).collect();
     due.sort();
     due.truncate(3);
@@ -1343,7 +1349,7 @@ pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String
         let sent = w.sent_to.as_ref().and_then(|o| world.factions.get(o)).filter(|_| !w.sent.is_empty()).map(|o| format!("{} wanted by {}", content.bag_text(&w.sent), o.name));
         let load = [(!w.cargo.is_empty()).then(|| content.bag_text(&w.cargo)), sent, (!w.wares.is_empty()).then(|| format!("{} to sell", content.bag_text(&w.wares)))].into_iter().flatten().collect::<Vec<_>>().join(", ");
         let load = if load.is_empty() { String::new() } else { format!(", carrying {load}") };
-        format!("wagon {} {at}{load} (load {}, speed {}, guards {})", w.id, load_of(w), w.speed, w.guards)
+        format!("wagon {} {at}{load} (load {}, speed {}, guards {})", w.id, load_of(w), w.speed, guards(world, content, fid, w))
     }).collect();
     if ws.is_empty() {
         if f.stockpile.get(WAGON_ITEM).is_some() {
