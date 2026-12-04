@@ -5106,9 +5106,11 @@ fn pour_out(world: &mut World, content: &Content, cid: &str, action: &Action, lo
 
 /// How much of `item` a gatherer may bring in: what their pack holds, and all of it for one of a
 /// people, whose overflow goes to its store. The Crimson Pact asked for it (session 629).
+/// Not one shut out of it: Garrick, barred for robbing his own, fished and cut timber on a full pack
+/// and saw it all go into a store he could not draw on, five nights running (sessions 2303-2308).
 pub fn gather_room(world: &World, content: &Content, c: &Character, item: &str) -> u32 {
     let drawn = content.items.get(item).is_some_and(|d| d.drawn);
-    if !drawn && world.factions.contains_key(&c.faction) { u32::MAX } else { pack_room_for(content, c, item) }
+    if !drawn && world.factions.contains_key(&c.faction) && world.tick >= c.barred { u32::MAX } else { pack_room_for(content, c, item) }
 }
 
 /// A relic not yet found that the tales place in country like this (a kind of place, or one place by id).
@@ -11975,7 +11977,9 @@ fn stall_holds<'a>(world: &World, content: &Content, cid: &str, items: impl Iter
 fn store_holds<'a>(world: &World, content: &Content, c: &Character, items: impl Iterator<Item = &'a String>) -> String {
     let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place) else { return String::new() };
     let held: Bag = items.filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
-    if held.is_empty() { String::new() } else { format!("; your people's stockpile here holds {}: take out what you would sell", content.bag_text(&held)) }
+    // Garrick, shut out of it, was told to take out the fish he would stall (session 2308).
+    let take = if world.tick < c.barred { format!(", but it is shut to you until {}: sell what you carry", clock(c.barred)) } else { ": take out what you would sell".into() };
+    if held.is_empty() { String::new() } else { format!("; your people's stockpile here holds {}{take}", content.bag_text(&held)) }
 }
 
 /// "you have 5 coins", with where one's own coins wait: Corvin Slate failed to order 6 coins of charcoal

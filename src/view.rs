@@ -1216,7 +1216,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let _ = writeln!(s, "KNOWN AS A THIEF until {}: everyone who meets you sees you were caught stealing.", clock(c.caught + actions::THIEF_WEEK));
     }
     if world.tick < c.barred {
-        let _ = writeln!(s, "Your people's store is shut to you until {}: you robbed your own. You still eat at home.", clock(c.barred));
+        let _ = writeln!(s, "Your people's store is shut to you until {}: you robbed your own. You still eat at home; you gather only what your pack holds.", clock(c.barred));
     }
     if let Some(t) = c.fever {
         let _ = writeln!(s, "FEVER until {}: -{} health an hour down to 10, rest does not heal; it passes to those beside you, save in an infirmary. Anyone with a healing item can tend it (more {} or a stronger remedy, as royal jelly or an elixir, is surer).", clock(t), content.fever.harm, content.fever.skill);
