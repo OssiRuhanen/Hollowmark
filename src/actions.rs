@@ -8399,6 +8399,12 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             let carried = carried_of(&c, items);
             let items = keep_back(&c, carried.clone());
             if items.is_empty() {
+                // Will stored 55,401 coins his chest at home already held, to pay a claim, and was
+                // told only "you carry 0 coins" (session 2288): they are stored; the treasury is a give.
+                let chest = c.chest.get(COINS).copied().unwrap_or(0);
+                if carried.contains_key(COINS) && c.coins == 0 && chest > 0 && has_chest(world, content, &c) {
+                    return Err(format!("your {chest} coins already lie in your chest here, where stored coins go, and at home they are spent as if carried; to put coins in your people's treasury give them to {}; to pay someone, give or offer to them", c.faction));
+                }
                 if !char_has(&c, &carried) {
                     let have: Bag = carried.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
                     return Err(format!("you carry {}: nothing of it to store", bag_text_coins(content, &have)));
