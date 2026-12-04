@@ -1804,6 +1804,8 @@ pub const GRIEVANCE_DAYS: u64 = 20;
 /// The least theft, in coins, laid before another people's council (a pinch of beeswax, 3 coins,
 /// went before the Library, Nov 18 2026).
 pub const CLAIM_MIN: u32 = 20;
+/// The shadow rank at which a people's thefts are claimed at half their worth.
+pub const SHADOW_BOOKS: u32 = 30;
 
 /// What a theft took, in coins.
 pub fn theft_worth(content: &Content, items: &Bag) -> u32 {
@@ -1828,9 +1830,17 @@ pub fn lay_claims(world: &mut World, content: &Content, log: &mut Log) {
         for (i, n) in &k.hot {
             bag_take(&mut owned, i, *n);
         }
-        let (thief, what, coins) = (k.thief.clone(), bag_text_coins(content, &owned), theft_worth(content, &owned));
+        let (thief, what, mut coins) = (k.thief.clone(), bag_text_coins(content, &owned), theft_worth(content, &owned));
+        // Deep in shadow, the thief's people's fences and false books halve the reckoning: else a
+        // claim took back all a theft was worth and thieving paid nothing (Dec 4 2026).
+        let books = if world.path_rank(content, &against, "shadow") >= SHADOW_BOOKS {
+            coins /= 2;
+            " (their fences and false books halve what can be proven of it)"
+        } else {
+            ""
+        };
         world.clues[i].claimed = true;
-        let why = format!("{} worked out that {} stole {what}", world.true_name(&solver), world.true_name(&thief));
+        let why = format!("{} worked out that {} stole {what}{books}", world.true_name(&solver), world.true_name(&thief));
         lay_claim(world, content, &from, &against, &thief, &solver, coins, &format!("stole {what} from them"), why, log);
     }
 }
@@ -1887,7 +1897,7 @@ fn lay_claim(world: &mut World, content: &Content, from: &str, against: &str, th
         let (t, us, them) = (world.true_name(&thief), people_name(world, &from).to_string(), people_name(world, &against).to_string());
         let or = if gaol { format!(" or give {t} up to their gaol") } else { String::new() };
         let actors: Vec<&str> = if by == thief { vec![&thief] } else { vec![by, &thief] };
-        log.push_data(tick, "claim", None, &actors, format!("{us} lay a claim before {}: {t} {deed}. Pay them {total} coins now{or}, or they may take up to {} by force: refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, {t} known to all as a thief, and their market and wagons close to you till paid.", council_of(&them), total + total / 2), json!({"news_for": against}));
+        log.push_data(tick, "claim", None, &actors, format!("{us} lay a claim before {}: {t} {deed}. Pay them {total} coins now{or}, or they may take up to {} by force: refused or left unanswered at your council of Day {due}, {us} hold a grievance: their folk may raid your store for it, war or none, {t} known to all as a thief{}.", council_of(&them), total + total / 2, if world.holds_power(&against, "smuggles") { "" } else { ", and their market and wagons close to you till paid" }), json!({"news_for": against}));
         log.push_data(tick, "claim", None, &actors[..actors.len() - 1], format!("{us} lay a claim before {}: {t} {deed}; {total} coins back{or}, answered at their council of Day {due}.", council_of(&them)), json!({"news_for": from}));
     }
 }
@@ -2014,7 +2024,8 @@ pub fn claims_dawn(world: &mut World, content: &Content, log: &mut Log) {
         if world.factions[&w.against].proposals.iter().any(|q| matches!(&q.motion, Motion::Redress { from, thief, .. } if *from == w.from && *thief == w.thief)) {
             continue;
         }
-        let (id, why) = (world.new_id(), format!("{} shut their market and wagons to us till it is paid", people_name(world, &w.from)));
+        let why = if world.holds_power(&w.against, "smuggles") { "may raid our store for it till it is paid" } else { "shut their market and wagons to us till it is paid" };
+        let (id, why) = (world.new_id(), format!("{} {why}", people_name(world, &w.from)));
         world.factions.get_mut(&w.against).unwrap().proposals.push(Proposal { id, by: w.thief.clone(), motion: Motion::Redress { from: w.from.clone(), thief: w.thief.clone(), coins: w.coins, give_up: false }, why, tick, ballots: BTreeMap::new() });
     }
     let late: Vec<usize> = world.wrongs.iter().enumerate().filter(|(_, w)| w.until == 0 && tick > claim_due(w.tick)).map(|(i, _)| i).collect();
@@ -2036,7 +2047,7 @@ fn grieve(world: &mut World, i: usize, how: &str, log: &mut Log) {
     }
     world.relate(&w.from, &w.against, -10);
     let (us, them, t) = (people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string(), world.true_name(&w.thief));
-    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for up to {} coins' worth, war or none, all will know {t} as a thief for a week, and {us}'s market and wagons are shut to {them} till it is paid.", w.coins, day_of(w.until), w.by_force()), json!({"grievance": w.from, "answer": how, "shut": true}));    // An ally's claim refused breaks the alliance, as a call to defense refused does: the Brotherhood
+    log.push_data(tick, "claim", None, &[&w.thief], format!("{them} {how} the claim of {us} for what {t} stole from them ({} coins): {us} hold a grievance against {them} till Day {}: their folk may raid {them}'s store for up to {} coins' worth, war or none, all will know {t} as a thief for a week, and {us}'s market and wagons are shut to {them} till it is paid{}.", w.coins, day_of(w.until), w.by_force(), if world.holds_power(&w.against, "smuggles") { " (but for their smugglers' route)" } else { "" }), json!({"grievance": w.from, "answer": how, "shut": true}));    // An ally's claim refused breaks the alliance, as a call to defense refused does: the Brotherhood
     // refused its allies Ashford's and the Library's claims some 16 times in 10 sessions and both
     // alliances stood as if nothing had happened (sessions 2023-2033). Every people hears of it.
     if world.factions.get(&w.against).is_some_and(|f| f.allies.contains(&w.from)) {
@@ -5669,8 +5680,9 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
             0 => String::new(),
             n => format!("{n} goods you stole and still hold ({}) back at {worth} coins, then ", names.into_iter().take(3).collect::<Vec<_>>().join(", ")),
         };
+        let shut = if world.holds_power(&c.faction, "smuggles") { "your smugglers' route trades past their shut market, but their folk may raid your store for it" } else { "their market and wagons are shut to your people till paid" };
         out.push(Choice {
-            label: format!("make amends to {} ({owed} coins owed; their market and wagons are shut to your people till paid): {back}coins from your purse (you have {}); paid in full, the grievance ends", world.people_name(&w.from), c.coins),
+            label: format!("make amends to {} ({owed} coins owed; {shut}): {back}coins from your purse (you have {}); paid in full, the grievance ends", world.people_name(&w.from), c.coins),
             template: json!({"verb":"amends","people":w.from,"coins":owed.saturating_sub(worth)}),
             args: "coins",
         });
@@ -15069,7 +15081,7 @@ pub fn marked(content: &Content, item: &str) -> bool {
 }
 
 /// Each hour, stolen named works and relics are known by their owners' eyes: the robbed (their
-/// people, or the one robbed) awake where the thief carries them, or at the thief's people's home
+/// people, or the one robbed) awake where the thief fights with them (a pack is not seen), or at the thief's people's home
 /// where they lie in its store and the robbed stand in its inner circle, work out the theft. Seen
 /// on another's back, the robbed learn who carries them, not who stole them. Handyman Pete carried Second-hand Mikey's masterwork litter about Bloodbriar beside him and
 /// nothing came of it, and the Pact's relics went Pact-Library-Pact by three masked thefts, each
@@ -15095,7 +15107,10 @@ pub fn recognise(world: &mut World, content: &Content, log: &mut Log) {
         // the one robbed, or a people's back among its folk, are no one's to find.
         let mut found: Vec<(String, String, Option<String>, String)> = vec![];
         for h in world.characters.values().filter(|h| h.alive && !travelling(h) && h.name != victim && !(victim.ends_with("stockpile") && h.faction == k.people)) {
-            let what = names(&h.inventory);
+            // Only what one fights with is seen; a pack is one's own: 550 recognitions of loot in
+            // thieves' packs laid most of the Brotherhood's claims (Dec 4 2026).
+            let worn: Bag = gear(h, content).into_iter().map(|(g, _)| (g.to_string(), 1)).collect();
+            let what = names(&worn);
             if !what.is_empty() {
                 // One who saw them on another than the thief sees them so once; past four who
                 // know, word goes by the alarm, not by more eyes.
@@ -21876,6 +21891,11 @@ mod tests {
         w.factions.get_mut(&b).unwrap().toward.insert(a.clone(), crate::state::Toward { trade: "seek".into(), ..Default::default() });
         assert!(crate::economy::open_to(&w, &a, &there), "seeking their trade reopens it");
         w.factions.get_mut(&b).unwrap().toward.clear();
+        // Rule (Dec 4 2026): a smugglers' route trades past it, else thieves paid all back to buy again.
+        w.powers.entry("smuggles".into()).or_default().insert("smugglers_route".into());
+        w.places.get_mut(&mine).unwrap().buildings.push(crate::state::Building { id: 996, kind: "smugglers_route".into(), level: 1, condition: 1.0, faction: Some(a.clone()), ..Default::default() });
+        assert!(crate::economy::open_to(&w, &a, &there), "the smugglers' route trades past a grievance");
+        w.places.get_mut(&mine).unwrap().buildings.retain(|x| x.id != 996);
         claims_dawn(&mut w, &c, &mut log);
         let id =w.factions[&a].proposals.iter().find(|p| matches!(p.motion, Motion::Redress { .. })).expect("the late offer waits").id;
         settle_motions(&mut w, &c, &a, &BTreeMap::from([(id, (5, 0))]), &mut log);

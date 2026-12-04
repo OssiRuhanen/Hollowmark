@@ -136,12 +136,14 @@ pub fn asks(world: &World, content: &Content, place: &str, item: &str) -> u32 {
 /// nor one its owners shun. A standing grievance (a theft claim refused) shuts the robbed people's
 /// market and wagons to the thief's, unless the robbed's word is to seek their trade: refusing cost
 /// nothing the Brotherhood felt (paid 0 of 6 claims in session 2054, trading daily with those it robbed).
+/// A smugglers' route trades past it: its thieves paid back some 250,000 coins in amends in two
+/// weeks only to buy steel and grave gold again, and stole half as often (friend's thieves, Dec 4 2026).
 pub fn open_to(world: &World, fid: &str, place: &str) -> bool {
     let Some(owner) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()) else { return false };
     let toward = world.factions[&owner].toward.get(fid);
-    let grieved = grievance_shut(world, &owner, fid) && !toward.is_some_and(|t| t.trade == "seek");
-    // A smugglers' route trades where ill standing or shunning shuts the market, not war or siege (shadow 20).
+    // A smugglers' route trades where ill standing, shunning or a refused claim shuts the market, not war or siege.
     let smuggled = world.holds_power(fid, "smuggles");
+    let grieved = !smuggled && grievance_shut(world, &owner, fid) && !toward.is_some_and(|t| t.trade == "seek");
     owner == fid || !(grieved || world.is_hostile(fid, &owner) || (!smuggled && (world.relation(fid, &owner) < crate::state::SHUT || toward.is_some_and(|t| t.trade == "shun"))) || world.factions[&owner].besieged)
 }
 
