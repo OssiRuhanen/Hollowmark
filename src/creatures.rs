@@ -995,7 +995,9 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
             wards.sort();
             if !sick.is_empty() && stored.is_empty() {
                 let sick: Vec<String> = sick.iter().map(|id| world.char_name(id)).collect();
-                for (rid, r, bid, b) in content.items.keys().flat_map(|k| ward_stills(content, k)) {
+                // Only stills of wards: every people-only station was told its craft (a gilded
+                // night-sceptre, messenger bats) was "a cure they would pay for" (session 2300).
+                for (rid, r, bid, b) in content.items.iter().filter(|(_, d)| d.wards_fever).flat_map(|(k, _)| ward_stills(content, k)) {
                     for f in b.factions.iter().filter(|f| **f != fid && world.factions.contains_key(*f)) {
                         let text = format!("Word comes from {}: {} took {}, and {} kept no ward. Only your people may lay a {} [{bid}] ({}), whose {rid} ({} {}: {}) makes {}: a cure they would pay for.", world.place_name(&home), what.to_lowercase(), sick.join(", "), world.people_name(&fid), b.name, content.bag_text(&b.cost), r.skill, r.min_skill, content.bag_text(&r.inputs), content.bag_text(&r.outputs));
                         log.push_data(world.tick, "fever", None, &[], text, serde_json::json!({"news_for": f}));
