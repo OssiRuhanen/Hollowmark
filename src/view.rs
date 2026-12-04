@@ -454,8 +454,20 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                     // and Ashford kept 191 (session 1095). Name how it is made and who keeps it.
                     let name = content.item_name(k);
                     let ok = |q: &crate::content::RecipeDef| !q.inputs.contains_key(item) && (q.species.is_empty() || q.species.contains(&c.species)) && skill_level(c, &q.skill) >= q.min_skill;
-                    if let Some((q, r2)) = content.recipes.iter().find(|(_, q)| q.outputs.contains_key(k) && ok(q)) {
-                        held.push(format!("{name} by {q} from {}", content.bag_text(&r2.inputs)));
+                    // Mikey, Archeon and Will ordered 41 ledger boards nobody made, told wax candles came
+                    // "by dip_candles from 1 beeswax" or from the League 23h off, while the Pact's store held
+                    // 215 honeycomb press_honey makes beeswax of (session 2292): one step on, from one's own.
+                    let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
+                    let has = |k2: &String, n2: u32| usable.get(k2).copied().unwrap_or(0) >= n2 || store.and_then(|s| s.get(k2)).is_some_and(|m| *m >= n2);
+                    let near = |k2: &String, n2: u32| if has(k2, n2) { Some(String::new()) } else {
+                        content.recipes.iter().find(|(_, q3)| q3.outputs.contains_key(k2) && ok(q3) && q3.inputs.iter().all(|(k3, n3)| has(k3, *n3)))
+                            .map(|(q3, r3)| format!("{} by {q3} from {}, which your people's store holds", content.item_name(k2), content.bag_text(&r3.inputs)))
+                    };
+                    let ways = content.recipes.iter().filter(|(_, q)| q.outputs.contains_key(k) && ok(q));
+                    if let Some((q, r2)) = ways.min_by_key(|(_, r2)| r2.inputs.iter().filter(|(k2, n2)| near(k2, **n2).is_none()).count()) {
+                        let deeper: Vec<String> = r2.inputs.iter().filter_map(|(k2, n2)| near(k2, *n2)).filter(|t| !t.is_empty()).collect();
+                        let deeper = if deeper.is_empty() { String::new() } else { format!(" ({})", deeper.join("; ")) };
+                        held.push(format!("{name} by {q} from {}{deeper}", content.bag_text(&r2.inputs)));
                     }
                     let foe = |fid: &String, o: &Faction| o.hostile.contains(&c.faction) || world.factions.get(&c.faction).is_some_and(|f| f.hostile.contains(fid));
                     if let Some((o, m)) = world.factions.iter().filter(|(fid, o)| **fid != c.faction && !foe(fid, o) && world.knows_way(&c.id, &o.home))
