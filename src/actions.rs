@@ -7823,9 +7823,23 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 // session: chosen in the same hour, the first to begin put in all the store's stone the
                 // others were offered. One turns to gathering here what it still wants, when it grows here.
                 let wants: Vec<String> = s.needed.keys().cloned().collect();
+                let wanted = wants.clone();
                 for item in wants {
                     if begin_here(world, content, cid, Action::Gather { item: item.clone(), hours, at: None }, why, log).is_ok() {
                         log.push(tick, "supply", Some(&here), &[cid], format!("{me} finds the {name} #{site} worked as far as its goods allow and gathers {} for it.", content.item_name(&item)));
+                        return Ok(());
+                    }
+                }
+                // Or makes it of what is at hand, where it is made, not found: Aurelia, Stellari and Artefici
+                // failed on the League's harvest hall wanting bread, Bennet and Vaelith on the Library's
+                // guildhall wanting plank, each told "bake_bread"/"saw_planks (all at hand here)" (session 2296).
+                let mut ways: Vec<(&String, &crate::content::RecipeDef)> = content.recipes.iter()
+                    .filter(|(_, r)| r.outputs.keys().any(|k| wanted.contains(k)) && r.rite.is_none() && r.creature.is_none() && !r.drill()).collect();
+                ways.sort_by_key(|(_, r)| r.min_skill);
+                for (rid, r) in ways {
+                    let times = (hours / r.hours.max(1)).clamp(1, 5);
+                    if begin_here(world, content, cid, Action::Craft { recipe: rid.clone(), times }, why, log).is_ok() {
+                        log.push(tick, "supply", Some(&here), &[cid], format!("{me} finds the {name} #{site} worked as far as its goods allow and makes {} for it ({rid}).", content.bag_text(&r.outputs)));
                         return Ok(());
                     }
                 }
