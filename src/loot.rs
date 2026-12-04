@@ -363,7 +363,12 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         t.place = place;
         world.tourneys.push(t);
     }
-    for d in &content.loot.fallen {
+    // Drawn in a new order each day, as the fairs are: in list order the last two, the jeweller's
+    // divers and the college's grave-readers, came once and never in sessions 2270-2282 while the
+    // embassy, delvers and star-readers before them came some 50 times; no ear-horn was ever held.
+    let mut kinds: Vec<_> = content.loot.fallen.iter().collect();
+    kinds.shuffle(&mut rng);
+    for d in kinds {
         if world.fallen.iter().any(|f| f.left > 0) || !rng.gen_bool(d.chance.clamp(0.0, 1.0)) {
             continue;
         }
