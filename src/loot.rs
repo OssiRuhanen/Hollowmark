@@ -752,7 +752,7 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
                 if f.pays.is_empty() { p.treasury += due } else { bag_add(&mut p.stockpile, &f.pays, due) }
                 text = format!("{text} {due} of it are the scour-gate's dues to {}.", world.factions[g].name);
             }
-            log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": worth}));
+            log.push_data(tick, "fleet", Some(&place), &[&cid], text, serde_json::json!({"coins": worth, "sold": sold}));
         }
         // The tinkers buy the heap where it lies: they drew up before the Brotherhood's store at
         // Spice Isle while Adanneon stood there, and bought nothing in 20 sessions, as no one carried

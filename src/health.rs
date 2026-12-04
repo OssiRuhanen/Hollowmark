@@ -63,7 +63,7 @@ fn uptake(dir: &Path, world: &World, content: &Content, session: u64, verbs: &BT
 /// grand-master recipes Logos added Oct 31-Nov 5, 11 were never once chosen, and only a review
 /// by hand found it (Nov 5 2026). The session each id was first seen in is kept in
 /// reports/content-seen.json; ids there at its making count as old (0).
-fn new_things(dir: &Path, world: &World, content: &Content, session: u64, write: bool, chart_reads: &BTreeMap<String, u64>) -> String {
+fn new_things(dir: &Path, world: &World, content: &Content, session: u64, write: bool, chart_reads: &BTreeMap<String, u64>, fleet_sold: &BTreeMap<String, u64>) -> String {
     let path = dir.join("reports/content-seen.json");
     let ids = content.recipes.keys().map(|k| format!("recipe:{k}")).chain(content.buildings.keys().map(|k| format!("building:{k}"))).chain(content.items.keys().map(|k| format!("item:{k}")));
     let mut seen: BTreeMap<String, u64> = match std::fs::read(&path) {
@@ -106,6 +106,7 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64, write:
             // A chart can be found, then read and consumed without ever being made.
             "item" if content.items.contains_key(id) => chart_reads.get(id).map(|t| format!("read {}h ago", world.tick.saturating_sub(*t)))
                 .or_else(|| held.get(id).filter(|n| **n > 0).map(|n| format!("{n} held")))
+                .or_else(|| fleet_sold.get(id).map(|t| format!("sold to a fleet {}h ago", world.tick.saturating_sub(*t))))
                 .or_else(|| content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(id)).find_map(|(k, _)| world.made.get(k)).map(|t| format!("made {}h ago", world.tick.saturating_sub(*t)))),
             _ => continue, // folded away or removed since
         };
@@ -531,12 +532,23 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let legacy_charts: Vec<_> = content.items.iter().filter(|(_, d)| d.chart.is_some())
         .map(|(id, d)| (id.as_str(), format!("A {} in ", d.name))).collect();
     let mut chart_reads = BTreeMap::<String, u64>::new();
+    // A treasure sold to a fleet was taken up, not unused: the Forge-Thane's chisel, won by Nick's
+    // band and sold to the fence for 800, read unused at session 2307. Older sales name it in text.
+    let mut fleet_sold = BTreeMap::<String, u64>::new();
+    let treasures: Vec<_> = content.items.iter().filter(|(_, d)| d.renown > 0).map(|(id, d)| (id.as_str(), format!(" 1 {} for ", d.name))).collect();
     let report_tick = world.tick.min(end);
     // Keep chart use from earlier sessions too, without a second pass over the event log.
     // The two days before the session are also retained for schemes prepared then and struck now.
     let (events, before): (Vec<Event>, Vec<Event>) = read_jsonl(&dir.join("events.jsonl")).into_iter()
         .filter_map(|v| serde_json::from_value(v).ok())
         .inspect(|e: &Event| {
+            if e.kind == "fleet" && e.tick <= report_tick {
+                let sold = e.data["sold"].as_object().map(|b| b.keys().cloned().collect::<Vec<_>>())
+                    .unwrap_or_else(|| treasures.iter().filter(|(_, n)| e.text.contains(n.as_str())).map(|(id, _)| id.to_string()).collect());
+                for id in sold {
+                    fleet_sold.insert(id.split('@').next().unwrap_or(&id).to_owned(), e.tick);
+                }
+            }
             if e.kind != "treasure" || e.tick > report_tick {
                 return;
             }
@@ -869,7 +881,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     if write {
         std::fs::create_dir_all(dir.join("reports"))?;
     }
-    let _ = write!(s, "{}", new_things(dir, &world, content, session, write, &chart_reads));
+    let _ = write!(s, "{}", new_things(dir, &world, content, session, write, &chart_reads, &fleet_sold));
     let arms = json!({"variants": arms(&decisions, &physical, "variant"), "night_variants": night_arms(&decisions, &nights, &physical)});
     let _ = write!(s, "{}{}", variants(dir, content, session, &arms), lineages(&world, content));
     let _ = write!(s, "{}", models(&decisions, &physical));
