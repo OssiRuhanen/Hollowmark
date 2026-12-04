@@ -3766,7 +3766,11 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     // in full only when one's goals or plan name them.
     let aims = actions::aims(c);
     // The rest go unnamed (variant no_far_lists won, session 1463).
-    for (pid, p) in places.into_iter().filter(|(pid, p)| reach[*pid] <= 6 || aims.contains(&p.name.to_lowercase()) || aims.contains(pid.as_str())) {
+    // A tale relic within one's own exploring is named however far: the Salamander Tongs lay 36
+    // sessions at the Ember Caldera (9-23h) while the Pact's Roadman (exploring 48 of its 45) and his
+    // people's aim for one more treasure never saw it by night (uptake wake 2303).
+    let relic_for_me = |pid: &str, kind: &str| actions::untold_relic(world, content, pid).is_some_and(|r| r.min_skill <= actions::explore_level(c, content, kind));
+    for (pid, p) in places.into_iter().filter(|(pid, p)| reach[*pid] <= 6 || aims.contains(&p.name.to_lowercase()) || aims.contains(pid.as_str()) || relic_for_me(pid, &p.kind)) {
         // One entry an item: Ashford listed water eight times and honeycomb six. What is spent
         // is left out: a quarter of 43 places' entries were "(0)" (session 471).
         let kinds: BTreeSet<&str> = p.resources.iter().map(|r| r.def.item.as_str()).collect();
@@ -3782,7 +3786,11 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         };
         // "0 hidden finds to explore, perhaps the Hermit's Hive-Crown" read as nothing there: none of
         // the four tale relics of wake 2006 was sought in 8 sessions, the Library's course asking one.
-        let relic = actions::untold_relic(world, content, pid).map(|r| format!("a tale tells of {} in {} country like this, for an explorer of {}", content.item_name(&r.item), p.kind, r.min_skill));
+        let relic = actions::untold_relic(world, content, pid).map(|r| {
+            let renown = content.items.get(&r.item).map_or(0, |d| d.renown);
+            let worth = if renown > 0 { format!(" (a treasure: {renown} renown in your people's store)") } else { String::new() };
+            format!("a tale tells of {}{worth} in {} country like this, for an explorer of {}", content.item_name(&r.item), p.kind, r.min_skill)
+        });
         let finds = match (actions::finds_left(world, content, pid), relic) {
             (0, None) => String::new(),
             (0, Some(r)) => format!(" ; {r}"),

@@ -2424,7 +2424,7 @@ pub fn tool_ways(world: &World, content: &Content, c: &Character, skill: &str) -
 /// there for old writing session after session and no lens ever read it (session 1063).
 pub const RUIN_KINDS: [&str; 6] = ["ruin", "ruins", "barrow", "necropolis", "abbey", "strongroom"];
 
-fn explore_level(c: &Character, content: &Content, kind: &str) -> u32 {
+pub fn explore_level(c: &Character, content: &Content, kind: &str) -> u32 {
     let ruin = RUIN_KINDS.contains(&kind);
     let lens = if ruin { c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i)).map(|d| d.reads_ruins).max().unwrap_or(0) } else { 0 };
     skill_level(c, "exploring") + ((tool_mult(c, content, "exploring") - 1.0) * 10.0).round() as u32 + lens
