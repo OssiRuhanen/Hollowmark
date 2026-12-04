@@ -6366,7 +6366,13 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 // failed thrice as "expected u64" (session 1269); goods for the treasury's coins are a pay motion.
                 if let Some(s) = val.as_str().filter(|s| num.is_none() && !s.trim().is_empty() && matches!(k.as_str(), "building" | "site")) {
                     let pay = if obj["verb"] == "propose" { "; sell gives away a common building: to pay one of your people for goods, propose pay with to and coins" } else { "" };
-                    no_building = Some(format!("\"{s}\" is no building: name one by its #number{pay}"));
+                    // The League's builders asked to upgrade a great maltings they had never laid, 3 times in sessions
+                    // 2298-2306, and were told only that it "is no building": a first one is laid, not upgraded.
+                    no_building = Some(if obj["verb"] == "upgrade" {
+                        format!("you have no {} here to upgrade: a first one is laid with \"lay the foundations of a building here\" (building: its id), then upgraded", s.replace('_', " "))
+                    } else {
+                        format!("\"{s}\" is no building: name one by its #number{pay}")
+                    });
                 }
                 // Numbers and bags crossed: a minion order's {"kind": 0} meant every kind (6 failed, sessions 1347-1349),
                 // Beard's {"put": 2743} his coins and his loan's {"back": {"coins": 1}} a number (session 1350).
