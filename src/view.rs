@@ -719,6 +719,18 @@ fn stand_ins(content: &Content, c: &Character, needed: &Bag) -> String {
     if ways.is_empty() { String::new() } else { format!("; or {}", ways.join("; or ")) }
 }
 
+/// What a far site wants that one's people's store holds, told at home: the Library's lodge at
+/// The Fir Windthrow stood at 35 of 36 work wanting 12 linseed oil while its store held 16; Garrick,
+/// standing by it, ordered 16 more for 720 coins and Bennet sent four bats asking him to bring some,
+/// told only "bring them" (session 2312).
+fn site_store(world: &World, content: &Content, c: &Character, site: &str, needed: &Bag) -> String {
+    let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place && site != c.place) else { return String::new() };
+    let held: Bag = needed.iter().filter_map(|(k, n)| Some((k.clone(), (*n).min(*f.stockpile.get(k).filter(|h| **h > 0)?)))).collect();
+    if held.is_empty() { return String::new() }
+    let carry: Vec<String> = held.iter().map(|(k, n)| format!("\"{k}\": {n}")).collect();
+    format!("; your people's store here holds {}: travel there with carry {{{}}}", content.bag_text(&held), carry.join(", "))
+}
+
 /// The plan for a goal to build `b`: where it stands or is begun, what it costs and where
 /// that is to be had. True when that is all this target needs said.
 fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usable: &Bag, hours: &BTreeMap<String, u64>, out: &mut String) -> bool {
@@ -771,7 +783,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         .filter(|(_, _, s)| ours(s))
         .map(|(pid, p, s)| {
             let at = if *pid == c.place { "here".into() } else { hours.get(pid).map_or("far".into(), |h| format!("{h}h away")) };
-            let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them{}", content.bag_text(&s.needed), stand_ins(content, c, &s.needed)) };
+            let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them{}{}", content.bag_text(&s.needed), site_store(world, content, c, pid, &s.needed), stand_ins(content, c, &s.needed)) };
             // Fuocanti planned saw pit #72812 4 nights beside Vittoria's standing one (session 1452).
             let beside = p.buildings.iter().find(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && !def.stacks())
                 .map(|x| format!("; {} #{} already stands there, open to you: use it, and abandon this one if it adds nothing", x.owner.as_deref().map_or("your people's".into(), |o| format!("{}'s", world.char_name(o))), x.id))
@@ -1862,7 +1874,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let away: Vec<String> = world.places.iter().filter(|(pid, _)| **pid != c.place)
         .flat_map(|(pid, q)| q.sites.iter().filter(|x| x.started_by == c.id || x.owner.as_deref() == Some(c.id.as_str()) || x.hands.contains(&c.id)).map(move |x| (pid, q, x)))
         .take(3)
-        .map(|(pid, q, x)| format!("{} #{} at {} ({}; {})", x.kind, x.id, q.name, hours.get(pid).map_or("no way there now".into(), |h| format!("{h}h away")), if x.needed.is_empty() { "all its materials are in".into() } else { format!("still wants {}", content.bag_text(&x.needed)) }))
+        .map(|(pid, q, x)| format!("{} #{} at {} ({}; {})", x.kind, x.id, q.name, hours.get(pid).map_or("no way there now".into(), |h| format!("{h}h away")), if x.needed.is_empty() { "all its materials are in".into() } else { format!("still wants {}{}", content.bag_text(&x.needed), site_store(world, content, c, pid, &x.needed)) }))
         .collect();
     if !away.is_empty() {
         let _ = writeln!(s, "Your unfinished work elsewhere: {}.", away.join("; "));
