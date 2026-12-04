@@ -4213,14 +4213,17 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
         // sessions and never raised the stillroom opened at 20 (all it asks in its store or a smith's
         // hour away), its night naming only the next opening and a 40-row list cut before what it does
         // (uptake wake 1927).
-        let unlaid: Vec<(String, bool)> = content.buildings.iter().filter(|(k, d)| (d.ranks == 0 || d.max_level < 999) && d.path_rank > 0 && d.path_rank <= rank && d.path.as_deref() == Some(id.as_str()) && **k != p.hall)
+        let unlaid: Vec<(String, bool, Option<(u32, String)>)> = content.buildings.iter().filter(|(k, d)| (d.ranks == 0 || d.max_level < 999) && d.path_rank > 0 && d.path_rank <= rank && d.path.as_deref() == Some(id.as_str()) && **k != p.hall)
             .filter(|(k, _)| !world.places.values().flat_map(|x| &x.buildings).any(|b| &b.kind == *k && b.faction.as_deref() == Some(fid)))
             .map(|(_, d)| {
                 let what = d.note.split_once("): ").map_or(d.note.as_str(), |(_, w)| w).split("; ").next().unwrap_or("");
                 // A note opening "a land people's wax-house, opened at land rank 30, ...: <what it does>" was cut
                 // at 220 to its preamble, and the Library at land 33 never laid it in 20 sessions (craft wake 2029).
                 let what = what.split_once(": ").filter(|(pre, _)| pre.contains(" rank ")).map_or(what, |(_, w)| w);
-                let what = if what.len() <= 220 { what.to_string() } else { what[..what.floor_char_boundary(220)].rsplit_once(", ").map_or(what, |(a, _)| a).to_string() };
+                let mut what = if what.len() <= 220 { what.to_string() } else { what[..what.floor_char_boundary(220)].rsplit_once(", ").map_or(what, |(a, _)| a).to_string() };
+                // A cut inside "(the sea's quays, fleets and lofts, ...)" ran the flax garths' line into the
+                // next building's, unclosed (uptake wake 2311): cut before the open parenthesis instead.
+                if what.matches('(').count() > what.matches(')').count() { if let Some((a, _)) = what.rsplit_once(" (") { what = a.to_string(); } }
                 let needs = if d.requires.is_empty() { String::new() } else { format!(", needs {}", d.requires.iter().map(|k| content.buildings.get(k).map_or(k.as_str(), |b| b.name.as_str())).collect::<Vec<_>>().join(", ")) };
                 // What the store lacks of it, and that it may be laid now: the Pact stood at court 20 for
                 // 8 sessions past its embassy, short only 31 candles and 92 plank the League's market
@@ -4235,16 +4238,24 @@ pub fn build_view(world: &World, content: &Content, fid: &str) -> serde_json::Va
                 // What its ranks would open: the League stood at land 74 and its drove road's 3 ranks a level
                 // would have opened the provender barns (75), unsaid, raised nowhere 60 sessions (uptake wake 2215).
                 let ranks = if d.ranks > 1 { format!("{} ranks", d.ranks) } else { "one".into() };
-                let opening = opens.iter().find(|(r, _)| *r > rank && *r <= rank + d.ranks.max(1)).map_or(String::new(), |(r, n)| format!(", so its first opens {n} ({r})"));
-                (format!("{} ({}; a builder of {}{needs}{lack}; each level adds {ranks} to the rank{opening}): {what}", d.name, World::price_text(content, d, &top), d.min_skill), ready)
+                // Over all its levels, not the first alone: the League stood at land 123 with the flax garths'
+                // whole cost in store (3 ranks a level, up to 3), whose levels would open the yeomen's stud
+                // (130), while its night named only the harvest hall's 7 levels; laid nowhere 13 sessions (uptake wake 2311).
+                let per = d.ranks.max(1);
+                let tops = if d.max_level > 0 && d.max_level < 999 { d.max_level } else { 1 };
+                let reach = opens.iter().find(|(r, _)| *r > rank && *r <= rank + per * tops).map(|(r, n)| ((r - rank).div_ceil(per), n, r));
+                let opening = reach.map_or(String::new(), |(k, n, r)| if k == 1 { format!(", so its first opens {n} ({r})") } else { format!(", so {k} of its levels open {n} ({r})") });
+                let sooner = reach.filter(|_| ready && d.ranks > 1).map(|(k, _, _)| (k, d.name.clone()));
+                (format!("{} ({}; a builder of {}{needs}{lack}; each level adds {ranks} to the rank{opening}): {what}", d.name, World::price_text(content, d, &top), d.min_skill), ready, sooner)
             }).collect();
+        let sooner = unlaid.iter().filter_map(|(_, _, s)| s.clone()).min().map(|(k, n)| if k == 1 { format!("a {n}, all in your store") } else { format!("{k} levels of a {n}, the first all in your store") });
         // Off its own paths too, once the store holds the whole (doubled) cost, as a great work is: the Pact
         // stood at faith 26 with an infirmary, a still and all but one pot still of the stillroom in store,
         // never told, raised nowhere in 150+ sessions (uptake wake 2171).
-        let unlaid_ready: Vec<&String> = unlaid.iter().filter(|(_, r)| *r).map(|(s, _)| s).collect();
-        let unlaid: Vec<&String> = unlaid.iter().map(|(s, _)| s).collect();
+        let unlaid_ready: Vec<&String> = unlaid.iter().filter(|(_, r, _)| *r).map(|(s, _, _)| s).collect();
+        let unlaid: Vec<&String> = unlaid.iter().map(|(s, _, _)| s).collect();
         let r = rank as f32;
-        json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost), "cheap": cheap,
+        json!({"path": id, "name": p.name, "icon": p.icon, "fit": fit, "rank": rank, "pace": ((r / (r + 20.0)) * 100.0).round() as u32, "hall": p.hall, "hall_name": hall.name, "hall_level": level, "next_cost": content.bag_text(&next_cost), "cheap": cheap, "sooner": sooner,
             "next_rank": opens.iter().find(|(r, _)| *r > rank).map(|(r, _)| *r), "open": open, "next": next, "great": great, "great_ready": ready, "unlaid": unlaid, "unlaid_ready": unlaid_ready, "folk": best.iter().take(4).map(|(l, n)| format!("{n} {l}")).collect::<Vec<_>>(), "suited": suited.contains(id), "wish": f.build.iter().any(|w| wish_parts(w).0 == p.hall)})
     }).collect();
     let mut rows: Vec<(i32, serde_json::Value)> = vec![];

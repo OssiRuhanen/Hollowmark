@@ -4963,7 +4963,8 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
                 let gap = n - r;
                 let n = if gap == 1 { "its next level opens it".to_string() } else { format!("{gap} more levels open it") };
                 let cheap = p["cheap"].as_str().map_or(String::new(), |c| format!("; a rank sooner: {c}"));
-                format!(": {n}, the next for {}{cheap}", p["next_cost"].as_str().unwrap_or(""))
+                let sooner = p["sooner"].as_str().map_or(String::new(), |c| format!("; or open it with {c}"));
+                format!(": {n}, the next for {}{cheap}{sooner}", p["next_cost"].as_str().unwrap_or(""))
             });
             format!("{} (rank {}{next}; its {} at level {}{gap})", p["name"].as_str().unwrap_or(""), p["rank"], p["hall_name"].as_str().unwrap_or(""), p["hall_level"])
         }).collect();
