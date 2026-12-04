@@ -5552,7 +5552,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let mut out = choices_free(world, content, cid, c);
     if let Some(k) = keeper {
         let theirs = |s: u64| world.places[&c.place].sites.iter().any(|x| x.id == s && x.faction.as_deref() == Some(k.as_str()));
-        out.retain(|x| x.template["verb"].as_str().is_some_and(labour_verb) && (x.template["verb"] != "work" || x.template["site"].as_u64().is_some_and(theirs)));
+        out.retain(|x| x.template["verb"].as_str().is_some_and(labour_verb) && !x.label.starts_with("drill, ") && (x.template["verb"] != "work" || x.template["site"].as_u64().is_some_and(theirs)));
         // Roadman George, held with 3,139 coins for a bail of 1,268, sent "craft pay_bail" 3 times
         // (session 1992): the free option listed only others, so none could buy themselves out.
         if c.gaoled > world.tick && c.coins >= c.bail {
@@ -7328,9 +7328,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let a = action.clone();
     let orderer = match &a { Action::Deliver { order } => world.orders.iter().find(|o| o.id == *order).map(|o| o.by.clone()), _ => None };
     let c = &world.characters[cid];
-    if c.gaoled > world.tick && !matches!(&a, Action::Free { who, .. } if who == cid) && !serde_json::to_value(&a).ok().and_then(|v| v["verb"].as_str().map(labour_verb)).unwrap_or(false) {
+    // A drill makes nothing for the keepers and takes nothing off (`labour`): Seraphine Vex, held
+    // with 0 coins, chose drill_archery 3 times short of arrows instead of labour (session 2284).
+    let drill = matches!(&a, Action::Craft { recipe, .. } if content.recipes.get(recipe).is_some_and(|r| r.drill()));
+    if c.gaoled > world.tick && !matches!(&a, Action::Free { who, .. } if who == cid) && (drill || !serde_json::to_value(&a).ok().and_then(|v| v["verb"].as_str().map(labour_verb)).unwrap_or(false)) {
         let by = keepers(world, content, c).map_or("its keepers".into(), |k| world.people_name(&k));
-        return Err(format!("you are held in gaol until {}: you may only work here for {by} (gather, craft, work on their sites), talk or wait; each hour worked takes {LABOUR} off your time", clock(c.gaoled)));
+        let what = if drill { "a drill takes nothing off your time; work" } else { "you may only work" };
+        return Err(format!("you are held in gaol until {}: {what} here for {by} (gather, craft, work on their sites), talk or wait; each hour worked takes {LABOUR} off your time", clock(c.gaoled)));
     }
     as_keeper(world, content, cid, |w| as_guest(w, cid, &a, |w| begin_here(w, content, cid, action, why, log)))?;
     if let Some(by) = orderer {
