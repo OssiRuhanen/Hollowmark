@@ -23461,6 +23461,8 @@ mod tests {
 
     // Rule (seafaring, Nov 11 2026): exploring from a harbour with a ship one can sail goes to sea,
     // where an island is found once in the world: a hidden place a sea lane out, known to its finder.
+    // Even a master finds open water one voyage in five (spending no find), so six voyages came
+    // back empty once in 15,625 runs and stopped the gate (Dec 4, 2026): sail until land is sighted.
     #[test]
     fn a_voyage_finds_an_island_a_lane_away() {
         let (mut w, mut c) = world();
@@ -23472,13 +23474,17 @@ mod tests {
         e.inventory.insert("skiff".into(), 1);
         e.skills.insert("seafaring".into(), 1_000_000.0);
         assert!(sea_open(&w, &c, &w.characters["edda"], &here));
-        for _ in 0..c.explore.sea.finds {
+        let found = |w: &World| w.places.iter().find(|(_, p)| c.explore.sea.isles.iter().any(|d| d.name == p.name)).map(|(k, _)| k.clone());
+        for _ in 0..60 {
+            if found(&w).is_some() {
+                break;
+            }
             let e = w.characters.get_mut("edda").unwrap();
             (e.activity, e.place) = (None, here.clone());
             e.inventory.insert("bread".into(), 10);
             begin(&mut w, &c, "edda", Action::Explore, "", &mut log).unwrap();
         }
-        let isle = w.places.iter().find(|(_, p)| c.explore.sea.isles.iter().any(|d| d.name == p.name)).map(|(k, _)| k.clone()).expect("no island in six voyages at master seafaring");
+        let isle = found(&w).expect("no island in sixty voyages at master seafaring");
         assert!(w.is_lane(&here, &isle) && w.knows_way("edda", &isle) && !w.knows_way("grist", &isle));
     }
 
