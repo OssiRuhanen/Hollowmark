@@ -5777,6 +5777,13 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
         // line and was felled twice in his sleep (session 498).
         let beast = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none()).filter_map(|m| content.wild.get(&m.kind)).find(|d| d.aggressive && !d.bounty && d.species != c.species);
         let beast = beast.map_or(String::new(), |d| format!(" (DANGER: {} here falls on sleepers; sleep elsewhere)", crate::combat::a(&d.name)));
+        // Bob slept three times at Spice Isle beside Corvin Shadeblade, who had beaten him senseless
+        // there, and was fallen on asleep each time, robbed of 34,793 coins (session 2332).
+        let foe = c.mood.as_ref().filter(|m| m.kind == "anger").and_then(|m| world.characters.get(&m.target)).filter(|o| o.alive && o.place == c.place && !travelling(o));
+        let beast = match foe {
+            Some(o) if beast.is_empty() => format!(" (DANGER: {} is here, your foe ({}), and may fall on you asleep; sleep elsewhere)", o.name, c.mood.as_ref().map_or("", |m| m.cause.as_str())),
+            _ => beast,
+        };
         out.push(Choice {
             label: format!("sleep {at}{beast}{}: {h}h {rests} your {:.0}h awake", if starving { " (you are starving: sleep does not feed you, nor mend you; get food or drink first)" } else { "" }, c.tired),
             template: json!({"verb":"sleep","hours":0}),
