@@ -93,7 +93,9 @@ fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String 
             .map(|(k, _)| content.item_name(k)).collect::<Vec<_>>().join(", ")
     };
     let mut who: Vec<(u32, String, String)> = world.characters.values()
-        .filter(|o| o.alive && o.id != c.id && skill_level(o, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == o.faction) && (r.species.is_empty() || r.species.contains(&o.species)))
+        // Session 2336: Beard sat in the Brotherhood's gaol till Day 9222, making only for his captors,
+        // and was named first for coffers and hoops; three of the Library ordered of him after his arrest.
+        .filter(|o| o.alive && o.id != c.id && o.gaoled <= world.tick && skill_level(o, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == o.faction) && (r.species.is_empty() || r.species.contains(&o.species)))
         .filter(|o| path.is_none_or(|p| world.path_rank(content, &o.faction, p) >= r.path_rank))
         .map(|o| (skill_level(o, &r.skill), format!("{} [{}] ({} {})", o.name, o.id, r.skill, skill_level(o, &r.skill)), lack_of(o)))
         .collect();
@@ -3588,7 +3590,8 @@ pub fn with_variants(vs: &[&crate::content::VariantDef], system: &str, prompt: S
 fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     let os: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && o.store.is_empty() && !o.ready).filter_map(|o| {
         let m = world.characters.get(&o.maker)?;
-        let till = if world.tick < o.tick + 24 { format!(", fixed till {} unless raised", clock(o.tick + 24)) } else { String::new() };
+        let till = if m.gaoled > world.tick { format!(", held in gaol till {}: order of another", clock(m.gaoled)) }
+            else if world.tick < o.tick + 24 { format!(", fixed till {} unless raised", clock(o.tick + 24)) } else { String::new() };
         let takes = order_lack(world, content, m, &o.item, &Bag::new()).map_or(String::new(), |(rid, all)| format!("; {rid} takes {all}, and pay buys none of it"));
         Some(format!("{} {} of {} at {}c{till}{takes}", o.count, content.item_name(&o.item), m.name, o.pay))
     }).collect();

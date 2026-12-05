@@ -9019,6 +9019,11 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
             // name that is no living soul nor people is the board.
             let named = world.factions.contains_key(&maker) || world.characters.get(&maker).is_some_and(|m| m.alive);
             let maker = if maker == cid || !named { String::new() } else { maker };
+            // Session 2336: Vaelith, Bennet and Seraphine Voss ordered coffers and hoops of Beard while he sat
+            // 10 days in the Brotherhood's gaol, where one works only for one's captors.
+            if let Some(m) = world.characters.get(&maker).filter(|m| m.gaoled > tick) {
+                return Err(format!("{} is held in gaol at {} until {}, working only for their captors: order of another maker, or post it on the board", m.name, world.place_name(&m.place), clock(m.gaoled)));
+            }
             if let Some(why) = unmakeable(world, content, &item) {
                 return Err(why);
             }
@@ -9052,7 +9057,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 // boards of Isola Ardente, the Ember Caldera and Will, a day's road off, as the rule held only at
                 // the order's own place: it stands its day wherever one orders again.
                 let (raise, lower) = (pay as u64 * o.count as u64 > o.pay as u64 * count as u64, (pay as u64 * o.count as u64) < o.pay as u64 * count as u64);
-                if tick < o.tick + 24 && !raise && (lower || !o.maker.is_empty() || maker.is_empty()) {
+                // An order standing with a maker since put in gaol may move at once (Vaelith's hoops of Beard, 2336).
+                let jailed = world.characters.get(&o.maker).is_some_and(|m| m.gaoled > tick);
+                if tick < o.tick + 24 && !raise && !jailed && (lower || !o.maker.is_empty() || maker.is_empty()) {
                     let mut src = crate::view::missing_sources(world, content, &c, &item);
                     let tag = format!("[{}]", o.maker);
                     src.retain(|s| !s.starts_with("your order") && (o.maker.is_empty() || !s.contains(&tag)));
