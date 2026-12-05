@@ -28,7 +28,7 @@ fn help_near(world: &World, content: &Content, c: &Character, want: impl Fn(&cra
         }
     }
     // Those here to ask, awake and by the name they go by: the hidden, the departed, sleepers and a mask's wearer were named (Oct 29 2026).
-    let carry: Vec<String> = actions::present(world, &c.id).into_iter().filter(|o| !o.asleep && o.inventory.iter().any(|(k, n)| *n > 0 && ok(k) && !o.wares.contains_key(k))).map(|o| world.char_name(&o.id)).collect();
+    let carry: Vec<String> = actions::present(world, &c.id).into_iter().filter(|o| !o.asleep && o.inventory.keys().any(|k| ok(k) && !o.wares.contains_key(k) && actions::shown(world, o, k) > 0)).map(|o| world.char_name(&o.id)).collect();
     if !carry.is_empty() {
         out.push(format!("{} {} some (ask in talk that they cry it for sale)", carry.join(", "), if carry.len() == 1 { "carries" } else { "carry" }));
     }
@@ -609,7 +609,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     // 475-479): who works with it, or means to, is named so; those who do not come first.
     // The awake, by the name they go by: a mask's wearer was named, and sleepers asked (Oct 29 2026).
     let mut trade: Vec<(bool, String)> = actions::present(world, &c.id).into_iter().filter(|o| !o.asleep).filter_map(|o| {
-        let n = o.inventory.get(item)?;
+        let n = Some(actions::shown(world, o, item)).filter(|n| *n > 0)?;
         let keeps = actions::wanted(content, &actions::aims(o), &actions::top_skills(o), item);
         Some((keeps, format!("offer {} a trade for it (here, carries {n}{})", world.char_name(&o.id), if keeps { "; they use it themselves" } else { "" })))
     }).collect();

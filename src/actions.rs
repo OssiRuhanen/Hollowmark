@@ -15079,6 +15079,13 @@ pub fn hot(world: &World, cid: &str, item: &str) -> u32 {
     world.clues.iter().filter(|k| k.thief == cid && !k.poison && k.let_in.is_empty() && world.tick < k.until()).map(|k| k.items.get(item).copied().unwrap_or(0)).sum()
 }
 
+/// What of `item` others see `o` carry to trade: not what they took unseen while it is hot, so a
+/// thief sells it by other roads (a fence, a den, a quiet word) rather than having every passer-by
+/// told of it (Ossi, Dec 5 2026).
+pub fn shown(world: &World, o: &Character, item: &str) -> u32 {
+    o.inventory.get(item).copied().unwrap_or(0).saturating_sub(hot(world, &o.id, item))
+}
+
 /// Named works and relics: their owners know them on sight.
 pub fn marked(content: &Content, item: &str) -> bool {
     item.contains('@') || content.items.get(item).is_some_and(|d| d.renown > 0)
