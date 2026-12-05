@@ -1632,6 +1632,9 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     };
                     if let Some(text) = paid {
                         world.wrongs.remove(i);
+                        // Paid for, the thefts it covered are no more to answer: Raivo still raised the alarm on
+                        // Archeon and tried to seize the goods of Ashford's store the Pact had paid 4,877 for (session 2327).
+                        world.clues.retain(|k| !(k.claimed && k.people == *from && k.thief == *thief));
                         world.factions.get_mut(fid).unwrap().proposals.retain(|q| !matches!(&q.motion, Motion::Redress { from: x, thief: y, .. } if x == from && y == thief));
                         let (text, answer) = if late {
                             (format!("{text}, late: the claim is settled, the grievance ends, and {}'s market and wagons open to {} again", people_name(world, from), people_name(world, fid)), "paid late")
@@ -24947,6 +24950,7 @@ mod tests {
         (w.factions.get_mut("vel").unwrap().treasury, w.characters.get_mut(&thief).unwrap().coins) = (1000, 200);
         settle_motions(&mut w, &c, "vel", &BTreeMap::from([(id, (5, 0))]), &mut log);
         assert_eq!((w.factions["vel"].treasury, w.characters[&thief].coins, w.factions["vel"].thief_debts[&thief].owes), (700, 0, 300));
+        assert!(!w.clues.iter().any(|k| k.claimed), "paid for, no alarm seizes the goods again (Raivo on Archeon, session 2327)");
         w.characters.get_mut(&thief).unwrap().coins = 100;
         claims_dawn(&mut w, &c, &mut log);
         assert_eq!((w.factions["vel"].treasury, w.factions["vel"].thief_debts[&thief].owes), (800, 200));
