@@ -11632,7 +11632,11 @@ pub fn worn_at<'a>(world: &'a World, content: &Content, c: &Character, place: &s
         let ready = covers(content, &mend_stores(world, c, b), &need);
         (b, need, ready)
     }).collect();
-    worn.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.condition.total_cmp(&b.0.condition)));
+    // The dearest wear first, by level: the Brotherhood's thieves' guild (level 9) and admiralty (4) stood
+    // at 0% behind idle sheds also at 0%, the option showed five by id, and Spice Isle saw 1-5 mendings
+    // in ten sessions while 59 of its buildings worked at half (session 2320).
+    let lost = |b: &Building| (80.0 - b.condition) * b.level.max(1) as f32;
+    worn.sort_by(|a, b| b.2.cmp(&a.2).then(lost(b.0).total_cmp(&lost(a.0))));
     worn
 }
 
