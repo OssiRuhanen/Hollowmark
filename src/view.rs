@@ -308,6 +308,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
         gather.push((dist, format!("hunt {} at {} ({at}; they give {})", kinds.join(" or "), p.name, content.item_name(item))));
     }
+    // Ted ordered 33 bear fat of his own folk and the board 8 times for the Pact's undercity, told it
+    // "is made, not gathered": only slain bears give it, and a beast that falls on people was never named (session 2324).
+    let beast = world.creatures.iter().filter(|m| m.faction.is_none()).filter_map(|m| Some((*hours.get(&m.place)?, m, content.wild.get(&m.kind)?)))
+        .filter(|(_, _, d)| d.aggressive && d.loot.contains_key(item)).min_by_key(|x| x.0);
+    if let Some((dist, m, d)) = beast {
+        let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
+        gather.push((dist, format!("hunt the {} at {} ({at}; strength {}; slain, it gives {})", d.name, world.place_name(&m.place), d.strength, content.item_name(item))));
+    }
     gather.sort();
     pits.sort();
     let mut out: Vec<String> = gather.into_iter().take(3).chain(pits.into_iter().take(2)).map(|x| x.1).collect();

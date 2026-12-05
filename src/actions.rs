@@ -11377,7 +11377,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                     // 2108 (Bloodbriar, Spice Isle), never told no place yields it, nor who makes or keeps it.
                     // A find is no made good: the League's folk ordered minions to sunwheat ears 11 times
                     // in session 2130, each told it "is made, not gathered" beside where it is found.
-                    let how = if content.items.get(&item).is_some_and(|d| d.found.is_some()) { "minions never turn it up: one's own hands find it" } else { "it is made, not gathered" };
+                    let how = if content.items.get(&item).is_some_and(|d| d.found.is_some()) { "minions never turn it up: one's own hands find it" } else if content.wild.values().any(|d| d.loot.contains_key(&item)) { "beasts give it when slain" } else { "it is made, not gathered" };
                     s += &format!("; no place yields {name}: {how}{}", where_to_get(world, content, &c, &item, false));
                     return Err(s);
                 }
