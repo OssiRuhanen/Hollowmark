@@ -2937,10 +2937,17 @@ impl Content {
         if bag.is_empty() {
             return "nothing".into();
         }
-        bag.iter()
-            .map(|(k, v)| format!("{} {}", v, self.item_name(k)))
-            .collect::<Vec<_>>()
-            .join(", ")
+        // Rolled pieces of one name are counted together: Nick's pack read "1 iron tools of the Mule"
+        // ten times among 27 rolled tools, and he sold by guessed counts (session 2344).
+        let mut out: Vec<(String, u32)> = Vec::new();
+        for (k, v) in bag {
+            let name = self.item_name(k);
+            match out.iter_mut().find(|(n, _)| *n == name) {
+                Some(e) => e.1 += v,
+                None => out.push((name, *v)),
+            }
+        }
+        out.iter().map(|(n, v)| format!("{v} {n}")).collect::<Vec<_>>().join(", ")
     }
 }
 

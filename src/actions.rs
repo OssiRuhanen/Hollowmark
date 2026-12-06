@@ -15001,10 +15001,14 @@ pub fn kept_back(world: &World, content: &Content, c: &Character, goods: &Bag) -
 /// What in a pack the caravan would buy one of now, with its price: "bread 2c, hide 1c".
 fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
     let kept = kept_back(world, content, c, &c.inventory);
+    // Rolled pieces of one name are told once (a sale by that name draws on each of them, own_works): Nick's
+    // label named "iron tools of the Mule 44c" ten times over, and he asked to sell 27 of it (session 2344).
+    let mut seen = std::collections::HashSet::new();
     c.inventory.iter().filter(|(k, n)| **n > c.lent.get(*k).copied().unwrap_or(0) && !last_ride(content, c, k) && !kept.contains(*k) && !worn_kept(content, c, k)).map(|(k, _)| k)
         .map(|k| (k, caravan_pays(world, content, k)))
         .filter(|(_, p)| *p > 0 && *p <= world.caravan.purse)
         .map(|(k, p)| format!("{} {p}c", content.item_name(k)))
+        .filter(|s| seen.insert(s.clone()))
         .collect::<Vec<_>>().join(", ")
 }
 
@@ -15035,7 +15039,16 @@ pub fn stall_wares(content: &Content, st: &Stall) -> String {
     if st.goods.is_empty() {
         return "nothing".into();
     }
-    st.goods.iter().map(|(k, n)| format!("{} {}c ({n} left)", content.item_name(content.sold_as(k)), st.prices[k])).collect::<Vec<_>>().join(", ")
+    // Pieces of one name at one price are told together, as in a pack (content.bag_text).
+    let mut out: Vec<(String, u32, u32)> = Vec::new();
+    for (k, n) in &st.goods {
+        let (name, p) = (content.item_name(content.sold_as(k)), st.prices[k]);
+        match out.iter_mut().find(|(m, q, _)| *m == name && *q == p) {
+            Some(e) => e.2 += n,
+            None => out.push((name, p, *n)),
+        }
+    }
+    out.iter().map(|(name, p, n)| format!("{name} {p}c ({n} left)")).collect::<Vec<_>>().join(", ")
 }
 
 /// The `n` costliest kinds of ware in `stock`.
@@ -18870,7 +18883,11 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         } else {
             // Told "unsold means too dear" of kilju cried at 1-3c (worth 4c), Alban re-priced it 22
             // times in session 1948 and sold one: below its going price, a cut sells no more.
-            let cheap: Vec<String> = cried.goods.keys().filter(|k| cried.prices[*k] <= going_price(world, content, k)).map(|k| content.item_name(content.sold_as(k))).collect();
+            let mut cheap: Vec<String> = Vec::new();
+            for k in cried.goods.keys().filter(|k| cried.prices[*k] <= going_price(world, content, k)) {
+                let name = content.item_name(content.sold_as(k));
+                if !cheap.contains(&name) { cheap.push(name); }
+            }
             let why = if cheap.is_empty() { "unsold means too dear".to_string() } else { format!("{} at or under the going price: unsold, none here wants it; a cut sells no more, take it where it is wanted", cheap.join(", ")) };
             format!("change the prices you cry (now: {}; they stand; {why})", stall_wares(content, &cried))
         };

@@ -168,7 +168,10 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(
     let kept = actions::kept_back(world, content, c, &own);
     let mut pays_v: Vec<(u32, String)> = own.iter().filter(|(k, n)| **n > lent(c, k) + actions::worn_kept(content, c, k) as u32 && !actions::last_ride(content, c, k) && !kept.contains(*k)).map(|(k, _)| k).filter_map(|k| Some((folk_pays(world, content, &c.place, k, &c.faction), k.clone()))).filter(|(p, _)| *p > 0).collect();
     pays_v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
-    let mut pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
+    // Rolled pieces of one name are told once: Nick's 27 rolled iron tools filled the list with
+    // "Swift iron tools of the Merchant 30c" twice and more (session 2344).
+    let mut seen = std::collections::HashSet::new();
+    let mut pays_t: Vec<String> = pays_v.iter().map(|(p, k)| format!("{} {p}c", content.item_name(k))).filter(|s| seen.insert(s.clone())).take(6).collect();
     // What it holds its fill of is named too: told only what it paid for, Jaquki offered Bloodbriar
     // his honey 5 times and Aurelia hers fish 9 (42 such failed sales in sessions 1866-1912).
     let full: Vec<String> = own.iter().filter(|(k, n)| **n > 0 && m.stock.get(*k).is_some_and(|s| *s > 0) && pays(world, content, &c.place, k) == 0).map(|(k, _)| content.item_name(k)).take(3).collect();
