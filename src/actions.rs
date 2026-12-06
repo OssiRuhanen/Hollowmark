@@ -11429,6 +11429,13 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             // they stopped within the hour, never told why (session 315).
             if crate::creatures::no_room(world, content, &c.faction, &item) {
                 let (n, cap) = (world.stock_held(&c.faction, content), world.stock_capacity(&c.faction, content));
+                // A drawn good stops at STOCK_ENOUGH long before the store fills: Iven, Vittoria, Jack and
+                // others sent hands for water 8 times since tick 200000, told the store was full at 2,922 of
+                // 96,160 (w1, session 2348).
+                let held = f.stockpile.get(&item).copied().unwrap_or(0);
+                if n < cap && content.items.get(&item).is_some_and(|d| d.drawn) {
+                    return Err(format!("{} is drawn fresh where it is needed, and your people's store holds {held} already, so they would quit within the hour: draw it yourself, or set them to other work", content.item_name(&item)));
+                }
                 let most = f.stockpile.iter().filter(|(k, _)| *k != COINS).max_by_key(|(_, v)| **v).map_or(String::new(), |(k, v)| format!(", most of it {v} {}", content.item_name(k)));
                 return Err(format!("your people's stockpile is full ({n} of {cap} items{most}), so they would quit within the hour: build a storehouse, or use or sell what it holds; a site at home that wants {} takes it past full", content.item_name(&item)));
             }
