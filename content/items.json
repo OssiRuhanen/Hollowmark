@@ -425,6 +425,7 @@
   "envoy_ring": {"weight": 1, "name": "the Lost Envoy's Seal-Ring", "kind": "tool", "value": 300, "charm": 12, "work": 3.0, "skills": ["performing", "forgery"], "wear": 0, "renown": 100},
   "tongueless_bell": {"weight": 1, "name": "the Tongueless Bell", "kind": "tool", "value": 300, "voice": true, "work": 3.0, "skills": ["devotion", "performing"], "wear": 0, "renown": 100},
   "bound_roll": {"weight": 1, "name": "the Library's Roll of the Bound", "kind": "tool", "value": 300, "work": 3.0, "skills": ["investigation", "forgery"], "wear": 0, "renown": 100},
+  "first_flame_lamp": {"weight": 1, "name": "the First Flame's Lamp", "kind": "tool", "value": 320, "work": 3.0, "skills": ["magery", "devotion"], "wear": 0, "renown": 100},
   "nightjar_roll": {"weight": 1, "name": "the Nightjar Roll", "kind": "tool", "value": 300, "picks": 8, "ciphers": true, "work": 3.0, "skills": ["stealing", "stealth"], "wear": 0, "renown": 100},
   "unfading_songbook": {"name": "unfading songbook", "kind": "tool", "value": 320, "work": 3.8, "skills": ["performing"], "wear": 0, "treasure": true, "teaches": 80},
   "watered_blade": {"parry": 2, "pierce": 3, "arm": "blades", "name": "watered-steel blade", "kind": "weapon", "value": 180, "power": 14, "wear": 0.01},
