@@ -461,6 +461,7 @@
   "drake_gland": {"name": "drake fire-gland", "kind": "material", "value": 28, "weight": 1},
   "wolf_fang": {"name": "wolf fang", "kind": "material", "value": 5},
   "bear_fat": {"name": "bear fat", "kind": "material", "value": 8, "weight": 1},
+  "lard": {"name": "crock of hog lard", "kind": "material", "value": 5, "weight": 1, "stands_for": {"bear_fat": 1}},
   "orc_blood": {"name": "black orc-blood", "kind": "material", "value": 14},
   "sea_wolf_silver": {"name": "hacksilver", "kind": "material", "value": 30},
   "spider_gloves": {"name": "spider-silk gloves", "kind": "tool", "value": 110, "deft": 16, "wear": 0.02},

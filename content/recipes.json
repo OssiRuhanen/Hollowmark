@@ -99,6 +99,7 @@
   "swear_freed_oarsman": {"inputs": {"rowers_oath": 1, "coins": 20}, "outputs": {}, "creature": "freed_oarsman", "hours": 1, "skill": "seafaring", "station": "hearth"},
   "butcher_hen":   {"inputs": {"hen": 1}, "outputs": {"raw_meat": 1, "feathers": 3}, "hours": 1, "skill": "husbandry"},
   "butcher_pig":   {"inputs": {"pig": 1}, "outputs": {"raw_meat": 6, "hide": 1, "bones": 1}, "hours": 2, "skill": "husbandry"},
+  "render_lard":   {"inputs": {"pig": 1, "water": 1}, "outputs": {"lard": 3, "raw_meat": 2, "hide": 1}, "hours": 2, "skill": "husbandry", "station": "hearth"},
   "butcher_sheep": {"inputs": {"sheep": 1}, "outputs": {"raw_meat": 3, "hide": 1, "bones": 1}, "hours": 2, "skill": "husbandry"},
   "butcher_cow":   {"inputs": {"cow": 1}, "outputs": {"raw_meat": 10, "hide": 2, "bones": 2}, "hours": 3, "skill": "husbandry"},
   "render_carcass": {"inputs": {"fish": 4, "water": 1}, "outputs": {"dripping": 2, "bones": 1}, "hours": 2, "skill": "cooking", "station": "hearth"},

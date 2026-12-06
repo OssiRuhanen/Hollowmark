@@ -1875,7 +1875,11 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         // The gloss at home ("whoever works on it puts in what they carry, or the stockpile's") went with
         // lean_site_glosses: with others 41.7% vs 39.2%, failed 8.8% vs 9.2%, 3,074 decisions (session 1986).
         let gloss = if at_home { "" } else { ": whoever works on it puts in what they carry" };
-        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}{gloss}{store_has}", content.bag_text(&site.needed)) };
+        // A stand-in named only for one's unfinished work elsewhere: the Pact's undercity and proving house
+        // and Ashford's stage waited here on 133 bear fat, only slain bears' (2 each, none left wild), and some
+        // 250 orders for it went unfilled in 20 sessions (wake 2360); a hog renders lard that stands for it.
+        let stand = if lack.is_empty() { String::new() } else { stand_ins(content, c, &site.needed) };
+        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}{gloss}{store_has}{stand}", content.bag_text(&site.needed)) };
         // The purse showed only on the work option, gone while materials lacked: the Stair's quarter
         // held 11,109 coins paying ~5 a plank or stone brought, unseen by its penniless builders (session 1131).
         let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{}{wants}{}).", site.kind, site.id, site.work_done, site.work_needed, actions::site_whose(world, c, site), actions::purse_text(world, content, site));
