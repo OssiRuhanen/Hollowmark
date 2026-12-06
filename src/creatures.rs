@@ -90,7 +90,10 @@ fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate
                     let (stock, max) = all.fold((0.0, 0.0), |(s, m), x| (s + x.def.stock.floor(), m + x.def.max));
                     stock >= WORKS_TRIP.min(max)
                 } && on.get(&(pid.as_str(), item)).copied().unwrap_or(0) < JOBS * b.level.max(1) as usize => true,
-                None if !theirs && r.def.stock >= 10.0 && (want > 0 || h <= WORK_REACH) => false,
+                // Ten apiece for those already going, as a spent source's hands split (below): the League's
+                // eleven hounds went as one to Whale Road Skerry's 10 seal meat, all found it spent, came
+                // home idle, and went again when it grew back (21 times in session 2356).
+                None if !theirs && r.def.stock >= 10.0 * (on.get(&(pid.as_str(), item)).copied().unwrap_or(0) + 1) as f32 && (want > 0 || h <= WORK_REACH) => false,
                 _ => continue,
             };
             let key = (-want, !works, on_good.get(item).copied().unwrap_or(0), fac.stockpile.get(item).copied().unwrap_or(0), h);
