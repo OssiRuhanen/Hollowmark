@@ -103,7 +103,10 @@ fn known(world: &World, content: &Content, c: &Character, m: &Mood) -> String {
         return format!(" Their home is {}.", world.place_name(&f.home));
     }
     let Some(t) = world.characters.get(&m.target).filter(|t| t.alive) else { return String::new() };
-    let at = if t.place == c.place && world.masked(c, t).is_none() {
+    // Roadman, Bob and Jack were told Vaelith "is here" at the Library's hideout and asked her in talk
+    // for nothing, 3 of 48 failures (session 2380): one hidden from outsiders is not seen here.
+    let hid = t.faction != c.faction && world.hideout(&t.faction, &t.place);
+    let at = if t.place == c.place && world.masked(c, t).is_none() && !hid {
         "is here".to_string()
     } else if let Some(x) = c.sighted.get(&t.id) {
         format!("was last seen at {} on Day {}", world.place_name(&x.place), crate::state::day_of(x.tick))
