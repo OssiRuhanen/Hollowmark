@@ -5747,7 +5747,8 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
             let aims = aims(c);
             let named = |k: &str| aims.contains(&k.replace('_', " ")) || aims.contains(k) || aims.contains(&content.item_name(k).to_lowercase());
             goods.sort_by_key(|(p, k, _)| (!named(k), std::cmp::Reverse(*p)));
-            let goods: Vec<String> = goods.iter().take(5).map(|(p, k, n)| format!("{n} {} ({p}c)", content.item_name(k))).collect();
+            // How many one's word covers: "12 amberheart log (200c)" read as the twelve's price, Velora asked 5, 257, then 12 of them on a 257 word (session 2372).
+            let goods: Vec<String> = goods.iter().take(5).map(|(p, k, n)| format!("{} {p}c each (up to {} of {n})", content.item_name(k), (limit / p).min(*n))).collect();
             if !goods.is_empty() {
                 out.push(Choice {
                     label: format!("take goods from {}'s store on your word (they trust you): up to {limit} coins' worth, repaid in 2 days with coins or goods, or your standing there is gone; it holds {}", f.name, goods.join(", ")),
