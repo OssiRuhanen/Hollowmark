@@ -11045,8 +11045,11 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, mut pric
     // pack, told only "your stall holds only ale" (session 276): say where it is.
     if !take_asked.is_empty() && take.is_empty() && put_asked.is_empty() {
         let held: Bag = take_asked.keys().filter_map(|k| c.inventory.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
-        let pack = if held.is_empty() { String::new() } else { format!("; the {} you carry is in your pack already", content.bag_text(&held)) };
-        return Err(format!("your stall holds only {}{pack}", stall_wares(content, &st)));
+        // Will stored his bread at 21:00, then twice asked his empty stall for it, told only "your
+        // stall holds only nothing" (session 2368): say where it went, as give and deposit do.
+        let pack = if held.is_empty() { gone_from_pack(world, content, &c, &take_asked) } else { format!("; the {} you carry is in your pack already", content.bag_text(&held)) };
+        let holds = if st.goods.is_empty() { "nothing".to_string() } else { format!("only {}", stall_wares(content, &st)) };
+        return Err(format!("your stall holds {holds}{pack}"));
     }
     // A stall holds weight 300 like a cart, not everything: Mira's held 14,820 planks,
     // a store beyond any pack or stockpile, and the valley's gluts sat on stalls (w1, session 161).
