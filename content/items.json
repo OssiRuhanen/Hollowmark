@@ -489,6 +489,7 @@
   "witch_ledger": {"name": "the sea-witch's ledger", "kind": "material", "value": 260, "weight": 1, "treasure": true, "ledgers": true},
   "keepers_book": {"name": "the Keeper's book of sold whispers", "kind": "material", "value": 240, "weight": 0, "treasure": true, "ledgers": true},
   "silent_drafts": {"name": "Cain's struck-out drafts of the Silent One's sayings", "kind": "material", "value": 300, "weight": 0},
+  "roadman_letter": {"name": "Roadman George's sealed letter to 'my hand among the Marevanti'", "kind": "material", "value": 120, "weight": 0},
   "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},
   "damask_steel": {"weight": 2, "name": "damask steel", "kind": "material", "value": 180},
   "silk_cord": {"name": "sea-silk lacing cord", "kind": "material", "value": 70},
