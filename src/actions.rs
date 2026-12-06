@@ -10978,7 +10978,8 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, mut pric
     // A ware put out with no price, or priced 0, is cried at the going price: some 45 stalls
     // failed asking for one in sessions 1500-1530 (Aurelia's fish, Seraphine Voss's dye-snare,
     // Mikey's water at 0 sank his whole stall of bread, fish and planks).
-    prices.retain(|k, v| *v > 0 || !put.contains_key(k));
+    // Will took his 4 sun-loaf off with price 0 beside it and was told to take it off (session 2364).
+    prices.retain(|k, v| *v > 0 || !(put.contains_key(k) || take.contains_key(k)));
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
@@ -12722,7 +12723,11 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             Motion::Sell { building, to, coins }
         }
         "pay" => {
-            if coins == 0 || coins > f.treasury {
+            // Adanneon named no coins for a wall's purse and was told the treasury's 83,843 was too few (session 2364).
+            if coins == 0 {
+                return Err(format!("name how many coins the treasury pays (coins; it holds {})", f.treasury));
+            }
+            if coins > f.treasury {
                 return Err(format!("the treasury holds {} coins: name at most that, or first give coins to {fid} (the treasury, not your chest)", f.treasury, fid = c.faction));
             }
             if let Some((_, s)) = site {
