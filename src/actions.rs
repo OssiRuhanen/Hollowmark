@@ -3388,6 +3388,16 @@ fn cover_over(content: &Content, usable: &Bag, needs: &Bag) -> (Bag, Bag, Bag) {
             bag_add(&mut give, b, pieces);
             rest += pieces * n;
         }
+        // A rolled piece is one of its kind: the Pact's store held 12 rolled iron-bossed shields while
+        // its war college stood "wanting 13" and the day read "the stockpile holds none" (session 2352).
+        // Last and the plainest first, so fine pieces stay while plain ones serve.
+        let mut rolled: Vec<(&String, u32)> = usable.keys().filter(|b| b.split_once('@').is_some_and(|(x, _)| x == k)).map(|b| (b, content.items.get(b).map_or(0, |d| d.value))).collect();
+        rolled.sort_by_key(|r| r.1);
+        for (b, _) in rolled {
+            let pieces = left(b, &give).min(v.saturating_sub(rest));
+            bag_add(&mut give, b, pieces);
+            rest += pieces;
+        }
         bag_add(&mut over, k, rest.saturating_sub(*v));
         bag_add(&mut covered, k, rest.min(*v));
     }
@@ -22759,6 +22769,15 @@ mod tests {
         assert_eq!((give, covered), (have.clone(), have));
         let (give, spare) = mend_spend(&c, &Bag::from([("ashlar".into(), 2)]), &Bag::from([("ashlar".into(), 1), ("stone".into(), 2)]));
         assert_eq!((give, spare), (Bag::from([("ashlar".into(), 2)]), Bag::from([("stone".into(), 10)])));
+    }
+
+    // Bug (session 2352): the Pact's war college wanted 13 shields beside 12 rolled ones in its store.
+    #[test]
+    fn rolled_pieces_go_into_a_building() {
+        let (_, c) = world();
+        let have = Bag::from([("shield".into(), 1), ("shield@7".into(), 2), ("shield@9".into(), 1)]);
+        let (give, covered) = cover(&c, &have, &Bag::from([("shield".into(), 3)]));
+        assert_eq!((give.values().sum::<u32>(), give.get("shield"), covered), (3, Some(&1), Bag::from([("shield".into(), 3)])));
     }
 
     // Rule: necromancy binds stronger dead, a necromancer may keep more, and an order by kind

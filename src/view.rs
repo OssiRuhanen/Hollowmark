@@ -1860,8 +1860,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         // candles while Seraphine and Adanneon gave candles and honeycomb they did not carry 5 times (session 1908).
         let at_home = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
         let ours = site.faction.as_deref() == Some(c.faction.as_str()) || site.owner.as_deref() == Some(c.id.as_str());
-        let usable = if at_home || ours { actions::usable_bag(world, c) } else { Bag::new() };
-        let lack: Vec<String> = site.needed.keys().filter(|k| (at_home || ours) && usable.get(*k).copied().unwrap_or(0) == 0).map(|k| {
+        let lack: Vec<String> = site.needed.keys().filter(|k| (at_home || ours) && !actions::rite_tool_at_hand(world, c, k)).map(|k| {
             let mut src = missing_sources(world, content, c, k);
             rank_sources(c, &mut src);
             let mut order = false;
