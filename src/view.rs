@@ -1282,7 +1282,16 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     let mut dear: Vec<(u32, &String)> = c.inventory.keys().filter(|k| !kept(k)).map(|k| (actions::going_price(world, content, k), k)).filter(|(p, _)| *p >= 30).collect();
     dear.sort_by(|a, b| b.0.cmp(&a.0));
     if !dear.is_empty() {
-        let _ = writeln!(s, "Dearest you carry, each at the going price: {}; ask as much for them.", dear.iter().take(4).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect::<Vec<_>>().join(", "));
+        // A relic's going price sent folk to markets that buy none: some 94 sales of tourney chaplets,
+        // far guilds' laurels and synods' censers failed "no market deals in" (sessions 2290-2376).
+        let relic = |k: &String| match content.items.get(k).map_or(0, |d| d.renown) {
+            0 => String::new(),
+            _ => match content.loot.fleets.iter().find(|f| f.wants.contains(k)) {
+                Some(f) => format!(" (a relic: no market buys it; the {} does, when it puts in)", f.name),
+                None => " (a relic: no market buys it; folk may)".into(),
+            },
+        };
+        let _ = writeln!(s, "Dearest you carry, each at the going price: {}; ask as much for them.", dear.iter().take(4).map(|(p, k)| format!("{} {p}c{}", content.item_name(k), relic(k))).collect::<Vec<_>>().join(", "));
     }
     // Iven carried home rowers' oaths from the Saltglass rescues and sold 2 at 30 coins (session 1859):
     // no line ever said an oath swears a free oarsman at an inn, so no one swore one in 12 sessions.
