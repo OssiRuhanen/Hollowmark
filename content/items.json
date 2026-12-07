@@ -497,6 +497,7 @@
   "garrick_mask_tally": {"name": "a mask-pedlar's chalk tally of who bought Garrick's face (Pact: Archeon 3; Roadman 2; Ted 2 - 'the Thug' and 'the Silent'; Nick; Beard. Library: Mara Quill 3; Bennet 2; Corvin Thorne 2; Vaelith; Seraphine Voss; Jaquki. Brotherhood: Shadeblade 3. Ashford: Aki)", "kind": "material", "value": 80, "weight": 0},
   "bob_hushbook": {"name": "Bob's hush-book of what the Silent One's kneelers confided to him (stores' hours; who carries what) written fair for the Pact council and signed 'the Pact's ear'", "kind": "material", "value": 90, "weight": 0},
   "reaver_token": {"name": "a sea-reaver's lead hire-token cut with a longship and the jarl's mark: 'Ashford's fields then the fire-isle quay at the third dawn'", "kind": "material", "value": 70, "weight": 0},
+  "silent_tally": {"name": "Father Cain's hidden tally of the Silent One's 'signs' in his hand (which lamps Archeon lit by night; which voices Bob threw; what each kneeler paid the Pact)", "kind": "material", "value": 90, "weight": 0},
   "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},
   "damask_steel": {"weight": 2, "name": "damask steel", "kind": "material", "value": 180},
   "silk_cord": {"name": "sea-silk lacing cord", "kind": "material", "value": 70},
