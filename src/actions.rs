@@ -15559,7 +15559,7 @@ fn inside_clue(world: &mut World, content: &Content, thief: &str, fid: &str, k: 
 /// office of theirs 30, the dusk bell's vigil 30, a boarhound or bells at the store 50x their alarm;
 /// each other watcher adds 5. All 34 steal-ins went unseen from tick 150674 to 152782, Ashford Folk
 /// robbed 17 times past its watch post (counted nowhere) and folk at home (counted as nobody's eyes).
-fn home_watch(world: &World, content: &Content, fid: &str, home: &str, awake: &[String]) -> (u32, String) {
+pub fn home_watch(world: &World, content: &Content, fid: &str, home: &str, awake: &[String]) -> (u32, String) {
     let mut eyes: Vec<(u32, String)> = awake.iter().map(|a| (10 + skill_level(&world.characters[a], "investigation"), world.char_name(a))).collect();
     let guard = |m: &&crate::state::Creature| m.faction.as_deref() == Some(fid) && m.place == home && m.busy_until <= world.tick && m.order == crate::state::Order::Guard;
     eyes.extend(world.creatures.iter().filter(guard).map(|m| (world.creature_kinds.get(&m.kind).map_or(25, |d| d.eye()), format!("a guarding {}", m.kind.replace('_', " ")))));

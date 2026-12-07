@@ -1838,6 +1838,18 @@ fn watch_line(world: &World, c: &Character) -> String {
     format!("Your people's watch posts and troops see: {}.\n", list.join("; "))
 }
 
+/// What watches one's people's store, for a night whose goals or plan are about a watch. Six
+/// brothers planned "four uninterrupted stockpile hours with awake handover" night after night
+/// (session 2412) and counted every hour of crafting at home as a watch broken, though the engine
+/// counts anyone of theirs awake there, whatever they do, and there is no watch to stand.
+fn store_watch(world: &World, content: &Content, c: &Character) -> String {
+    let mind = c.mind.goals.iter().map(|g| g.text.as_str()).chain(c.mind.threads.iter().map(|t| t.aim.as_str())).chain([c.mind.plan.as_str()]);
+    let Some(f) = world.factions.get(&c.faction).filter(|f| world.places.contains_key(&f.home) && mind.into_iter().any(|t| t.to_lowercase().contains("watch"))) else { return String::new() };
+    let (eye, who) = actions::home_watch(world, content, &c.faction, &f.home, &[]);
+    let now = if eye == 0 { "nothing".to_string() } else { format!("{who} (eye {eye})") };
+    format!("Your people's store at {}: whoever of you is at home and awake watches it, whatever they do there (crafting, trading, talking: eye 10 + investigation, the best counts, each more +5); asleep or away, no one does. There is no watch to stand, promise or hand over. While you all sleep, it watches with: {now}.\n", world.place_name(&f.home))
+}
+
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
@@ -4543,6 +4555,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // No renown roll at night (variant no_renown_roll won, deeds 46.5% vs 44.9%, failed 8.1% vs
     // 8.8%, 5% shorter, 638 nights, session 1443).
     s.push_str(&watch_line(world, c));
+    s.push_str(&store_watch(world, content, c));
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {
         let _ = writeln!(s, "(nothing of note)");
