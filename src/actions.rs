@@ -5795,7 +5795,10 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
     let day_start = world.tick - hour_of(world.tick);
     let waited = waited_since(c, day_start);
     let waited = if waited >= 2 { format!("; you have waited {waited}h today already, and nothing came of it") } else { String::new() };
-    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{on}{unfed}{awake}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}{waited}") };
+    // The Brotherhood rested and waited at Spice Isle as "four sober stockpile hours" for some 70
+    // sessions (2330-2400), while any of their folk awake there, at work or not, watches the store.
+    let watch = if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) { "; awake at home you watch the store, working or idle" } else { "" };
+    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{on}{unfed}{awake}{watch}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}{watch}{waited}") };
     out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     if sleepy {
         let ((h, got), at) = (sleep_hours(world, content, c), bed(world, content, c).1);
