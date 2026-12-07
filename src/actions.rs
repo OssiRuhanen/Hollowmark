@@ -9432,7 +9432,9 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 log.push(tick, "notice", Some(&here), &[], format!("A notice goes up under {byname}'s seal: \"{text}\""));
                 log.push(tick, "notice", None, &[cid], format!("{me} pins a notice at {} under {byname}'s name and counterfeit seal.", world.places[&here].name));
             } else {
-                log.push(tick, "notice", Some(&here), &[cid], format!("{me} posts a notice: \"{text}\""));
+                // Handyman Pete walked Eel-Garth-Bloodbriar six times to take down a notice that had
+                // come down by itself a day after he posted it (session 2408): say when it comes down.
+                log.push(tick, "notice", Some(&here), &[cid], format!("{me} posts a notice, read here till {}: \"{text}\"", clock(tick + 24)));
             }
             start(world, cid, action, "writing a notice".into(), 1, why, Bag::new());
         }
@@ -18994,7 +18996,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let forge = if seals > 0 { format!("; as: someone living, to write it under their name and seal (spends a counterfeit seal, you have {seals})") } else { String::new() };
     if !posted_today(world, cid) {
         out.push(Choice {
-            label: format!("post a notice on the {} board (one a day){forge}", place.name),
+            label: format!("post a notice on the {} board (one a day; it comes down by itself after a day){forge}", place.name),
             template: if seals > 0 { json!({"verb":"post","text":"","as":""}) } else { json!({"verb":"post","text":""}) },
             args: "text",
         });
