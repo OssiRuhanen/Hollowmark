@@ -4424,6 +4424,11 @@ pub fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &s
         let mut by: Vec<_> = builders().filter(|o| skill_level(o, "building") >= b.min_skill).collect();
         by.sort_by_key(|o| o.place != c.place);
         let by: Vec<_> = by.iter().take(3).map(|o| format!("{} [{}] at {}", o.name, o.id, world.place_name(&o.place))).collect();
+        // Father Cain, no builder, was told 14 times in session 2384 to "lay it as your own, or pay a builder
+        // to raise it" of the Pact's harvest hall, its aim a level on the one at The Eel-Garth.
+        if let Some(hall) = raise_hall(world, content, c, bid, &format!("a builder's work: ask, hire or order one of your people{}, and bring what it costs", if by.is_empty() { String::new() } else { format!(" ({})", by.join(", ")) })) {
+            return Some(hall);
+        }
         if by.is_empty() {
             return Some(match builders().max_by_key(|o| skill_level(o, "building")) {
                 Some(o) => format!("{why}{own}; no builder among your people has the building level {} a {} needs (best: {} at {})", b.min_skill, b.name, o.name, skill_level(o, "building")),
@@ -4466,6 +4471,24 @@ fn begun_site<'a>(world: &'a World, at: &str, bid: &str, fid: &str, b: &crate::c
     (b.stash == 0).then(|| world.places[at].sites.iter().find(|s| s.kind == bid && s.upgrade.is_none() && s.faction.as_deref() == Some(fid))).flatten()
 }
 
+/// A path's hall that rises without end, of which one's people already stand one: that one is raised, not
+/// another laid, and its raising named if begun.
+fn raise_hall(world: &World, content: &Content, c: &Character, bid: &str, who: &str) -> Option<String> {
+    let b = &content.buildings[bid];
+    let fid = c.faction.as_str();
+    if b.path.is_none() || b.max_level < 999 { return None; }
+    let (pid, x) = world.places.iter()
+        .flat_map(|(pid, p)| p.buildings.iter().map(move |x| (pid, x))).filter(|(_, x)| x.kind == bid && x.faction.as_deref() == Some(fid)).max_by_key(|(_, x)| x.level)?;
+    // Adanneon, Alban and Seraphine Vex planned the Brotherhood's thieves' guild 2-3 nights each,
+    // told "upgrade #144848" while its raising stood begun as #149304 wanting dripping and padlocks
+    // (session 2268): a raising under way is named with what it wants.
+    if let Some(s) = world.places[pid].sites.iter().find(|s| s.upgrade == Some(x.id)) {
+        return Some(format!("your people's {} #{} at {} is being raised to level {} as #{} ({}/{} work; wants {}): work on #{} or bring its goods, anyone of your people may", b.name, x.id, world.place_name(pid), x.level + 1, s.id, s.work_done as u32, s.work_needed as u32, content.bag_text(&s.needed), s.id));
+    }
+    let cost = World::priced(content, b, x.level, &world.top_paths(content, fid));
+    Some(format!("your people's {} #{} at {} (level {}) is the one your {} rank counts, the highest of its kind; a second adds nothing: raise that one to level {} (upgrade #{}, costs {}), {who}", b.name, x.id, world.place_name(pid), x.level, b.path.as_deref().unwrap_or_default(), x.level + 1, x.id, content.bag_text(&cost)))
+}
+
 /// What about the place itself stops faction `fid` putting a `bid` up there (one `owner`'s own, if named).
 fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Character, own: Option<&str>) -> Option<String> {
     let fid = c.faction.as_str();
@@ -4487,15 +4510,9 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
     // So a great work: a fresh one at level 1 cost a third of raising the Pact's foundry to 4 and added
     // its renown, so it stood 16 Great Foundries and the Library 12 Great Granaries, and the Pact's folk
     // chased blue clay for the 17th (fix wake 2184).
-    if b.path.is_some() && b.max_level >= 999 && let Some((pid, x)) = world.places.iter()
-        .flat_map(|(pid, p)| p.buildings.iter().map(move |x| (pid, x))).filter(|(_, x)| x.kind == bid && x.faction.as_deref() == Some(fid)).max_by_key(|(_, x)| x.level) {
-        // Adanneon, Alban and Seraphine Vex planned the Brotherhood's thieves' guild 2-3 nights each,
-        // told "upgrade #144848" while its raising stood begun as #149304 wanting dripping and padlocks
-        // (session 2268): a raising under way is named with what it wants.
-        if let Some(s) = world.places[pid].sites.iter().find(|s| s.upgrade == Some(x.id)) {
-            return Some(format!("your people's {} #{} at {} is being raised to level {} as #{} ({}/{} work; wants {}): work on #{} or bring its goods, anyone of your people may", b.name, x.id, world.place_name(pid), x.level + 1, s.id, s.work_done as u32, s.work_needed as u32, content.bag_text(&s.needed), s.id));
-        }
-        return Some(format!("your people's {} #{} at {} (level {}) is the one your {} rank counts, the highest of its kind; a second adds nothing: raise that one a level (upgrade #{}), anyone of your people may", b.name, x.id, world.place_name(pid), x.level, b.path.as_deref().unwrap_or_default(), x.id));
+    let who = if set_aside(content, c, "upgrade").is_none() { "anyone of your people may" } else { "a builder's work: ask, hire or order one of your people, and bring what it costs" };
+    if let Some(why) = raise_hall(world, content, c, bid, who) {
+        return Some(why);
     }
     // Ashford stood at Grey Quarry three days unable to start its own pit beside
     // the Wardens' (wild session 42): another people's workings block only walls and halls.
