@@ -11200,7 +11200,12 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     if tick < c.barred {
         return Err(format!("your people's store is shut to you until {}: you robbed your own; buy, order, or ask kin for what you need", clock(c.barred)));
     }
-    let mut items = items;
+    // Raivo asked twice for "boxwood dice" for his inn, offered the store's one boxwood dice of Endurance
+    // (wood_dice@4948), and was told it held none (session 2396): a plain name takes a rolled piece.
+    let mut items: Bag = items.into_iter().map(|(k, n)| match f.stockpile.get(&k) {
+        Some(h) if *h > 0 => (k, n),
+        _ => (f.stockpile.iter().find(|(g, h)| **h > 0 && g.split_once('@').is_some_and(|(b, _)| b == k)).map(|(g, _)| g.clone()).unwrap_or(k), n),
+    }).collect();
     let mut coins = items.get(COINS).copied().unwrap_or(0);
     // Corvin asked the treasury's coins with his smoke pot and vinegar and got neither, and the
     // Brotherhood asked its treasury 38 times in sessions 1370-1377: goods asked with coins still go.
