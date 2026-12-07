@@ -493,6 +493,7 @@
   "silent_drafts": {"name": "Cain's struck-out drafts of the Silent One's sayings", "kind": "material", "value": 300, "weight": 0},
   "roadman_letter": {"name": "Roadman George's sealed letter to 'my hand among the Marevanti'", "kind": "material", "value": 120, "weight": 0},
   "velora_ledger": {"name": "Velora Goldsmile's hidden ledger of marks (robbed: Aki 6 times; Corvin Thorne 5; Garrick 4; Mara Quill 3; Jaquki 3; Raivo 2; Bennet 2; Ashford's store; beside each name: 'again')", "kind": "material", "value": 150, "weight": 0},
+  "garrick_bounty_roll": {"name": "the isle reeve's paid-out roll for Garrick's head (1900 coins: Ted the slave of the Pact 1500; Raivo Marko of Ashford 200; Aki of Ashford 100; Adanneon of the Brotherhood 100; all paid to Artefici)", "kind": "material", "value": 60, "weight": 0},
   "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},
   "damask_steel": {"weight": 2, "name": "damask steel", "kind": "material", "value": 180},
   "silk_cord": {"name": "sea-silk lacing cord", "kind": "material", "value": 70},
