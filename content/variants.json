@@ -1430,7 +1430,7 @@
     "born": 2013,
     "note": "Free (session 2013): the top failure was 'Beard the Blacksmith is of your own people, who fill the store by depositing, unpaid: ask them in talk' x5, and 'Beard of your people carries no damask steel' x4: the Pact's folk ordered and paid their own smith for damask steel, rocks and saws again and again, as the board is told as the way to have a thing made. fill_orders (orders told to those who could fill them) ended even. One sentence in the system text: own folk are asked in talk, the board and pay are for strangers. Do fewer orders of one's own fail, and do kin hand each other parts more?",
     "system": "Your own people's folk make for you unpaid: to have one of them make or bring a thing, ask them in talk or give them its parts; orders and pay are for other peoples.",
-    "ended": "even (mixed): with others 39.8% vs plain 35.3% (+4.5), idle 11.3% vs 12.1%, but failed 9.6% vs 8.9% and deeds 45.9% vs 47.7% (-1.8), 2% longer, 3,240 decisions (session 2025)"
+    "ended": "won (lineages, session 2390): held by half or more of the lineages from session 2340 (11-13 of 16-18), lineage arm with others 33.1% vs plain 28.5%, failed 4.4% vs 4.7%; written into DAY_SYSTEM at wake 2392. Before: even (mixed) as an A/B arm, with others 39.8% vs plain 35.3% (+4.5), failed 9.6% vs 8.9%, deeds 45.9% vs 47.7%, 3,240 decisions (session 2025)"
   },
   {
     "id": "kin_give_parts",
