@@ -5811,8 +5811,25 @@ fn choices_free(world: &World, content: &Content, cid: &str, c: &Character) -> V
         // Bob slept three times at Spice Isle beside Corvin Shadeblade, who had beaten him senseless
         // there, and was fallen on asleep each time, robbed of 34,793 coins (session 2332).
         let foe = c.mood.as_ref().filter(|m| m.kind == "anger").and_then(|m| world.characters.get(&m.target)).filter(|o| o.alive && o.place == c.place && !travelling(o));
-        let beast = match foe {
-            Some(o) if beast.is_empty() => format!(" (DANGER: {} is here, your foe ({}), and may fall on you asleep; sleep elsewhere)", o.name, c.mood.as_ref().map_or("", |m| m.cause.as_str())),
+        // Sessions 2318-2415: some 30 Pact folk slept at Spice Isle after robbing the Brotherhood's store,
+        // caught or holding blood against its folk, and were slain asleep; Pete's anger named the people,
+        // Shadeblade was hidden, so the line above never came (Cain died three times in a day).
+        let host = world.factions.iter().find(|(id, f)| f.home == c.place && **id != c.faction);
+        let why = host.and_then(|(hid, f)| {
+            let theirs = |id: &str| world.characters.get(id).is_some_and(|o| o.alive && o.faction == *hid);
+            if world.is_hostile(hid, &c.faction) {
+                Some(format!("{}'s home, a people hostile to yours", f.name))
+            } else if c.caught > 0 && world.tick < c.caught + 48 {
+                Some(format!("{}'s home, and you were caught stealing {}h ago", f.name, world.tick - c.caught))
+            } else if let Some(g) = c.grudges.iter().find(|g| theirs(&g.against)) {
+                Some(format!("{}'s home, and you hold blood against {} of theirs", f.name, world.char_name(&g.against)))
+            } else {
+                c.mood.as_ref().filter(|m| m.kind == "anger" && (m.target == *hid || theirs(&m.target))).map(|m| format!("{}'s home, and you are angry with them ({})", f.name, m.cause))
+            }
+        });
+        let beast = match (foe, why) {
+            (Some(o), _) if beast.is_empty() => format!(" (DANGER: {} is here, your foe ({}), and may fall on you asleep; sleep elsewhere)", o.name, c.mood.as_ref().map_or("", |m| m.cause.as_str())),
+            (None, Some(why)) if beast.is_empty() => format!(" (DANGER: this is {why}; their folk may fall on you asleep; sleep elsewhere)"),
             _ => beast,
         };
         out.push(Choice {
