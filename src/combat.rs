@@ -1179,7 +1179,13 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         if lost {
             let how = if f.out == Out::Down { "beaten senseless" } else { "made to yield" };
             match &taker {
-                Some((k, _)) => crate::mood::feel(world, content, &f.id, "anger", 60.0, k, format!("{how} by {} at {}", world.char_name(k), world.place_name(place)), log),
+                // Corvin Thorne beat Velori senseless wearing her own face, and her day named him (session
+                // 2404): one masked to the beaten is a face, not a name; finding them out is the answer.
+                Some((k, _)) => {
+                    let face = world.masked(&world.characters[&f.id], &world.characters[k]).map(|g| g.name.clone());
+                    let (target, by) = match face { Some(n) => ("", n), None => (k.as_str(), world.char_name(k)) };
+                    crate::mood::feel(world, content, &f.id, "anger", 60.0, target, format!("{how} by {by} at {}", world.place_name(place)), log)
+                }
                 None => crate::mood::feel(world, content, &f.id, "fear", 50.0, "", format!("{how} by beasts at {}", world.place_name(place)), log),
             };
         }
