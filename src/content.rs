@@ -47,10 +47,23 @@ pub struct Find {
     pub skill: String,
 }
 
+/// What a document proves: whose deed (a character id), the deed in a few words, and its kind:
+/// "theft" brands them a thief for a week, "faith" shakes the believers of a faith they lead.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Proof {
+    pub against: String,
+    pub deed: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ItemDef {
     pub name: String,
     pub kind: String,
+    /// A document that names someone's deed: one carrying it may proclaim it where people gather.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof: Option<Proof>,
     /// A grandmaster's work's tier (1-3): the site lets it glow. Never in content.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub glow: u8,

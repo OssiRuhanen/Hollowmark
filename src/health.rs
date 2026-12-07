@@ -125,7 +125,7 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64, write:
 
 /// Deeds that change the world, and deeds with or against others: what prompt arms and genes are weighed by.
 pub const DEED_VERBS: [&str; 21] = ["gather", "craft", "build", "upgrade", "pickup", "work", "supply", "give", "deposit", "withdraw", "raid", "attack", "command", "steal", "poison", "sell", "buy", "stall", "tend", "pray", "douse"];
-pub const WITH_OTHERS: [&str; 28] = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "track", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison", "call_out"];
+pub const WITH_OTHERS: [&str; 29] = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "proclaim", "pry", "track", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison", "call_out"];
 
 /// Each prompt arm's day decisions this session, by the day's variant or the night's that made the
 /// plan (`key`; "plain" for the plain prompt): how many, failed, idle (move, sleep, rest), successful

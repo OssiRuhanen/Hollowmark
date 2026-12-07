@@ -1604,6 +1604,23 @@ fn salvage_line(world: &World, content: &Content, c: &Character) -> String {
 
 /// Rumours at an inn or a crossroads, told without their teller, unless one's eye
 /// (investigation) beats the teller's tongue (performing) by 5.
+/// Papers one holds that name someone's deed, and what reading them out does: the game master's
+/// found documents were carried and stored and never used (sessions 2354-2358).
+fn proofs(world: &World, content: &Content, c: &Character) -> String {
+    let home = crate::actions::home_of(world, content, &c.id).map(|(p, b)| (p, b.stash.clone()));
+    let mut s = String::new();
+    for (k, d) in content.items.iter().filter_map(|(k, d)| d.proof.as_ref().map(|p| (k, p))) {
+        let Some(t) = world.characters.get(&d.against).filter(|t| t.alive && t.id != c.id) else { continue };
+        let has = |b: &crate::content::Bag| b.get(k).is_some_and(|n| *n > 0);
+        let store = world.factions.get(&c.faction).filter(|f| has(&f.stockpile)).map(|f| format!("in your people's store at {}", world.place_name(&f.home)));
+        let at = if has(&c.inventory) { Some("carried".to_string()) } else if has(&c.chest) { Some("in your chest".into()) } else if let Some((p, _)) = home.as_ref().filter(|(_, b)| has(b)) { Some(format!("in your home at {}", world.place_name(p))) } else { store };
+        let Some(at) = at else { continue };
+        let teeth = match d.kind.as_str() { "theft" => " (known for a thief a week)", "faith" => " (believers of their faith who hear it doubt it)", _ => "" };
+        let _ = writeln!(s, "Proof you hold ({at}): {k} shows that {} {}. Proclaimed at a people's home, an inn or a crossroads (carried, or from your store at home), it reaches all there and their people: they lose name{teeth} and turn angry with you.", t.name, d.deed);
+    }
+    s
+}
+
 fn rumours(world: &World, c: &Character) -> String {
     let mut heard = String::new();
     if !actions::talk_place(world, &c.place) {
@@ -4547,6 +4564,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // The word going round where one sleeps is the night's to weigh; the day played better
     // without it (variant evens_again: with others +3.1, deeds +2.7, 3,200 decisions, session 1647).
     s.push_str(&rumours(world, c));
+    s.push_str(&proofs(world, content, c));
     s.push_str(&talk(world, content, c));
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));

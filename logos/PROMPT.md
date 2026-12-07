@@ -67,7 +67,14 @@ events a wake (below) that loose beasts, leave goods or finds, set fires,
 fevers or blights, change a store; creatures in content/creatures.json (a
 named beast with `drops`), caches and maps, raiders and fleets in
 content/loot.json; an item put somewhere it can be found; a place or
-resource in content/. When a beat needs something these cannot do (a task
+resource in content/. A document item that names a living character's deed
+gets `"proof": {"against": "<id>", "deed": "<what they did, a few words>",
+"kind": "theft" | "faith" | ""}` in content/items.json: whoever has it at hand
+(carried, or in their people's store at home) may proclaim it at a people's
+home, an inn or a crossroads; the named one loses name and is angered, "theft"
+brands them a thief for a week, "faith" shakes the believers of a faith they
+preach. Without `proof` a found paper can only be carried and stored.
+When a beat needs something these cannot do (a task
 with a reward a character can take up, a stranger who speaks), say so in your
 report's Story line: Ossi wants to learn which piece is missing, not have you
 build it. Code only on a fix wake, or for a player's proposal.

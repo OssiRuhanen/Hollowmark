@@ -68,6 +68,8 @@ pub enum Action {
     Post { text: String, #[serde(default, rename = "as")] under: String },
     /// Spread word at an inn or crossroads, told there without its source.
     Rumor { text: String },
+    /// Read out a carried document that names someone's deed, where people gather.
+    Proclaim { item: String },
     /// Go with someone as their company ("" parts).
     Follow { #[serde(default)] target: String },
     /// Raise a band against an enemy, join one, rally it, or leave it.
@@ -5467,6 +5469,23 @@ pub fn talk_place(world: &World, place: &str) -> bool {
     p.kind == "crossroads" || p.buildings.iter().any(|b| b.kind == "inn")
 }
 
+/// Documents naming someone living's deed that one has at hand: carried, or in one's people's
+/// store while at home (the game master's papers were put in stores, never read out).
+pub fn proofs_at_hand<'a>(world: &World, content: &'a Content, c: &Character) -> Vec<(&'a str, &'a crate::content::Proof)> {
+    let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| &f.stockpile);
+    let mut out: Vec<(&str, &crate::content::Proof)> = content.items.iter()
+        .filter(|(k, _)| c.inventory.get(*k).is_some_and(|n| *n > 0) || store.is_some_and(|s| s.get(*k).is_some_and(|n| *n > 0)))
+        .filter_map(|(k, d)| d.proof.as_ref().filter(|p| p.against != c.id && world.characters.get(&p.against).is_some_and(|t| t.alive)).map(|p| (k.as_str(), p)))
+        .collect();
+    out.truncate(2);
+    out
+}
+
+/// Where a document may be proclaimed: a people's home, an inn or a crossroads.
+fn proclaim_place(world: &World, place: &str) -> bool {
+    talk_place(world, place) || world.factions.values().any(|f| f.home == place)
+}
+
 /// One notice a day: boards were a quarter of all decisions.
 fn posted_today(world: &World, cid: &str) -> bool {
     world.places.values().flat_map(|p| &p.notices).any(|n| n.hand() == cid && world.tick < n.tick + 24)
@@ -6926,6 +6945,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Send { to, text, under } => Action::Send { to: find_char(world, &to), text, under: if under.is_empty() { under } else { find_char(world, &under) } },
         Action::Post { text, under } => Action::Post { text, under: if under.is_empty() { under } else { find_char(world, &under) } },
+        Action::Proclaim { item } => Action::Proclaim { item: find_item(content, &item) },
         Action::Disguise { name, people } => Action::Disguise { name, people: if matches!(people.trim().to_lowercase().as_str(), "" | "none" | "stranger") { String::new() } else { find_faction(world, &people) } },
         Action::Teach { to, skill } => Action::Teach { to: find_char(world, &to), skill: norm(&skill) },
         Action::Give { to, items } => {
@@ -9454,6 +9474,52 @@ fn begin_here(world: &mut World, content: &Content, cid: &str, action: Action, w
                 log.push(tick, "notice", Some(&here), &[cid], format!("{me} posts a notice, read here till {}: \"{text}\"", clock(tick + 24)));
             }
             start(world, cid, action, "writing a notice".into(), 1, why, Bag::new());
+        }
+        Action::Proclaim { item } => {
+            let Some(p) = content.items.get(&item).and_then(|d| d.proof.as_ref()) else {
+                return Err(format!("{} names no one's deed; only a document that does can be proclaimed", content.item_name(&item)));
+            };
+            if !proofs_at_hand(world, content, &c).iter().any(|(k, _)| *k == item) {
+                return Err(format!("you have no {} at hand: carry it, or stand at home where your people's store holds it", content.item_name(&item)));
+            }
+            if !proclaim_place(world, &here) {
+                return Err("proclaim where people gather: at a people's home, an inn or a crossroads".into());
+            }
+            let Some(t) = world.characters.get(&p.against).filter(|t| t.alive) else {
+                return Err(format!("{} is dead; the page shames no one now", world.char_name(&p.against)));
+            };
+            // A faith's priest, as in a caught priest's scandal: its prophet or one of devotion 10.
+            let priest = world.faiths.get(&t.faith).is_some_and(|f| f.prophet == t.id || skill_level(t, "devotion") >= 10);
+            let (tid, tname, tfaith, tfac) = (t.id.clone(), t.name.clone(), t.faith.clone(), t.faction.clone());
+            let (deed, kind, what) = (p.deed.clone(), p.kind.clone(), content.item_name(&item));
+            if c.inventory.get(&item).is_some_and(|n| *n > 0) {
+                bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &item, 1);
+            } else {
+                let fid = c.faction.clone();
+                bag_take(&mut world.factions.get_mut(&fid).unwrap().stockpile, &item, 1);
+            }
+            let t = world.characters.get_mut(&tid).unwrap();
+            t.reputation -= 10;
+            if kind == "theft" {
+                (t.caught, t.stole) = (tick, tick);
+            }
+            let mut shaken = 0;
+            if kind == "faith" && priest {
+                for o in world.characters.values_mut().filter(|o| o.alive && o.faith == tfaith && o.id != tid && (o.place == here || o.faction == tfac)) {
+                    o.conviction = (o.conviction - 2.0 * SCANDAL).max(0.0);
+                    shaken += 1;
+                }
+                crate::state::legend(world, &tfaith, format!("Exposed: {me} read out at {} {what}: {tname} {deed}", world.place_name(&here)));
+            }
+            let shaken = if shaken > 0 { format!("; {shaken} of {tfaith}'s believers hear their faith was a lie") } else { String::new() };
+            let branded = if kind == "theft" { format!("; {tname} is known for a thief a week") } else { String::new() };
+            log.push(tick, "proclaim", Some(&here), &[cid, &tid], format!("{me} reads out before all at {} {what}: {tname} {deed}{branded}{shaken}.", world.place_name(&here)));
+            // Word carries to the accused's own people, who must answer it.
+            if let Some(home) = world.factions.get(&tfac).map(|f| f.home.clone()).filter(|h| *h != here) {
+                log.push(tick, "proclaim", Some(&home), &[], format!("Word comes from {}: {me} read out there {what}, that {tname} {deed}.", world.place_name(&here)));
+            }
+            crate::mood::feel(world, content, &tid, "anger", 60.0, cid, format!("proclaimed at {} that I {deed}", world.place_name(&here)), log);
+            start(world, cid, action, "proclaiming a deed".into(), 1, why, Bag::new());
         }
         Action::Rumor { text } => {
             let text: String = text.trim().chars().take(200).collect();
@@ -19011,6 +19077,23 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     let seals = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.forges)).map(|(_, n)| *n).sum::<u32>();
     let forge = if seals > 0 { format!("; as: someone living, to write it under their name and seal (spends a counterfeit seal, you have {seals})") } else { String::new() };
+    // The game master's found documents were only carried and stored: the Silent One's Drafts ran
+    // five beats with no way to use them (sessions 2354-2358).
+    if proclaim_place(world, &c.place) {
+        for (k, p) in proofs_at_hand(world, content, c) {
+            let t = &world.characters[&p.against];
+            let teeth = match p.kind.as_str() {
+                "theft" => ", branded a thief a week",
+                "faith" => ", their faith shaken",
+                _ => "",
+            };
+            out.push(Choice {
+                label: format!("proclaim {k} to all here and their people: {} {} (they lose name{teeth} and turn on you)", t.name, p.deed),
+                template: json!({"verb":"proclaim","item":k}),
+                args: "",
+            });
+        }
+    }
     if !posted_today(world, cid) {
         out.push(Choice {
             label: format!("post a notice on the {} board (one a day; it comes down by itself after a day){forge}", place.name),
@@ -24809,6 +24892,26 @@ mod tests {
         let rep = w.characters["brann"].reputation;
         attack(&mut w, &c, "brann", "edda", "steady", "rob", (0, false, 0), &mut log).unwrap();
         assert!(w.characters["brann"].reputation <= rep - 15);
+    }
+
+    // Rule (Dec 7 2026): a found document that names a deed is proclaimed where people gather, once,
+    // and has teeth; the game master's papers were only carried and stored (sessions 2354-2358).
+    #[test]
+    fn a_proclaimed_document_brands_whom_it_names() {
+        let (mut w, mut c) = world();
+        let mut page = c.items["velora_ledger"].clone();
+        page.proof = Some(crate::content::Proof { against: "edda".into(), deed: "robs the dead".into(), kind: "theft".into() });
+        c.items.insert("page".into(), page);
+        let mut log = Log::default();
+        for id in ["edda", "brann"] {
+            w.characters.get_mut(id).unwrap().place = "crossroads".into();
+        }
+        w.characters.get_mut("brann").unwrap().inventory.insert("page".into(), 1);
+        assert!(choices(&w, &c, "brann").iter().any(|ch| ch.template["verb"] == "proclaim"));
+        begin(&mut w, &c, "brann", Action::Proclaim { item: "page".into() }, "", &mut log).unwrap();
+        let edda = &w.characters["edda"];
+        assert!(edda.caught == w.tick && edda.mood.as_ref().is_some_and(|m| m.kind == "anger" && m.target == "brann"));
+        assert!(!w.characters["brann"].inventory.contains_key("page") || w.characters["brann"].inventory["page"] == 0);
     }
 
     // Rule: a rumour is heard (by night, where one sleeps) at a talking place without its teller,
