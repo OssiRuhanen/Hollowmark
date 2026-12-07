@@ -500,6 +500,7 @@
   "silent_tally": {"name": "Father Cain's hidden tally of the Silent One's 'signs' in his hand (which lamps Archeon lit by night; which voices Bob threw; what each kneeler paid the Pact)", "kind": "material", "value": 90, "weight": 0},
   "cell_phial": {"name": "a horn phial from the Spice Isle cell still sticky with nightshade and scratched on its stopper 'R. Slyshread: for the prophet'", "kind": "material", "value": 60, "weight": 0},
   "scribe_leaf": {"name": "a leaf torn from a Black Library whisper-book in a scribe's hand: 'Artefici: robbed Velori and Stellari; slew Garrick. Stellari: framed Vittoria. Sold dear; the Library not told'", "kind": "material", "value": 80, "weight": 0},
+  "velora_ledger": {"name": "a scented page torn from Velora Goldsmile's ledger of admirers in her own hand: 'Lifted unseen after a smile: Ashford store 4116; Aki 3152; Raivo 3138; Mara Quill 2487; Thorne 1709; even Adanneon and Rufus. Rob them all again'", "kind": "material", "value": 70, "weight": 0},
   "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},
   "damask_steel": {"weight": 2, "name": "damask steel", "kind": "material", "value": 180},
   "silk_cord": {"name": "sea-silk lacing cord", "kind": "material", "value": 70},
