@@ -3216,7 +3216,7 @@ fn best(c: &Character, content: &Content, f: impl Fn(&crate::content::ItemDef) -
         .map(|(k, _)| k.clone())
 }
 
-const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip, make promises, or lie and break them when it serves you. Only the two of you hear this. What others tell you may be false. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. Besides handing over what you carry, this is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Write all text in English. Answer with JSON only.";
+pub const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip, make promises, or lie and break them when it serves you. Only the two of you hear this. What others tell you may be false. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. Besides handing over what you carry, this is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Write all text in English. Answer with JSON only.";
 
 /// `o.to` answers an offer from `o.from`: (yes, words, counter terms as (give, want) from `o.to`'s side).
 /// `said` is set when the offer is itself a counter to the answerer's own offer; then there is no further counter.
@@ -3524,7 +3524,7 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
     )
 }
 
-fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool, roll: &str, open: Option<String>) -> String {
+pub fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool, roll: &str, open: Option<String>) -> String {
     let mut s = who_prompt(world, content, c, other);
     s += &format!("{roll}\n");
     if opening {

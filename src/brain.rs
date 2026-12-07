@@ -9,7 +9,7 @@ use crate::state::{Character, World};
 use anyhow::Context;
 use rand::Rng;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -48,6 +48,8 @@ pub trait Brain: Sync {
     fn usage(&self) -> Value {
         Value::Null
     }
+    /// Characters' own adapters on the local server (character id -> model), from <world>/adapters.json.
+    fn set_own(&mut self, _own: HashMap<String, String>) {}
 }
 
 /// The model service failed (network, HTTP, a broken stream), as opposed to
@@ -153,6 +155,9 @@ pub struct Llm {
     pub b_down: AtomicBool,
     /// A second night model for a share of the characters (the Claude plan's spare room), falling back to the night model.
     pub night_b: Option<(Box<dyn Call>, String, f32)>,
+    /// Characters' own talk adapters, served beside the B model (scripts/ft/persona_night.sh); one
+    /// that fails falls back to the usual day call (Ossi, Dec 8 2026: personality learnt by night).
+    pub own: HashMap<String, String>,
 }
 
 impl Llm {
@@ -293,7 +298,16 @@ impl Brain for Llm {
         extract_json(&self.night().call(&self.night_model, &self.reasoning_night, key, system, prompt)?)
     }
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
+        if let Some((model, (t, _, _))) = self.own.get(&c.id).zip(self.b.as_ref()).filter(|_| !self.b_down.load(Ordering::Relaxed)) {
+            match t.call(model, &self.reasoning_day, &c.id, system, prompt).and_then(|r| extract_json(&r)) {
+                Ok(v) => return Ok(v),
+                Err(e) => eprintln!("{model} for {}: {e:#}; the day model speaks", c.id),
+            }
+        }
         extract_json(&self.day(c, false, system, prompt)?)
+    }
+    fn set_own(&mut self, own: HashMap<String, String>) {
+        self.own = own;
     }
     fn usage(&self) -> Value {
         let mut u = self.transport.usage();
@@ -769,6 +783,7 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
     Ok(Box::new(Llm {
         transport: pick(day_model)?, b, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(),
         reasoning_night: reasoning_night.into(), fallen: AtomicBool::new(false), pace, pace_down: AtomicBool::new(false), b_down: AtomicBool::new(false), night_b,
+        own: HashMap::new(),
     }))
 }
 
@@ -905,7 +920,7 @@ mod tests {
             transport: Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: Some("Ready, no JSON needed.") }),
             night: Some(Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply })),
             day_model: day.into(), night_model: night.into(), reasoning_day: "low".into(), reasoning_night: "high".into(),
-            fallen: AtomicBool::new(false), pace: None, pace_down: AtomicBool::new(false), b_down: AtomicBool::new(false), night_b: None,
+            fallen: AtomicBool::new(false), pace: None, pace_down: AtomicBool::new(false), b_down: AtomicBool::new(false), night_b: None, own: HashMap::new(),
         };
         (brain, calls)
     }

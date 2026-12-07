@@ -165,6 +165,13 @@ while [ ! -e "$world/STOP" ]; do
     rm -f "$out/applying"
   fi
   [ -e "$world/STOP" ] && break
+  # Characters' own talk adapters learn between 02 and 08, once a night, while the world waits
+  # (scripts/ft/persona_night.sh; only with a cohort in <world>/persona/cohort).
+  if [ -s "$world/persona/cohort" ] && [ "$(date +%-H)" -ge 2 ] && [ "$(date +%-H)" -lt 8 ] && [ ! -e "$world/persona/night-$(date +%F)" ]; then
+    touch "$world/persona/night-$(date +%F)"
+    echo "[$(date +%H:%M)] characters learn by night"
+    scripts/ft/persona_night.sh "$world" || echo "[$(date +%H:%M)] the night's learning failed: $world/persona/night.log"
+  fi
 
   echo "[$(date +%H:%M)] session $((n + 1))"
   # The world as it was before each session, the last 20 kept: a change that spoils

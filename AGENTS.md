@@ -75,6 +75,7 @@ has said no to) are in `logos/VALUES.md`; a change that goes against one waits f
 - `scripts/paint-buildings.sh` paints building kinds for the map (Workers AI via the mirror)
 - `scripts/lab.sh`  a copy of the live world played with new code, for experiments
 - `scripts/trial.sh` the trial loop: ideas in `<world>/trials/queue/` (Logos, the daily review, the dashboard) built by Opus (`logos/TRIAL.md`), played by shadow.sh, judged (`logos/TRIAL_JUDGE.md`), put live; reverted when guardrails fall in 5 sessions
+- `scripts/ft/persona_night.sh` characters' own talk adapters, learnt 02-08 for `<world>/persona/cohort` (DeepSeek ranks their own replies; `persona.py` tells speakers apart blind; live in `<world>/adapters.json`, not with `persona/dry`)
 - `scripts/shadow.sh` a change replayed from w1's last snapshots (the code then + the change, the players' same mail) and compared with what w1 really did
 - `logos/`          Logos's prompts (`PROMPT.md` between sessions, `CHAT.md` on the site) and sandbox
 

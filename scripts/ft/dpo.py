@@ -3,13 +3,16 @@
 reference; reference log-probs are taken in a first pass before any update. Sequence log-prob comes
 from the fused loss (-mean CE x tokens), so logits are never held. Loss = DPO + alpha x NLL on chosen.
 Runs in the hollowmark-ft container, never beside vLLM.
-Usage: dpo.py <pairs.jsonl> <adapter dir> <out dir> [--beta 0.1] [--lr 2e-5] [--accum 8] [--alpha 0.2]"""
+Usage: dpo.py <pairs.jsonl> <adapter dir> <out dir> [--beta 0.1] [--lr 2e-5] [--accum 8] [--alpha 0.2] [--epochs 1]
+   or: dpo.py --jobs jobs.jsonl  (lines {"data", "adapter", "out"}: one load of the base, an adapter each)"""
 import argparse, json, math, os, random, sys, threading, time
 
 a = argparse.ArgumentParser()
-a.add_argument("data")
-a.add_argument("adapter")
-a.add_argument("out")
+a.add_argument("data", nargs="?")
+a.add_argument("adapter", nargs="?")
+a.add_argument("out", nargs="?")
+a.add_argument("--jobs")
+a.add_argument("--epochs", type=int, default=1)
 a.add_argument("--base", default="/root/.cache/huggingface/hub/models--Qwen--Qwen3.6-35B-A3B/snapshots/995ad96eacd98c81ed38be0c5b274b04031597b0")
 a.add_argument("--rank", type=int, default=32)
 a.add_argument("--beta", type=float, default=0.1)
@@ -85,81 +88,92 @@ model = FastLanguageModel.get_peft_model(
     model, r=o.rank, lora_alpha=2 * o.rank, lora_dropout=0.0, bias="none",
     target_modules=["q_proj", "k_proj", "v_proj", "o_proj"], target_parameters=[],
     use_gradient_checkpointing="unsloth", random_state=3407)
-sd = load_file(os.path.join(o.adapter, "adapter_model.safetensors"))
-res = set_peft_model_state_dict(model, sd)
-lora_keys = [k for k, _ in model.named_parameters() if "lora_" in k]
-print(f"adapter: {len(sd)} tensors loaded into {len(lora_keys)} lora params; unexpected {len(res.unexpected_keys)}", flush=True)
-assert len(res.unexpected_keys) == 0 and len(sd) == len(lora_keys), res.unexpected_keys[:5]
-
-pairs = []
-for l in open(o.data):
-    r = json.loads(l)
-    head = tok.apply_chat_template([{"role": "system", "content": r["system"]}, {"role": "user", "content": r["prompt"]}],
-                                   tokenize=False, add_generation_prompt=True, enable_thinking=True)
-    p = tok(head, add_special_tokens=False)["input_ids"]
-    c = tok(f"{r['chosen_think']}\n</think>\n\n{r['chosen']}<|im_end|>\n", add_special_tokens=False)["input_ids"]
-    j = tok(f"{r['rejected_think']}\n</think>\n\n{r['rejected']}<|im_end|>\n", add_special_tokens=False)["input_ids"]
-    if len(p) + max(len(c), len(j)) <= o.max_tokens:
-        pairs.append((p, c, j))
-random.Random(5).shuffle(pairs)
-if o.limit:
-    pairs = pairs[:o.limit]
-print(f"{len(pairs)} pairs fit {o.max_tokens} tokens; mean prompt {sum(len(p) for p, _, _ in pairs) / len(pairs):.0f}", flush=True)
 
 
-def logp(p, c):
-    ids = torch.tensor([p + c], device="cuda")
-    labels = torch.tensor([[-100] * len(p) + c], device="cuda")
-    loss = model(input_ids=ids, labels=labels).loss
-    return -loss * len(c), loss
+def run(data, adapter, out):
+    sd = load_file(os.path.join(adapter, "adapter_model.safetensors"))
+    res = set_peft_model_state_dict(model, sd)
+    lora_keys = [k for k, _ in model.named_parameters() if "lora_" in k]
+    print(f"adapter: {len(sd)} tensors loaded into {len(lora_keys)} lora params; unexpected {len(res.unexpected_keys)}", flush=True)
+    assert len(res.unexpected_keys) == 0 and len(sd) == len(lora_keys), res.unexpected_keys[:5]
+
+    pairs = []
+    for l in open(data):
+        r = json.loads(l)
+        head = tok.apply_chat_template([{"role": "system", "content": r["system"]}, {"role": "user", "content": r["prompt"]}],
+                                       tokenize=False, add_generation_prompt=True, enable_thinking=True)
+        p = tok(head, add_special_tokens=False)["input_ids"]
+        c = tok(f"{r['chosen_think']}\n</think>\n\n{r['chosen']}<|im_end|>\n", add_special_tokens=False)["input_ids"]
+        j = tok(f"{r['rejected_think']}\n</think>\n\n{r['rejected']}<|im_end|>\n", add_special_tokens=False)["input_ids"]
+        if len(p) + max(len(c), len(j)) <= o.max_tokens:
+            pairs.append((p, c, j))
+    random.Random(5).shuffle(pairs)
+    if o.limit:
+        pairs = pairs[:o.limit]
+    print(f"{len(pairs)} pairs fit {o.max_tokens} tokens; mean prompt {sum(len(p) for p, _, _ in pairs) / len(pairs):.0f}", flush=True)
 
 
-os.makedirs(o.out, exist_ok=True)
-log = open(os.path.join(o.out, "train.log"), "a")
-ref_path = os.path.join(o.out, "ref.json")
-t0 = time.time()
-if os.path.exists(ref_path):
-    ref = json.load(open(ref_path))
-else:
-    model.eval()
-    ref = []
-    with torch.no_grad():
-        for i, (p, c, j) in enumerate(pairs):
-            ref.append((logp(p, c)[0].item(), logp(p, j)[0].item()))
-            if (i + 1) % 50 == 0:
-                print(f"ref {i + 1}/{len(pairs)} elapsed {(time.time() - t0) / 60:.1f}m", flush=True)
-    json.dump(ref, open(ref_path, "w"))
-print(f"reference done in {(time.time() - t0) / 60:.1f}m", flush=True)
+    def logp(p, c):
+        ids = torch.tensor([p + c], device="cuda")
+        labels = torch.tensor([[-100] * len(p) + c], device="cuda")
+        loss = model(input_ids=ids, labels=labels).loss
+        return -loss * len(c), loss
 
-params = [p for p in model.parameters() if p.requires_grad]
-opt = torch.optim.AdamW(params, lr=o.lr, weight_decay=0.0)
-total = len(pairs) // o.accum
-warm = max(1, total // 10)
-sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total - warm))))
-model.train()
-t0, seen = time.time(), 0
-for step in range(total):
-    acc = marg = tot = 0.0
-    for k in range(step * o.accum, (step + 1) * o.accum):
-        p, c, j = pairs[k]
-        pc, nll = logp(p, c)
-        pj, _ = logp(p, j)
-        z = o.beta * ((pc - ref[k][0]) - (pj - ref[k][1]))
-        loss = (-F.logsigmoid(z) + o.alpha * nll) / o.accum
-        loss.backward()
-        tot += loss.item()
-        acc += float(z.item() > 0) / o.accum
-        marg += z.item() / o.beta / o.accum
-        seen += 2 * len(p) + len(c) + len(j)
-    torch.nn.utils.clip_grad_norm_(params, 1.0)
-    opt.step()
-    sched.step()
-    opt.zero_grad(set_to_none=True)
-    line = f"step {step + 1}/{total} loss {tot:.4f} acc {acc:.2f} margin {marg:.2f} lr {sched.get_last_lr()[0]:.2e} tok/s {seen / (time.time() - t0):.0f} free {free_gib():.0f}GiB elapsed {(time.time() - t0) / 60:.1f}m"
-    print(line, flush=True)
-    log.write(line + "\n")
-    log.flush()
-    if (step + 1) % o.save_every == 0 or step + 1 == total:
-        model.save_pretrained(os.path.join(o.out, f"step-{step + 1}"))
-model.save_pretrained(os.path.join(o.out, "final"))
-print("done", flush=True)
+
+    os.makedirs(out, exist_ok=True)
+    log = open(os.path.join(out, "train.log"), "a")
+    ref_path = os.path.join(out, "ref.json")
+    t0 = time.time()
+    if os.path.exists(ref_path):
+        ref = json.load(open(ref_path))
+    else:
+        model.eval()
+        ref = []
+        with torch.no_grad():
+            for i, (p, c, j) in enumerate(pairs):
+                ref.append((logp(p, c)[0].item(), logp(p, j)[0].item()))
+                if (i + 1) % 50 == 0:
+                    print(f"ref {i + 1}/{len(pairs)} elapsed {(time.time() - t0) / 60:.1f}m", flush=True)
+        json.dump(ref, open(ref_path, "w"))
+    print(f"reference done in {(time.time() - t0) / 60:.1f}m", flush=True)
+
+    params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(params, lr=o.lr, weight_decay=0.0)
+    pairs = pairs * o.epochs
+    ref = ref * o.epochs
+    total = max(1, len(pairs) // o.accum)
+    warm = max(1, total // 10)
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total - warm))))
+    model.train()
+    t0, seen = time.time(), 0
+    for step in range(total):
+        acc = marg = tot = 0.0
+        for k in range(step * o.accum, min(len(pairs), (step + 1) * o.accum)):
+            p, c, j = pairs[k]
+            pc, nll = logp(p, c)
+            pj, _ = logp(p, j)
+            z = o.beta * ((pc - ref[k][0]) - (pj - ref[k][1]))
+            loss = (-F.logsigmoid(z) + o.alpha * nll) / o.accum
+            loss.backward()
+            tot += loss.item()
+            acc += float(z.item() > 0) / o.accum
+            marg += z.item() / o.beta / o.accum
+            seen += 2 * len(p) + len(c) + len(j)
+        torch.nn.utils.clip_grad_norm_(params, 1.0)
+        opt.step()
+        sched.step()
+        opt.zero_grad(set_to_none=True)
+        line = f"step {step + 1}/{total} loss {tot:.4f} acc {acc:.2f} margin {marg:.2f} lr {sched.get_last_lr()[0]:.2e} tok/s {seen / (time.time() - t0):.0f} free {free_gib():.0f}GiB elapsed {(time.time() - t0) / 60:.1f}m"
+        print(line, flush=True)
+        log.write(line + "\n")
+        log.flush()
+        if (step + 1) % o.save_every == 0 or step + 1 == total:
+            model.save_pretrained(os.path.join(out, f"step-{step + 1}"))
+    model.save_pretrained(os.path.join(out, "final"))
+    print("done", flush=True)
+
+
+jobs = [json.loads(l) for l in open(o.jobs)] if o.jobs else [{"data": o.data, "adapter": o.adapter, "out": o.out}]
+for j in jobs:
+    print(f"job {j['out']}", flush=True)
+    run(j["data"], j["adapter"], j["out"])

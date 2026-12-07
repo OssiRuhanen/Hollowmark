@@ -12,7 +12,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 lora=()
 if [ $# -gt 0 ]; then
   mods=(); for a in "$@"; do mods+=("${a%%=*}=/adapters/${a#*=}"); done
-  lora=(--enable-lora --max-lora-rank 32 --max-loras 2 --lora-modules "${mods[@]}")
+  # Every adapter may share a batch: characters' own talk adapters beside the day model's (persona_night.sh).
+  lora=(--enable-lora --max-lora-rank 32 --max-loras $(( $# > 2 ? $# : 2 )) --lora-modules "${mods[@]}")
 fi
 # A stuck server is restarted by the watcher (one at a time, it outlives this script).
 setsid "$root/scripts/ft/watch.sh" > /dev/null 2>&1 < /dev/null &

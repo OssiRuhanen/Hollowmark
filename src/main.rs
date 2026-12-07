@@ -132,7 +132,7 @@ enum Cmd {
         world: PathBuf,
         #[arg(long)]
         prompts: bool,
-        /// JSON lines {"who"} on stdin -> {"who", "prompt"}: the day prompt as this engine renders it
+        /// JSON lines {"who"} on stdin -> {"who", "prompt"}: the day prompt as this engine renders it (with "other", "about", "transcript": a talk turn)
         /// on a frozen world (a prompt rendered by an older engine may number its menu otherwise).
         #[arg(long)]
         render: bool,
@@ -271,7 +271,10 @@ fn main() -> anyhow::Result<()> {
                 eprintln!("{night_model_b} for nights: {}", if room { "yes" } else { "no room" });
             }
             let night_b = Some((night_model_b.as_str(), if room || !night_model_b.starts_with("claude-") { night_b_share } else { 0.0 }));
-            let b = brain::make(&brain, &day_model, &night_model, &day_reasoning, "medium", tier.clone(), Some((&day_model_b, b_share)), &day_model_pace, night_b)?;
+            let mut b = brain::make(&brain, &day_model, &night_model, &day_reasoning, "medium", tier.clone(), Some((&day_model_b, b_share)), &day_model_pace, night_b)?;
+            if let Ok(own) = std::fs::read_to_string(world.join("adapters.json")) {
+                b.set_own(serde_json::from_str(&own)?);
+            }
             let mut w = state::World::load(&world)?;
             // Check both models before intake, session bookkeeping, or any saved changes.
             b.check_ready()?;
@@ -477,7 +480,7 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port, &content)?,
         Cmd::Ask { model, system, reasoning } => {
-            let system = if system == "day" { view::DAY_SYSTEM.to_string() } else { std::fs::read_to_string(&system)? };
+            let system = match system.as_str() { "day" => view::DAY_SYSTEM.to_string(), "talk" => sim::TALK_SYSTEM.to_string(), _ => std::fs::read_to_string(&system)? };
             let mut prompt = String::new();
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut prompt)?;
             let b = brain::make("codex", &model, &model, "low", &reasoning, None, None, "", None)?;
@@ -523,6 +526,13 @@ fn main() -> anyhow::Result<()> {
                     let r: serde_json::Value = serde_json::from_str(&line?)?;
                     let who = r["who"].as_str().unwrap_or_default();
                     let c = w.characters.get(who).ok_or_else(|| anyhow::anyhow!("no character '{who}'"))?;
+                    // With "other": a talk turn, opening on "about" or answering "transcript" (scripts/ft/persona.py).
+                    if let Some(other) = r["other"].as_str().filter(|o| w.characters.contains_key(*o)) {
+                        let lines: Vec<String> = r["transcript"].as_array().into_iter().flatten().filter_map(|l| l.as_str().map(String::from)).collect();
+                        let prompt = sim::talk_prompt(&w, &content, c, other, r["about"].as_str().unwrap_or_default(), &lines, lines.is_empty(), "", None);
+                        println!("{}", serde_json::json!({"who": who, "other": other, "prompt": prompt}));
+                        continue;
+                    }
                     println!("{}", serde_json::json!({"who": who, "prompt": view::day_prompt(&w, &content, c, &actions::choices(&w, &content, who))}));
                 }
             } else {
