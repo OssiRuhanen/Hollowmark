@@ -1471,10 +1471,21 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 // dug Grey Quarry's spent stone for days, and he ordered them there again 7 times (w1, session 682).
                 // Enough for those already going there too, so a herd splits over the sources: seven hands
                 // after berries emptied each bush in an hour and went on together, 176 times, bringing none home.
+                // Within their leash of home or a shrine, as a command is: the Library's skeletons went on to
+                // the Fir Windthrow and Timber Hulk, 10h out, and Bennet, shown them there, was refused
+                // sending more after them 5 times (w1, session 2388).
                 } else if let Some(next) = {
                     let far = if dry { world.distances(&m.place, guide(&m)) } else { BTreeMap::new() };
                     let going = |p: &str| world.creatures.iter().filter(|o| o.id != m.id && o.faction == m.faction && o.owner == m.owner && matches!(&o.order, Order::Gather { place: q, item: i, .. } if q == p && *i == item)).count() as f32;
-                    far.into_iter().filter(|(p, _)| *p != place && world.places[p].resources.iter().filter(|r| can(p, r)).map(|r| r.def.stock).sum::<f32>() >= 10.0 * (going(p) + 1.0)).min_by_key(|(_, h)| *h).map(|(p, _)| p)
+                    let leash = kind.as_ref().map_or(0, |k| k.leash);
+                    let anchors: Vec<(String, BTreeMap<String, u64>)> = match (&home, &m.faction) {
+                        (Some(h), Some(f)) if dry && leash > 0 => std::iter::once(h.clone())
+                            .chain(world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_ref() == Some(f) && content.buildings.get(&b.kind).is_some_and(|d| d.anchor))).map(|(pid, _)| pid.clone()))
+                            .map(|a| { let d = world.distances(&a, f); (a, d) }).collect(),
+                        _ => vec![],
+                    };
+                    let tethered = |p: &str| anchors.is_empty() || anchors.iter().any(|(a, d)| a == p || d.get(p).is_some_and(|h| *h <= leash));
+                    far.into_iter().filter(|(p, _)| *p != place && tethered(p) && world.places[p].resources.iter().filter(|r| can(p, r)).map(|r| r.def.stock).sum::<f32>() >= 10.0 * (going(p) + 1.0)).min_by_key(|(_, h)| *h).map(|(p, _)| p)
                 } {
                     let (from, to) = (world.places[&place].name.clone(), world.places[&next].name.clone());
                     log.push(tick, "minion_move", Some(&m.place), &[], format!("A {} of {} finds the {item} at {from} spent and goes on to gather it at {to}.", world.kind_name(&m.kind), m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
