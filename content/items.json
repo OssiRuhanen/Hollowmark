@@ -499,6 +499,7 @@
   "reaver_token": {"name": "a sea-reaver's lead hire-token cut with a longship and the jarl's mark: 'Ashford's fields then the fire-isle quay at the third dawn'", "kind": "material", "value": 70, "weight": 0},
   "silent_tally": {"name": "Father Cain's hidden tally of the Silent One's 'signs' in his hand (which lamps Archeon lit by night; which voices Bob threw; what each kneeler paid the Pact)", "kind": "material", "value": 90, "weight": 0},
   "cell_phial": {"name": "a horn phial from the Spice Isle cell still sticky with nightshade and scratched on its stopper 'R. Slyshread: for the prophet'", "kind": "material", "value": 60, "weight": 0},
+  "scribe_leaf": {"name": "a leaf torn from a Black Library whisper-book in a scribe's hand: 'Artefici: robbed Velori and Stellari; slew Garrick. Stellari: framed Vittoria. Sold dear; the Library not told'", "kind": "material", "value": 80, "weight": 0},
   "bog_oak": {"weight": 3, "name": "black bog-oak heartwood", "kind": "material", "value": 160},
   "damask_steel": {"weight": 2, "name": "damask steel", "kind": "material", "value": 180},
   "silk_cord": {"name": "sea-silk lacing cord", "kind": "material", "value": 70},
