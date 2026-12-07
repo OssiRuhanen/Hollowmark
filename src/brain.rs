@@ -184,7 +184,17 @@ impl Llm {
     /// each falling back to the day model when its service fails.
     fn day(&self, c: &Character, care: bool, system: &str, prompt: &str) -> anyhow::Result<String> {
         if let Some((t, model, _)) = self.b.as_ref().filter(|_| self.on_b(c, care)) {
-            match t.call(model, &self.reasoning_day, &c.id, system, prompt) {
+            let mut r = t.call(model, &self.reasoning_day, &c.id, system, prompt);
+            // A down B model is waited for while the watchdog restarts it (vLLM froze 4 times on Dec 7
+            // 2026, each back within minutes), not handed to the day model for the rest of the session:
+            // Luna took 3-6M tokens in one session in five, most of the Codex week's drain.
+            let since = std::time::Instant::now();
+            while matches!(&r, Err(e) if service_down(e)) && since.elapsed() < B_WAIT && !self.b_down.load(Ordering::Relaxed) {
+                eprintln!("{model} for {}: down; waiting for it", c.id);
+                std::thread::sleep(std::time::Duration::from_secs(30));
+                r = t.call(model, &self.reasoning_day, &c.id, system, prompt);
+            }
+            match r {
                 Err(e) if service_down(&e) && !self.fallen.load(Ordering::Relaxed) => {
                     if !self.b_down.swap(true, Ordering::Relaxed) {
                         eprintln!("{model} for {}: {e:#}; {} takes its folk's calls this session", c.id, self.day_model);
@@ -215,6 +225,9 @@ impl Llm {
         self.call(self.transport.as_ref(), &self.day_model, &self.reasoning_day, &c.id, system, prompt)
     }
 }
+
+/// How long a down B model is waited for before its folk go to the day model for the session.
+const B_WAIT: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 0 } else { 30 * 60 });
 
 /// Whether a character plays on the B model: a fixed share by its id, the same every session.
 pub fn on_b(id: &str, share: f32) -> bool {
