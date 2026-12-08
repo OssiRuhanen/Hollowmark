@@ -105,7 +105,8 @@ def main():
             print(f"{a.who}: {e}", flush=True)
             return None
 
-    with ThreadPoolExecutor(6) as ex:
+    # Eight miners at once: 6 each met 429s from OpenRouter (Dec 8 2026).
+    with ThreadPoolExecutor(3) as ex:
         pairs = [p for p in ex.map(pair, turns) if p]
     with open(f"{home}/pairs.jsonl", "a") as f:
         for p in pairs:
