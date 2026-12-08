@@ -8,8 +8,9 @@
 #     adapter (the day model's at first), on the new pairs and as many old ones (dpo.py --jobs)
 #  3. eval: the cohort meets the same situations on current and new adapters; a blind judge tells
 #     speakers apart by voice alone (persona.py --mask)
-#  4. a new adapter told apart no worse than 15 points below its current, and no more broken
-#     replies, goes into <world>/adapters.json (not with <world>/persona/dry); every version is kept
+#  4. a new adapter told apart at least as well as its current (with the cohort as a whole no worse)
+#     and with no more broken replies goes into <world>/adapters.json (not with <world>/persona/dry);
+#     every version is kept. A 15-point drop once passed: weaker adapters went live (Dec 8 2026)
 # Log: <world>/persona/night.log. Usage: scripts/ft/persona_night.sh <world>
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
@@ -66,14 +67,14 @@ extra=(); newmap=$(map); for w in "${done_[@]}"; do extra+=("${cand[$w]}=persona
 serve "${extra[@]}" > /dev/null || exit 1
 ev=$p/eval/$today; mkdir -p "$ev"; cp "$world/state.json" "$ev/"
 who=$(IFS=,; echo "${cohort[*]}")
-args=(--world "$ev" --lines "$world" --who "$who" --model "local:$day" --samples 2 --mask --json)
+args=(--world "$ev" --lines "$world" --who "$who" --model "local:$day" --samples 3 --mask --json)
 old=$(scripts/ft/persona.py "$ev/current.jsonl" "${args[@]}" --map "$(map)" | tail -1)
 new=$(scripts/ft/persona.py "$ev/new.jsonl" "${args[@]}" --map "${newmap#,}" | tail -1)
 echo "current $old"; echo "new $new"
 
 # 4. Promotion.
 for w in "${done_[@]}"; do
-  ok=$(jq -n --argjson o "$old" --argjson n "$new" --arg w "$w" '($n.per[$w] // 0) >= ($o.per[$w] // 0) - 0.15 and ($n.broken[$w] // 0) <= ($o.broken[$w] // 0)')
+  ok=$(jq -n --argjson o "$old" --argjson n "$new" --arg w "$w" '($n.per[$w] // 0) >= ($o.per[$w] // 0) and $n.told >= $o.told and ($n.broken[$w] // 0) <= ($o.broken[$w] // 0)')
   if [ "$ok" = true ] && [ ! -e "$p/dry" ]; then
     jq --arg w "$w" --arg m "local:${cand[$w]}" '.[$w] = $m' "$reg" > "$reg.tmp" && mv "$reg.tmp" "$reg"
     echo "$w: ${cand[$w]} goes live"
