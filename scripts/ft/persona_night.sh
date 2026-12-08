@@ -10,7 +10,7 @@
 #     speakers apart by voice alone (persona.py --mask)
 #  4. a new adapter told apart at least as well as its current (with the cohort as a whole no worse)
 #     and with no more broken replies goes into <world>/adapters.json (not with <world>/persona/dry);
-#     every version is kept. A 15-point drop once passed: weaker adapters went live (Dec 8 2026)
+#     every version is kept. A 15-point allowance would have let weaker adapters in (Dec 8 2026)
 # Log: <world>/persona/night.log. Usage: scripts/ft/persona_night.sh <world>
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
