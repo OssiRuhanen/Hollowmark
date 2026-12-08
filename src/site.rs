@@ -156,11 +156,13 @@ impl Site {
         // Logos's reports only: a session's health report tells of every people.
         let reports: Vec<Value> = crate::server::reports(dir).into_iter().filter(|r| !r["name"].as_str().is_some_and(|n| n.starts_with("session-"))).collect();
         self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&reports)?)?;
+        // The visitors' showcase alone, so a view too big for the mirror (lives:all past D1's row, Dec 2026) holds it not back.
+        let world = World::load(dir)?;
+        self.put_all(vec![("show".to_string(), serde_json::to_vec(&crate::show::build(dir, &world))?)])?;
         // Lives as each people knows them, and a visitor.
         let all: Value = serde_json::from_slice(&crate::server::lives(dir))?;
         if !all.is_null() {
-            let world = World::load(dir)?;
-            let mut views = vec![("lives:all".to_string(), serde_json::to_vec(&all)?), ("lives".to_string(), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?), ("show".to_string(), serde_json::to_vec(&crate::show::build(dir, &world))?)];
+            let mut views = vec![("lives:all".to_string(), serde_json::to_vec(&all)?), ("lives".to_string(), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?)];
             for f in world.factions.keys() {
                 views.push((format!("lives:{f}"), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, Some(f))))?));
             }
