@@ -245,6 +245,10 @@ function render() {
   if (!state) return;
   $("#world-name").textContent = state.name;
   $("#clock").textContent = `${calendar(state.tick)} · ${clock(state.tick)}`;
+  // A visitor sees the valley as it stood ten days ago (site.rs visitor_view); players see it now.
+  const behind = state.shown_at ? Math.round((Date.now() / 1000 - state.shown_at) / 86400) : 0;
+  $("#clock").title = behind ? `A visitor sees the valley as it stood ${behind} days ago; its players see it as it is now.` : "";
+  if (behind) $("#clock").textContent += ` · as it stood ${behind} days ago`;
   const active = activeTab();
   stageSync();
   if (active === "tab-people") drawPeople();
