@@ -12,8 +12,9 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 lora=()
 if [ $# -gt 0 ]; then
   mods=(); for a in "$@"; do mods+=("${a%%=*}=/adapters/${a#*=}"); done
-  # Every adapter may share a batch: characters' own talk adapters beside the day model's (persona_night.sh).
-  lora=(--enable-lora --max-lora-rank 32 --max-loras $(( $# > 2 ? $# : 2 )) --lora-modules "${mods[@]}")
+  # Characters' own talk adapters beside the day model's (persona_night.sh): 4 share a batch, the rest
+  # wait in memory. 12 on the GPU took the machine's last memory as vLLM loaded (Dec 8 2026).
+  lora=(--enable-lora --max-lora-rank 32 --max-loras $(( $# < 4 ? ($# > 2 ? $# : 2) : 4 )) --max-cpu-loras $(( $# > 4 ? $# : 4 )) --lora-modules "${mods[@]}")
 fi
 # A stuck server is restarted by the watcher (one at a time, it outlives this script).
 setsid "$root/scripts/ft/watch.sh" > /dev/null 2>&1 < /dev/null &
