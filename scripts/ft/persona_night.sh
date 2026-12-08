@@ -51,8 +51,8 @@ done
 if [ -s "$jobs" ]; then
   docker stop hollowmark-day > /dev/null
   sync; sudo -n sh -c 'echo 3 > /proc/sys/vm/drop_caches' 2> /dev/null || true
-  # Back before 08: training past 07:30 is cut short and nothing new is served.
-  left=$(( $(date -d "$today 07:30" +%s) - $(date +%s) )); [ $left -gt 0 ] || left=60
+  # Back before 08: training past 07:30 is cut short and nothing new is served (run by hand by day, the next 07:30).
+  left=$(( $(date -d "$today 07:30" +%s) - $(date +%s) )); [ $left -gt 0 ] || left=$((left + 86400))
   timeout $left docker run --rm --name hollowmark-ft --gpus all --ipc=host --ulimit memlock=-1 --ulimit stack=67108864 \
     -v "$HOME/.cache/huggingface:/root/.cache/huggingface" -e HF_HOME=/root/.cache/huggingface -e HF_HUB_OFFLINE=1 \
     -v "$here:/ft:ro" -v "$p:/persona:ro" -v "$ft:/adapters" \
