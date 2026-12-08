@@ -43,7 +43,15 @@ def say(model, system, prompt, n):
     body = {"model": model.removeprefix("local:"), "n": n, "temperature": 1.0, "max_tokens": 600,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "chat_template_kwargs": {"enable_thinking": False}}
-    return [c["message"]["content"] or "" for c in post("http://127.0.0.1:8001/v1/chat/completions", body)["choices"]]
+    # vLLM fell over with several adapters at once (illegal memory access, Dec 8 2026) and Docker
+    # brought it back in ~3 min: its asks wait for it rather than lose the pair.
+    for wait in (30, 30, 60, 60, 120, 0):
+        try:
+            return [c["message"]["content"] or "" for c in post("http://127.0.0.1:8001/v1/chat/completions", body)["choices"]]
+        except Exception:
+            if not wait:
+                raise
+            time.sleep(wait)
 
 
 def usable(text):
