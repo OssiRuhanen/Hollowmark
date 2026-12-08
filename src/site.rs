@@ -168,7 +168,7 @@ impl Site {
         let world = World::load(dir)?;
         self.put_all(vec![("show".to_string(), serde_json::to_vec(&crate::show::build(dir, &world))?)])?;
         // Lives as each people knows them, and a visitor.
-        let all: Value = serde_json::from_slice(&crate::server::lives(dir))?;
+        let all = mirror_lives(serde_json::from_slice(&crate::server::lives(dir))?);
         if !all.is_null() {
             let mut views = vec![("lives:all".to_string(), serde_json::to_vec(&all)?), ("lives".to_string(), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?)];
             for f in world.factions.keys() {
@@ -359,6 +359,28 @@ pub fn fog_state(dir: &Path, content: &crate::content::Content, people: Option<&
     let mut world = World::load(dir)?;
     world.read_hiding(content);
     Ok(serde_json::to_vec(&fog::view(&world, &public_value(dir, content)?, &Eyes::of(&world, people)))?)
+}
+
+/// The lives as the mirror holds them: within D1's row of about 2 MB (lives:all, 9.9 MB, failed every
+/// session from Dec 5 2026). The valley's own marks go (7 MB, mostly world events, read by no page;
+/// Logos reads the whole file), a life keeps its newest 100 marks and a people its newest 400.
+fn mirror_lives(mut all: Value) -> Value {
+    if let Some(o) = all.as_object_mut() {
+        o.remove("valley");
+    }
+    let newest = |v: &mut Value, n: usize| {
+        if let Some(a) = v.as_array_mut() {
+            let cut = a.len().saturating_sub(n);
+            a.drain(..cut);
+        }
+    };
+    for l in all["people"].as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
+        newest(&mut l["marks"], 100);
+    }
+    for m in all["peoples"].as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
+        newest(m, 400);
+    }
+    all
 }
 
 /// How far behind a visitor sees the valley, and how often a copy of it is kept for them.
