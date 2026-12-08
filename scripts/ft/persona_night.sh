@@ -32,7 +32,9 @@ serve() {
 }
 map() { local w c out=(); for w in "${cohort[@]}"; do c=$(cur "$w"); [ -n "$c" ] && out+=("$w=local:$c"); done; (IFS=,; echo "${out[*]}"); }
 
-# 1. Pairs, all at once.
+# 1. Pairs, all at once, each on its current adapter (served, if the server lacks one).
+have=$(curl -s 127.0.0.1:8001/v1/models | jq -r '.data[].id' 2> /dev/null)
+for w in "${cohort[@]}"; do c=$(cur "$w"); [ -z "$c" ] || grep -qx "$c" <<< "$have" || { serve > /dev/null || exit 1; break; }; done
 for w in "${cohort[@]}"; do
   c=$(cur "$w"); scripts/ft/persona_pairs.py "$world" "$w" "local:${c:-$day}" --round "$round" &
 done
