@@ -61,19 +61,31 @@ def main():
     ap.add_argument("model")
     ap.add_argument("--max", type=int, default=60)
     ap.add_argument("--n", type=int, default=4)
+    ap.add_argument("--round", default=time.strftime("%Y-%m-%d"), help="tags the pairs: the round that trains on them")
     a = ap.parse_args()
     home = f"{a.world}/persona/{a.who}"
     os.makedirs(home, exist_ok=True)
-    cursor = f"{home}/mined"
+    cursor, back = f"{home}/mined", f"{home}/back"
     since = int(open(cursor).read()) if os.path.exists(cursor) else 0
     files = sorted(((int(re.findall(r"decisions-(\d+)\.jsonl$", f)[0]), f) for f in glob.glob(f"{a.world}/decisions-*.jsonl")))
     # A first mining reads the last 10 sessions.
-    files = [(n, f) for n, f in files if n > since][-10 if not since else None:]
-    turns = []
-    for _, f in files:
+    fresh = [(n, f) for n, f in files if n > since][-10 if not since else None:]
+    oldest = int(open(back).read()) if os.path.exists(back) else (fresh[0][0] if fresh else since + 1)
+
+    def own(f):
+        out = []
         for l in open(f):
             r = json.loads(l)
-            turns += [t["prompt"] for t in r.get("turns") or [] if t.get("who") == a.who and t.get("prompt")]
+            out += [t["prompt"] for t in r.get("turns") or [] if t.get("who") == a.who and t.get("prompt")]
+        return out
+
+    turns = [t for _, f in fresh for t in own(f)]
+    # Too few since the last mining (the world paused, Dec 8 2026): older sessions, going back.
+    for n, f in reversed([(n, f) for n, f in files if n < oldest]):
+        if len(turns) >= a.max:
+            break
+        turns += own(f)
+        oldest = n
     random.Random(len(turns)).shuffle(turns)
     turns = turns[:a.max]
     system = TALK_SYSTEM()
@@ -88,7 +100,7 @@ def main():
             if v.get("same") or not isinstance(b, int) or not isinstance(w, int) or b == w or not (1 <= b <= len(replies) and 1 <= w <= len(replies)):
                 return None
             return {"system": system, "prompt": prompt, "chosen": replies[b - 1], "rejected": replies[w - 1], "chosen_think": "", "rejected_think": "",
-                    "why": v.get("why", ""), "model": a.model, "night": time.strftime("%Y-%m-%d")}
+                    "why": v.get("why", ""), "model": a.model, "night": a.round}
         except Exception as e:
             print(f"{a.who}: {e}", flush=True)
             return None
@@ -98,9 +110,10 @@ def main():
     with open(f"{home}/pairs.jsonl", "a") as f:
         for p in pairs:
             f.write(json.dumps(p) + "\n")
-    if files:
-        open(cursor, "w").write(str(files[-1][0]))
-    print(f"{a.who}: {len(turns)} turns since session {since}, {len(pairs)} pairs", flush=True)
+    if fresh:
+        open(cursor, "w").write(str(fresh[-1][0]))
+    open(back, "w").write(str(oldest))
+    print(f"{a.who}: {len(turns)} turns (new since session {since}, back to {oldest}), {len(pairs)} pairs", flush=True)
 
 
 def TALK_SYSTEM():
