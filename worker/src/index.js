@@ -117,7 +117,7 @@ async function events(env, since, see = () => true, until = Infinity) {
 // (members); a code sees as the peoples its characters belong to. Event lines come marked with the
 // peoples that saw them ({"to":"a b",...}, "*" everyone). The codes in the GOD_CODES secret
 // (comma-separated, the keeper's own) see the whole valley (fog:all, fogl:all, lives:all).
-const FOG_KEY = /^(members|fog|lives|(fog|fogl|lives):[a-z0-9_]+)$/;
+const FOG_KEY = /^(members|fog|lives|show|(fog|fogl|lives):[a-z0-9_]+)$/;
 // Unmarked lines (before the fog) everyone saw: as fog.rs PUBLIC.
 const PUBLIC_KINDS = new Set(["night", "dawn", "world_event", "logos", "logos_wake", "world_rest", "caravan", "arrival", "leave", "death", "region", "proposal"]);
 
@@ -1443,6 +1443,8 @@ export default {
         return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes), parseInt(url.searchParams.get("until"), 10) || Infinity), 5);
       }
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
+      // The visitors' showcase (about.html): moments and a mind from 20 sessions back (src/show.rs).
+      if (req.method === "GET" && path === "/api/show") return raw((await blob(env, "show")) ?? "null", 300);
       if (req.method === "POST" && path === "/api/groups") return await submit(env, req);
       if (req.method === "POST" && path === "/api/messages") return await message(env, req);
       if (req.method === "POST" && path === "/api/portraits") return await portrait(env, req);

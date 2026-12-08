@@ -81,7 +81,8 @@ main { position: relative; }
 .stage-card tr.skill:hover td, .stage-card tr.skill.open td { background: rgba(217,164,65,.08); }
 .stage-card tr.skill-info td { padding: 4px 8px 8px; font-size: 12px; line-height: 1.45; }
 .stage-card tr.skill-info div + div { margin-top: 3px; }
-.stage-hint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: calc(100% - 24px); background: rgba(33,28,22,.94); border: 1px solid var(--gold); color: var(--ink); border-radius: 10px; padding: 7px 12px; font-size: 13px; }
+.stage-hint { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); max-width: calc(100% - 24px); background: rgba(33,28,22,.94); border: 1px solid var(--gold); color: var(--ink); border-radius: 10px; padding: 7px 12px; font-size: 13px; }
+.stage-hint a { color: var(--gold); text-decoration: none; white-space: nowrap; }
 .stage-hint button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; margin-left: 6px; }
 .stage-card .card-whisper { margin-top: 6px; }
 .stage-card .card-whisper .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
@@ -368,7 +369,14 @@ table.diplo tr th:first-child { text-align: left; }
 #gate-new:not([hidden]), #gate-made:not([hidden]) { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 #gate-made code { user-select: all; font-size: 15px; }
 #gate-result { min-height: 1.2em; font-size: 13px; }
-#gate-skip { cursor: pointer; font-size: 13px; opacity: .75; }
+#gate-form .gate-pitch { font-family: var(--serif); font-size: 16px; color: var(--ink); line-height: 1.45; }
+#gate-form .gate-watch { background: var(--gold); border: 1px solid var(--gold); color: #211c16; font-weight: 600; border-radius: 8px; cursor: pointer; margin-top: 6px; }
+#gate-form .gate-about { color: var(--gold); font-size: 13.5px; text-decoration: none; }
+#gate-code { text-align: center; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
+#gate-code summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+#gate-code[open] { display: flex; flex-direction: column; gap: 10px; }
+#gate-code[open] summary { margin-bottom: 2px; }
+a.feedback-open { text-decoration: none; }
 
 /* A grandmaster's works glow by their tier (masterwork, exceptional, legendary). */
 .glow1 { color: var(--gold); }

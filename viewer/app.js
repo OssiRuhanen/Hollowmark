@@ -1545,9 +1545,9 @@ try { savedCode = localStorage.getItem("hollowmark-code") || ""; } catch {}
 if (savedCode) {
   $("#code-form").elements.code.value = savedCode;
   openCode(savedCode);
-} else {
+} else if (!new URLSearchParams(location.search).has("watch")) {
+  // about.html's "Watch" comes straight in; the code waits behind its own fold.
   $("#gate").hidden = false;
-  $("#gate-form").elements.code.focus();
 }
 $("#gate-skip").addEventListener("click", () => ($("#gate").hidden = true));
 // A newcomer makes an account at the gate while the keeper has seats open: a name, and the code the site gives.

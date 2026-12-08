@@ -160,7 +160,7 @@ impl Site {
         let all: Value = serde_json::from_slice(&crate::server::lives(dir))?;
         if !all.is_null() {
             let world = World::load(dir)?;
-            let mut views = vec![("lives:all".to_string(), serde_json::to_vec(&all)?), ("lives".to_string(), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?)];
+            let mut views = vec![("lives:all".to_string(), serde_json::to_vec(&all)?), ("lives".to_string(), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?), ("show".to_string(), serde_json::to_vec(&crate::show::build(dir, &world))?)];
             for f in world.factions.keys() {
                 views.push((format!("lives:{f}"), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, Some(f))))?));
             }

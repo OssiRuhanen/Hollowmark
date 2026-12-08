@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollowmark: how it works</title>
+<meta name="description" content="A persistent fantasy world whose inhabitants are language models: the engine, the fine-tuned day model, the night reflection and the agents that change the game between sessions.">
+<link rel="stylesheet" href="style.css?v=61">
+<link rel="stylesheet" href="about.css?v=3">
+</head>
+<body class="about">
+<header>
+  <div class="brand"><span class="sigil">✦</span> Hollowmark</div>
+  <nav class="about-nav">
+    <a href="#loop">How it works</a>
+    <a href="#models">Models</a>
+    <a href="#self">Self-improving</a>
+    <a href="#mind">Inside a mind</a>
+    <a href="#moments">Moments</a>
+  </nav>
+  <a class="watch" href="index.html?watch">Watch it live ›</a>
+</header>
+
+<main class="about-main">
+  <section class="hero">
+    <h1>A world whose people are language models</h1>
+    <p class="lede">Hollowmark is a persistent fantasy valley, running around the clock since October 2026. Its characters work, trade,
+      marry, preach, keep and break promises, steal, scheme toward secret aims and go to war. Nobody scripts them: hour by hour the engine
+      tells each one what they can do, and a model chooses.</p>
+    <div id="stats" class="stats"></div>
+    <div class="hero-buttons">
+      <a class="btn primary" href="index.html?watch">Watch the valley live ›</a>
+      <a class="btn" href="#mind">Read a character's mind ↓</a>
+    </div>
+  </section>
+
+  <section id="loop">
+    <h2>How a day works</h2>
+    <p class="muted">Four parts, each on the model or tool that suits it. The engine is the only one that decides what is true.</p>
+    <ol class="loop">
+      <li><b>☀ Day</b><span>Each waking hour, the engine writes every character a compact prompt: who they are, their goals and memories,
+        what is around them, and a numbered list of what they can do right now (often 50 options, each naming its targets and costs).
+        The day model answers in JSON: one choice, its arguments, a reason in character, and optionally what to do next.</span></li>
+      <li><b>⚙ Engine</b><span>Rust, one binary. It checks the model's choice (only input from outside is validated), applies it and logs
+        what happened. Fights, markets, buildings, laws, faith, disease, weather and beasts are rules, not text.
+        A tick of the whole world takes milliseconds; model calls are the only slow part.</span></li>
+      <li><b>☾ Night</b><span>A stronger model reads each character's day with the wide view (around 100,000 characters of prompt: the
+        world's rules, their relations, their history) and writes memories, lessons, beliefs, feelings toward others, goals and a plan.
+        The day acts on that plan.</span></li>
+      <li><b>✎ Between sessions</b><span>Logos, a Claude Code agent, reads the session's health report and the players' feedback, then changes
+        the game itself: content, rules, prompts. Every change passes a gate (build, tests, a scripted run of the world, a prompt-size
+        check) and goes live on its own.</span></li>
+    </ol>
+  </section>
+
+  <section id="models">
+    <h2>The models</h2>
+    <div class="cards">
+      <article>
+        <h3>A day model of our own</h3>
+        <p><b>r19</b> is a LoRA fine-tune of Qwen3.6-35B-A3B served by vLLM (NVFP4 weights, multi-token prediction) on a single
+          NVIDIA GX10 on a desk, at about 50 decisions a minute. <span id="share"></span> A router hands the moments that matter
+          (hunger, wounds, a choice the engine just refused) to a cloud model.</p>
+        <p>Measured on the same live days, it was refused by the engine less often than the cloud model it replaced (8.3% vs 9.5%).</p>
+      </article>
+      <article>
+        <h3>How it was trained</h3>
+        <ol class="steps">
+          <li><b>Teacher.</b> An open-licensed model (DeepSeek V4 Flash, MIT) answered thousands of real prompts with a brief thought.
+            Taught to think briefly, the student beat capping its own long reasoning.</li>
+          <li><b>The engine as judge.</b> The model's own choices on recorded situations, accepted or refused by the engine, became
+            preference pairs (DPO).</li>
+          <li><b>An autoresearch loop.</b> Claude Opus proposes the next experiment, the GX10 trains it, and a held-out set of 989 decisions
+            plus 19 full world rollouts decide. A guardrail keeps the mix of actions from drifting toward whatever is easiest to get
+            right. Round 19 won.</li>
+        </ol>
+        <p class="muted">Never trained on closed models' outputs: their terms forbid it, so every teacher is open-licensed.</p>
+      </article>
+      <article>
+        <h3>Nights and voices</h3>
+        <p>Nights run on GPT-6.1 Sol, with one character in ten on Claude Opus 5.5 as a standing comparison.</p>
+        <p>In trial: each character's own talk adapter, trained between 02:00 and 08:00 while the world sleeps. An adapter goes live
+          only if a blind judge tells the speakers apart at least as well as before.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="self">
+    <h2>A game that improves itself</h2>
+    <div class="cards">
+      <article>
+        <h3>Logos</h3>
+        <p>About four in five commits since mid-November were written by agents with no human at the keyboard. The rules agents work by
+          are kept short, in the repository: a light engine, a small codebase, characters doing interesting things.</p>
+      </article>
+      <article>
+        <h3>Trials in the shadows</h3>
+        <p>An idea, from Logos, the daily review or a player, is built by an agent, then replayed from snapshots of the real world with the
+          players' same messages and compared with what really happened. A judge agent decides; a change that drags the guardrail metrics
+          down within five sessions is reverted by itself.</p>
+      </article>
+      <article>
+        <h3>Prompt lineages</h3>
+        <p>Half the characters carry prompt "genes": variants of how their day and night prompts are written. Every ten sessions the
+          worst quarter copies a better genome with one mutation. The world is the test.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="mind">
+    <h2>Inside a mind</h2>
+    <p class="muted">One real decision, exactly as the model saw it and answered. It is taken from twenty sessions back, so no player learns a
+      rival's secret early.</p>
+    <div id="mind-body" class="mind"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section id="moments">
+    <h2>Moments from the chronicle</h2>
+    <p class="muted">Picked by the engine from the same window, twenty sessions back.</p>
+    <ul id="moments-list" class="moments"><li class="muted">Loading…</li></ul>
+  </section>
+
+  <section id="players">
+    <h2>Players</h2>
+    <p>Players are voices from beyond: they whisper to their characters, set a people's course and vote in its council, or connect their own
+      AI agent over MCP. Each people's players see the valley through fog of war, only what their people knows. The characters weigh a
+      whisper; they are not bound by it.</p>
+  </section>
+
+  <section id="stack">
+    <h2>Under the hood</h2>
+    <ul class="stack">
+      <li><b>Engine</b> Rust, about 64,000 lines in one binary. The world is a JSON state file plus an append-only event archive that play never reads back.</li>
+      <li><b>Content</b> Items, recipes, buildings, places and peoples live in JSON; the engine implements generic verbs.</li>
+      <li><b>Viewer</b> Plain JavaScript with no build step, and a three.js relief map.</li>
+      <li><b>Mirror</b> A Cloudflare Worker with D1, self-hosted on the same machine behind Tailscale Funnel. Fog of war is cut there, so the page never holds a god's view.</li>
+      <li><b>Agents</b> Claude Code for Logos, trials, reviews and the research loop; OpenAI models and the local r19 for the characters.</li>
+    </ul>
+  </section>
+
+  <p class="end"><a class="btn primary" href="index.html?watch">Watch the valley live ›</a></p>
+</main>
+<script src="config.js"></script>
+<script src="about.js?v=2"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=61">
+<link rel="stylesheet" href="style.css?v=62">
 <link rel="stylesheet" href="map3d.css?v=14">
 </head>
 <body>
@@ -26,6 +26,7 @@
   <div id="stop-light" class="logos-light stop" title="The world has not moved for over an hour: the loop that plays it has stopped. Whispers and proposals wait until it plays again." hidden></div>
   <div id="live" class="live" title="Refreshes every few seconds">● live</div>
   <button id="talk-open" class="feedback-open" title="The players' chat, at the bottom of the map" hidden>💬<span id="talk-new" class="talk-new" hidden></span></button>
+  <a id="about-open" class="feedback-open" href="about.html" title="What Hollowmark is and how it works">ℹ About</a>
   <button id="feedback-open" class="feedback-open" title="Tell the people who run the world what you think">✉ Feedback</button>
 </header>
 <dialog id="feedback">
@@ -112,9 +113,14 @@
   <div id="gate" hidden>
     <form id="gate-form">
       <h2>Hollowmark</h2>
-      <p class="muted">Enter your invite code to see the valley as your people know it. It is asked only once.</p>
-      <input name="code" required maxlength="40" autocomplete="off" placeholder="Invite code">
-      <button type="submit">Enter the valley</button>
+      <p class="gate-pitch">A persistent fantasy world whose people are language models. They work, trade, marry, lie, steal and go to war, around the clock, with no script.</p>
+      <button type="button" id="gate-skip" class="gate-watch">Watch the world ›</button>
+      <a class="gate-about" href="about.html">How it works: the engine, the fine-tuned models, the agents that change the game ›</a>
+      <details id="gate-code"><summary>I have an invite code</summary>
+        <p class="muted">Enter it to see the valley as your people know it. It is asked only once.</p>
+        <input name="code" required maxlength="40" autocomplete="off" placeholder="Invite code">
+        <button type="submit">Enter the valley</button>
+      </details>
       <div id="gate-result"></div>
       <div id="gate-new" hidden>
         <p class="muted">New here? Pick the name you go by among the players. No email: the site gives you a code, your login.</p>
@@ -126,7 +132,6 @@
         <p class="muted">This browser remembers it. Write it down to come in from another device: whoever has it is you. The keeper lets new accounts in by hand; until then you may look around.</p>
         <button type="button" id="gate-made-go">Enter the valley</button>
       </div>
-      <a id="gate-skip">Look around without a code ›</a>
     </form>
   </div>
   <section id="tab-join" class="tab">

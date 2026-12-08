@@ -18,6 +18,7 @@ mod lore;
 mod mood;
 mod server;
 mod sim;
+mod show;
 mod site;
 mod state;
 mod view;
@@ -173,6 +174,8 @@ enum Cmd {
     Mail { world: PathBuf, character: String, kind: String, text: String },
     /// Copy a world to try something without touching the original.
     Branch { from: PathBuf, to: PathBuf },
+    /// The visitors' showcase the mirror gets after each session (moments and a mind, 20 sessions back).
+    Show { world: PathBuf },
     /// Summarise a session (or the latest) into reports/.
     Health {
         world: PathBuf,
@@ -470,6 +473,9 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             println!("Branched {} -> {}", from.display(), to.display());
+        }
+        Cmd::Show { world } => {
+            println!("{}", serde_json::to_string_pretty(&show::build(&world, &state::World::load(&world)?))?);
         }
         Cmd::Health { world, session } => {
             println!("{}", health::report(&world, &content, session)?);

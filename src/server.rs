@@ -64,6 +64,7 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
             "/api/messages" if posted.is_some() => Some((serde_json::to_vec(&local_message(world, posted.as_deref().unwrap_or("")))?, "application/json")),
             "/api/reports" => Some((serde_json::to_vec(&reports(world))?, "application/json")),
             "/api/lives" => Some((lives(world), "application/json")),
+            "/api/show" => crate::state::World::load(world).ok().map(|w| (serde_json::to_vec(&crate::show::build(world, &w)).unwrap_or_default(), "application/json")),
             _ => {
                 let rel = if path == "/" { "index.html" } else { path.trim_start_matches('/') };
                 if rel.contains("..") {

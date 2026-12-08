@@ -117,7 +117,11 @@ function hideHint() {
   $("#stage-hint").hidden = true;
   try { localStorage.setItem("hollowmark-hint", "1"); } catch {}
 }
-try { if (!localStorage.getItem("hollowmark-hint")) $("#stage-hint").hidden = false; } catch {}
+// A visitor (no code) has no folk of their own, and may not know what they are looking at.
+try {
+  if (!localStorage.getItem("hollowmark-code")) $("#stage-hint").innerHTML = `A live world played by language models. Click a place to step in · anyone for their card · drag and scroll to move · <a href="about.html">What is this? ›</a> <button onclick="hideHint()">×</button>`;
+  if (!localStorage.getItem("hollowmark-hint")) $("#stage-hint").hidden = false;
+} catch {}
 
 // The panels drawn on the map ("talk", "log") may be folded to their title; the choice is kept.
 stage.folded = {};
