@@ -85,4 +85,5 @@ Playing with real models needs API access or a local model (`run --help`).
 **Stack:** Rust · Python (fine-tuning, evaluation) · plain JS + three.js ·
 Cloudflare Workers + D1 · vLLM on NVIDIA GX10 · Claude Code agents.
 
-Built by Ossi Ruhanen, with agents.
+Built by Ossi Ruhanen, with agents. The source is published to be read; all
+rights reserved.
