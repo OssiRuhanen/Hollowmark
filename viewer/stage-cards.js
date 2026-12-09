@@ -248,7 +248,7 @@ window.tipWhisper = () => {
 };
 
 // The gear their player sets them, a piece a slot, of what they carry or their people's store holds
-// (src/actions.rs kit_slot, kit_up): 🔒 they fight with it, keep it and take it up from the store at home.
+// (src/actions/ kit_slot, kit_up): 🔒 they fight with it, keep it and take it up from the store at home.
 const KIT_SLOTS = { near: "Near weapon", far: "Far weapon", armor: "Armour", shield: "Shield", ammo: "Ammo", ward: "Ward", tool: "Tool" };
 function kitSlot(k) {
   const d = wiki?.items?.[work(k)?.item || k];

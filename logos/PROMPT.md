@@ -201,7 +201,7 @@ wake; this is not your one change:
   failed) ends won; if it is longer than plain, it must play 3 points
   better. A won one is the next fix wake's change: write it into the plain
   prompt for all (src/view.rs, DAY_SYSTEM, NIGHT_SYSTEM, option labels in
-  src/actions.rs). Say in the commit what it scored.
+  src/actions/). Say in the commit what it scored.
 - Keep 3 day and 2 night variants running: of the day's one a cut, one a
   show and one free; of the night's one a cut and one a show. A cut: a
   section or lines left out, a wording made shorter, an old explanation

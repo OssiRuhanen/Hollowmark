@@ -55,7 +55,9 @@ has said no to) are in `logos/VALUES.md`; a change that goes against one waits f
 
 - `src/content.rs`  data definitions loaded from `content/`
 - `src/state.rs`    world state and small helpers
-- `src/actions.rs`  verbs: options, validation, effects
+- `src/actions/`   verbs: options (`choices.rs`, `options.rs`), validation
+                    (`resolve.rs`, `begin.rs`), effects by theme (`deeds.rs`,
+                    `war.rs`, `crime.rs`, `works.rs`, ...); tests in `tests.rs`
 - `src/view.rs`     what a character sees (day prompt, night prompt)
 - `src/brain.rs`    controllers (Codex and Hermes models, scripted)
 - `src/sim.rs`      the tick loop, conversations, night reflection

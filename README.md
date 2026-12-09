@@ -74,7 +74,7 @@ Playing with real models needs API access or a local model (`run --help`).
 
 | Path | |
 | --- | --- |
-| `src/` | The engine: `actions.rs` (verbs, options, validation), `view.rs` (prompts), `sim.rs` (tick loop, talk, nights), `brain.rs` (model controllers), `health.rs` (session reports), `site.rs` + `fog.rs` (the public mirror and fog of war) |
+| `src/` | The engine: `actions/` (verbs: options, validation, effects by theme), `view.rs` (prompts), `sim.rs` (tick loop, talk, nights), `brain.rs` (model controllers), `health.rs` (session reports), `site.rs` + `fog.rs` (the public mirror and fog of war) |
 | `content/` | Items, recipes, buildings, places, peoples, faiths, prompt variants: all world nouns are data |
 | `viewer/` | The web viewer: plain JavaScript, no build step, three.js relief map |
 | `worker/` | Cloudflare Worker + D1: public mirror, invite codes, players' mailbox, MCP |

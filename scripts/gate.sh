@@ -38,6 +38,6 @@ timeout 300 "$bin" run "$tmp/live" --brain scripted --ticks 2 > /dev/null 2> "$t
 sizes=$(for id in $(jq -r '.characters[] | select(.alive) | .id' "$tmp/live/state.json"); do "$bin" prompt "$tmp/live" "$id" | wc -c; done | sort -n)
 median=$(echo "$sizes" | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}')
 if [ "${median:-0}" -gt 15000 ]; then
-  echo "WARNING: the day prompt's median is $median characters (over 15000). Show less by relevance in src/view.rs and the options in src/actions.rs (trade, skills, the night's plan) before adding more."
+  echo "WARNING: the day prompt's median is $median characters (over 15000). Show less by relevance in src/view.rs and the options in src/actions/ (trade, skills, the night's plan) before adding more."
 fi
 echo "gate passed"
