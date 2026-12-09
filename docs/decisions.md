@@ -1,6 +1,6 @@
 # Hollowmark – päätöslista (silmäile 5 min)
 
-Uusi repo: `/home/ossi/projects/hollowmark` (paikallinen, ei GitHubia vielä).
+Uusi repo: `hollowmark` (paikallinen, ei GitHubia vielä).
 
 ## Perusta
 1. Rust, yksi kieli moottorille. Web-viewer (TypeScript, ei raskasta frameworkia).

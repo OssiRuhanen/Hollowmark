@@ -16,11 +16,11 @@ content/world.json ──► World::from_def ──► state.json          the w
         idle characters (parallel)
                     ▼
    actions::choices ──► view::day_prompt ──► Brain::decide ──► actions::begin
-   (what can succeed)   (compact view)       (Luna)            (validate + apply)
+   (what can succeed)   (compact view)       (day model)       (validate + apply)
                     │
         22:00 night (parallel)
                     ▼
-   view::night_prompt ──► Brain::reflect (Sol) ──► memories, relations,
+   view::night_prompt ──► Brain::reflect (night) ──► memories, relations,
                                                      knowledge, lessons,
                                                      goals+targets, plan
 ```
@@ -88,17 +88,16 @@ a world branches minds too.
 
 ## Controllers
 
-`Brain` has three calls: `decide`, `reflect`, `say`. `Llm` answers them
-with models (`gpt-6-luna` by day at low reasoning, `gpt-6.1-sol` at night at
-medium) over a transport: `Codex` (default, `src/codex.rs`) posts straight
-to the Codex Responses API on the ChatGPT subscription; `Hermes` goes
-through the Hermes CLI (~4 s extra per call plus its own agent framing).
-`hollowmark login` gives the engine its own OAuth token family
-(`~/.config/hollowmark/codex-auth.json`, refreshed under a file lock since
-refresh tokens are single use); without it a still-valid Codex CLI access
-token is borrowed read-only and never refreshed. `Scripted` makes
-the engine runnable without models. A remote player's agent would be another
-`Brain`.
+`Brain` has three calls: `decide`, `reflect`, `say`. `Scripted` makes the
+engine runnable without models. `Llm` answers them with models chosen by a
+prefix: `local:` goes to a vLLM server on the same machine (the fine-tuned
+day model, r19), `claude-` to the Claude plan through `claude -p`, `api:`,
+`oai:` and `or:` to the Anthropic, OpenAI and OpenRouter APIs, and a bare
+name to the Codex Responses API (`src/codex.rs`). A second day or night model
+can take a fixed share of the characters (`--day-model-b`, `--night-model-b`)
+so two models are compared in one world. A router sends the moments that
+matter (hunger, wounds, a choice the engine just refused) to a cloud model.
+A player's own agent over MCP is another source of decisions.
 
 ## Creatures
 
@@ -115,23 +114,15 @@ they arrive; nothing is scheduled or announced. A faction's people at the
 place fight together and learn combat; a beast never takes anyone below 10
 health, so fleeing always works.
 
-## Chronicle
-
-After each session, `hollowmark chronicle` (started by the loop in the
-background, so play never waits) has a slow model (Astra) write one chapter per
-player group about its own characters, from the event archive. Chapters are
-reports named `chronicle-<faction>-<session>.md` and show in the viewer's
-Stories tab.
-
 ## Players
 
 Friends join through the public site with an invite code: a group of 1-3
 characters, at a known place or in a region of their own that Logos shapes from
-their description. Player characters never leave; when the valley is full
-(24), the least busy non-player characters set off on a journey to make room.
-With the same code a player whispers to their own characters (heard for a day)
-and proposes world events. The worker only holds copies and a queue; the
-engine takes groups in at the start of a session and messages every tick.
+their description. Players whisper to their own characters, set their people's
+course and vote in its council; the characters weigh a whisper and are not
+bound by it. The mirror (`worker/`) only holds copies and a mailbox; the engine
+takes groups in at the start of a session and messages every tick. Fog of war
+is cut on the host (`src/fog.rs`), so a people's page holds only what it knows.
 
 ## Regions and exploring
 
@@ -158,7 +149,13 @@ still runs outside the sandbox, so the gate and the review of its commits are
 the real check on its code. Stop the loop with
 `touch <world>/STOP`; it stops after the current step.
 
-## What is deliberately missing (for now)
+## Trying changes
 
-- Reviewers beyond the gate
-- A lab: `hollowmark branch` + `hollowmark prompt` are the starting point
+- `scripts/lab.sh` plays a copy of the live world with new code and real
+  models, unpublished.
+- `scripts/shadow.sh` replays a change from the live world's snapshots with
+  the players' same mail and compares it with what really happened;
+  `scripts/trial.sh` runs that as a loop of ideas, judged and reverted on its
+  own if the guardrails fall.
+- `content/variants.json` holds prompt variants tried on random characters;
+  `src/genes.rs` keeps them as inherited genes for half the folk.
