@@ -1315,7 +1315,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     for m in world.creatures.iter().filter(|m| crate::creatures::quarry(world, content, m).as_deref() == Some(c.id.as_str())) {
         let d = &content.wild[&m.kind];
         let at = m.heading.as_deref().unwrap_or(&m.place);
-        let near = if at == c.place { "here".to_string() } else { format!("at {}, {}h away", world.place_name(at), world.route(&c.place, at, &c.id).map_or(0, |r| r.0)) };
+        let near = if at == c.place { "here".to_string() } else { world.route(&c.place, at, &c.id).map_or("far off".into(), |r| format!("at {}, {}h away", world.place_name(at), r.0)) };
         let grave = d.rests.as_ref().map_or(String::new(), |g| format!(" to lie on it at {}", world.place_name(g)));
         if d.bounty {
             let _ = writeln!(s, "HUNTED: a bounty hunter (strength {}) is after the {} coins on your head: it is {near}. Away from your people's home it falls on you; beaten, you lose your head. Kill it with others, or keep home.", d.strength, actions::bounty_on(world, &c.id));
@@ -2928,7 +2928,11 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     // Session 165: the purse ran dry and the line still said it "buys anything of
     // worth" at full prices; 23 sales to it failed. What its purse cannot pay is not said.
     let any = !pays.is_empty();
-    pays.retain(|(p, _)| stay.is_none() || (*p <= world.caravan.purse && world.caravan.purse >= actions::CARAVAN_SPENT));
+    // Adanneon was quoted 11999c for a damask saw each night the boats were away, and planned some six
+    // journeys to the Stair on it (sessions 2415-2440), met there by 0 to 287 coins: their purse is what
+    // it was when they left and what folk then pay for the wares aboard, and no dearer good is quoted.
+    let hopes = world.caravan.purse + d.port_sells.iter().map(|(k, n)| actions::caravan_asks(content, k) * n).sum::<u32>();
+    pays.retain(|(p, _)| if stay.is_none() { *p <= hopes } else { *p <= world.caravan.purse && world.caravan.purse >= actions::CARAVAN_SPENT });
     pays.sort_by(|a, b| b.0.cmp(&a.0));
     let pays: Vec<String> = pays.iter().take(3).map(|(p, n)| format!("{n} {p}c")).collect();
     let pays = if !pays.is_empty() {
@@ -2941,7 +2945,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     let who = if boats_only { "The caravan's boats" } else { "Caravan" };
     let when = match stay {
         Some(h) => format!("{who} at {at} until {}, purse {}c", clock(world.tick + d.stays_hours - h), world.caravan.purse),
-        None => format!("{who} at {at} from {} for {}h", clock(d.next(world.tick)), d.stays_hours),
+        None => format!("{who} at {at} from {} for {}h (left with {}c, and pays only from that and what folk buy of it)", clock(d.next(world.tick)), d.stays_hours, world.caravan.purse),
     };
     // What it carries from its last stops grows: name what is of use to one, and how many others.
     let (aims, top) = (actions::aims(c), actions::top_skills(c));
