@@ -1355,6 +1355,19 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
                     return begin(world, content, cid, Action::Buy { items: packed, from }, why, log);
                 }
             }
+            // Fuocanti and Aurelia, hungry, asked Aki six times for the honeycomb in his pack, told each time
+            // to offer a trade instead (session 2424; 1 to 6 such buys a session since 500): a buy of what
+            // another carries and cries nowhere is an offer of its going price, which they may turn down.
+            let sold = |k: &String| mine.iter().any(|(_, st, _)| has(st, k));
+            if let Some(o) = present(world, cid).into_iter().find(|o| o.id == from && !o.asleep)
+                && !items.is_empty() && items.keys().all(|k| k != COINS && !sold(k) && o.inventory.contains_key(k)) {
+                let want: Bag = items.iter().map(|(k, n)| (k.clone(), (*n).min(o.inventory[k]))).collect();
+                let price = |k: &str| going_price(world, content, k).max(1);
+                if let Some(want) = within_purse(&want, price, c.coins) {
+                    let give = Bag::from([(COINS.to_string(), want.iter().map(|(k, n)| price(k) * n).sum())]);
+                    return begin(world, content, cid, Action::Offer { to: from, give, want, pay_later_hours: 0 }, why, log);
+                }
+            }
             // Session 546: told "trade with Velora (carries 1 honeycomb)", Alban asked her stall for it 6 times,
             // and buyers asked Cerys's pack for bread after she lay down: say why their pack sells nothing.
             let owner = present(world, cid).into_iter().find(|o| o.id == from).map(|o| {

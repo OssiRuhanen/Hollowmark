@@ -5763,6 +5763,20 @@ fn cried_wares_sell_from_the_pack() {
     assert!(!w.characters["brann"].inventory.contains_key("flour"));
 }
 
+// Bug: Fuocanti asked to buy the honeycomb in Aki's pack three times, told he did not cry it (session 2424).
+#[test]
+fn buying_what_another_carries_uncried_is_an_offer() {
+    let (mut w, c) = world();
+    let place = w.characters["edda"].place.clone();
+    let brann = w.characters.get_mut("brann").unwrap();
+    (brann.place, brann.activity, brann.asleep) = (place, None, false);
+    brann.inventory.insert("flour".into(), 3);
+    let edda = w.characters.get_mut("edda").unwrap();
+    (edda.activity, edda.coins) = (None, 100);
+    begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 5)]), from: "brann".into() }, "", &mut Log::default()).unwrap();
+    assert_eq!((w.offers[0].want["flour"], w.offers[0].give.contains_key("coins"), w.characters["edda"].coins), (3, true, 100));
+}
+
 // Bug: Beard cried the coffers in his chest from an empty pack, told he carried none (session 1122).
 #[test]
 fn a_cry_takes_up_wares_from_ones_chest_here() {
