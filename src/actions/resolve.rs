@@ -110,6 +110,11 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 obj.insert(way.into(), json!({ COINS: n }));
             }
         }
+        // Goods named bare, {"charcoal":1,"grave_gold":5}, are the bag: Velora's buy was told "the smugglers
+        // deal no , " (session 2444).
+        if choice.args.starts_with("items") && !a.is_empty() && !a.contains_key("items") && a.keys().all(|k| k != COINS && choice.template.get(k).is_none() && !choice.args.contains(k.as_str())) && a.values().all(Value::is_u64) {
+            obj.insert("items".into(), Value::Object(a.clone()));
+        }
         // Coins sent beside items ({"items":{},"coins":41}) go into the bag, for every verb.
         if let Some(n) = obj.get("coins").and_then(Value::as_u64).filter(|_| obj.get("items").is_some_and(Value::is_object)) {
             obj.remove("coins");

@@ -1567,7 +1567,9 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
                 .ok_or_else(|| format!("that costs {asked} coins and {}", purse_short(world, content, &c, c.coins)))?;
             let cost: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
             let short = if cost < asked { format!(", all their purse covers of the {asked} asked") } else { String::new() };
-            let fake = false_coins(content, &c, cost);
+            // Alban, 547 real coins and one forged bill beside them, was refused two garnets 3 times running
+            // (session 2444): where the assayer is sure to ring it, a purse that covers the cost pays real.
+            let fake = if c.coins >= cost && skill_level(&c, "forgery") < 10 { (Bag::new(), 0) } else { false_coins(content, &c, cost) };
             let faked = pass_false_coins(world, cid, None, &fake, log)?;
             for (k, n) in &items {
                 bag_take(world.caravan.stock_at_mut(port), k, *n);

@@ -492,7 +492,11 @@ pub(super) fn build_choices(world: &World, content: &Content, c: &Character, out
     let purse = world.characters[cid].coins;
     // Roadman, purse empty and 258 coins in his chest, chose "put coins away" 5 times in session 1515
     // (24 such failures in sessions 1501-1515): offer only the way the coins can go.
-    if let Some((word, stored)) = keep.filter(|(_, n)| *n > 0 || purse > KEEP_COINS) {
+    // "you moved N coins the other way" was the first failure of sessions 2425-2444 (16): what went in
+    // or out within six hours stays put (deeds.rs), so offer only the way still open.
+    let moved = c.mind.stashed.get(COINS).filter(|(t, _)| world.tick < t + 6).map(|(_, putting)| *putting);
+    if let Some((word, purse, stored)) = keep.map(|(w, n)| (w, if moved == Some(false) { 0 } else { purse }, if moved == Some(true) { 0 } else { n }))
+        .filter(|(_, purse, n)| *n > 0 || *purse > KEEP_COINS) {
         let (label, args) = match (purse, stored) {
             (0, _) => (format!("take coins out of your {word} ({stored} in it; at home they are spent as if carried, so take only what you carry away)"), "take {\"coins\": n}"),
             (_, 0) => (format!("put coins away in your {word} (you carry {purse} coins; at home they are spent as if carried)"), "put {\"coins\": n}"),
