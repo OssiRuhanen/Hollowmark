@@ -1613,7 +1613,7 @@ pub(super) fn crime_choices(world: &World, content: &Content, c: &Character, out
     // A thief one has worked out may be seized anywhere for the goods they still carry, and held
     // where a gaol stands: with a gaol only at the Stair, a thief worked out elsewhere walked off
     // with the goods (the Brotherhood's proposal, session 1659).
-    let wanted: Vec<&str> = others.iter().filter(|o| o.gaoled <= world.tick && !in_sanctuary(o) && !pass_binds(world, c, o) && world.clues.iter().any(|k| k.thief == o.id && !k.poison && k.solved_by.contains(&c.id))).map(|o| o.id.as_str()).collect();
+    let wanted: Vec<&str> = others.iter().filter(|o| world.masked(c, o).is_none() && o.gaoled <= world.tick && !in_sanctuary(o) && !pass_binds(world, c, o) && world.clues.iter().any(|k| k.thief == o.id && !k.poison && k.solved_by.contains(&c.id))).map(|o| o.id.as_str()).collect();
     if !wanted.is_empty() {
         let company = others.iter().filter(|o| !o.asleep && o.faction == c.faction && world.clues.iter().any(|k| wanted.contains(&k.thief.as_str()) && k.solved_by.contains(&o.id))).count();
         let gaol = gaol_at(world, content, &c.place).map_or(String::new(), |(_, d)| format!(" and put them in the {}, for longer the more they took", d.name));

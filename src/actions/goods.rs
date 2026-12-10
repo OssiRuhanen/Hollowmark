@@ -228,9 +228,11 @@ pub fn purse_text(world: &World, content: &Content, s: &Site) -> String {
 /// into "my hearth" #28787, Brother Malachias's of the Last Dawn (session 594).
 pub fn site_whose(world: &World, c: &Character, s: &crate::state::Site) -> String {
     let people = s.faction.as_ref().filter(|f| **f != c.faction).and_then(|f| world.factions.get(f)).map(|f| f.name.clone());
+    // A masked owner is not named: the guise's name on their people's site gave them away (session 2432).
+    let name = |o: &str| if world.characters.get(o).is_some_and(|x| world.guise(x).is_some()) { "another".into() } else { world.char_name(o) };
     match (s.owner.as_deref().filter(|o| *o != c.id), people) {
-        (Some(o), Some(p)) => format!(", {}'s own of {p}, not yours", world.char_name(o)),
-        (Some(o), None) => format!(", {}'s own, not yours", world.char_name(o)),
+        (Some(o), Some(p)) => format!(", {}'s own of {p}, not yours", name(o)),
+        (Some(o), None) => format!(", {}'s own, not yours", name(o)),
         (None, Some(p)) => format!(", {p}'s, not your people's"),
         (None, None) => String::new(),
     }

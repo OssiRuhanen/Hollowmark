@@ -3785,6 +3785,10 @@ fn a_masked_one_is_seen_as_their_guise_and_caught_unmasked() {
     w.characters.get_mut("brann").unwrap().activity = None;
     begin(&mut w, &c, "brann", Action::Disguise { name: "Brother Anselm".into(), people: "vel".into() }, "", &mut log).unwrap();
     let alias = w.characters["brann"].guise.as_ref().unwrap().alias.clone();
+    // Bug (session 2432): after talking with "Kaelen", Raivo read "talk again only with Corvin Thorne".
+    let tick = w.tick;
+    w.characters.get_mut("edda").unwrap().mind.last_talk.insert("brann".into(), tick);
+    assert!(talk_note(&w, "edda").unwrap().contains("Brother Anselm"));
     let view = crate::view::day_prompt(&w, &c, &w.characters["edda"], &choices(&w, &c, "edda"));
     assert!(view.contains(&format!("Brother Anselm [{alias}] of")) && !view.contains("[brann]") && !view.contains("Brann"));
     assert_eq!(find_char(&w, &alias), "brann");

@@ -387,7 +387,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
     let tax = if tax > 0 { format!(" ({tax} to the treasury here)") } else { String::new() };
     let own_home = world.factions.get(&c.faction).is_some_and(|f| f.home == here);
     let half = if own_home && got > 0 { " (its own people's market pays its folk half)" } else { "" };
-    log.push_data(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}{half}.{fenced}{left}", c.name), serde_json::json!({"sold": got, "own": own_home}));
+    log.push_data(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}{half}.{fenced}{left}", world.char_name(cid)), serde_json::json!({"sold": got, "own": own_home}));
     // Trade warms two peoples to each other.
     if let Some(owner) = world.factions.iter().find(|(_, f)| f.home == here).map(|(k, _)| k.clone()) {
         world.warm(&c.faction, &owner);

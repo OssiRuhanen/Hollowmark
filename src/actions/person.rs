@@ -19,7 +19,7 @@ pub fn bought(world: &mut World, cid: &str, items: &Bag) {
 pub fn tray(world: &World, o: &Character) -> Stall {
     let owed = |k: &str| world.orders.iter().filter(|w| !w.ready && w.item == k && w.by != o.id && (w.maker == o.id || w.maker == o.faction)).map(|w| w.count).sum::<u32>() + o.lent.get(k).copied().unwrap_or(0);
     let goods: Bag = o.wares.keys().filter_map(|k| o.inventory.get(k).map(|n| n.saturating_sub(owed(k))).filter(|n| *n > 0).map(|n| (k.clone(), n))).collect();
-    Stall { place: o.place.clone(), name: format!("{}'s pack", o.name), goods, prices: o.wares.clone(), till: 0 }
+    Stall { place: o.place.clone(), name: format!("{}'s pack", world.char_name(&o.id)), goods, prices: o.wares.clone(), till: 0 }
 }
 
 /// What a buyer asking a stall for `k` gets: `k`, else what passes for it there (the paste garnets

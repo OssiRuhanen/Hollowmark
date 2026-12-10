@@ -761,7 +761,7 @@ pub fn talk_note(world: &World, cid: &str) -> Option<String> {
     // Named with no hour, 21 talks were tried again too soon in session 609, most of them
     // to hand over goods already agreed or to pass word to a third.
     let waiting: Vec<String> = others.iter().filter_map(|o| talk_again(world, c, o).map(|t| format!("{} from {:02}:00", o.name, hour_of(t)))).collect();
-    (!waiting.is_empty()).then(|| format!("You talked lately, so talk again only with {}; until then do what you agreed: give, offer or deliver the goods, or post a notice.", waiting.join(", ")))
+    (!waiting.is_empty()).then(|| veil(world, c, &format!("You talked lately, so talk again only with {}; until then do what you agreed: give, offer or deliver the goods, or post a notice.", waiting.join(", "))))
 }
 
 /// Someone who left or died is not merely elsewhere; in session 29 two
