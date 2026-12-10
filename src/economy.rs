@@ -372,7 +372,9 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
                 let relic = content.items.get(k).map_or(0, |d| d.renown);
                 if relic > 0 { format!("no market deals in {name}: it is a relic, {relic} renown to the people that carries or stores it; keep it or put it in your people's store, or sell it to folk (offer) or give it as a gift") } else if p == 0 && m.stock.get(k).copied().unwrap_or(0) == 0 { format!("the market at {at} does not deal in {name} (worth too little, or one of a kind): sell it to folk{made}") } else if p == 0 { format!("the market at {at} holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market{made}{other}", m.stock.get(k).copied().unwrap_or(0)) } else { format!("the market at {at} buys {name} at {p}, but its purse holds only {} coins, under half of it: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn); sell {name} to folk{made}{other}", m.purse) }
             }
-            (_, Some(k)) if m.stock.get(k).copied().unwrap_or(0) == 0 => format!("the market at {at} holds no {} now", content.item_name(k)),
+            // Told only that it was not here, Raivo asked Ashford's for iron hoops 3 times in two hours and
+            // Artefici Isola's for sea salt 4 (94 such failed buys in sessions 2384-2428): say where it is.
+            (_, Some(k)) if m.stock.get(k).copied().unwrap_or(0) == 0 => format!("the market at {at} holds no {} now{}", content.item_name(k), actions::where_to_get(world, content, &c, k, true)),
             (_, Some(k)) => format!("you have {} coins, and the market at {at} sells one {} for {}: earn or fetch the coins first", c.coins, content.item_name(k), asks(world, content, &here, k)),
             _ => format!("the market at {at} trades nothing of that"),
         });
