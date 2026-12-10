@@ -952,7 +952,7 @@ pub fn side_text(fight: &Fight, side: usize) -> String {
 }
 
 /// What a finished fight leaves: health, the fallen woken later, robbed or killed as
-/// the winners chose, broken creatures, runners gone to a neighbouring place. Logged
+/// the winners chose, broken creatures, runners gone down the road home. Logged
 /// with every blow for a later viewer.
 pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, opening: &str, log: &mut Log) {
     let mut rng = rand::thread_rng();
@@ -1150,7 +1150,11 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             }
             (_, Out::Down) => fates.push(format!("{} falls", f.name)),
             (_, Out::Fled) => {
-                if let Some(to) = world.neighbors(place, &f.id).choose(&mut rng).cloned() {
+                // One runs for home: a neighbour at random drove Aki, beaten by Ashford Fields, off from
+                // Ashford next door into a bandit, a barrow and the Mint, at 13 health (session 2416).
+                let home = world.factions.get(&world.characters[&f.id].faction).map(|p| p.home.clone());
+                let homeward = home.and_then(|h| world.route(place, &h, &f.id)).and_then(|(_, way)| way.into_iter().next());
+                if let Some(to) = homeward.or_else(|| world.neighbors(place, &f.id).choose(&mut rng).cloned()) {
                     let name = world.place_name(&to);
                     let c = world.characters.get_mut(&f.id).unwrap();
                     actions::finish_practice(tick, c);
@@ -1402,6 +1406,20 @@ mod tests {
                 assert!(world.characters["edda"].activity.as_ref().is_none_or(|a| a.practice.is_none()));
             }
         }
+    }
+
+    // Bug: one fleeing a lost fight was set down at any neighbour, often farther out (session 2416).
+    #[test]
+    fn one_who_flees_runs_for_home() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        world.characters.get_mut("edda").unwrap().place = "fields".into();
+        let mut runner = person(&world.characters["edda"], &content, 0, "steady", "spare");
+        runner.out = Out::Fled;
+        let foe = person(&world.characters["wren"], &content, 1, "steady", "spare");
+        settle(&mut world, &content, &Fight::new(vec![runner, foe]), "fields", "", &mut Log::default());
+        assert_eq!(world.characters["edda"].place, "ashford");
     }
 
     // Rule: a lich slain wins renown for every people with a hand in the fight, and only them

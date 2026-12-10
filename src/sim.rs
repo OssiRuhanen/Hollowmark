@@ -3352,7 +3352,7 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
         let people = fighters.iter().any(|f| f.side == 0 && f.person);
         let given = if people { "they decide: spare you, rob you, or kill you (they may refuse your surrender)".to_string() } else { format!("they take up to {} goods (not your gear) and let you go unhurt", crate::creatures::hold_carry(world, &crate::creatures::holders(world, &a.faction, &a.place))) };
         format!(
-            "{head}Others here may still join either side. As it stands your side wins {}.\n- fight: {STANCE}\n- flee: about {:.0}% to get away to a neighbouring place (a heavy load slows you); cut off, you must fight.\n- yield: {given}.{spell}\n{}\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\"{cast}, \"say\": \"a few words: what you do and why\"}}",
+            "{head}Others here may still join either side. As it stands your side wins {}.\n- fight: {STANCE}\n- flee: about {:.0}% to get away down the road home (a heavy load slows you); cut off, you must fight.\n- yield: {given}.{spell}\n{}\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\"{cast}, \"say\": \"a few words: what you do and why\"}}",
             combat::percent(1.0 - combat::chance(fighters)), if actions::fettered_by(world, c).is_some() { 0.0 } else { crate::creatures::flee_chance(c, content) * 100.0 }, if people { MERCY } else { "" },
         )
     } else {
@@ -3439,7 +3439,7 @@ fn ask_turn(world: &World, brain: &dyn Brain, fight: &combat::Fight, i: usize, o
     let people = fight.fighters.iter().any(|x| x.side != f.side && x.person && x.out == combat::Out::Standing);
     let notes = if fight.notes.is_empty() { String::new() } else { format!(" ({})", fight.notes.join("; ")) };
     let s = format!(
-        "{}. You are {} [{}]: {}\nYour goals: {}\n{opening}{notes}. After {} rounds you are down to {:.0} health of {:.0}.\nStill standing with you: {}. Against you: {}.\nAs it stands your side wins {}.\n- fight: go on to the end.\n- flee: about {:.0}% to get away to a neighbouring place; cut off, you fight on.\n- yield: {}.\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"say\": \"a few words\"}}",
+        "{}. You are {} [{}]: {}\nYour goals: {}\n{opening}{notes}. After {} rounds you are down to {:.0} health of {:.0}.\nStill standing with you: {}. Against you: {}.\nAs it stands your side wins {}.\n- fight: go on to the end.\n- flee: about {:.0}% to get away down the road home; cut off, you fight on.\n- yield: {}.\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"say\": \"a few words\"}}",
         clock(world.tick), c.name, c.id, c.persona,
         c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
         fight.round, f.hp, f.max, up(f.side), up(1 - f.side), combat::percent(p), f.flee * 100.0,
