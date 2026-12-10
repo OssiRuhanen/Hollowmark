@@ -1201,6 +1201,117 @@ pub(super) fn snared(world: &mut World, content: &Content, cid: &str, trap: &str
     }
 }
 
+/// Whether one may bury goods where `place` is: open land, no people's home.
+fn buriable(world: &World, place: &str) -> bool {
+    !world.places[place].hidden && !world.factions.values().any(|f| f.home == place)
+}
+
+/// Thieves hide their takings out in the land, with a map that may be sold, stolen or false (the
+/// Brotherhood's players, P163474): no raid or thief reaches them, only the map's bearer and who
+/// buried them. A map over a stone or a trap is a false one, and nothing on it says so.
+pub(super) fn bury(world: &mut World, content: &Content, cid: &str, items: &Bag, name: &str, log: &mut Log) -> Result<(), String> {
+    let place = world.characters[cid].place.clone();
+    if !buriable(world, &place) {
+        return Err("too many feet pass here: bury it out in the open land, away from any people's home".into());
+    }
+    let mut goods = norm_bag(content, items);
+    goods.retain(|_, n| *n > 0);
+    let Some((kind, _)) = content.items.iter().find(|(_, d)| d.marks).filter(|_| !goods.is_empty()) else {
+        return Err("name what to bury: items {\"<item>\": n, \"coins\": n}".into());
+    };
+    hand_out(world, content, cid, &goods)?;
+    let words: String = name.chars().filter(|ch| ch.is_alphanumeric() || " '-".contains(*ch)).take(40).collect();
+    let words = if words.trim().is_empty() { "a buried hoard" } else { words.trim() };
+    // No maker named: a false map would give its drawer away.
+    let map = add_work(world, crate::content::Work { item: kind.clone(), rarity: 1, name: format!("{} \"{words}\"", content.item_name(kind)), ..Default::default() });
+    char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(map.clone(), 1)]));
+    log.push(world.tick, "hoard", Some(&place), &[cid], format!("{} buries something at {} and draws a map of the spot.", world.char_name(cid), world.place_name(&place)));
+    world.hoards.push(Hoard { map, place, by: cid.to_string(), goods });
+    Ok(())
+}
+
+/// The hoard one may dig up where they stand: by the map they carry, or their own.
+fn hoard_here(world: &World, c: &Character) -> Option<usize> {
+    world.hoards.iter().position(|h| h.place == c.place && (c.inventory.get(&h.map).is_some_and(|n| *n > 0) || h.by == c.id && !h.goods.is_empty()))
+}
+
+pub(super) fn dig(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
+    let (tick, c) = (world.tick, world.characters[cid].clone());
+    let Some(i) = hoard_here(world, &c) else { return Err("you carry no map of anything buried here, and buried nothing here yourself".into()) };
+    let (mine, at, me) = (world.hoards[i].by == cid, world.place_name(&c.place), world.char_name(cid));
+    let mut got = std::mem::take(&mut world.hoards[i].goods);
+    if !mine && let Some((k, harm)) = spring(&mut got, content, spot_odds(&c)) {
+        if let Some(harm) = harm {
+            world.hoards[i].goods = got;
+            snared(world, content, cid, &k, harm, &format!("a hoard buried at {at}"), &[], log);
+            return Ok(());
+        }
+        bag_add(&mut got, &k, 1);
+    }
+    let took = content.cut(content.room(&c.inventory), &got);
+    if took.is_empty() && !got.is_empty() {
+        world.hoards[i].goods = got;
+        return Err(content.full(&c.inventory));
+    }
+    let x = world.characters.get_mut(cid).unwrap();
+    char_give(x, &took);
+    for (k, n) in &took {
+        bag_take(&mut got, k, *n);
+    }
+    got.retain(|_, n| *n > 0);
+    // Dug out by who buried it, the spot stays on the map that another may still carry.
+    if got.is_empty() && bag_take(&mut x.inventory, &world.hoards[i].map, 1) {
+        world.hoards.remove(i);
+    } else {
+        world.hoards[i].goods = got;
+    }
+    let (kind, text) = match (took.is_empty(), mine) {
+        (true, _) => ("hoard", format!("{me} digs at {at} where their map marks a hoard and finds nothing but earth: it is false, or another came first.")),
+        (_, true) => ("hoard", format!("{me} digs up what they buried at {at}.")),
+        _ => ("dug", format!("{me} follows a map to {at} and digs up a buried hoard: {}.", bag_text_coins(content, &took))),
+    };
+    log.push(tick, kind, Some(&c.place), &[cid], text);
+    Ok(())
+}
+
+pub(super) fn hoard_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    if hoard_here(world, c).is_some() {
+        out.push(Choice { label: "dig here for the hoard your map marks or you buried (1h)".into(), template: json!({"verb":"dig"}), args: "" });
+    }
+    let plan = c.mind.plan.to_lowercase();
+    let thief = content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) && c.coins >= 100;
+    if (thief || plan.contains("bury") || plan.contains("false map")) && buriable(world, &c.place) {
+        out.push(Choice {
+            label: "bury goods or coins here, where no raid or thief finds them (1h): you get a map, and only you or its bearer can dig them up; over a stone or a trap it is a false map, to sell or have stolen".into(),
+            template: json!({"verb":"bury","items":{},"name":""}),
+            args: "items {\"<item>\": n, \"coins\": n}, name (what the map promises)",
+        });
+    }
+}
+
+/// Where the maps one has mark a hoard; at night also one's own buried goods, and to thieves the way of it.
+pub fn hoard_lines(world: &World, content: &Content, c: &Character, night: bool) -> String {
+    let own = own_goods(world, c);
+    let mut s = String::new();
+    for h in &world.hoards {
+        let has = own.get(&h.map).is_some_and(|n| *n > 0);
+        let far = world.route(&c.place, &h.place, &c.id).map_or(String::new(), |(n, _)| if n == 0 { " (here)".into() } else { format!(" ({n}h from you)") });
+        let at = world.place_name(&h.place);
+        if h.by == c.id && (night || has) {
+            if night {
+                let map = if has { "you have its map" } else { "its map is out of your hands" };
+                s += &format!("You buried {} at {at}{far}; {map}.\n", bag_text_coins(content, &h.goods));
+            }
+        } else if has {
+            s += &format!("Your {} marks a hoard buried at {at}{far}: carry the map there and dig.\n", content.item_name(&h.map));
+        }
+    }
+    if night && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) {
+        s += "Out in the land, away from homes, you may bury takings (bury): no raid or thief finds them, and you get a map, the only other key to them. A map sells, and one over a trap or a stone is a false one.\n";
+    }
+    s
+}
+
 /// A poisoned gift opened: unspotted, it hurts (never to death), may fever, and is spent; the one
 /// handed it knows who gave it. Spotted, they keep it shut.
 pub(super) fn opened(world: &mut World, content: &Content, cid: &str, k: &str, harm: f32, from: &str, log: &mut Log) {

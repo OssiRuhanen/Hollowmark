@@ -299,7 +299,8 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
     filter(o, "oaths", &|x| mine(x, &["members"]));
     filter(o, "meetings", &|x| mine(x, &["members"]));
     filter(o, "treasures", &|x| x["faction"].as_str() == Some(people.as_str()));
-    filter(o, "bands", &|x| mine(x, &["leader", "members"]));
+    filter(o, "hoards", &|x| mine(x, &["by"]));
+    filter(o, "bands",&|x| mine(x, &["leader", "members"]));
     if let Some(s) = o.get_mut("stalls").and_then(Value::as_object_mut) {
         s.retain(|owner, st| ours(owner) || here(st) && !eyes.veiled.contains(owner));
     }

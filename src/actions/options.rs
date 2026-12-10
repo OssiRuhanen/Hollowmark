@@ -1939,6 +1939,7 @@ pub(super) fn rumoured(world: &World, cid: &str, text: &str) -> Option<(String, 
 /// Blows from hiding, poisoned blades, burning enemy buildings, and tracing thieves.
 pub(super) fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let others = present(world, &c.id);
+    hoard_choices(world, content, c, out);
     // Lies with no teller and faces that are not theirs: the valley believed everything it was shown.
     if talk_place(world, &c.place) && !world.places.values().flat_map(|p| &p.rumors).any(|r| r.by == c.id && world.tick < r.tick + 24) {
         let ears = others.iter().filter(|o| !o.asleep).count();

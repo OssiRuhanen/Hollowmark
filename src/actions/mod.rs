@@ -196,6 +196,9 @@ pub enum Action {
     Pickup { #[serde(default)] items: Bag },
     /// Leave goods on the ground here: a lure, a trap for whoever picks it up.
     Drop { items: Bag },
+    /// Bury goods out in the land for a map of the spot, `name` what it promises; dig where a map marks.
+    Bury { items: Bag, #[serde(default)] name: String },
+    Dig,
     /// A motion for the council's evening vote (see state::Motion).
     Propose { motion: String, #[serde(default)] building: u64, #[serde(default)] to: String, #[serde(default)] coins: u32, #[serde(default)] faction: String, #[serde(default)] why: String, #[serde(default, skip_serializing_if = "String::is_empty")] rule: String, #[serde(default, skip_serializing_if = "is_zero")] wage: u32, #[serde(default, skip_serializing_if = "String::is_empty")] law: String, #[serde(default, skip_serializing_if = "is_zero")] ask: u32, #[serde(default, skip_serializing_if = "Clauses::is_empty")] clauses: Clauses },
     Repair { building: u64, #[serde(default = "two")] hours: u32 },

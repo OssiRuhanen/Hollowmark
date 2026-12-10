@@ -193,6 +193,9 @@ pub struct World {
     /// Caches treasure maps opened, each its people's to dig up once its guards are slain (loot.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub treasures: Vec<crate::loot::Treasure>,
+    /// What characters buried out in the land, each with its map (actions::bury).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hoards: Vec<Hoard>,
     /// Merchant fleets lying at a harbour home, buying at wild prices (loot.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fleets: Vec<crate::loot::Fleet>,
@@ -2123,6 +2126,15 @@ pub struct Guise {
     pub until: u64,
 }
 
+/// Goods someone buried, and the map (a work's id) drawn of the spot.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Hoard {
+    pub map: String,
+    pub place: String,
+    pub by: String,
+    pub goods: Bag,
+}
+
 /// A rumour spread at an inn or crossroads, told there without its source.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Rumor {
@@ -2969,6 +2981,7 @@ impl World {
             departed: vec![],
             relics_found: BTreeSet::new(),
             treasures: vec![],
+            hoards: vec![],
             fleets: vec![],
             tourneys: vec![],
             fallen: vec![],

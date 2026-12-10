@@ -124,7 +124,7 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64, write:
 }
 
 /// Deeds that change the world, and deeds with or against others: what prompt arms and genes are weighed by.
-pub const DEED_VERBS: [&str; 21] = ["gather", "craft", "build", "upgrade", "pickup", "work", "supply", "give", "deposit", "withdraw", "raid", "attack", "command", "steal", "poison", "sell", "buy", "stall", "tend", "pray", "douse"];
+pub const DEED_VERBS: [&str; 23] = ["bury", "dig", "gather", "craft", "build", "upgrade", "pickup", "work", "supply", "give", "deposit", "withdraw", "raid", "attack", "command", "steal", "poison", "sell", "buy", "stall", "tend", "pray", "douse"];
 pub const WITH_OTHERS: [&str; 29] = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "proclaim", "pry", "track", "spy", "bribe", "steal", "attack", "raid", "waylay", "lend", "persuade", "meet", "command", "backstab", "poison", "call_out"];
 
 /// Each prompt arm's day decisions this session, by the day's variant or the night's that made the
@@ -658,7 +658,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let kf: u64 = filled.iter().filter(|e| e.data["from"] != e.data["store"]).filter_map(|e| e.data["worth"].as_u64()).sum();
     let _ = writeln!(s, "- Store orders: {} posted ({} coins held, {purse} of them from patrons' purses; {} paying in kind, worth {}), {} filled ({across} coins and {kf} worth in kind to other peoples), {} called off or lapsed.", posted.len(), posted.iter().filter_map(|e| e.data["coins"].as_u64()).sum::<u64>(), kp.len(), kp.iter().sum::<u64>(), filled.len(), events.iter().filter(|e| e.kind == "store_order" && e.data["back"].is_u64()).count());
     let fleet: u64 = events.iter().filter(|e| e.kind == "fleet").filter_map(|e| e.data["coins"].as_u64()).sum();
-    let _ = writeln!(s, "- Loot: {} treasure maps read, {} caches dug up, {} still guarded; {} sales to a merchant fleet ({fleet} coins).", done("treasure"), done("dug"), world.treasures.len(), done("fleet"));
+    let _ = writeln!(s, "- Loot: {} treasure maps read, {} caches dug up, {} still guarded; {} hoards lie buried by folk; {} sales to a merchant fleet ({fleet} coins).", done("treasure"), done("dug"), world.treasures.len(), world.hoards.len(), done("fleet"));
     // A building planned night after night and never finished (crafts recur by nature).
     let mut carried: BTreeMap<(String, String), u32> = BTreeMap::new();
     for n in &nights {

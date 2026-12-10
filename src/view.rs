@@ -1270,7 +1270,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}{road}{lent}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     // Rolled gear's powers, by night and day: "Nick's Grim Bite longsword" says nothing of its fire, and
     // the day sold, kept or fought with Beard's axe of Slaughter by its name and price alone (review, Nov 30 2026).
-    let rolled: Vec<String> = c.inventory.keys().filter_map(|k| Some((k, world.works.get(k).filter(|w| w.rarity > 0)?))).map(|(k, w)| format!("{} ({})", content.item_name(k), crate::content::mods_text(content, w))).collect();
+    let rolled: Vec<String> = c.inventory.keys().filter_map(|k| Some((k, world.works.get(k).filter(|w| w.rarity > 0 && !w.mods.is_empty())?))).map(|(k, w)| format!("{} ({})", content.item_name(k), crate::content::mods_text(content, w))).collect();
     if !rolled.is_empty() {
         let _ = writeln!(s, "Powers of your rolled gear: {}.", rolled.join("; "));
     }
@@ -3496,6 +3496,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     let _ = writeln!(s, "\n== HERE ==\n{}{}", place_block(world, content, c), bonds(world, c, Some(&c.place)));
     s.push_str(&crate::loot::day_line(world, content, c));
+    s.push_str(&actions::hoard_lines(world, content, c, false));
     s.push_str(&glass_line(world, content, c));
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
@@ -4559,6 +4560,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&crate::loot::night_lines(world, content, c));
+    s.push_str(&actions::hoard_lines(world, content, c, true));
     s.push_str(&salvage_line(world, content, c));
     s.push_str(&heard(world, c));
     // The word going round where one sleeps is the night's to weigh; the day played better

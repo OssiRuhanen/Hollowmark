@@ -479,6 +479,7 @@
   "cellarers_mazer": {"name": "a far abbey's silver mazer", "kind": "tool", "value": 200, "weight": 1, "work": 1.5, "skills": ["beekeeping", "milling", "brewing"], "wear": 0, "renown": 40},
   "queens_harp": {"name": "a far queen's silver-strung harp", "kind": "tool", "value": 200, "weight": 1, "work": 3.0, "skills": ["performing"], "charm": 8, "wear": 0, "renown": 40},
   "khans_halter": {"name": "a far khan's silver-studded halter", "kind": "tool", "value": 180, "weight": 1, "work": 1.5, "skills": ["husbandry", "hunting"], "tames": 0.35, "wear": 0, "renown": 40},
+  "hoard_map": {"name": "hoard-map", "kind": "material", "value": 20, "weight": 0, "marks": true},
   "brigand_map": {"name": "brigand's map", "kind": "material", "value": 40, "weight": 0, "chart": "brigand_cache"},
   "fence_ledger": {"name": "fence's tally-book", "kind": "material", "value": 60, "weight": 0, "chart": "fence_hoard"},
   "sea_chart": {"name": "corsair's sea-chart", "kind": "material", "value": 60, "weight": 0, "chart": "sunken_chest"},

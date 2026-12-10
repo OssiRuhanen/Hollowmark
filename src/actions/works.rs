@@ -19,7 +19,7 @@ pub fn named_in_100(level: u32) -> u32 {
 /// edge_wax@N (the bug hunt, Nov 20 2026); and of 124 named works in w1 sessions 1719-1727 some 40%
 /// were rope, holy water, calling birds, ballad sheets and firepots, used up and sold for 14c.
 pub fn durable(d: &crate::content::ItemDef) -> bool {
-    (d.treasure || (d.wear > 0.0 && d.wear < 0.3)) && d.kind != "ammo" && d.hunger == 0 && d.thirst == 0 && d.heal == 0
+    (d.treasure || d.marks || (d.wear > 0.0 && d.wear < 0.3)) && d.kind != "ammo" && d.hunger == 0 && d.thirst == 0 && d.heal == 0
 }
 
 /// Whether a skill's recipes make gear that rolls powers (an affix pool).

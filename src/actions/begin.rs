@@ -2975,6 +2975,14 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             log.push(tick, "drop", Some(&here), &[cid], format!("{me} leaves {} on the ground at {}.", bag_text_coins(content, &items), world.place_name(&here)));
             start(world, cid, action, "leaving goods on the ground".into(), 1, why, Bag::new());
         }
+        Action::Bury { ref items, ref name } => {
+            bury(world, content, cid, items, name, log)?;
+            start(world, cid, action, "burying something".into(), 1, why, Bag::new());
+        }
+        Action::Dig => {
+            dig(world, content, cid, log)?;
+            start(world, cid, action, "digging".into(), 1, why, Bag::new());
+        }
         Action::Explore => {
             explore(world, content, cid, log)?;
             start(world, cid, action, "exploring".into(), 4, why, Bag::new());

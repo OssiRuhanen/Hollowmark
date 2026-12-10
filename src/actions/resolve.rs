@@ -693,7 +693,7 @@ pub(super) fn kept_in_pack(content: &Content, c: &Character, keep: &Bag) -> Bag 
         let m = match d.kind.as_str() {
             // Relics, charts, eggs and treasures stay carried: the wyrm's door asks the chart in hand,
             // and a people's renown counts packs, chests and its store, not homes.
-            _ if c.wares.contains_key(k) || d.treasure || unique(content, k) => *n,
+            _ if c.wares.contains_key(k) || d.treasure || d.marks || unique(content, k) => *n,
             _ if d.carry > 0 || d.gear && d.kind == "material" => 1,
             "ammo" | "medicine" | "poison" => *n,
             "weapon" | "armor" | "shield" | "tool" | "ward" => 1,

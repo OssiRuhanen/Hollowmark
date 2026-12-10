@@ -3963,6 +3963,30 @@ fn sanctuary_shelters_and_an_attack_breaks_it() {
     assert!(w.characters["brann"].reputation <= rep - 15);
 }
 
+// Rule (P163474): a buried hoard's map outlives a reload (spent goods' works fold back to plain) and
+// opens it to its bearer alone.
+#[test]
+fn a_buried_hoard_opens_to_its_maps_bearer() {
+    let (mut w, c) = world();
+    let mut log = Log::default();
+    for id in ["edda", "brann"] {
+        w.characters.get_mut(id).unwrap().place = "crossroads".into();
+    }
+    w.characters.get_mut("edda").unwrap().coins = 300;
+    begin(&mut w, &c, "edda", Action::Bury { items: Bag::from([("coins".into(), 200)]), name: "the old gold".into() }, "", &mut log).unwrap();
+    w.sync_rules(&crate::content::load_world_def(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content"), &c).unwrap(), &c);
+    assert!(begin(&mut w, &c, "brann", Action::Dig, "", &mut log).is_err());
+    let map = w.hoards[0].map.clone();
+    let mine = &mut w.characters.get_mut("edda").unwrap().inventory;
+    assert!(bag_take(mine, &map, 1), "{mine:?}");
+    let brann = w.characters.get_mut("brann").unwrap();
+    brann.inventory.insert(map, 1);
+    let had = brann.coins;
+    assert!(choices(&w, &c, "brann").iter().any(|ch| ch.template["verb"] == "dig"));
+    begin(&mut w, &c, "brann", Action::Dig, "", &mut log).unwrap();
+    assert!(w.characters["brann"].coins == had + 200 && w.hoards.is_empty());
+}
+
 // Rule (Dec 7 2026): a found document that names a deed is proclaimed where people gather, once,
 // and has teeth; the game master's papers were only carried and stored (sessions 2354-2358).
 #[test]

@@ -435,6 +435,9 @@ pub struct ItemDef {
     /// of this kind (loot.json `caches`) is laid down under guards for that people to dig up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chart: Option<String>,
+    /// A map of a hoard someone buried (state::Hoard): each is its own work, and its bearer may dig there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marks: bool,
     /// Kept in a people's stockpile, the Old Wyrm carries it off for so many coins of its take
     /// (used up): the Brotherhood lost 21-27,000 coins a strike, its stealth masters (56) past
     /// every stealth recipe (40), while the Pact's scorpions drove it off (session 1102).
