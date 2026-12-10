@@ -4846,6 +4846,23 @@ fn a_company_sets_out_by_day_and_steals_in_at_dusk() {
     assert_eq!(w.characters["grist"].place, "ashford");
 }
 
+// Session 2436: Beard, first by name and their nerve spent, "led" George's six in, and all turned back.
+#[test]
+fn who_set_out_leads_the_company_in() {
+    let (mut w, c) = world();
+    let mut log = Log::default();
+    let mate = w.characters.values().find(|o| o.faction == w.characters["grist"].faction && o.id != "grist").unwrap().id.clone();
+    w.tick = w.tick / 24 * 24 + 24 + 23;
+    let name = w.characters["grist"].name.clone();
+    for (id, why, stole) in [("grist", "gold".to_string(), 0), (mate.as_str(), format!("with {name}"), w.tick - 1)] {
+        start(&mut w, id, Action::Raid { want: Bag::new(), on: "ashford".into() }, String::new(), 1, &why, Bag::new());
+        w.characters.get_mut(id).unwrap().stole = stole;
+    }
+    w.tick += 1;
+    complete(&mut w, &c, &mate, &mut log);
+    assert!(log.events.iter().any(|e| e.kind == "arrive" && e.actors == ["grist"]));
+}
+
 // Session 1442: no raid in 20 sessions; a masked thief at home was offered no steal-in on the Pact,
 // as the ladders, firepots and masks lay in the store and only what one carried or wore counted.
 #[test]

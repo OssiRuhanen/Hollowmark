@@ -1159,11 +1159,20 @@ pub(super) fn complete_work(world: &mut World, content: &Content, cid: &str, act
         // struck. Cut short on the road, the march breaks where it stood.
         Action::Raid { want, on } if !on.is_empty() && tick >= act.ends => {
             let company: Vec<String> = world.characters.values().filter(|o| o.id != cid && o.alive && o.activity.as_ref().is_some_and(|a| a.ends == act.ends && a.action == act.action)).map(|o| o.id.clone()).collect();
+            // Who set out leads, not the first by name: Beard, their nerve spent, led George's six to
+            // Spice Isle and all turned back at its gate (10 such raids by session 2436). One who
+            // fell on the road is followed by one with the nerve left.
+            let lead = act.why.strip_prefix("with ").and_then(|n| company.iter().find(|r| world.characters[*r].name == n)).or_else(|| {
+                let ready = |r: &str| tick >= steal_again(content, &world.characters[r]);
+                company.iter().find(|r| !ready(cid) && ready(r))
+            });
             for r in company.iter().map(String::as_str).chain([cid]) {
                 let o = world.characters.get_mut(r).unwrap();
                 (o.place, o.activity) = (on.clone(), None);
             }
-            log.push(tick, "arrive", Some(on), &[cid], format!("{name} steals in on {} by dark{}.", world.place_name(on), if company.is_empty() { String::new() } else { format!(" with {} of their people", company.len()) }));
+            let cid = lead.map_or(cid, String::as_str);
+            let name = world.characters[cid].name.clone();
+            log.push(tick, "arrive", Some(on), &[cid],format!("{name} steals in on {} by dark{}.", world.place_name(on), if company.is_empty() { String::new() } else { format!(" with {} of their people", company.len()) }));
             if !slip_in(world, content, cid, want, log) {
                 if let Err(e) = raid(world, content, cid, want, log) {
                     log.push(tick, "notice", Some(on), &[cid], format!("{name} comes to {} by dark, but {e}.", world.place_name(on)));
