@@ -3093,6 +3093,9 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
                     }
                 }
                 char_give(world.characters.get_mut(cid).unwrap(), &back);
+                if c.faction == k.people {
+                    claim_seized(world, content, &k, &back, log);
+                }
                 if let Some(r) = world.factions.get_mut(&k.people).and_then(|f| f.kept.iter_mut().find(|r| r.0 == k.tick)) {
                     r.1 = true;
                 }

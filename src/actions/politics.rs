@@ -1117,6 +1117,49 @@ pub(super) fn stolen_held(world: &World, content: &Content, c: &Character, from:
     (back, worth)
 }
 
+/// Claim `i` now stands at `left` coins, in the motions before the council too; at nothing it ends.
+fn lower_claim(world: &mut World, i: usize, left: u32) {
+    let w = world.wrongs[i].clone();
+    if left == 0 {
+        world.wrongs.remove(i);
+    } else {
+        world.wrongs[i].coins = left;
+    }
+    let Some(f) = world.factions.get_mut(&w.against) else { return };
+    f.proposals.retain_mut(|q| match &mut q.motion {
+        Motion::Redress { from, thief, coins, .. } if *from == w.from && *thief == w.thief => {
+            *coins = left;
+            left > 0
+        }
+        _ => true,
+    });
+}
+
+/// Goods of a claimed theft seized back off the thief come off the claim: Bennet took back all Beard
+/// had robbed, and the Library's claim stood at its full 4,276 coins (session 2419).
+pub(super) fn claim_seized(world: &mut World, content: &Content, k: &Clue, back: &Bag, log: &mut Log) {
+    let Some(i) = world.wrongs.iter().position(|w| k.claimed && w.from == k.people && w.thief == k.thief && w.taken < w.by_force()) else { return };
+    // What carried no claim (goods stolen before) lowers none; a claim half hidden falls by half.
+    let mut owned = back.clone();
+    for (item, n) in &k.hot {
+        let held = owned.get(item).copied().unwrap_or(0);
+        bag_take(&mut owned, item, held.min(*n));
+    }
+    let w = world.wrongs[i].clone();
+    let half = if world.path_rank(content, &w.against, "shadow") >= SHADOW_BOOKS { 2 } else { 1 };
+    let worth = theft_worth(content, &owned) / half;
+    if worth == 0 {
+        return;
+    }
+    let left = grievance_owed(&w).saturating_sub(worth);
+    lower_claim(world, i, left);
+    let (t, us, them) = (world.true_name(&k.thief), people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string());
+    let rest = if left == 0 { "is settled and falls".to_string() } else { format!("falls to {left} coins") };
+    for fid in [&w.from, &w.against] {
+        log.push_data(world.tick, "claim", None, &[], format!("{} was seized back from {t}: {us}'s claim on {them} for it {rest}.", bag_text_coins(content, &owned)), json!({"news_for": fid, "answer": "seized"}));
+    }
+}
+
 /// The thief answers a grievance over their own theft from their own pack: what they still hold
 /// of it goes back, then coins from their purse; covered, the grievance ends as one paid late.
 pub(super) fn amends(world: &mut World, content: &Content, cid: &str, people: &str, coins: u32, log: &mut Log) -> Result<(u32, bool), String> {
@@ -1145,20 +1188,9 @@ pub(super) fn amends(world: &mut World, content: &Content, cid: &str, people: &s
     let (t, us, them) = (world.true_name(cid), people_name(world, &w.from).to_string(), people_name(world, &w.against).to_string());
     let what = [content.bag_text(&back), if pay > 0 { format!("{pay} coins") } else { String::new() }].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" and ");
     let settled = paid >= owed;
+    lower_claim(world, i, owed.saturating_sub(paid));
     if settled {
-        world.wrongs.remove(i);
-        world.factions.get_mut(&w.against).unwrap().proposals.retain(|q| !matches!(&q.motion, Motion::Redress { from, thief, .. } if *from == w.from && thief == cid));
         log.push_data(tick, "claim", None, &[cid], format!("{t} makes amends to {us} for their theft with {what}: the claim is settled, the grievance ends, and {us}'s market and wagons open to {them} again."), json!({"news_for": w.from, "answer": "amends"}));
-    } else {
-        let left = owed - paid;
-        world.wrongs[i].coins = left;
-        for f in world.factions.get_mut(&w.against).unwrap().proposals.iter_mut() {
-            if let Motion::Redress { from, thief, coins, .. } = &mut f.motion {
-                if *from == w.from && thief == cid {
-                    *coins = left;
-                }
-            }
-        }
     }
     let rest = if settled { "the grievance ends".to_string() } else { format!("{} coins still owed", owed - paid) };
     log.push_data(tick, "amends", None, &[cid], format!("{t} makes amends to {us} for their theft: {what} handed back ({paid} of {owed} owed; {rest})."), json!({"news_for": w.from, "worth": paid, "settled": settled, "against": w.against}));

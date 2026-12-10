@@ -4262,6 +4262,25 @@ fn a_paid_claim_is_the_thiefs_debt_and_stolen_goods_carry_none() {
     assert_eq!((w.factions["vel"].treasury, w.factions["vel"].thief_debts[&thief].owes), (800, 200));
 }
 
+// Bug: the Library seized back all Beard had robbed, and its claim stood at 4,276 coins (session 2419).
+#[test]
+fn goods_seized_back_come_off_the_claim() {
+    let (mut w, c) = world();
+    let mut log = Log::default();
+    let sleuth = w.characters.values().find(|o| o.faction == "ashford").unwrap().id.clone();
+    let thief = w.characters.values().find(|o| o.faction == "vel").unwrap().id.clone();
+    w.clues.push(Clue { tick: w.tick, place: "ashford".into(), thief: thief.clone(), victim: "x".into(), items: Bag::from([(COINS.to_string(), 500)]), solved_by: vec![sleuth.clone()], people: "ashford".into(), ..Default::default() });
+    lay_claims(&mut w, &c, &mut log);
+    let k = w.clues[0].clone();
+    claim_seized(&mut w, &c, &k, &Bag::from([(COINS.to_string(), 200)]), &mut log);
+    assert_eq!(w.wrongs[0].coins, 300);
+    let here = w.characters[&sleuth].place.clone();
+    let t = w.characters.get_mut(&thief).unwrap();
+    (t.place, t.asleep, t.coins, t.activity) = (here, true, 300, None);
+    begin(&mut w, &c, &sleuth, Action::Arrest { who: thief }, "", &mut log).unwrap();
+    assert!(w.wrongs.is_empty() && !w.factions["vel"].proposals.iter().any(|p| matches!(p.motion, Motion::Redress { .. })));
+}
+
 // Rule: an ally's claim refused breaks the alliance, heard by all (the Brotherhood refused its
 // allies' claims some 16 times in 10 sessions while both alliances stood, sessions 2023-2033).
 #[test]
