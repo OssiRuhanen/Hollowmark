@@ -185,7 +185,8 @@ async function poll() {
     else events.push(...e.events);
     eventTotal = e.total;
     // Logos works between sessions; its wake line stays last until it is done, a rest line until play goes on.
-    const last = events[events.length - 1]?.kind;
+    // A visitor's log ended ten days ago: its last line says nothing of now.
+    const last = state.shown_at ? null : events[events.length - 1]?.kind;
     $("#logos-light").hidden = last !== "logos_wake";
     $("#rest-light").hidden = last !== "world_rest";
     // No push for an hour (a session pushes every tick): the loop has stopped. Logos may work up to

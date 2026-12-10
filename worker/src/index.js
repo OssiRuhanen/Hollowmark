@@ -134,11 +134,16 @@ async function eyesOf(env, code, g, as) {
   const ids = Object.keys(m.of).filter((id) => peoples.includes(m.of[id].faction) || peoples.includes(m.of[id].voice));
   const all = isKeeper(env, g, code);
   if (all && as && /^[a-z0-9_]+$/.test(as)) return { peoples: [as], ids: Object.keys(m.of).filter((id) => m.of[id].faction === as), of: m.of, known: true, all: false };
-  return { peoples, ids, of: m.of, known: !!g, all };
+  return { peoples, ids, of: m.of, known: !!g, all, upto: !all && !peoples.length && m.visitor_upto || null };
 }
 
 const isKeeper = (env, g, code) => !!g && (env.GOD_CODES || "").split(",").map((c) => c.trim()).includes(code);
 
+// A visitor's valley is ten days old (site.rs visitor_view) and so is their log, up to `upto`: all
+// that went on in it, but no minds, councils, whispers or shadows (fog.rs PRIVATE) nor players' aims.
+const VISITOR_HIDDEN = new Set(["whisper", "stash", "steal", "pry", "track", "investigate", "spell", "invent", "failed", "council", "command", "minion_idle", "upkeep", "armoury", "poison", "meeting", "deal", "oath", "band", "secret", "belief", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_coin", "debt_broken", "manage", "discovered", "aim_set", "aim_kept", "aim_failed"]);
+// For the site's log alone, which ends at `upto`: the agents' reads (seeLine) are of now.
+const siteLine = (eyes) => (eyes.upto ? (line) => !VISITOR_HIDDEN.has(line.match(/"kind":"([a-z_]+)"/)?.[1]) : seeLine(eyes));
 function seeLine(eyes) {
   if (eyes.all) return () => true;
   return (line) => {
@@ -1436,11 +1441,11 @@ export default {
           const keys = fogKeys(eyes, "fogl");
           const state = keys.length === 1 ? (await blob(env, keys[0])) ?? "null" : JSON.stringify(await view(env, eyes, "fogl"));
           // When the world last pushed, so the site can say it has stopped (Nov 7: it stood 15 hours unseen).
-          const at = (await env.DB.prepare("SELECT updated FROM blobs WHERE key = ?").bind(keys[0]).first())?.updated ?? 0;
-          return raw(`{"state":${state},"at":${at},"log":${await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes))}}`, 5);
+          const at = (await env.DB.prepare("SELECT updated FROM blobs WHERE key = ?").bind(eyes.all || eyes.peoples.length ? keys[0] : "members").first())?.updated ?? 0;
+          return raw(`{"state":${state},"at":${at},"log":${await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), siteLine(eyes), eyes.upto || Infinity)}}`, 5);
         }
         // /api/log: content blockers drop paths like /api/events as analytics.
-        return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes), parseInt(url.searchParams.get("until"), 10) || Infinity), 5);
+        return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), siteLine(eyes), Math.min(parseInt(url.searchParams.get("until"), 10) || Infinity, eyes.upto || Infinity)), 5);
       }
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
       // The visitors' showcase (about.html): moments and a mind from 20 sessions back (src/show.rs).

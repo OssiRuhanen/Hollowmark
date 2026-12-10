@@ -36,6 +36,8 @@ pub struct Site {
     last_all: Option<Instant>,
     /// The day's copy a visitor was last sent (visitor_view), so the same is not sent again every push.
     visitor_sent: Option<u64>,
+    /// Where the log ends for a visitor: as far as it went when their copy was made.
+    visitor_upto: Option<u64>,
 }
 
 impl Site {
@@ -50,6 +52,7 @@ impl Site {
             last_push: None,
             last_all: None,
             visitor_sent: None,
+            visitor_upto: None,
         })
     }
 
@@ -110,15 +113,17 @@ impl Site {
         // keeper's codes (the worker's GOD_CODES).
         let state = public_value(dir, content)?;
         let members: Map<String, Value> = world.characters.iter().map(|(id, c)| (id.clone(), json!({"faction": c.faction, "alive": c.alive, "voice": (!c.voice_of.is_empty()).then_some(&c.voice_of)}))).collect();
-        let mut views = vec![("members".to_string(), serde_json::to_vec(&json!({"session": world.session, "of": members}))?)];
-        match visitor_view(dir, &state) {
-            Some((day, _)) if self.visitor_sent == Some(day) => {}
-            Some((day, v)) => {
+        let mut views = vec![];
+        match visitor_view(dir, &state, from) {
+            Some((day, ..)) if self.visitor_sent == Some(day) => {}
+            Some((day, upto, v)) => {
                 views.push(("fog".to_string(), v));
                 self.visitor_sent = Some(day);
+                self.visitor_upto = upto;
             }
             None => views.push(("fog".to_string(), serde_json::to_vec(&fog::view(&world, &state, &Eyes::of(&world, None)))?)),
         }
+        views.push(("members".to_string(), serde_json::to_vec(&json!({"session": world.session, "of": members, "visitor_upto": self.visitor_upto}))?));
         for (f, e) in &eyes {
             let v = fog::view(&world, &state, e);
             views.push((format!("fogl:{f}"), lean_state(&v)?));
@@ -390,9 +395,10 @@ const VISITOR_EVERY: u64 = 86_400;
 /// A visitor (no code) sees the whole valley as it stood ten days ago, not only what everyone knows
 /// (Ossi, Dec 8 2026: the site is shown on a CV, and a visitor's fog showed a near-empty map; ten days
 /// tells a player nothing of a rival's now). A lean copy is kept in <world>/visitor/ once a day, without
-/// what players wrote (whispers, questions, paths, tips, courses, proposals). None until a copy is old
+/// what players wrote (whispers, questions, secrets, paths, tips, courses, proposals) and what only a
+/// people's own pages read; `log` is how many log lines there were, where a visitor's log ends. None until a copy is old
 /// enough: the visitor then sees the valley through fog, as before. Returns the copy's day and bytes.
-fn visitor_view(dir: &Path, state: &Value) -> Option<(u64, Vec<u8>)> {
+fn visitor_view(dir: &Path, state: &Value, log: usize) -> Option<(u64, Option<u64>, Vec<u8>)> {
     let keep = dir.join("visitor");
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
     let mut days: Vec<u64> = std::fs::read_dir(&keep).into_iter().flatten().flatten()
@@ -401,15 +407,17 @@ fn visitor_view(dir: &Path, state: &Value) -> Option<(u64, Vec<u8>)> {
     if days.last().is_none_or(|d| now.saturating_sub(*d) >= VISITOR_EVERY) {
         let mut v = state.clone();
         for c in v["characters"].as_object_mut().into_iter().flat_map(|m| m.values_mut()).filter_map(Value::as_object_mut) {
-            for k in ["whispers", "asked", "asking", "path", "paths", "tips", "voice_seen"] {
+            for k in ["whispers", "asked", "asking", "path", "paths", "tips", "voice_seen", "secret", "sighted", "seen", "intel", "trail"] {
                 c.remove(k);
             }
         }
         for f in v["factions"].as_object_mut().into_iter().flat_map(|m| m.values_mut()).filter_map(Value::as_object_mut) {
-            f.remove("course");
-            f.remove("proposals");
+            for k in ["course", "proposals", "wish", "asked", "build_view", "work_view", "trade_view"] {
+                f.remove(k);
+            }
         }
         v["shown_at"] = json!(now);
+        v["log_upto"] = json!(log);
         let bytes = lean_state(&v).ok()?;
         if std::fs::create_dir_all(&keep).is_ok() && std::fs::write(keep.join(format!("{now}.json")), bytes).is_ok() {
             days.push(now);
@@ -419,7 +427,9 @@ fn visitor_view(dir: &Path, state: &Value) -> Option<(u64, Vec<u8>)> {
     for d in days.iter().filter(|d| **d < day) {
         let _ = std::fs::remove_file(keep.join(format!("{d}.json")));
     }
-    Some((day, std::fs::read(keep.join(format!("{day}.json"))).ok()?))
+    let bytes = std::fs::read(keep.join(format!("{day}.json"))).ok()?;
+    let upto = serde_json::from_slice::<Value>(&bytes).ok()?["log_upto"].as_u64();
+    Some((day, upto, bytes))
 }
 
 /// The public state without what only a person's page reads: four fifths of it were
