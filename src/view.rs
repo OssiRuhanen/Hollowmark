@@ -3289,10 +3289,14 @@ fn gone_line(world: &World, c: &Character) -> String {
         o.name.split(' ').next().unwrap_or_default()
     }
     let alone = |n: &str| !common.contains(n) && world.characters.values().filter(|o| first(o) == n).count() == 1;
-    let dead = world.characters.values().filter(|o| !o.alive && (texts.iter().any(|t| t.contains(&o.name)) || words.contains(first(o)) && alone(first(o)))).map(|o| format!("{} is dead", o.name));
+    let dead = world.characters.values().filter(|o| !o.alive && (texts.iter().any(|t| t.contains(&o.name)) || words.contains(first(o)) && alone(first(o)))).map(|o| {
+        // "Nobody can pay for them" hid from Jaquki, at the altar with the coins, that they could (session 2472).
+        let altar = if world.at_altar(o) { format!(" (their spirit waits at {}: {} coins laid there raise them)", world.place_name(&world.altar), world.altar_price().saturating_sub(o.offered)) } else { String::new() };
+        format!("{} is dead{altar}", o.name)
+    });
     let mut gone: Vec<String> = left.chain(dead).collect();
     gone.dedup();
-    if gone.is_empty() { String::new() } else { format!("Gone, whatever you remember: {}. Nobody can answer, pay or meet for them.\n", gone.join("; ")) }
+    if gone.is_empty() { String::new() } else { format!("Gone, whatever you remember: {}. They can answer, pay and meet no one.\n", gone.join("; ")) }
 }
 
 /// What the character keeps doing today, said plainly: a model that does not

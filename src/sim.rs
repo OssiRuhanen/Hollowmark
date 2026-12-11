@@ -1595,6 +1595,10 @@ impl<'a> Sim<'a> {
         // home queued and walked off from 1,800 coins on the ground (session 1562): a fortune at one's feet asks again.
         let fortune = || world.places[&c.place].ground.iter().map(|(k, n)| n * if k == crate::state::COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) }).sum::<u32>() >= 500;
         let go = go && !(matches!(st.action, Action::Move { .. }) && fortune());
+        // Jaquki bore Garrick's 2,500 coins 15h to the Hollow Altar and slept there with a road queued; the
+        // night planned "lay the coins", and they woke and walked away (session 2472): a road queued
+        // before the night's plan asks again.
+        let go = go && !(st.once && matches!(st.action, Action::Move { .. }) && c.reflected >= st.since);
         // The Crimson Pact asked that one gathering iron where only 40 lie go on to the stone their
         // people need (session 681): a dry source turns steady work to the richest other one here
         // that one's people's store holds under 30 of, or one's plan or goals name.
@@ -4375,8 +4379,12 @@ mod tests {
         assert!(!sim.keep_steady("edda"));
         sim.world.places.get_mut(&here).unwrap().ground.clear();
         let c = sim.world.characters.get_mut("edda").unwrap();
-        (c.activity, c.steady) = (None, Some(road));
+        (c.activity, c.steady) = (None, Some(road.clone()));
         assert!(sim.keep_steady("edda"));
+        // Bug (session 2472): Jaquki walked from the altar by a road queued before the night planned to pay there.
+        let c = sim.world.characters.get_mut("edda").unwrap();
+        (c.activity, c.steady, c.reflected) = (None, Some(road), 8);
+        assert!(!sim.keep_steady("edda"));
     }
 
     // Bug (session 914): Vaelith, with no food or water, set off 22h as queued and died of thirst on the road.
