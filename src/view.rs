@@ -1555,17 +1555,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
 /// What reaches a character from beyond: their player's whisper, the news. By day only the
 /// news of here and of oneself or one's people: a day of the Brotherhood's thefts at the
 /// Crossroads stood in every prompt in the valley (session 466); the night hears it all.
-/// The night's: earlier whispers and the news within reach. News left the day (variant
+/// The night's: the question still open and the news within reach (earlier whispers went with
+/// variant lean_others, session 2456; the standing one stays). News left the day (variant
 /// evens_together won, session 1446).
 fn heard(world: &World, c: &Character) -> String {
     let mut s = String::new();
-    // A whisper was heard for a day and gone (the user: it should be a large part of the game and
-    // go with the character): it stays until another comes, with one's own last word on it, and
-    // the night remembers the earlier ones and what was made of them.
-    if !c.whispers.is_empty() {
-        let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}{}", clock(w.tick), clip(&w.text, 160), if w.asked.is_empty() { String::new() } else { format!(" (answering your \"{}\")", clip(&w.asked, 100)) }, if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, match w.how.as_str() { _ if w.done == 0 => String::new(), "replaced" => format!(", left unfinished when a new one came {}", clock(w.done)), how => format!(", set down as {} {}", if how.is_empty() { "done" } else { how }, clock(w.done)) })).collect();
-        let _ = writeln!(s, "Earlier whispers: {}", old.join("; "));
-    }
     // A question to the voice was heard once as the day's deed, then forgotten: Beard's, unanswered,
     // left his nights after the first (session 2130); it is kept in mind until answered.
     if let Some(q) = c.asked.as_ref().filter(|q| q.answered == 0) {
@@ -1759,62 +1753,9 @@ fn famed_hoard(world: &World, content: &Content, c: &Character) -> String {
     }
 }
 
-/// Where the relics lie, at night: one's own people's by name and place, another's as the valley
-/// knows them (its count, who carries one, its store only to a web of spies, as on the site). With
-/// every tale's relic found, the Library's explorers searched ruins holding nothing while the Pact's
-/// store held 18 and Aki of Ashford carried 7, and no night said so (Nov 20 2026).
-fn relic_line(world: &World, content: &Content, c: &Character) -> String {
-    let relic = |k: &String| content.items.get(k).is_some_and(|d| d.renown > 0);
-    let count = |b: &Bag| b.iter().filter(|(k, _)| relic(k)).map(|(_, n)| *n).sum::<u32>();
-    let mut out = Vec::new();
-    for (fid, f) in world.factions.iter().filter(|(fid, _)| crate::wyrm::of_people(world, fid).is_none()) {
-        let folk: Vec<&Character> = world.characters.values().filter(|o| o.alive && &o.faction == fid).collect();
-        if *fid == c.faction {
-            let mut mine = Vec::new();
-            // The store by count: the Pact's 28 named one by one were 1,332 chars a night for each of its folk.
-            let stored = count(&f.stockpile);
-            if stored > 0 {
-                mine.push(format!("{stored} in the store"));
-            }
-            let mut put = |b: &Bag, at: String| {
-                let here: Vec<String> = b.iter().filter(|(k, n)| **n > 0 && relic(k)).map(|(k, n)| format!("{}{}", if *n > 1 { format!("{n} ") } else { String::new() }, content.item_name(k))).collect();
-                if !here.is_empty() {
-                    mine.push(format!("in {at} {}", here.join(", ")));
-                }
-            };
-            for o in &folk {
-                let who = if o.id == c.id { "your".to_string() } else { format!("{}'s", o.name) };
-                put(&o.inventory, format!("{who} pack"));
-                put(&o.chest, format!("{who} chest"));
-                if let Some(s) = world.stalls.get(&o.id) {
-                    put(&s.goods, format!("{who} stall"));
-                }
-            }
-            for (pid, b) in world.places.iter().flat_map(|(pid, p)| p.buildings.iter().map(move |b| (pid, b))).filter(|(_, b)| b.faction.as_deref() == Some(fid.as_str())) {
-                put(&b.stash, format!("stash at {}", world.place_name(pid)));
-            }
-            if !mine.is_empty() {
-                out.insert(0, format!("yours {}", mine.join("; ")));
-            }
-            continue;
-        }
-        let n = count(&world.holdings(fid));
-        if n == 0 {
-            continue;
-        }
-        let mut lie: Vec<String> = folk.iter().map(|o| (o, count(&o.inventory))).filter(|(_, k)| *k > 0).map(|(o, k)| format!("{} carries {k}", o.name)).collect();
-        if crate::spy::strength(world, &c.faction, fid) >= crate::spy::EYES {
-            lie.push(format!("{} in their store", count(&f.stockpile)));
-        }
-        out.push(format!("{} {n}{}", f.name, if lie.is_empty() { String::new() } else { format!(" ({})", lie.join(", ")) }));
-    }
-    if out.is_empty() {
-        return String::new();
-    }
-    // Explore found nothing more once the tales ran out; said here, once.
-    let found = content.explore.relics.iter().all(|r| world.relics_found.contains(&r.item));
-    let end = if found { "; every relic of the tales is found, and they change hands only by trade, theft, raid or treaty" } else { "" };
-    // Tales still unfound, told to explorers who stand near their level, wherever they sleep.
+/// Relics of the tales no one has found, told at night to explorers who stand near their level, wherever
+/// they sleep. (Where the found ones lie went with variant lean_others, session 2456, all being found.)
+fn relic_tales(world: &World, content: &Content, c: &Character) -> String {
     let lvl = actions::skill_level(c, "exploring");
     // Seraphine (exploring 60) read "the Last Marshal's Spear in battlefield country" for many sessions
     // and never searched Crowfield, the valley's one battlefield: name the places one knows and the prize.
@@ -1830,8 +1771,7 @@ fn relic_line(world: &World, content: &Content, c: &Character) -> String {
         });
         format!("{} ({what}renown {}) {at} (exploring {})", content.item_name(&r.item), d.map_or(0, |d| d.renown), r.min_skill)
     }).collect();
-    let tales = if tales.is_empty() { String::new() } else { format!(" Tales tell of relics no one has found, for the explorer who searches there: {}.", tales.join(", ")) };
-    format!("Relics (each adds its renown to its people's){end}: {}.{tales}\n", out.join(". "))
+    if tales.is_empty() { String::new() } else { format!("Tales tell of relics no one has found, for the explorer who searches there: {}.\n", tales.join(", ")) }
 }
 
 /// Strangers in sight of one's people's watch posts, at night; nothing when the roads are quiet.
@@ -4550,7 +4490,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&talk(world, content, c));
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));
-    s.push_str(&relic_line(world, content, c));
+    s.push_str(&relic_tales(world, content, c));
     s.push_str(&wyrm_hoard(world, content, c));
     // No renown roll at night (variant no_renown_roll won, deeds 46.5% vs 44.9%, failed 8.1% vs
     // 8.8%, 5% shorter, 638 nights, session 1443).
@@ -4648,17 +4588,17 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "{who}: \"seal\": \"{n}\" in a treaty's clauses; each side pays them {fee} coins at signing, and one who breaks it forfeits {} to them and has it counted twice against their word.", fee * crate::state::NOTARY_FORFEIT);
     }
     // A people with an eye on every council (the Black Library) sees what others mean to vote on.
+    // Variant lean_others won: this line, the relics' roll and earlier whispers cut from the night, with
+    // others 31.1% vs 29.1%, 3% shorter, 616 nights (session 2456). Three buildings promise this sight,
+    // so it stays, bare and without the aims (most of its 4,872 characters).
     if world.watches(&c.faction) {
-        let open: Vec<String> = world.factions.iter().filter(|(k, _)| **k != c.faction).flat_map(|(_, o)| o.proposals.iter().map(move |p| (o, p))).map(|(o, p)| {
+        let open: Vec<String> = world.factions.iter().filter(|(k, _)| **k != c.faction).flat_map(|(_, o)| o.proposals.iter().map(move |p| (o, p))).filter(|(_, p)| !matches!(p.motion, crate::state::Motion::Aim { .. })).map(|(o, p)| {
             let ballots: Vec<String> = p.ballots.iter().map(|(v, y)| format!("{} {}", world.char_name(v), if *y { "yes" } else { "no" })).collect();
             let ballots = if ballots.is_empty() { String::new() } else { format!(" [{}]", ballots.join(", ")) };
-            format!("{}: #{} by {}: {} (\"{}\"){ballots}", o.name, p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why.chars().take(120).collect::<String>())
+            format!("{} at {}: {} (by {}){ballots}", o.name, world.place_name(&o.home), actions::motion_text(world, content, &p.motion), world.char_name(&p.by))
         }).collect();
         if !open.is_empty() {
-            // In 15 days after the Library stood its folk spoke to no other people of a motion they saw
-            // (Nov 2 2026): the line says where the voters are and what turning one is worth.
-            let homes: BTreeSet<String> = world.factions.iter().filter(|(k, o)| **k != c.faction && !o.proposals.is_empty()).map(|(_, o)| format!("{} at {}", o.name, world.place_name(&o.home))).collect();
-            let _ = writeln!(s, "Before other councils (they vote {}): {}. You alone see these: to turn a vote, plan to go to a voter ({}) and persuade, bribe or warn them in talk before then; or sell what you know of a motion to the people it threatens.", actions::next_council(world), open.join("; "), homes.into_iter().collect::<Vec<_>>().join(", "));
+            let _ = writeln!(s, "Other councils vote {} on (you alone see it, to sway a voter or sell the news): {}.", actions::next_council(world), open.join("; "));
         }
     }
     // The council met 6 times in sessions 400-480: who may be away votes tonight.
@@ -5702,24 +5642,6 @@ mod tests {
         let c = c.clone();
         let s = status_block(&w, &content, &c, false);
         assert!(s.contains("buy at the market at Ashford (2h away; salt meat 5 at"), "{s}");
-    }
-
-    // Rule (no teleported knowledge, VALUES): the night tells another people's relics by count and
-    // carrier, as the site does; what lies in their store only to a web of spies.
-    #[test]
-    fn anothers_store_relics_are_counted_not_placed() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
-        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
-        let relic = content.items.iter().find(|(_, d)| d.renown > 0).unwrap().0.clone();
-        let c = w.characters["edda"].clone();
-        let other = w.factions.keys().find(|f| **f != c.faction && crate::wyrm::of_people(&w, f).is_none()).unwrap().clone();
-        bag_add(&mut w.factions.get_mut(&other).unwrap().stockpile, &relic, 2);
-        let line = relic_line(&w, &content, &c);
-        assert!(line.contains(&format!("{} 2.", w.factions[&other].name)) && !line.contains("store"), "{line}");
-        bag_add(&mut w.factions.get_mut(&c.faction).unwrap().stockpile, &relic, 1);
-        let line = relic_line(&w, &content, &c);
-        assert!(line.contains("yours 1 in the store"), "{line}");
     }
 
     // Bug: Jack was sent to explore four wild countries for eggs, which lie only in coops (session 1097).
