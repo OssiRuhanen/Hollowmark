@@ -2481,7 +2481,7 @@ impl Content {
         let mut heavy: Vec<(u32, &String, u32)> = bag.iter().filter(|(k, _)| *k != crate::state::COINS).map(|(k, v)| (v * self.items.get(k).map_or(1, |d| d.weight), k, *v)).collect();
         heavy.sort_by(|a, b| b.0.cmp(&a.0));
         let top: Vec<String> = heavy.iter().take(3).map(|(w, k, n)| format!("{n} {} (weight {w})", self.item_name(k))).collect();
-        format!("your pack is full (weight {} of {}); heaviest: {}; store, sell, give or use goods first", self.weight(bag), self.pack(bag), top.join(", "))
+        format!("your pack is full (weight {} of {}); heaviest: {}; store, sell, give, drop or use goods first", self.weight(bag), self.pack(bag), top.join(", "))
     }
 
 

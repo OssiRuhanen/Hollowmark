@@ -992,12 +992,13 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
     // iron ingot the option listed (session 2196; 36 such pickups failed since tick 203000).
     let room = content.room(&c.inventory);
     let fits: Bag = place.ground.iter().filter(|(k, _)| *k == COINS || content.items.get(*k).map_or(1, |d| d.weight) <= room).map(|(k, n)| (k.clone(), *n)).collect();
+    let heavy = !place.ground.is_empty() && content.weight(&place.ground) > room;
     if !fits.is_empty() {
         // Dead characters' belongings lay on the ground for good: nothing could lift them (balance study).
         // Saint Aud's Bell lay unguarded among 20 kinds of litter for 3 sessions after its Sexton fell
         // (sessions 1008-1010); Jack and Adanneon stood over it and boiled salt: a relic says so.
         let relics: String = place.ground.keys().filter_map(|k| content.items.get(k).filter(|d| d.renown > 0)).map(|d| format!("; {} is a relic: {} renown to the people that carries or stores it", d.name, d.renown)).collect();
-        let heavy = if fits.len() < place.ground.len() { "; more lies here than your pack can take: drop, store or sell some first" } else { "" };
+        let heavy = if heavy { "; more lies here than your pack can take: drop, store or sell some first" } else { "" };
         out.push(Choice {
             label: format!("pick up what lies on the ground here (your pack has room for weight {room}): {}{heavy}{relics}", bag_text_coins(content, &fits)),
             template: json!({"verb":"pickup","items":{}}),
@@ -1015,6 +1016,14 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
     if let Some((_, d)) = c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.trap > 0.0).map(|d| (k, d))) {
         out.push(Choice {
             label: format!("leave goods on the ground here for anyone to take (a {} among them springs on whoever lifts it unspotted; word of it may draw them)", d.name),
+            template: json!({"verb":"drop","items":{}}),
+            args: "items {\"<item>\": n}",
+        });
+    } else if room == 0 || heavy {
+        // Told to drop some first, no one but a trapper could: Roadman George twice left the pay-train's
+        // silver at the Split Crag for a pack of cheap charcoal (session 2468).
+        out.push(Choice {
+            label: "drop goods on the ground here to free your pack (anyone may take them)".to_string(),
             template: json!({"verb":"drop","items":{}}),
             args: "items {\"<item>\": n}",
         });
