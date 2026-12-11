@@ -1225,9 +1225,6 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     if !led.is_empty() {
         let names: Vec<String> = led.iter().map(|o| format!("{} (bound until {})", world.char_name(o), clock(world.characters[o].fettered.as_ref().unwrap().0))).collect();
         let _ = writeln!(s, "YOUR CAPTIVE: {}. They go where you travel. Hand them over at a gaol of your people, a friend's or an ally's, to be held for their theft or ransom; their friends may try to free them.", names.join(", "));
-        if !all_skills && trying(world, content, c, false, "captive_gaol") {
-            s.push_str(&captive_gaol(world, content, c));
-        }
     }
     if c.gaoled > world.tick {
         let name = actions::gaol_at(world, content, &c.place).map_or("gaol".to_string(), |(_, d)| d.name.clone());
@@ -3506,6 +3503,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     let _ = writeln!(s, "\n== HERE ==\n{}{}", place_block(world, content, c), bonds(world, c, Some(&c.place)));
     s.push_str(&crate::loot::day_line(world, content, c));
+    if trying(world, content, c, false, "fleet_far") {
+        s.push_str(&crate::loot::fleet_far(world, content, c));
+    }
     s.push_str(&actions::hoard_lines(world, content, c, false));
     s.push_str(&glass_line(world, content, c));
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
@@ -3704,41 +3704,8 @@ fn plan_names(plan: &str, n: &str) -> bool {
 // 10.8% vs 10.8%, idle 15.6% vs 13.7%, deeds 40.8% vs 42.3%, with others 35.0% vs 35.2%, +1% length,
 // 3,132 decisions (session 2129); code taken out.
 
-/// A good one's people's sites want that turns up only in a gatherer's own hands (a `found` good),
-/// and the skill it takes: minions gather its common kin but never find it.
-fn found_lacks(world: &World, content: &Content, c: &Character) -> Vec<(String, String, String, u32, f32)> {
-    let wants: BTreeSet<&str> = world.places.values().flat_map(|p| &p.sites).filter(|x| x.faction.as_deref() == Some(c.faction.as_str())).flat_map(|x| x.needed.keys().map(|k| k.as_str())).collect();
-    content.items.iter().filter(|(k, _)| wants.contains(k.as_str())).filter_map(|(_, d)| {
-        let f = d.found.as_ref()?;
-        let sk = if f.skill.is_empty() { world.places.values().flat_map(|p| &p.resources).find(|r| f.with.contains(&r.def.item)).map_or(String::new(), |r| r.def.skill.clone()) } else { f.skill.clone() };
-        Some((d.name.clone(), f.with.iter().map(|w| content.item_name(w)).collect::<Vec<_>>().join(" or "), sk, f.min_skill, f.chance))
-    }).collect()
-}
-
-/// Night show on trial: what one's people's sites want that only a gatherer's own hands find, and
-/// which of one's people stand at the skill it takes (none of the League's planned wheat-gathering
-/// hands could find the sunwheat its granaries waited on, session 2129).
-fn found_hands(world: &World, content: &Content, c: &Character) -> String {
-    found_lacks(world, content, c).into_iter().map(|(name, with, sk, min, chance)| {
-        let mut kin: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && skill_level(o, &sk) >= min).collect();
-        kin.sort_by_key(|o| std::cmp::Reverse(skill_level(o, &sk)));
-        let who = if kin.is_empty() { "none of your people stands there".to_string() } else { kin.iter().take(4).map(|o| format!("{} ({})", o.name, skill_level(o, &sk))).collect::<Vec<_>>().join(", ") };
-        format!("Your people's works want {name}, found only gathering {with} in one's own hands at {sk} {min} ({:.0} in 100 an hour; minions never find it): {who}.\n", chance * 100.0)
-    }).collect()
-}
-
-/// Day show on trial: the nearest gaol that takes one's captive, and whether it is reached before the
-/// fetters lapse. Five thieves were bound where no gaol stood in session 2148 and none handed over:
-/// the captor is told to go to a gaol, never where one is.
-fn captive_gaol(world: &World, content: &Content, c: &Character) -> String {
-    let lapse = actions::captives(world, &c.id).iter().filter_map(|o| world.characters[o].fettered.as_ref().map(|f| f.0)).min().unwrap_or(0);
-    let left = lapse.saturating_sub(world.tick);
-    match actions::nearest_gaol(world, content, c) {
-        Some((_, 0, g)) => format!("The {g} here takes them: hand them over now.\n"),
-        Some((p, h, g)) => format!("The nearest gaol that takes them: the {g} at {} ({h}h; the fetters hold {left}h{}).\n", world.place_name(&p), if h > left { ", too few to reach it" } else { "" }),
-        None => "No gaol of your people, a friend's or an ally's stands: a captive goes free when the fetters lapse, unless you bargain.\n".into(),
-    }
-}
+// found_hands (goods one's sites want that only a gatherer's hands find, and who can) and captive_gaol
+// (the nearest gaol for one's captive) both ended even (session 2452); code taken out.
 
 // store_gone_where (where each gone good of the plan is nearest had) ended even: deeds 49.8% vs
 // 47.7%, failed 7.8% vs 8.6%, with others 32.6% vs 34.5%, +2% length, 3,201 decisions (session 2028); code taken out.
@@ -4570,6 +4537,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&crate::loot::night_lines(world, content, c));
+    if trying(world, content, c, true, "fleet_goods") {
+        s.push_str(&crate::loot::fleet_goods(world, content, c));
+    }
     s.push_str(&actions::hoard_lines(world, content, c, true));
     s.push_str(&salvage_line(world, content, c));
     s.push_str(&heard(world, c));
@@ -4751,9 +4721,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
             .map(|x| (x, crate::actions::level_opens(content, x))).filter(|(_, o)| !o.is_empty())
             .map_or(String::new(), |(x, o)| format!("; or upgrade the {} #{} to level {} for {}", content.building_name(&x.kind), x.id, x.level + 1, o.join(", ")));
         let _ = writeln!(s, "Your people's home {} is full, no plot free: {}{over}{ups}.", world.place_name(&home), crate::actions::enlarge(world, content, c, &home));
-    }
-    if trying(world, content, c, true, "found_hands") {
-        s.push_str(&found_hands(world, content, c));
     }
     // A builder hears where their people's buildings are worn to half: nobody mended unasked. Below
     // 80% when the voice asks mending: the League's course did and its night named none (session 1719).

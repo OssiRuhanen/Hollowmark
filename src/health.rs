@@ -190,8 +190,12 @@ fn models(decisions: &[Value], physical: &[&str]) -> String {
     s
 }
 
-/// The prompt variants on trial (content/variants.json) beside the plain prompt, over the last 20
-/// sessions: the world tries several at once on random folk, and Logos keeps what plays better.
+/// Sessions an arm is summed over. At 20, with half the folk lineages, an arm stood at some 1,800 of
+/// the 3,000 decisions its verdict needs, and no trial ended from session 2148 to 2452.
+const TRIAL_SESSIONS: u64 = 40;
+
+/// The prompt variants on trial (content/variants.json) beside the plain prompt, over the last
+/// TRIAL_SESSIONS: the world tries several at once on random folk, and Logos keeps what plays better.
 fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String {
     let mut s = String::new();
     for (night, field) in [(false, "variants"), (true, "night_variants")] {
@@ -200,7 +204,7 @@ fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String 
             continue;
         }
         let mut sum: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
-        let past = (session.saturating_sub(19)..session).filter_map(|n| std::fs::read(dir.join(format!("reports/session-{n}.json"))).ok()).filter_map(|b| serde_json::from_slice::<Value>(&b).ok());
+        let past = (session.saturating_sub(TRIAL_SESSIONS - 1)..session).filter_map(|n| std::fs::read(dir.join(format!("reports/session-{n}.json"))).ok()).filter_map(|b| serde_json::from_slice::<Value>(&b).ok());
         for v in past.map(|v| v[field].clone()).chain([now[field].clone()]) {
             for (arm, m) in v.as_object().into_iter().flatten() {
                 for (k, n) in m.as_object().into_iter().flatten() {
@@ -208,7 +212,7 @@ fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String 
                 }
             }
         }
-        let _ = writeln!(s, "\n## {} prompt variants (last 20 sessions; folk dealt anew each day{})\n", if night { "Night" } else { "Day" }, if night { "; judged by the day decisions their nights planned" } else { "" });
+        let _ = writeln!(s, "\n## {} prompt variants (last {TRIAL_SESSIONS} sessions; folk dealt anew each day{})\n", if night { "Night" } else { "Day" }, if night { "; judged by the day decisions their nights planned" } else { "" });
         // Its own prompt's mean length, the day's or the night's: smaller plays better.
         let size = |m: &BTreeMap<String, u64>| {
             let (c, n) = if night { ("night_chars", "nights") } else { ("chars", "n") };
