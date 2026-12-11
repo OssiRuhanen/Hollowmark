@@ -214,7 +214,7 @@ pub(super) fn work_choices(world: &World, content: &Content, c: &Character, out:
     }
     if !drills.is_empty() {
         out.push(Choice {
-            label: format!("drill, 2h each, nothing made but practice: {}", drills.join(", ")),
+            label: format!("drill 2h, practice only: {}", drills.join(", ")),
             template: json!({"verb":"craft","recipe":"","times":1}),
             args: "recipe, times",
         });
@@ -355,7 +355,7 @@ pub(super) fn build_choices(world: &World, content: &Content, c: &Character, out
         if !ups.is_empty() {
             let ups: Vec<String> = ups.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.to_string() }).collect();
             out.push(Choice {
-                label: format!("upgrade one of your buildings here: {} (no plot; level n yields, holds plots, costs and takes n times)", ups.join(", ")),
+                label: format!("upgrade here: {}", ups.join(", ")),
                 template: json!({"verb":"upgrade","building":0}),
                 args: "building (its kind; the lowest level goes first)",
             });
@@ -685,7 +685,7 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
         let mates: Vec<&str> = others.iter().filter(|o| !world.is_hostile(&o.faction, &c.faction) && if marooned { world.ship_of(&o.id).is_some() } else { o.follows != c.id && named(o) }).map(|o| o.id.as_str()).collect();
         if !mates.is_empty() {
             out.push(Choice {
-                label: format!("go with someone here as their company: you set off when they do and stand with them in a fight, till you set off alone: {}", mates.join(", ")),
+                label: format!("go with someone here as their company: {}", mates.join(", ")),
                 template: json!({"verb":"follow","target":""}),
                 args: "target",
             });
@@ -1773,7 +1773,7 @@ pub(super) fn command_choices(world: &World, content: &Content, c: &Character, o
         out.push(Choice {
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session);
             // under "orders stand" 655 of 961 refusals in sessions 2093-2128 restated the very order standing.
-            label: format!("command your minions (now: {}; they keep at it unasked: order only to change it): {gather}guard (place), mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk), raid (enemy home), idle, dismiss", now.join("; ")),
+            label: format!("command your minions (now: {}; they keep at it unasked: order only to change it): {gather}guard (place), mend, patrol (at war), raid (enemy home), idle, dismiss", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (minions, 0 = all), kind" } else { "order, place, item, count (minions, 0 = all)" },
         });

@@ -17,7 +17,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let mut out = choices_free(world, content, cid, c);
     if let Some(k) = keeper {
         let theirs = |s: u64| world.places[&c.place].sites.iter().any(|x| x.id == s && x.faction.as_deref() == Some(k.as_str()));
-        out.retain(|x| x.template["verb"].as_str().is_some_and(labour_verb) && !x.label.starts_with("drill, ") && (x.template["verb"] != "work" || x.template["site"].as_u64().is_some_and(theirs)));
+        out.retain(|x| x.template["verb"].as_str().is_some_and(labour_verb) && !x.label.starts_with("drill ") && (x.template["verb"] != "work" || x.template["site"].as_u64().is_some_and(theirs)));
         // Roadman George, held with 3,139 coins for a bail of 1,268, sent "craft pay_bail" 3 times
         // (session 1992): the free option listed only others, so none could buy themselves out.
         if c.gaoled > world.tick && c.coins >= c.bail {

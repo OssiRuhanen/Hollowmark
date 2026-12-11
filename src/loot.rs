@@ -1113,32 +1113,6 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
     s + &fallen_lines(world, content, c, false) + &hurt_lines(world, content, c)
 }
 
-/// Day show on trial: what one carries, or folk here cry for sale, that a fleet or fair elsewhere
-/// pays more for, the two best. Vaelith offered a full market honey 3 times while a fair paid 20c
-/// for it, and 91 sun-loaves lay cried at 30c for a fleet paying 240c (session 2452): only the
-/// night tells of fleets.
-pub fn fleet_far(world: &World, content: &Content, c: &Character) -> String {
-    let mut best: Vec<(u32, String)> = Vec::new();
-    for f in world.fleets.iter().filter(|f| f.place != c.place && f.pays.is_empty()) {
-        let Some((h, _)) = world.route(&c.place, &f.place, &c.id).filter(|(h, _)| world.tick + h < f.until) else { continue };
-        for (k, want) in &f.wants {
-            let pay = f.prices[k];
-            let own = c.inventory.get(k).copied().unwrap_or(0).min(*want);
-            let here = actions::present(world, &c.id).into_iter().filter_map(|o| Some((*o.wares.get(k).filter(|p| **p < pay)?, actions::shown(world, o, k).min(*want), o))).filter(|x| x.1 > 0).min_by_key(|x| x.0);
-            let (gain, what) = match here {
-                _ if own > 0 => (own * pay, format!("your {own} {}", content.item_name(k))),
-                Some((p, n, o)) => (n * (pay - p), format!("{} ({} cries {n} here at {p}c)", content.item_name(k), world.char_name(&o.id))),
-                None => continue,
-            };
-            best.push((gain, format!("{what}: {pay}c each from the {} at {} ({h}h), there {} to {}", f.called(), world.place_name(&f.place), clock(f.comes), clock(f.until))));
-        }
-    }
-    best.retain(|b| b.0 >= 50);
-    best.sort_by_key(|b| std::cmp::Reverse(b.0));
-    best.truncate(2);
-    if best.is_empty() { String::new() } else { format!("Wanted elsewhere: {}.\n", best.into_iter().map(|b| b.1).collect::<Vec<_>>().join("; ")) }
-}
-
 /// Night show on trial: where the goods a fleet pays most for are had, for those one's pack and
 /// store lack (the night names what it buys, never who has it).
 pub fn fleet_goods(world: &World, content: &Content, c: &Character) -> String {

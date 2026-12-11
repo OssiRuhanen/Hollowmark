@@ -1833,38 +1833,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "Stalls here sell (you have no coins to buy; earn or trade first): {}.", sold.join("; "));
         }
     }
-    for site in &p.sites {
-        let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));
-        // "or the stockpile's at home" sent Corvin, Velora, Adanneon and Seraphine to take stone from a store
-        // that held none 7 times, while watch post #83516 waited 5 nights on 21 stone (session 1602).
-        // Away from home the line named no way at all: the Brotherhood's guild at Ashford waited on 20 wax
-        // candles while Seraphine and Adanneon gave candles and honeycomb they did not carry 5 times (session 1908).
-        let at_home = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
-        let ours = site.faction.as_deref() == Some(c.faction.as_str()) || site.owner.as_deref() == Some(c.id.as_str());
-        let lack: Vec<String> = site.needed.keys().filter(|k| (at_home || ours) && !actions::rite_tool_at_hand(world, c, k)).map(|k| {
-            let mut src = missing_sources(world, content, c, k);
-            rank_sources(c, &mut src);
-            let mut order = false;
-            src.retain(|x| !x.starts_with("your order") || !std::mem::replace(&mut order, true));
-            format!("no {}{}", content.item_name(k), if src.is_empty() { String::new() } else { format!(" ({})", src.into_iter().take(2).collect::<Vec<_>>().join(", ")) })
-        }).collect();
-        let store_has = match (lack.is_empty(), at_home) {
-            (true, _) => String::new(),
-            (false, true) => format!("; the stockpile holds {}", lack.join(", ")),
-            (false, false) => format!("; you have {}", lack.join(", ")),
-        };
-        // The gloss at home ("whoever works on it puts in what they carry, or the stockpile's") went with
-        // lean_site_glosses: with others 41.7% vs 39.2%, failed 8.8% vs 9.2%, 3,074 decisions (session 1986).
-        let gloss = if at_home { "" } else { ": whoever works on it puts in what they carry" };
-        // A stand-in named only for one's unfinished work elsewhere: the Pact's undercity and proving house
-        // and Ashford's stage waited here on 133 bear fat, only slain bears' (2 each, none left wild), and some
-        // 250 orders for it went unfilled in 20 sessions (wake 2360); a hog renders lard that stands for it.
-        let stand = if lack.is_empty() { String::new() } else { stand_ins(content, c, &site.needed) };
-        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}{gloss}{store_has}{stand}", content.bag_text(&site.needed)) };
-        // The purse showed only on the work option, gone while materials lacked: the Stair's quarter
-        // held 11,109 coins paying ~5 a plank or stone brought, unseen by its penniless builders (session 1131).
-        let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{}{wants}{}).", site.kind, site.id, site.work_done, site.work_needed, actions::site_whose(world, c, site), actions::purse_text(world, content, site));
-    }
+    // No "Under construction" lines here: the work options name each site, its wants and purse
+    // (variant lean_day won: failed 3.9% vs 4.3%, with others 31.2% vs 29.6%, deeds 48.7% vs 50.4%,
+    // 3,086 decisions, 5% shorter, session 2484).
     // Grist walked to Old Barrow and back three times with planks for stone pit #20111, which stands at Grey Quarry (session 426).
     let hours = world.distances(&c.place, &c.id);
     let away: Vec<String> = world.places.iter().filter(|(pid, _)| **pid != c.place)
@@ -2973,7 +2944,8 @@ fn faith_line(world: &World, content: &Content, c: &Character, day: bool) -> Str
             if known.is_empty() { String::new() } else { format!("Faiths preached in the valley, which you may take up by preaching: {}\n", known.join(" | ")) }
         }
     };
-    mine + &heard
+    // The day holds no sermon line (lean_day won, session 2484); the night keeps it.
+    if day { mine } else { mine + &heard }
 }
 
 fn people_creed(world: &World, content: &Content, c: &Character, day: bool) -> String {
@@ -3269,6 +3241,18 @@ pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
 
+/// Day show on trial: goods lifted from one's own pack unseen in the last two days, where, and
+/// the trail there. Raivo lost 6 plank, Father Cain 2 eggs and Stellari 9 bread so in session
+/// 2484 and none knew: a store's thefts show their trail, a pack's never did.
+fn robbed_unseen(world: &World, content: &Content, c: &Character) -> String {
+    let who = if actions::marked_down(c, "investigation") { "for one who investigates there" } else { "investigate there" };
+    let lost: Vec<String> = world.clues.iter()
+        .filter(|k| !k.poison && k.victim == c.name && k.people == c.faction && world.tick < k.tick + 48 && !k.solved_by.contains(&c.id))
+        .map(|k| format!("{} at {} ({}; its trail lies there till Day {}: {who} to learn who)", actions::bag_text_coins(content, &k.items), world.place_name(&k.place), clock(k.tick), day_of(k.until())))
+        .collect();
+    if lost.is_empty() { String::new() } else { format!("Gone from your pack unseen: {}.\n", lost.join("; ")) }
+}
+
 /// Who the character's goals, plan and memories name but who is gone for good.
 /// Petra walked between Ashford and the Crossroads 8 times, and Corvin held back
 /// his stone, waiting on Jory, who had left the valley some 195 days before (w1, session 222).
@@ -3447,16 +3431,17 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     let _ = writeln!(s, "\n== HERE ==\n{}{}", place_block(world, content, c), bonds(world, c, Some(&c.place)));
     s.push_str(&crate::loot::day_line(world, content, c));
-    if trying(world, content, c, false, "fleet_far") {
-        s.push_str(&crate::loot::fleet_far(world, content, c));
-    }
     s.push_str(&actions::hoard_lines(world, content, c, false));
     s.push_str(&glass_line(world, content, c));
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
     s.push_str(&danger_lines(world, content, c));
+    if trying(world, content, c, false, "robbed_unseen") {
+        s.push_str(&robbed_unseen(world, content, c));
+    }
     s.push_str(&debts_due(world, content, c));
-    // A sermon heard today, or a faith in doubt: the day sees its faith only then (the night holds it all).
+    // A sermon heard today, or a faith in doubt: the day sees its faith only then (the night holds it all,
+    // and the sermon's words).
     s.push_str(&faith_line(world, content, c, true));
     // The flaw and virtue are the night's and talk's; by day only how they hold one now (variant
     // no_flaw_text won, with others 26.6% vs 24.1%, failed 7.7% vs 8.7%, 5% shorter, session 1457).

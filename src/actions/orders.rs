@@ -25,7 +25,8 @@ pub(super) fn order_choices(world: &World, content: &Content, c: &Character, out
         // Shown as "pay up to N coins", the purse was filled in as the pay: 15,952 for a ledger board,
         // 22,583 for 6 hoops (25 orders of 1,000 coins or more since tick 231500).
         out.push(Choice {
-            label: format!("order goods from a maker, or on the board here with no maker (pay 0 asks the going price, of your {} coins, held until delivered){standing}", c.coins),
+            // Shorter since lean_day won (session 2484): "from a maker, or on the board here with no maker", "held until delivered".
+            label: format!("order goods (pay 0 asks the going price, of your {} coins){standing}", c.coins),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":""}),
             args: "item, count, pay, maker (optional)",
         });

@@ -512,7 +512,7 @@ fn a_drill_teaches_the_weapon() {
     w.places.get_mut(&here).unwrap().buildings.push(Building { id: 996, kind: "training_yard".into(), ..Default::default() });
     let before = w.characters["edda"].skills.get("blades").copied().unwrap_or(0.0);
     let goods = w.characters["edda"].inventory.values().sum::<u32>();
-    assert!(choices(&w, &c, "edda").iter().any(|x| x.label.starts_with("drill, 2h each") && x.label.contains("drill_blades")));
+    assert!(choices(&w, &c, "edda").iter().any(|x| x.label.starts_with("drill 2h") && x.label.contains("drill_blades")));
     begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_blades".into(), times: 1 }, "", &mut log).unwrap();
     w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
     complete(&mut w, &c, "edda", &mut log);

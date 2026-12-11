@@ -1756,19 +1756,40 @@
     "born": 2452,
     "cut": ["Under construction:", "The last sermon you heard"],
     "replace": [["order goods from a maker, or on the board here with no maker (pay 0 asks", "order goods (pay 0 asks"], [" coins, held until delivered)", " coins)"], ["drill, 2h each, nothing made but practice: ", "drill 2h, practice only: "], ["upgrade one of your buildings here: ", "upgrade here: "], [" (no plot; level n yields, holds plots, costs and takes n times)", ""], ["mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk)", "mend, patrol (at war)"], [": you set off when they do and stand with them in a fight, till you set off alone", ""]],
-    "note": "A cut (session 2452, day median 17,242): lean_rules won at night by taking several passages that had each ended even alone; this does so by day: the construction lines of HERE (no_site_lines even at 4.5% shorter: the work options name each site and its wants), the last sermon (no_sermon_heard even at 2%), and the glosses of bare_order and bare_drill (which lineages spread), bare_upgrade, bare_command and bare_common's company. bare_lack_where ended lost. Does the day play as well, and is it 5% shorter?"
+    "note": "A cut (session 2452, day median 17,242): lean_rules won at night by taking several passages that had each ended even alone; this does so by day: the construction lines of HERE (no_site_lines even at 4.5% shorter: the work options name each site and its wants), the last sermon (no_sermon_heard even at 2%), and the glosses of bare_order and bare_drill (which lineages spread), bare_upgrade, bare_command and bare_common's company. bare_lack_where ended lost. Does the day play as well, and is it 5% shorter?",
+    "ended": "won (session 2484): failed 3.9% vs plain 4.3%, with others 31.2% vs 29.6%, idle 14.5% vs 14.1%, deeds 48.7% vs 50.4% (all within 2), 5% shorter (15,046 vs 15,852 chars), 3,086 decisions; written into the plain prompt"
   },
   {
     "id": "fleet_far",
     "born": 2452,
     "show": ["fleet_far"],
-    "note": "A show (session 2452): folk offered full markets honey, fish and honeycomb 6 times while a fair paid 20c a honey, and Will cried 91 sun-loaves at 30c before a fleet paying 240c each 14h off; only the night tells of fleets. captive_gaol ended even. One line under HERE: what one carries, or folk here cry for sale, that a fleet or fair elsewhere pays more for (the two best), where, and till when. Do folk buy of each other and carry it there, and do deeds and with others rise?"
+    "note": "A show (session 2452): folk offered full markets honey, fish and honeycomb 6 times while a fair paid 20c a honey, and Will cried 91 sun-loaves at 30c before a fleet paying 240c each 14h off; only the night tells of fleets. captive_gaol ended even. One line under HERE: what one carries, or folk here cry for sale, that a fleet or fair elsewhere pays more for (the two best), where, and till when. Do folk buy of each other and carry it there, and do deeds and with others rise?",
+    "ended": "even (session 2484): deeds 50.9% vs plain 50.4%, with others 27.7% vs 29.6% (-1.9), failed 4.8% vs 4.3%, idle 14.3% vs 14.1%, +1% longer, 3,053 decisions; code taken out"
   },
   {
     "id": "spoken_of",
     "born": 2452,
     "system": "Of two deeds that serve you equally, do the one others will still speak of tomorrow: a bargain, a rescue, a theft, a promise kept or broken, a blow.",
-    "note": "Free (session 2452): an hour at the bench and an hour that others must answer weigh the same to the day, and grudges were called out 0 of 12, raids 1. strike_first (raids' worth) ended even, dare and seize_hour before it. A wish to be talked of, good or ill, is a reason no variant gave. Do deeds with others, thefts and bargains rise?"
+    "note": "Free (session 2452): an hour at the bench and an hour that others must answer weigh the same to the day, and grudges were called out 0 of 12, raids 1. strike_first (raids' worth) ended even, dare and seize_hour before it. A wish to be talked of, good or ill, is a reason no variant gave. Do deeds with others, thefts and bargains rise?",
+    "ended": "even (session 2484): with others 31.0% vs plain 29.6% (+1.4), deeds 50.4% vs 50.4%, failed 4.4% vs 4.3%, idle 14.0% vs 14.1%, -0% length, 3,008 decisions"
+  },
+  {
+    "id": "no_gear_powers",
+    "born": 2484,
+    "cut": ["Powers of your rolled gear"],
+    "note": "A cut (session 2484, day median 16,144, past the 15,000 warning; lean_day won and is in the plain prompt): YOU carries a line of every rolled piece's powers (Velora's four pieces, some 300 chars: 'dodges 6%, resists fire 21%, +3 stealth; +3 carry, +3 haggle, wears 30% less ...'), which fights and work apply by themselves and no day choice turns on; the pack and 'Dearest you carry' still name the pieces and their worth. Does the day play as well without it, and shorter?"
+  },
+  {
+    "id": "robbed_unseen",
+    "born": 2484,
+    "show": ["robbed_unseen"],
+    "note": "A show (session 2484): Fuocanti took 6 plank from Raivo, Corvin 2 eggs from Father Cain and Artefici 9 bread and nightshade from Stellari, all unseen, and none of the three ever learnt of it; a store's thefts show their trail and who tracks, a pack's never did, and investigate was chosen 2 times in 844. fleet_far ended even. One line for one robbed so in the last two days: what went, where and when, and that the trail there lies till a day for one who investigates there. Do the robbed investigate, claim, call out or strike back, and do deeds with others rise?"
+  },
+  {
+    "id": "owed_favour",
+    "born": 2484,
+    "system": "A gift or a hand lent is a debt in the giver's eyes: when you help someone, name what they owe you and by when; when someone helps you, they will come to collect.",
+    "note": "Free (session 2484): 17 gives and 31 offers in 844 decisions, 2 debts repaid, and the lessons the living hold are mostly about deals gone wrong (41%); a gift leaves no thread between two people that either must answer. spoken_of (being talked of) ended even. Does a day that keeps accounts of favours make more deals, claims and quarrels with others?"
   },
   {
     "id": "fleet_goods",
