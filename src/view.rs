@@ -1610,11 +1610,17 @@ fn proofs(world: &World, content: &Content, c: &Character) -> String {
     let home = crate::actions::home_of(world, content, &c.id).map(|(p, b)| (p, b.stash.clone()));
     let mut s = String::new();
     for (k, d) in content.items.iter().filter_map(|(k, d)| d.proof.as_ref().map(|p| (k, p))) {
-        let Some(t) = world.characters.get(&d.against).filter(|t| t.alive && t.id != c.id) else { continue };
+        let Some(t) = world.characters.get(&d.against).filter(|t| t.alive) else { continue };
         let has = |b: &crate::content::Bag| b.get(k).is_some_and(|n| *n > 0);
         let store = world.factions.get(&c.faction).filter(|f| has(&f.stockpile)).map(|f| format!("in your people's store at {}", world.place_name(&f.home)));
         let at = if has(&c.inventory) { Some("carried".to_string()) } else if has(&c.chest) { Some("in your chest".into()) } else if let Some((p, _)) = home.as_ref().filter(|(_, b)| has(b)) { Some(format!("in your home at {}", world.place_name(p))) } else { store };
         let Some(at) = at else { continue };
+        // Bennet planned night after night to read the ledger of their own past, held it in their
+        // people's store and was never shown a word (sessions 2438-2448).
+        if t.id == c.id {
+            let _ = writeln!(s, "A paper about you ({at}): {k} tells that {} {}. Whoever else has it at hand reads the same, and may proclaim it.", t.name, d.deed);
+            continue;
+        }
         let teeth = match d.kind.as_str() { "theft" => " (known for a thief a week)", "faith" => " (believers of their faith who hear it doubt it)", _ => "" };
         let _ = writeln!(s, "Proof you hold ({at}): {k} shows that {} {}. Proclaimed at a people's home, an inn or a crossroads (carried, or from your store at home), it reaches all there and their people: they lose name{teeth} and turn angry with you.", t.name, d.deed);
     }
