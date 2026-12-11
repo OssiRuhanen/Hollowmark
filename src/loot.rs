@@ -912,7 +912,11 @@ pub fn pirates_at(world: &World, place: &str) -> Vec<String> {
 /// harbour's people think less of theirs. True when it sailed.
 fn board(world: &mut World, content: &Content, fi: usize, log: &mut Log) -> bool {
     let place = world.fleets[fi].place.clone();
-    let folk = pirates_at(world, &place);
+    let mut folk = pirates_at(world, &place);
+    // One with goods it buys sells them first: Corvin Thorne brought the chancery a chronicle it
+    // paid 1800 for, scattered it on the quay and sold the book for 450 (session 2476).
+    let wants = &world.fleets[fi].wants;
+    folk.retain(|id| !world.characters[id].inventory.iter().any(|(i, n)| *n > 0 && wants.contains_key(i.split('@').next().unwrap_or(i))));
     if world.fleets[fi].boarded || folk.is_empty() {
         return false;
     }
@@ -941,6 +945,13 @@ fn board(world: &mut World, content: &Content, fi: usize, log: &mut Log) -> bool
         world.relate(&pirates, &owner, -10);
     }
     log.push_data(tick, "fleet_robbed", Some(&place), &folk.iter().map(String::as_str).collect::<Vec<_>>(), format!("{names} fall on the {called} at {} and beat its {tars}: {} left on the ground for the taking, and it is gone.", world.place_name(&place), actions::bag_text_coins(content, &loot)), serde_json::json!({}));
+    // Its hosts claim it of the robbers' people, as a wagon robbed: 16 were robbed in 16 days, by
+    // four folk, and nobody answered for one (session 2476).
+    let host = world.places[&place].owner.clone();
+    if let Some((host, by)) = host.and_then(|h| folk.iter().find(|id| world.characters[*id].faction != h && world.guise(&world.characters[*id]).is_none()).map(|id| (h, id))) {
+        let deed = format!("fell on the {called}, their guests, at {} and robbed it of {}", world.place_name(&place), actions::bag_text_coins(content, &loot));
+        actions::claim_robbery(world, content, &host, by, actions::theft_worth(content, &loot), &deed, log);
+    }
     true
 }
 
@@ -1290,9 +1301,12 @@ mod tests {
         // leaves its hold and shore pay on the quay and it sails; beaten off, they are torn and it stays.
         w.fleets.clear();
         let c = w.characters.get_mut(&cid).unwrap();
-        (c.patrol, c.health, c.inventory) = (true, 100.0, [("skiff".to_string(), 1)].into());
+        (c.patrol, c.health, c.inventory) = (true, 100.0, [("skiff".to_string(), 1), ("pearl".to_string(), 1)].into());
         let hold: Bag = [("silk".to_string(), 3), (COINS.to_string(), 200)].into();
-        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("pearl".to_string(), 5)].into(), crew: 1, ashore: 30, hold, ..Default::default() });
+        w.fleets.push(Fleet { place: t.place.clone(), until: w.tick + 48, wants: [("pearl".to_string(), 5)].into(), prices: [("pearl".to_string(), 100)].into(), crew: 1, ashore: 30, hold, ..Default::default() });
+        // Bug (session 2476): a pirate scattered the fleet they came to sell to.
+        hour(&mut w, &content, &mut Log::default());
+        assert!(w.fleets.len() == 1 && !w.characters[&cid].inventory.contains_key("pearl"), "sold before the robbery");
         hour(&mut w, &content, &mut Log::default());
         let ground = &w.places[&t.place].ground;
         assert!(w.fleets.is_empty() && ground.get("silk") == Some(&3) && ground.get(COINS).is_some_and(|n| *n >= 230), "{ground:?}");
