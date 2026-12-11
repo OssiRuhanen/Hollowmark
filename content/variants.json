@@ -466,7 +466,7 @@
     "born": 1549,
     "ended": "lost: idle 16.4% vs plain 13.9%, deeds 44.2% vs 45.1%, with others 32.3% vs 33.2%, failed 8.8% vs 9.7% (under 2 fewer), 0% shorter, 3,011 decisions (session 1563)",
     "note": "A cut of the order option's wording (session 1549): 'order goods from a maker, or on the board here with no maker (pay up to N coins, held until delivered)' sits in most days (157 chars a prompt, the day's fifth longest), while 8 orders were placed in 1,220 decisions and dye alone was ordered 174 times since tick 140000. The night's rules and the failure text say how the board and makers work. Does the day order as well with only 'order goods (pay up to N coins)'?",
-    "replace": [["order goods from a maker, or on the board here with no maker (pay up to", "order goods (pay up to"], [" coins, held until delivered)", " coins)"]]
+    "replace": [["order goods from a maker, or on the board here with no maker (pay 0 asks", "order goods (pay 0 asks"], [" coins, held until delivered)", " coins)"]]
   },
   {
     "id": "no_season",
@@ -1755,7 +1755,7 @@
     "id": "lean_day",
     "born": 2452,
     "cut": ["Under construction:", "The last sermon you heard"],
-    "replace": [["order goods from a maker, or on the board here with no maker (pay up to", "order goods (pay up to"], [" coins, held until delivered)", " coins)"], ["drill, 2h each, nothing made but practice: ", "drill 2h, practice only: "], ["upgrade one of your buildings here: ", "upgrade here: "], [" (no plot; level n yields, holds plots, costs and takes n times)", ""], ["mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk)", "mend, patrol (at war)"], [": you set off when they do and stand with them in a fight, till you set off alone", ""]],
+    "replace": [["order goods from a maker, or on the board here with no maker (pay 0 asks", "order goods (pay 0 asks"], [" coins, held until delivered)", " coins)"], ["drill, 2h each, nothing made but practice: ", "drill 2h, practice only: "], ["upgrade one of your buildings here: ", "upgrade here: "], [" (no plot; level n yields, holds plots, costs and takes n times)", ""], ["mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk)", "mend, patrol (at war)"], [": you set off when they do and stand with them in a fight, till you set off alone", ""]],
     "note": "A cut (session 2452, day median 17,242): lean_rules won at night by taking several passages that had each ended even alone; this does so by day: the construction lines of HERE (no_site_lines even at 4.5% shorter: the work options name each site and its wants), the last sermon (no_sermon_heard even at 2%), and the glosses of bare_order and bare_drill (which lineages spread), bare_upgrade, bare_command and bare_common's company. bare_lack_where ended lost. Does the day play as well, and is it 5% shorter?"
   },
   {

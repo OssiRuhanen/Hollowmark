@@ -22,8 +22,10 @@ pub(super) fn order_choices(world: &World, content: &Content, c: &Character, out
         let again = if held { "it stands till then unless a new pay is more in all" } else { "ordering again replaces it" };
         let standing = if mine.is_empty() { String::new() } else { format!(" (on order: {}; {again})", mine.join(", ")) };
         // Session 366: Lyra, 3 coins in purse, ordered 4 bread for 8 five times; Severine offered 89 with 4-10 three times.
+        // Shown as "pay up to N coins", the purse was filled in as the pay: 15,952 for a ledger board,
+        // 22,583 for 6 hoops (25 orders of 1,000 coins or more since tick 231500).
         out.push(Choice {
-            label: format!("order goods from a maker, or on the board here with no maker (pay up to {} coins, held until delivered){standing}", c.coins),
+            label: format!("order goods from a maker, or on the board here with no maker (pay 0 asks the going price, of your {} coins, held until delivered){standing}", c.coins),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":""}),
             args: "item, count, pay, maker (optional)",
         });
