@@ -2078,7 +2078,7 @@ impl<'a> Sim<'a> {
         let (mut joined, mut first, mut words) = (vec![], String::new(), vec![]);
         for (id, side, mercy) in &company {
             let c = &world.characters[id];
-            joined.push((*side, c.name.clone()));
+            joined.push((*side, self.world.char_name(id)));
             fighters.push(Fighter { say: true, ..combat::person(c, content, *side, "steady", mercy) });
         }
         // Spells readied for the fight: the striker's, then any named in an answer.
@@ -2109,7 +2109,7 @@ impl<'a> Sim<'a> {
             match fighters.iter().position(|f| f.id == *id) {
                 Some(i) => fighters[i] = me,
                 None => {
-                    joined.push((side, c.name.clone()));
+                    joined.push((side, self.world.char_name(id)));
                     fighters.push(me);
                 }
             }
@@ -3285,16 +3285,17 @@ fn sides(world: &World, content: &Content, a: &Ambush) -> Option<(Vec<Fighter>, 
             let holding = held.contains(&mid);
             let (foes, what) = group(if holding { &held } else { std::slice::from_ref(&mid) }, 1);
             fighters.extend(foes);
-            format!("{} attacks {what}{} at {here}", me.name, if holding { " holding the place" } else { "" })
+            format!("{} attacks {what}{} at {here}", world.char_name(&me.id), if holding { " holding the place" } else { "" })
         }
         None if present(&a.victim) => {
             let them = &world.characters[&a.victim];
+            let (my, their) = (world.char_name(&me.id), world.char_name(&them.id));
             fighters.push(combat::person(them, content, 1, "steady", "rob"));
             let unprovoked = if world.is_hostile(&me.faction, &them.faction) { "" } else { " (an unprovoked assault)" };
             let how = if a.sneak > 0 { if a.sure { " in their sleep" } else { " from the shadows" } } else { "" };
             let mut guarded = vec![];
             if me.faction != them.faction {
-                for (fid, side, who) in [(&me.faction, 0, &me.name), (&them.faction, 1, &them.name)] {
+                for (fid, side, who) in [(&me.faction, 0, &my), (&them.faction, 1, &their)] {
                     let g = combat::guards(world, content, fid, &a.place, side);
                     if let Some(f) = g.first() {
                         guarded.push(format!("{} {}{} with {who}", g.len(), f.name, if g.len() > 1 { "s stand" } else { " stands" }));
@@ -3306,12 +3307,12 @@ fn sides(world: &World, content: &Content, a: &Ambush) -> Option<(Vec<Fighter>, 
             if let Some(w) = actions::watch_of(world, content, &a.place).filter(|w| !unprovoked.is_empty() && *w != me.faction && *w != them.faction) {
                 let g = combat::guards(world, content, &w, &a.place, 1);
                 if let Some(f) = g.first() {
-                    guarded.push(format!("the reeve's watch, {} {}, stand{} with {}", g.len(), f.name, if g.len() > 1 { "" } else { "s" }, them.name));
+                    guarded.push(format!("the reeve's watch, {} {}, stand{} with {}", g.len(), f.name, if g.len() > 1 { "" } else { "s" }, their));
                 }
                 fighters.extend(g);
             }
             let guarded = if guarded.is_empty() { String::new() } else { format!(" ({})", guarded.join("; ")) };
-            format!("{} attacks {}{unprovoked}{how} at {here}{guarded}", me.name, them.name)
+            format!("{my} attacks {their}{unprovoked}{how} at {here}{guarded}")
         }
         None => return None,
     };

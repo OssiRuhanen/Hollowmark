@@ -323,9 +323,12 @@ pub fn guards(world: &World, content: &Content, fid: &str, place: &str, side: us
 /// like any wanderer (the user, Oct 30 2026: at home he defends to the last).
 /// One in fetters cannot run: Adanneon, Jaquki's captive, got away from Father Cain's attack and
 /// so walked free (chat note 108.2).
+/// One masked fights under the name they wear: "A wandering beggar goes after a Rat King. After 5
+/// rounds, Bob wins" (session 2456).
 pub fn hold_seats(world: &World, fighters: &mut [Fighter]) {
     for f in fighters.iter_mut() {
         let Some(c) = world.characters.get(&f.id) else { continue };
+        f.name = world.char_name(&f.id);
         if world.holds_seat(c) {
             (f.stands, f.flee) = (true, 0.0);
         } else if actions::fettered_by(world, c).is_some() {

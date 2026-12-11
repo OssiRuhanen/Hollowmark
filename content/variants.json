@@ -1726,7 +1726,8 @@
     "night": true,
     "born": 2119,
     "cut": ["Before other councils", "Relics (each adds", "Earlier whispers"],
-    "note": "A cut (session 2119, night median some 89,000 chars): lean_rules won at 5% shorter by taking six passages that had each ended even alone. This takes three more so: other peoples' council motions (4,872 chars in Jack's night, the longest line; no_other_councils ended even at session 1731, when it was far shorter), the relics roll (1,210; no_far_sightings ended even) and earlier whispers (1,163; no_earlier_whispers ended even). One's own council, motions and the latest whisper stay. Does the night plan as well without them, and is it 5% shorter?"
+    "note": "A cut (session 2119, night median some 89,000 chars): lean_rules won at 5% shorter by taking six passages that had each ended even alone. This takes three more so: other peoples' council motions (4,872 chars in Jack's night, the longest line; no_other_councils ended even at session 1731, when it was far shorter), the relics roll (1,210; no_far_sightings ended even) and earlier whispers (1,163; no_earlier_whispers ended even). One's own council, motions and the latest whisper stay. Does the night plan as well without them, and is it 5% shorter?",
+    "ended": "won (session 2456): with others 31.1% vs plain 29.1% (+2.0), failed 3.9% vs 4.1%, idle 15.0% vs 16.0%, deeds 48.5% vs 49.6% (within 2), 3% shorter (92,430 vs 95,606 chars), 616 nights, 4,667 decisions; to be cut from the plain night prompt on the next fix wake"
   },
   {
     "id": "minion_finds",
@@ -1775,5 +1776,12 @@
     "born": 2452,
     "show": ["fleet_goods"],
     "note": "A show (session 2452): nine fleets and fairs stand in the valley or on the road, paying up to 240c for a good; the night names what each buys and what of it one's own pack and store hold, never where the rest is had. where_it_sells and found_hands ended even. Three lines at most: the dearest goods wanted that one's people lack, and two ways to each (who keeps it, which stall sells it, how it is made). Do nights plan purchases from other peoples to sell on?"
+  },
+  {
+    "id": "lean_rolls",
+    "night": true,
+    "born": 2456,
+    "cut": ["Your trades' work (the day shows", "Beyond your building skill or your people's path rank yet", "Your council sets by motion at home", "Any of you may propose at home"],
+    "note": "A cut (session 2456, night 103,000 chars for Jack): lean_rules and lean_others both won by taking together what had each ended even alone. This takes the roll of one's trades' recipes (3,420 chars in Jack's night) and the buildings out of reach (1,288), which no_far_trade_rolls cut with others +2.2, and the two glosses on how a council works (2,200; no_council_gloss ended even at 4% shorter). Recipes one can make still show by day, and motions that stand stay. Does the night plan as well, and is it 5% shorter?"
   }
 ]
