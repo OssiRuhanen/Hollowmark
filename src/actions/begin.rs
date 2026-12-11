@@ -948,8 +948,17 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
                 return Err(KIN_NO_DEBT.into());
             }
             // A trade paid now hands over only what one carries.
+            // Only what falls short, and where one's own is to be had: Jack, with 87,265 coins, offered
+            // 200 coins and an iron ingot and was told he did not carry "200 coins, 1 iron ingot" (session 2480).
             if pay_later_hours == 0 && !char_has(&c, &give) {
-                return Err(format!("you do not carry {}: offer what is in your pack, or name pay_later_hours to owe it", bag_text_coins(content, &give)));
+                let held = |k: &String| if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) };
+                let short: Bag = give.iter().filter(|(k, n)| held(k) < **n).map(|(k, n)| (k.clone(), *n)).collect();
+                let have: Bag = short.keys().map(|k| (k.clone(), held(k))).collect();
+                let mut e = format!("you do not carry {} (you have {}): offer what is in your pack, or name pay_later_hours to owe it", bag_text_coins(content, &short), bag_text_coins(content, &have));
+                for h in short.keys().filter(|k| *k != COINS).filter_map(|k| home_holds(world, content, &c, k)) {
+                    e += &format!("; {h}");
+                }
+                return Err(e);
             }
             // Hester owed Petra 90 coins "within 1h", one hour of work (lab): a debt runs a day to a week.
             let pay_later_hours = if pay_later_hours == 0 { 0 } else { pay_later_hours.clamp(24, 168) };
