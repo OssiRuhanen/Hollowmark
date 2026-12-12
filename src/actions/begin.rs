@@ -724,7 +724,10 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             };
             // Pete and Jaquki gave eggs and honey "to bloodbriar", others "to stockpile" or "common_store",
             // six failures in sessions 1010-1023: a people's home, or the store itself, is that people's store.
-            let to = match world.factions.iter().find(|(_, f)| f.home == to) {
+            // Seraphine Vex at Ashford gave 500 coins "to Ashford Folk stockpile" and was sent to her
+            // own people's store at Spice Isle (session 2524): a people named is that people's store.
+            let named = world.factions.iter().find(|(_, f)| to.to_lowercase().contains(&f.name.to_lowercase()));
+            let to = match world.factions.iter().find(|(_, f)| f.home == to).or(named) {
                 _ if world.characters.contains_key(&to) || world.factions.contains_key(&to) => to,
                 Some((k, _)) => k.clone(),
                 None if ["stock", "store", "treasury"].iter().any(|w| to.contains(w)) => c.faction.clone(),
