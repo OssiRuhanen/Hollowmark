@@ -3996,7 +3996,7 @@ fn a_buried_hoard_opens_to_its_maps_bearer() {
 #[test]
 fn a_proclaimed_document_brands_whom_it_names() {
     let (mut w, mut c) = world();
-    let mut page = c.items["velora_ledger"].clone();
+    let mut page = c.items["turnkey_tally"].clone();
     page.proof = Some(crate::content::Proof { against: "edda".into(), deed: "robs the dead".into(), kind: "theft".into() });
     c.items.insert("page".into(), page);
     let mut log = Log::default();

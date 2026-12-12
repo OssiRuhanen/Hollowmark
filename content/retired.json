@@ -794,5 +794,10 @@
   "george_plate": "parchment",
   "drovers_waybill": "parchment",
   "ribbon_receipts": "parchment",
-  "scullion_vials": "parchment"
+  "scullion_vials": "parchment",
+  "silent_tally": "parchment",
+  "velora_ledger": "parchment",
+  "bob_bowl": "parchment",
+  "ilyra_cipher": "parchment",
+  "raivo_chit": "parchment"
 }
