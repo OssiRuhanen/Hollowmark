@@ -1783,7 +1783,14 @@
     "id": "robbed_unseen",
     "born": 2484,
     "show": ["robbed_unseen"],
-    "note": "A show (session 2484): Fuocanti took 6 plank from Raivo, Corvin 2 eggs from Father Cain and Artefici 9 bread and nightshade from Stellari, all unseen, and none of the three ever learnt of it; a store's thefts show their trail and who tracks, a pack's never did, and investigate was chosen 2 times in 844. fleet_far ended even. One line for one robbed so in the last two days: what went, where and when, and that the trail there lies till a day for one who investigates there. Do the robbed investigate, claim, call out or strike back, and do deeds with others rise?"
+    "note": "A show (session 2484): Fuocanti took 6 plank from Raivo, Corvin 2 eggs from Father Cain and Artefici 9 bread and nightshade from Stellari, all unseen, and none of the three ever learnt of it; a store's thefts show their trail and who tracks, a pack's never did, and investigate was chosen 2 times in 844. fleet_far ended even. One line for one robbed so in the last two days: what went, where and when, and that the trail there lies till a day for one who investigates there. Do the robbed investigate, claim, call out or strike back, and do deeds with others rise?",
+    "ended": "even (session 2514): failed 4.1% vs plain 5.1%, with others 29.7% vs 28.2%, idle 15.0% vs 13.9%, deeds 48.3% vs 48.2%, +0% length, 3,022 decisions; code taken out"
+  },
+  {
+    "id": "claimed_thief",
+    "born": 2514,
+    "show": ["claimed_thief"],
+    "note": "A show (session 2514): five claims named a thief before their own council in one session (Alban for Roadman's Morikhane armour, Adanneon for Garrick's blades, Roadman twice, Thorne twice, Nick), councils pay nearly all of them and take it back from the thief at dawn, and only the night said so. robbed_unseen ended even. One line for a thief named in a claim not yet answered: who asks how much, and the council day, with the gaol if the robbed have one. Do the named hand back, flee, buy friends at council or strike again, and do deeds with others rise?"
   },
   {
     "id": "owed_favour",

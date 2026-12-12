@@ -116,6 +116,7 @@
   "mere_pearl": {"name": "the Mere-Witch's Pearl", "kind": "ward", "value": 180, "power": 6, "wear": 0, "renown": 150},
   "troll_ember": {"name": "the Troll-Mother's Ember", "kind": "material", "value": 400, "treasure": true},
   "thane_torc": {"name": "the Howe-Thane's Torc", "kind": "ward", "value": 350, "power": 10, "wear": 0, "renown": 150},
+  "howe_scout_pin": {"name": "a lost Bloodbriar scout's bloodstone cloak-pin", "kind": "material", "value": 30, "weight": 0, "renown": 40},
   "wyrm_chart_1": {"name": "the first piece of the Wardens' Chart", "kind": "material", "value": 300, "renown": 60},
   "wyrm_chart_2": {"name": "the second piece of the Wardens' Chart", "kind": "material", "value": 300, "renown": 60},
   "wyrm_chart_3": {"name": "the third piece of the Wardens' Chart", "kind": "material", "value": 300, "renown": 60},

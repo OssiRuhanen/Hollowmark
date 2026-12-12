@@ -3241,16 +3241,19 @@ pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
 
-/// Day show on trial: goods lifted from one's own pack unseen in the last two days, where, and
-/// the trail there. Raivo lost 6 plank, Father Cain 2 eggs and Stellari 9 bread so in session
-/// 2484 and none knew: a store's thefts show their trail, a pack's never did.
-fn robbed_unseen(world: &World, content: &Content, c: &Character) -> String {
-    let who = if actions::marked_down(c, "investigation") { "for one who investigates there" } else { "investigate there" };
-    let lost: Vec<String> = world.clues.iter()
-        .filter(|k| !k.poison && k.victim == c.name && k.people == c.faction && world.tick < k.tick + 48 && !k.solved_by.contains(&c.id))
-        .map(|k| format!("{} at {} ({}; its trail lies there till Day {}: {who} to learn who)", actions::bag_text_coins(content, &k.items), world.place_name(&k.place), clock(k.tick), day_of(k.until())))
-        .collect();
-    if lost.is_empty() { String::new() } else { format!("Gone from your pack unseen: {}.\n", lost.join("; ")) }
+// robbed_unseen (one's pack robbed unseen, and the trail there) ended even: failed 4.1% vs 5.1%,
+// with others 29.7% vs 28.2%, idle 15.0% vs 13.9%, same length, 3,022 decisions (session 2514).
+
+/// Day show on trial: a claim laid on one's people for one's own theft, waiting on the council.
+/// Alban, Adanneon, Roadman, Thorne and Nick were each named so in session 2514, and only their
+/// nights knew what their council would weigh, and when.
+fn claimed_thief(world: &World, content: &Content, c: &Character) -> String {
+    let lines: Vec<String> = world.wrongs.iter().filter(|w| w.thief == c.id && w.until == 0).filter_map(|w| {
+        let o = world.factions.get(&w.from)?;
+        let gaol = if actions::gaol_at(world, content, &o.home).is_some() { ", or gives you up to their gaol" } else { "" };
+        Some(format!("{} ask {} coins of your people for it; your council answers on Day {}: it pays{gaol}", o.name, w.coins, day_of(actions::claim_due(w.tick))))
+    }).collect();
+    if lines.is_empty() { String::new() } else { format!("A claim names your theft: {}.\n", lines.join("; ")) }
 }
 
 /// Who the character's goals, plan and memories name but who is gone for good.
@@ -3436,8 +3439,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
     s.push_str(&danger_lines(world, content, c));
-    if trying(world, content, c, false, "robbed_unseen") {
-        s.push_str(&robbed_unseen(world, content, c));
+    if trying(world, content, c, false, "claimed_thief") {
+        s.push_str(&claimed_thief(world, content, c));
     }
     s.push_str(&debts_due(world, content, c));
     // A sermon heard today, or a faith in doubt: the day sees its faith only then (the night holds it all,
