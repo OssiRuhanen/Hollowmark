@@ -1681,7 +1681,10 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             // Session 2280: Adanneon named "baker", "ashford_baker" and "ashford_fields", 4 of 41 failures: any
             // name that is no living soul nor people is the board.
             let named = world.factions.contains_key(&maker) || world.characters.get(&maker).is_some_and(|m| m.alive);
-            let maker = if maker == cid || !named { String::new() } else { maker };
+            // Session 2508: Raivo ordered mead and valley steel of "ashford", his own people, three times, the
+            // store holding none (254 such refusals in w1): an own store short of it is the board here too.
+            let short = maker == c.faction && world.factions.get(&maker).map_or(0, |f| f.stockpile.get(&item).copied().unwrap_or(0)) < count;
+            let maker = if maker == cid || !named || short { String::new() } else { maker };
             // Session 2336: Vaelith, Bennet and Seraphine Voss ordered coffers and hoops of Beard while he sat
             // 10 days in the Brotherhood's gaol, where one works only for one's captors.
             if let Some(m) = world.characters.get(&maker).filter(|m| m.gaoled > tick) {
@@ -1773,7 +1776,7 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             // the Pact's gin-pole from "ashford" four times and were refused (session 864). Any of them fills it.
             let people = world.factions.contains_key(&maker);
             if maker == c.faction {
-                return Err("your own people's store is yours to take from: withdraw it at home, or leave maker empty to post it on the board here".into());
+                return Err(format!("your own people's store holds the {} you want: withdraw it at home, or leave maker empty to post it on the board here", content.item_name(&item)));
             }
             // Session 2004: the League ordered bread of its own folk some 20 times (Fuocanti of Aurelia, Aurelia
             // and Velori of Fuocanti, up to 678 coins), none of them carrying any, nor the wheat to make it.
