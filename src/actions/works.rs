@@ -1056,9 +1056,13 @@ pub(super) fn slip_poison(world: &mut World, content: &Content, cid: &str, targe
     // went on making candles two hours at 10 health and died of the second dose (tick 176896).
     let health = world.characters[target].health;
     let lying = senseless(&world.characters[target]);
-    let harm = if health > 50.0 { harm.min(health as i32 - 10) } else if lying { harm.min(health as i32 - 1).max(0) } else { harm };
+    // One held in a gaol cannot heed "leave this place": Jack Sparrow, gaoled at Spice Isle, took
+    // three doses in a day from his captors' thief and died in the cell (Day 9904, session 2509).
+    let caged = world.characters[target].gaoled > tick;
+    let harm = if health > 50.0 { harm.min(health as i32 - 10) } else if lying || caged { harm.min(health as i32 - 1).max(0) } else { harm };
     let woke = if lying { format!("{victim} retches and comes to: ") } else { String::new() };
-    log.push(tick, "poison", None, &[target], format!("{woke}{victim} turns pale and sick after eating: someone here slipped poison into it (-{harm} health), and more may follow while they stay: leave this place, or carry {} to turn the next dose.", wards.join(" or ")));
+    let heed = if caged { "the gaol holds you here, so carry" } else { "leave this place, or carry" };
+    log.push(tick, "poison", None, &[target], format!("{woke}{victim} turns pale and sick after eating: someone here slipped poison into it (-{harm} health), and more may follow while they stay: {heed} {} to turn the next dose.", wards.join(" or ")));
     let after = (health as i32 - harm).max(0);
     log.push(tick, "poison", None, &[cid], if lying { format!("{me} slips {what} into {victim}'s mouth as they lie senseless, unseen: they retch awake at {after} health; a second dose, while they stay, kills.") } else { format!("{me} slips {what} into {victim}'s food, unseen: they fall to {after} health, too weak to win a fight or to outlast a backstab till they heal.") });
     hurt(world, content, target, harm as f32, "poison", log);
