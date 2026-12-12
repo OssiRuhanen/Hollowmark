@@ -848,7 +848,7 @@
     "born": 1741,
     "note": "A cut (session 1741, day median 12,461 chars): 'drill, 2h each' is the sixth longest option (164 chars a prompt), shown to nearly every fighter, and opens 'drill, 2h each, nothing made but practice:' before the drills; no_goals_head (the goals section dropped) won. Does the drill said barer ('drill 2h, practice only:') play as well?",
     "replace": [["drill, 2h each, nothing made but practice: ", "drill 2h, practice only: "]],
-    "ended": "even: failed 7.9% vs plain 6.5%, idle 12.9% vs 13.9%, deeds 48.1% vs 46.6%, with others 31.4% vs 30.3%, 1% shorter (not 5%), 3,194 decisions (session 1756)"
+    "ended": "won (lineages, session 2492): held by half or more of the lineage folk from session 2440 (10, 9 of 17, 12, 11, 13 of 18 at 2492); the plain drill label already reads 'drill 2h, practice only:', so the gene had nothing left to change. As an A/B arm: even: failed 7.9% vs plain 6.5%, idle 12.9% vs 13.9%, deeds 48.1% vs 46.6%, with others 31.4% vs 30.3%, 1% shorter (not 5%), 3,194 decisions (session 1756)"
   },
   {
     "id": "bare_lay",
@@ -1142,7 +1142,7 @@
     "born": 1949,
     "note": "A cut (session 1949, night median some 78,300 chars): every night carries the 'Faith: anyone may found a faith ...' rules, some 1,150 chars, the same for all, while few preach (20 of 1,131 day decisions, session 1940) and the preach option and the faith's own canon say what one needs. no_pack_rule (930 chars of rules) ended even at 2% shorter. Does the night plan as well without the faith rules?",
     "cut": ["Faith: anyone may found a faith"],
-    "ended": "even: failed 8.3% vs plain 8.7%, idle 12.4% vs 12.2%, deeds 44.2% vs 45.3%, with others 37.7% vs 36.2% (all within 2), 1% shorter (78,533 vs 79,283, not 5%), 601 nights, 7,099 decisions (session 1975)"
+    "ended": "won (lineages, session 2492): held by half or more of the lineage folk from session 2440 (9 of 18, 9 of 17, 12, 10, 9, 10 of 18 at 2492), written into the plain night (the faith rules line gone, some 1,150 chars). As an A/B arm: even: failed 8.3% vs plain 8.7%, idle 12.4% vs 12.2%, deeds 44.2% vs 45.3%, with others 37.7% vs 36.2% (all within 2), 1% shorter (78,533 vs 79,283, not 5%), 601 nights, 7,099 decisions (session 1975)"
   },
   {
     "id": "bare_awake",
