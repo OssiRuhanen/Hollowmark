@@ -1331,11 +1331,13 @@ pub fn talk_place(world: &World, place: &str) -> bool {
 }
 
 /// Documents naming someone living's deed that one has at hand: carried, or in one's people's
-/// store while at home (the game master's papers were put in stores, never read out).
+/// store while at home (the game master's papers were put in stores, never read out), or in one's
+/// own house here: Cain's tally lay in Raivo's house at Ashford from session 2407, never at hand.
 pub fn proofs_at_hand<'a>(world: &World, content: &'a Content, c: &Character) -> Vec<(&'a str, &'a crate::content::Proof)> {
     let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| &f.stockpile);
+    let own = own_goods(world, c);
     let mut out: Vec<(&str, &crate::content::Proof)> = content.items.iter()
-        .filter(|(k, _)| c.inventory.get(*k).is_some_and(|n| *n > 0) || store.is_some_and(|s| s.get(*k).is_some_and(|n| *n > 0)))
+        .filter(|(k, _)| own.get(*k).is_some_and(|n| *n > 0) || store.is_some_and(|s| s.get(*k).is_some_and(|n| *n > 0)))
         .filter_map(|(k, d)| d.proof.as_ref().filter(|p| p.against != c.id && world.characters.get(&p.against).is_some_and(|t| t.alive)).map(|p| (k.as_str(), p)))
         .collect();
     out.truncate(2);

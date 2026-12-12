@@ -2075,7 +2075,7 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
                 return Err(format!("{} names no one's deed; only a document that does can be proclaimed", content.item_name(&item)));
             };
             if !proofs_at_hand(world, content, &c).iter().any(|(k, _)| *k == item) {
-                return Err(format!("you have no {} at hand: carry it, or stand at home where your people's store holds it", content.item_name(&item)));
+                return Err(format!("you have no {} at hand: carry it, or stand where your house or your people's store holds it",content.item_name(&item)));
             }
             if !proclaim_place(world, &here) {
                 return Err("proclaim where people gather: at a people's home, an inn or a crossroads".into());
@@ -2089,7 +2089,7 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             let (deed, kind, what) = (p.deed.clone(), p.kind.clone(), content.item_name(&item));
             if c.inventory.get(&item).is_some_and(|n| *n > 0) {
                 bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &item, 1);
-            } else {
+            } else if draw_stored(world, cid, &item, 1) > 0 {
                 let fid = c.faction.clone();
                 bag_take(&mut world.factions.get_mut(&fid).unwrap().stockpile, &item, 1);
             }

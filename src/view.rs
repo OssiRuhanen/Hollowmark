@@ -1613,7 +1613,7 @@ fn proofs(world: &World, content: &Content, c: &Character) -> String {
             continue;
         }
         let teeth = match d.kind.as_str() { "theft" => " (known for a thief a week)", "faith" => " (believers of their faith who hear it doubt it)", _ => "" };
-        let _ = writeln!(s, "Proof you hold ({at}): {k} shows that {} {}. Proclaimed at a people's home, an inn or a crossroads (carried, or from your store at home), it reaches all there and their people: they lose name{teeth} and turn angry with you.", t.name, d.deed);
+        let _ = writeln!(s, "Proof you hold ({at}): {k} shows that {} {}. Proclaimed at a people's home, an inn or a crossroads (carried, or standing where your house or store holds it), it reaches all there and their people: they lose name{teeth} and turn angry with you.", t.name, d.deed);
     }
     s
 }
@@ -4407,6 +4407,24 @@ fn named_for_sale(world: &World, content: &Content, c: &Character) -> String {
     format!("A master's hand beats yours: {}.\n", lines.join("; "))
 }
 
+/// Night show on trial: fierce beasts within 6h, their strength, spoils and what turns them. A pipe
+/// basilisk at the Ember Caldera beat Corvin, Stellari twice and Fuocanti in three days, each told
+/// only after losing what would have turned it (session 2488).
+fn beasts_near(world: &World, content: &Content, c: &Character) -> String {
+    let hours = world.distances(&c.place, &c.id);
+    let mut near: Vec<(u64, &String, &crate::content::WildDef)> = world.creatures.iter().filter(|m| m.faction.is_none())
+        .filter_map(|m| Some((*hours.get(&m.place).filter(|h| **h <= 6)?, &m.place, content.wild.get(&m.kind).filter(|d| d.aggressive)?)))
+        .collect();
+    near.sort_by_key(|x| (x.0, x.1.clone(), x.2.name.clone()));
+    near.dedup_by(|a, b| a.1 == b.1 && a.2.name == b.2.name);
+    let banes = crate::combat::easiest(content, |d| d.bane);
+    near.into_iter().take(2).map(|(h, pid, d)| {
+        let at = if h == 0 { "here".to_string() } else { format!("{h}h away") };
+        let turn = if d.beast && !banes.is_empty() { format!("; {banes} turns it") } else { String::new() };
+        format!("A {} (strength {}) prowls {} ({at}), falling on who passes; slain it gives {}{turn}.\n", d.name, d.strength, world.place_name(pid), content.bag_text(&d.loot))
+    }).collect()
+}
+
 pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bool) -> String {
     if crate::wyrm::is(c) {
         return crate::wyrm::night_prompt(world, content, c);
@@ -4466,8 +4484,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&crate::loot::night_lines(world, content, c));
-    if trying(world, content, c, true, "fleet_goods") {
-        s.push_str(&crate::loot::fleet_goods(world, content, c));
+    if trying(world, content, c, true, "beasts_near") {
+        s.push_str(&beasts_near(world, content, c));
     }
     s.push_str(&actions::hoard_lines(world, content, c, true));
     s.push_str(&salvage_line(world, content, c));

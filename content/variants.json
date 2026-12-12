@@ -1796,7 +1796,15 @@
     "night": true,
     "born": 2452,
     "show": ["fleet_goods"],
-    "note": "A show (session 2452): nine fleets and fairs stand in the valley or on the road, paying up to 240c for a good; the night names what each buys and what of it one's own pack and store hold, never where the rest is had. where_it_sells and found_hands ended even. Three lines at most: the dearest goods wanted that one's people lack, and two ways to each (who keeps it, which stall sells it, how it is made). Do nights plan purchases from other peoples to sell on?"
+    "note": "A show (session 2452): nine fleets and fairs stand in the valley or on the road, paying up to 240c for a good; the night names what each buys and what of it one's own pack and store hold, never where the rest is had. where_it_sells and found_hands ended even. Three lines at most: the dearest goods wanted that one's people lack, and two ways to each (who keeps it, which stall sells it, how it is made). Do nights plan purchases from other peoples to sell on?",
+    "ended": "even (session 2488): deeds 49.1% vs plain 48.5%, with others 30.1% vs 29.7%, failed 4.4% vs 4.1%, idle 15.1% vs 15.2%, +1% longer, 601 nights, 4,769 decisions; code taken out"
+  },
+  {
+    "id": "beasts_near",
+    "night": true,
+    "born": 2488,
+    "show": ["beasts_near"],
+    "note": "A show (session 2488): a pipe basilisk at the Ember Caldera beat Corvin, Stellari twice and Fuocanti in three days, and an unburied knight Seraphine Vex; each learnt what would have turned it only after losing (ratsbane bait, a boarhound). fleet_goods ended even. Two lines at most: fierce beasts within 6h of where one sleeps, their strength, what they give slain and, for beasts, the easiest bane. Do nights plan hunts, baits and bands, and fewer lost fights?"
   },
   {
     "id": "lean_rolls",

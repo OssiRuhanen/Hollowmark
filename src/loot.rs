@@ -1113,28 +1113,6 @@ pub fn day_line(world: &World, content: &Content, c: &Character) -> String {
     s + &fallen_lines(world, content, c, false) + &hurt_lines(world, content, c)
 }
 
-/// Night show on trial: where the goods a fleet pays most for are had, for those one's pack and
-/// store lack (the night names what it buys, never who has it).
-pub fn fleet_goods(world: &World, content: &Content, c: &Character) -> String {
-    let store = world.factions.get(&c.faction);
-    let mut best: Vec<(u32, String)> = Vec::new();
-    for f in world.fleets.iter().filter(|f| f.pays.is_empty() && world.route(&c.place, &f.place, &c.id).is_some_and(|(h, _)| world.tick + h < f.until)) {
-        for (k, want) in &f.wants {
-            let held = c.inventory.get(k).copied().unwrap_or(0) + store.and_then(|p| p.stockpile.get(k)).copied().unwrap_or(0);
-            let worth = want.saturating_sub(held) * f.prices[k];
-            if worth < 300 { continue }
-            let mut src = crate::view::sources(world, content, c, k);
-            crate::view::rank_sources(c, &mut src);
-            src.truncate(2);
-            if !src.is_empty() {
-                best.push((worth, format!("{} for the {} at {} ({}c each): {}", content.item_name(k), f.called(), world.place_name(&f.place), f.prices[k], src.join("; or "))));
-            }
-        }
-    }
-    best.sort_by_key(|b| std::cmp::Reverse(b.0));
-    best.into_iter().take(3).map(|b| format!("Where to get {}.\n", b.1)).collect()
-}
-
 /// To one with a litter, the two nearest truly hurt (or starving away from home) within 8h, of any
 /// people not at war with theirs, that they know of: their own, or one their people saw where they
 /// lie in the last day. The Pact carried whole comrades in circles while Garrick lay at 64 and

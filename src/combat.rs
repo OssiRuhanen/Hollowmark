@@ -1277,7 +1277,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
 
 /// The three easiest recipes for what helps, the lowest skill first: the
 /// full list of nine wards ran 800 characters in every fight lost to the dead (session 516).
-fn easiest(content: &Content, helps: impl Fn(&crate::content::ItemDef) -> bool) -> String {
+pub(crate) fn easiest(content: &Content, helps: impl Fn(&crate::content::ItemDef) -> bool) -> String {
     let mut found: Vec<_> = content.recipes.values()
         .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(&helps)).map(move |k| (r.min_skill, k, r)))
         .collect();
