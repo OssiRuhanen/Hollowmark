@@ -354,7 +354,40 @@ pub fn find_item(content: &Content, s: &str) -> String {
                 }
             })
         })
+        // A slip of the pen is the good it nearly names: "heartshorn_salts" failed 6 times, "bee_wax" 5,
+        // "iron_bound_coffier", "decroy_strongbox", "steel_arbalast" and "iron_hoos" more (sessions
+        // 2330-2512), each told of other goods. One letter off, two in a long name, if one good alone is so near.
+        .or_else(|| {
+            let b = n.replace('_', "");
+            let most = if b.chars().count() >= 12 { 2 } else { 1 };
+            if b.chars().count() < 6 {
+                return None;
+            }
+            let near: Vec<(usize, &String)> = content.items.iter().filter(|(k, _)| !k.starts_with("broken_") && !k.contains('@'))
+                .map(|(k, d)| (slips(&b, &k.replace('_', "")).min(slips(&b, &clean(&d.name).replace('_', ""))), k)).filter(|(d, _)| *d <= most).collect();
+            let best = near.iter().map(|(d, _)| *d).min()?;
+            match near.iter().filter(|(d, _)| *d == best).collect::<Vec<_>>().as_slice() {
+                [(_, k)] => Some((*k).clone()),
+                _ => None,
+            }
+        })
         .unwrap_or(n)
+}
+
+/// Letters to add, drop or change to turn one word into the other.
+fn slips(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for j in 0..b.len() {
+            let cur = row[j + 1];
+            row[j + 1] = (prev + usize::from(x != b[j])).min(row[j] + 1).min(cur + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()]
 }
 
 /// A recipe by its id, or by the goods only it makes: Severine crafted "grave_rot_powder"

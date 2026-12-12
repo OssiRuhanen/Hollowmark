@@ -8833,3 +8833,13 @@ fn called_out_grudge_never_kills_and_costs_no_name() {
         assert_eq!(a.coins + b.coins, 1000, "the stake moves, nothing more");
         assert!(w.ambushes.is_empty(), "no fight left for others to join");        }
 }
+
+// Bug (sessions 2330-2512): "heartshorn_salts" failed 6 times and "iron_hoos" was told of coffers
+// and lances; a slip of one letter is the good, but a short word is not stretched to another.
+#[test]
+fn a_slip_of_the_pen_finds_the_good() {
+    let (_, c) = world();
+    assert_eq!(find_item(&c, "heartshorn_salts"), "hartshorn");
+    assert_eq!(find_item(&c, "iron_hoos"), "hoops");
+    assert_eq!(find_item(&c, "wool"), "wool");
+}
