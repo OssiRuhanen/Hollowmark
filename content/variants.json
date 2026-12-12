@@ -1811,6 +1811,14 @@
     "night": true,
     "born": 2456,
     "cut": ["Your trades' work (the day shows", "Beyond your building skill or your people's path rank yet", "Your council sets by motion at home", "Any of you may propose at home"],
-    "note": "A cut (session 2456, night 103,000 chars for Jack): lean_rules and lean_others both won by taking together what had each ended even alone. This takes the roll of one's trades' recipes (3,420 chars in Jack's night) and the buildings out of reach (1,288), which no_far_trade_rolls cut with others +2.2, and the two glosses on how a council works (2,200; no_council_gloss ended even at 4% shorter). Recipes one can make still show by day, and motions that stand stay. Does the night plan as well, and is it 5% shorter?"
+    "note": "A cut (session 2456, night 103,000 chars for Jack): lean_rules and lean_others both won by taking together what had each ended even alone. This takes the roll of one's trades' recipes (3,420 chars in Jack's night) and the buildings out of reach (1,288), which no_far_trade_rolls cut with others +2.2, and the two glosses on how a council works (2,200; no_council_gloss ended even at 4% shorter). Recipes one can make still show by day, and motions that stand stay. Does the night plan as well, and is it 5% shorter?",
+    "ended": "even (session 2498): failed 4.6% vs plain 4.2%, idle 13.3% vs 14.5%, deeds 50.0% vs 48.9%, with others 28.8% vs 29.6%, 600 nights; 4% shorter, under the 5% a win needs"
+  },
+  {
+    "id": "lean_estate",
+    "night": true,
+    "born": 2498,
+    "cut": ["Opened to your people on the", "Empty pens, filled by two", "The wild horse at", "Stripped wrecks your building could salvage", "You know the hidden way to "],
+    "note": "A cut (session 2498, night median some 94,300 chars): lean_rolls ended even at 4% shorter. Jack's night carries rolls the day re-offers where they can be acted on: three 'Opened to your people on the X path and raised nowhere' lines of whole building costs, empty pens and every place a wild horse roams, the wrecks a builder could salvage, and fifteen 'You know the hidden way to' lines (no_roll_call took these with the people roll and ended even). The building list, places and one's own recipes stay. Does the night plan as well, and is it shorter?"
   }
 ]
