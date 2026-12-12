@@ -2210,6 +2210,28 @@ fn an_order_may_be_delivered_in_part_in_person() {
     assert_eq!((w.orders[0].count, w.orders[0].pay), (6, 30));
 }
 
+// Bug seen in session 2520: Alban's 2 coffers ordered of Beard stood while Beard was home with 4 in
+// the Pact's store; an order of oneself, like one of one's people, goes from the store by runner.
+#[test]
+fn an_order_of_oneself_is_sent_from_the_store_at_home() {
+    let (mut w, c) = world();
+    let mut log = Log::default();
+    let fid = w.factions.keys().find(|f| **f != w.characters["edda"].faction).unwrap().clone();
+    w.characters.get_mut("brann").unwrap().faction = fid.clone();
+    let home = w.factions[&fid].home.clone();
+    let away = w.places.keys().find(|p| **p != home && w.route(&home, p, "brann").is_some()).unwrap().clone();
+    let edda = w.characters.get_mut("edda").unwrap();
+    (edda.place, edda.coins) = (away, 50);
+    begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 4, pay: 40, maker: "brann".into(), store: false }, "", &mut log).unwrap();
+    let id = w.orders[0].id;
+    w.factions.get_mut(&fid).unwrap().stockpile.insert("stone".into(), 10);
+    let brann = w.characters.get_mut("brann").unwrap();
+    (brann.place, brann.activity) = (home, None);
+    brann.inventory.remove("stone");
+    begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).unwrap();
+    assert!(w.orders[0].ready && w.factions[&fid].stockpile["stone"] == 6);
+}
+
 // Rule (trial, Nov 21 2026): a store order is paid from the treasury, capped at a fiftieth, filled
 // only by another people into the stockpile, and lapsed its pay goes back to the treasury, not a purse.
 #[test]

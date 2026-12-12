@@ -1849,7 +1849,7 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             // Vaelith ordered 2 plank of the Pact from the Athenaeum, 14h off; Bob and Jaquki tried 4 times
             // to hand them to her absent self at Bloodbriar, and Pete posted them "ready for local
             // collection" (session 1125): an order of a people is sent from its home by runner.
-            let sent = !by_hand && o.place != here && (o.maker == c.faction || home_fill(world, &c, &o)) && world.factions.get(&c.faction).is_some_and(|f| f.home == here);
+            let sent = !by_hand && o.place != here && (of_us(&c, &o) || home_fill(world, &c, &o)) && world.factions.get(&c.faction).is_some_and(|f| f.home == here);
             if !by_hand && o.place != here && !sent {
                 return Err(format!("deliver it at {}, where it was ordered, or to {} in person", world.place_name(&o.place), orderer.name));
             }

@@ -100,7 +100,7 @@ pub(super) fn order_choices(world: &World, content: &Content, c: &Character, out
         // Isola held 65, and Vittoria and Stellari planned to fill it: the option asked them to carry it.
         let carried = c.inventory.get(&o.item).copied().unwrap_or(0);
         let have = carried + people_order_store(world, c, o);
-        let sent = !by_hand && o.place != c.place && o.maker == c.faction && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+        let sent = !by_hand && o.place != c.place && of_us(c, o) && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
         if (by_hand || o.place == c.place || sent) && have >= o.count {
             let runner = if sent { format!(" (a runner takes it to {})", world.place_name(&o.place)) } else { String::new() };
             let (from, take) = if carried >= o.count { ("", "take the") } else { (" from your people's store", "you a quarter and your treasury the rest of the") };
@@ -281,10 +281,17 @@ pub(super) fn refund_store_order(world: &mut World, o: &WorkOrder) -> String {
 /// What one's people's store at home holds toward an order made of that people, or toward another
 /// people's store order: it is filled from there too.
 pub(super) fn people_order_store(world: &World, c: &Character, o: &WorkOrder) -> u32 {
-    if o.maker != c.faction && !home_fill(world, c, o) {
+    if !of_us(c, o) && !home_fill(world, c, o) {
         return 0;
     }
     world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| f.stockpile.get(&o.item)).copied().unwrap_or(0)
+}
+
+/// An order made of one's people or of oneself: at home it is filled from the store and sent by runner.
+/// Session 2520: Alban ordered 2 iron-bound coffers of Beard twice; Beard stood at Bloodbriar with 4 in
+/// the Pact's store and was offered no way to send them, as only an order of the Pact went by runner.
+pub(super) fn of_us(c: &Character, o: &WorkOrder) -> bool {
+    o.maker == c.faction || o.maker == c.id
 }
 
 /// A store order of a people at peace with one's own, which one may fill from one's people's store at

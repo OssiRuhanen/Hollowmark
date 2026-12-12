@@ -2479,7 +2479,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
                 None => "you are its maker: make it".to_string(),
             };
             let at = if o.place == c.place { " (here)".to_string() } else { world.distances(&c.place, &c.id).get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)")) };
-            let runner = world.factions.get(&o.maker).filter(|f| f.home != o.place).map_or(String::new(), |f| format!(", or from {} by runner", world.place_name(&f.home)));
+            let runner = world.factions.get(if o.maker == c.id { &c.faction } else { &o.maker }).filter(|f| f.home != o.place).map_or(String::new(), |f| format!(", or from {} by runner", world.place_name(&f.home)));
             let who = if o.store.is_empty() { format!("{} [{}]", world.true_name(&o.by), o.by) } else { orderer(world, o) };
             let _ = writeln!(s, "ORDER FOR YOU #{}: {who} wants {what} and holds {} for it; {how}; deliver it at {}{at}{runner}{}, in parts if you like.", o.id, actions::order_pay(content, o), world.place_name(&o.place), if o.store.is_empty() { " or to them in person" } else { "" });
         }
