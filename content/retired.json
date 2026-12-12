@@ -779,5 +779,20 @@
   "silver_partisan": "silver_headsman",
   "string_lute": "string_harp",
   "frame_great_saw": "frame_wrights_saw",
-  "frame_saw": "broadaxe"
+  "frame_saw": "broadaxe",
+  "roadman_letter": "parchment",
+  "garrick_mask_tally": "parchment",
+  "bob_hushbook": "parchment",
+  "reaver_token": "parchment",
+  "cell_phial": "parchment",
+  "scribe_leaf": "parchment",
+  "raivo_tally": "parchment",
+  "reader_tablet": "parchment",
+  "gaol_bowl": "parchment",
+  "day_book_leaf": "parchment",
+  "first_ledger": "parchment",
+  "george_plate": "parchment",
+  "drovers_waybill": "parchment",
+  "ribbon_receipts": "parchment",
+  "scullion_vials": "parchment"
 }
