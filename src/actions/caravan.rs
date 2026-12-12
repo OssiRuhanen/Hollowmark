@@ -51,8 +51,10 @@ pub(super) fn caravan_open(world: &World, content: &Content, c: &Character, plac
 
 /// One of a kind: a relic of the tales or a lord's (any item of renown), or a thing made for one
 /// hand alone. It stays in the valley: lords' relics passed as renown-less (chat note 121.1).
+/// A proof too: Bob and Velori sold the papers naming their own thefts to a market for 20-90 coins,
+/// where no buy list showed them again, and Velora one against Raivo (eight proofs so, Dec 2026).
 pub fn unique(content: &Content, item: &str) -> bool {
-    content.explore.relics.iter().any(|r| r.item == item) || content.items.get(item).is_some_and(|i| !i.only.is_empty() || i.renown > 0)
+    content.explore.relics.iter().any(|r| r.item == item) || content.items.get(item).is_some_and(|i| !i.only.is_empty() || i.renown > 0 || i.proof.is_some())
 }
 
 /// What the caravan pays for one more of an item now: its value less one (water, wood and wheat
