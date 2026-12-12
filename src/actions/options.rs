@@ -2103,7 +2103,8 @@ pub(super) fn covert_choices(world: &World, content: &Content, c: &Character, ou
     if c.coins > 0 && !marks.is_empty() && world.guise(c).is_none() {
         out.push(Choice {
             // 228 bribes offered and 6 taken (w1, Nov 2026), most for 15-50 coins to folk carrying hundreds.
-            label: format!("bribe one of another people here to be your inside hand for {} days: their store opens to your steal-ins and thefts (+{INSIDE} unseen), your spying hears their inner circle; found out, they answer for it; they weigh your coins against their own purse: {}", crate::state::PAID_HOURS / 24, marks.iter().take(4).map(|m| { let o = &world.characters[*m]; format!("{} [{}] carries {}", o.name, o.id, o.coins) }).collect::<Vec<_>>().join(", ")),
+            // Thorne bid their purse (483, 1000) carrying 44-319, 3 of 6 bribes failed (session 2516).
+            label: format!("bribe one of another people here to be your inside hand for {} days: their store opens to your steal-ins and thefts (+{INSIDE} unseen), your spying hears their inner circle; found out, they answer for it; they weigh the coins you carry ({}) against their own purse: {}", crate::state::PAID_HOURS / 24, c.coins, marks.iter().take(4).map(|m| { let o = &world.characters[*m]; format!("{} [{}] carries {}", o.name, o.id, o.coins) }).collect::<Vec<_>>().join(", ")),
             template: json!({"verb":"bribe","to":"","coins":0}),
             args: "to, coins",
         });
