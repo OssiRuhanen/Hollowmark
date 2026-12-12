@@ -7980,6 +7980,10 @@ fn ids_sent_as_strings_are_numbers() {
     // Session 45: the upgrade option lists "mill #304", and models sent that whole label.
     let Ok(Action::Demolish { building }) = resolve(&ch, &json!({"building":"mill #304"})) else { panic!() };
     assert_eq!(building, 304);
+    // Session 2500: a foundation takes a kind, and "counting_house #171720" failed as an integer.
+    let ch = Choice { label: String::new(), template: json!({"verb":"build","building":""}), args: "building" };
+    let Ok(Action::Build { building, .. }) = resolve(&ch, &json!({"building":"counting_house #171720"})) else { panic!() };
+    assert_eq!(building, "counting_house");
     // Session 888: Jack joined a band with its whole label, "#43106 nick's against ilyra".
     let ch = Choice { label: String::new(), template: json!({"verb":"band","join":0}), args: "join" };
     let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"join":"#43106 nick's against ilyra"})) else { panic!() };

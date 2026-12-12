@@ -31,6 +31,10 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
             // An option with no args is whole: Liora's {"target":"hare"} replaced "hunt the hare #7928"'s creature twice (session 177).
             let fixed = choice.args.is_empty() && obj.get(k).is_some_and(|t| t.as_str().is_some_and(|s| !s.is_empty()) || t.as_u64().is_some_and(|n| n > 0));
             if k != "verb" && !val.is_null() && !fixed {
+                // A foundation names a kind, not a number: Garrick's "counting_house #171720" and Archeon's
+                // "barracks #90045" failed as "invalid type: integer" (session 2500).
+                let kind = val.as_str().filter(|_| k == "building" && obj.get(k).is_some_and(Value::is_string)).map(|s| Value::from(s.split('#').next().unwrap_or("").trim()));
+                let val = kind.as_ref().unwrap_or(val);
                 // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers,
                 // and a label's "#43106 nick's against ilyra" its number (session 888: Jack's band join failed twice).
                 let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().split(|ch: char| !ch.is_ascii_digit()).next()?.parse::<u64>().ok());
