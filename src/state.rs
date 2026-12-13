@@ -4797,7 +4797,7 @@ impl World {
     /// The non-player character who got least done lately (talk, travel,
     /// notices and rest do not count); ties go to the largest faction.
     fn least_busy_npc(&self) -> Option<String> {
-        const IDLE: [&str; 7] = ["talk", "travel", "post", "rest", "sleep", "try to", "take"];
+        const IDLE: [&str; 8] = ["talk", "travel", "post", "rest", "wait:", "sleep", "try to", "take"];
         let members = |f: &str| self.characters.values().filter(|c| c.alive && c.faction == f).count();
         self.characters
             .values()
@@ -5082,6 +5082,18 @@ fn is_plain(p: &Clauses) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waiting_does_not_make_an_npc_busier_than_working() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let mut world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        world.characters.retain(|id, _| id == "edda" || id == "brann");
+        let thought = |s: &str| Thought { tick: 1, action: s.into(), why: String::new(), failed: None };
+        world.characters.get_mut("brann").unwrap().thoughts.push_back(thought("gather iron"));
+        world.characters.get_mut("edda").unwrap().thoughts.extend([thought("wait: does no work"), thought("wait: does no work")]);
+        assert_eq!(world.least_busy_npc().as_deref(), Some("edda"));
+    }
 
     // Bug: the swarm pot folded into the wax firepot, which never lies broken; "broken_firepot" in the
     // stores panicked every session (Nov 6, 2026).

@@ -96,7 +96,7 @@ def main():
         oldest = n
     random.Random(len(turns)).shuffle(turns)
     turns = turns[:a.max]
-    system = TALK_SYSTEM()
+    system = open(os.path.join(os.path.dirname(__file__), "..", "..", "src", "prompts", "talk.txt")).read()
 
     def pair(prompt):
         try:
@@ -123,12 +123,6 @@ def main():
         open(cursor, "w").write(str(fresh[-1][0]))
     open(back, "w").write(str(oldest))
     print(f"{a.who}: {len(turns)} turns (new since session {since}, back to {oldest}), {len(pairs)} pairs", flush=True)
-
-
-def TALK_SYSTEM():
-    """The talk system text as the engine has it."""
-    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "sim.rs")).read()
-    return json.loads(re.search(r'pub const TALK_SYSTEM: &str = (".*?");\n', src).group(1))
 
 
 if __name__ == "__main__":

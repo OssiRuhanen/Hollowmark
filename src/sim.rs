@@ -390,16 +390,17 @@ impl<'a> Sim<'a> {
     /// The service is down only when no call of the batch came back: one call for Iven that
     /// timed out past its 90 s ended session 1216 after 82 ticks while the others answered,
     /// the 10th session so stopped (sessions 1214, 1216). The lost turn is retried as any failure.
-    fn check_brain<T>(&self, replies: &[anyhow::Result<T>]) -> anyhow::Result<()> {
-        if replies.iter().any(|r| r.is_ok()) {
-            return Ok(());
-        }
+    fn check_brain<'r, T: 'r>(&self, replies: impl IntoIterator<Item = &'r anyhow::Result<T>>) -> anyhow::Result<()> {
+        let mut down = None;
         for reply in replies {
-            if let Err(e) = reply {
-                if crate::brain::service_down(e) {
-                    return Err(crate::brain::ServiceDown(e.to_string()).into());
-                }
+            match reply {
+                Ok(_) => return Ok(()),
+                Err(e) if down.is_none() && crate::brain::service_down(e) => down = Some(e),
+                Err(_) => {}
             }
+        }
+        if let Some(e) = down {
+            return Err(crate::brain::ServiceDown(e.to_string()).into());
         }
         Ok(())
     }
@@ -1862,7 +1863,7 @@ impl<'a> Sim<'a> {
                 (id.clone(), choices, prompt, system, arm, if again { Some("refused") } else { care(&world.characters[id]).then_some("need") })
             })
             .collect();
-        let replies: Vec<anyhow::Result<(Decision, String)>> = par_map(&asks, self.parallel, |(id, choices, prompt, system, _, care)| {
+        let replies = par_map(&asks, self.parallel, |(id, choices, prompt, system, _, care)| {
             let t0 = std::time::Instant::now();
             let r = brain.decide(world, &world.characters[id], choices, system, prompt, care.is_some());
             if t0.elapsed().as_secs() > 60 {
@@ -1870,11 +1871,10 @@ impl<'a> Sim<'a> {
             }
             r
         });
-        self.check_brain(&replies)?;
+        self.check_brain(replies.iter().map(|(_, r)| r))?;
         let mut talks: Vec<(String, String, String)> = vec![];
-        for ((id, choices, prompt, _, variant, care), reply) in asks.into_iter().zip(replies) {
+        for ((id, choices, prompt, _, variant, care), (model, reply)) in asks.into_iter().zip(replies) {
             let tick = self.world.tick;
-            let model = Some(brain.day_model(&self.world.characters[&id], care.is_some())).filter(|m| !m.is_empty());
             // All decide at once, then act in turn: Brann, arrested by Edda, still walked off on
             // the move he chose before (review of Oct 23).
             if !free_to_act(&self.world.characters[&id], tick) {
@@ -3220,7 +3220,7 @@ fn best(c: &Character, content: &Content, f: impl Fn(&crate::content::ItemDef) -
         .map(|(k, _)| k.clone())
 }
 
-pub const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip, make promises, or lie and break them when it serves you. Only the two of you hear this. What others tell you may be false. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. Besides handing over what you carry, this is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Write all text in English. Answer with JSON only.";
+pub const TALK_SYSTEM: &str = include_str!("prompts/talk.txt");
 
 /// `o.to` answers an offer from `o.from`: (yes, words, counter terms as (give, want) from `o.to`'s side).
 /// `said` is set when the offer is itself a counter to the answerer's own offer; then there is no further counter.
@@ -3926,8 +3926,8 @@ mod tests {
 
     struct Unavailable;
     impl Brain for Unavailable {
-        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> anyhow::Result<(Decision, String)> {
-            Err(crate::brain::ServiceDown("token quota exhausted".into()).into())
+        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> crate::brain::DayReply<'_> {
+            (None, Err(crate::brain::ServiceDown("token quota exhausted".into()).into()))
         }
         fn reflect(&self, _: &Character, _: &str, _: &str) -> anyhow::Result<Value> {
             Err(crate::brain::ServiceDown("token quota exhausted".into()).into())
@@ -3963,8 +3963,8 @@ mod tests {
     fn unusable_model_replies_do_not_stop_the_world() {
         struct Malformed;
         impl Brain for Malformed {
-            fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> anyhow::Result<(Decision, String)> {
-                Err(anyhow::anyhow!("no JSON object in reply"))
+            fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> crate::brain::DayReply<'_> {
+                (None, Err(anyhow::anyhow!("no JSON object in reply")))
             }
             fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
                 crate::brain::Scripted.reflect(c, system, prompt)
@@ -3994,8 +3994,8 @@ mod tests {
     fn one_lost_call_does_not_stop_the_session() {
         struct OneDown(std::sync::Mutex<Option<String>>);
         impl Brain for OneDown {
-            fn decide(&self, w: &World, c: &Character, ch: &[actions::Choice], s: &str, p: &str, _: bool) -> anyhow::Result<(Decision, String)> {
-                if self.0.lock().unwrap().get_or_insert_with(|| c.id.clone()) == &c.id { return Err(crate::brain::ServiceDown("codex failed: stream: timed out reading response".into()).into()) }
+            fn decide(&self, w: &World, c: &Character, ch: &[actions::Choice], s: &str, p: &str, _: bool) -> crate::brain::DayReply<'_> {
+                if self.0.lock().unwrap().get_or_insert_with(|| c.id.clone()) == &c.id { return (None, Err(crate::brain::ServiceDown("codex failed: stream: timed out reading response".into()).into())) }
                 crate::brain::Scripted.decide(w, c, ch, s, p, false)
             }
             fn reflect(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> { crate::brain::Scripted.reflect(c, s, p) }
@@ -5324,8 +5324,8 @@ mod tests {
     /// Answers every offer with a counter, and every counter with yes.
     struct Haggler;
     impl Brain for Haggler {
-        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> anyhow::Result<(Decision, String)> {
-            anyhow::bail!("unused")
+        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> crate::brain::DayReply<'_> {
+            (None, Err(anyhow::anyhow!("unused")))
         }
         fn reflect(&self, _: &Character, _: &str, _: &str) -> anyhow::Result<Value> {
             anyhow::bail!("unused")

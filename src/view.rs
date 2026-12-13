@@ -226,6 +226,13 @@ fn left_text(world: &World, n: u32, t: u64) -> String {
     if t == world.tick { format!("about {n} by now") } else { format!("{n} left on Day {}", day_of(t)) }
 }
 
+/// Knowing the road to another people's home does not reveal the contents of its store.
+/// As on the map, the wyrm's hoard is public and spies can see a foreign stockpile.
+pub(crate) fn foreign_stores<'a>(world: &'a World, c: &'a Character) -> impl Iterator<Item = (&'a String, &'a Faction)> {
+    world.factions.iter().filter(move |(fid, f)| **fid != c.faction && world.knows_way(&c.id, &f.home)
+        && (crate::spy::strength(world, &c.faction, fid) >= crate::spy::EYES || crate::wyrm::of_people(world, fid).is_some()))
+}
+
 /// Where can an item be obtained? Used for "missing X" hints.
 pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
     // Hester, 190 of 200 stone in her cart, was shown 9 quarries and 8 pit sites for
@@ -481,8 +488,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                         let deeper = if deeper.is_empty() { String::new() } else { format!(" ({})", deeper.join("; ")) };
                         held.push(format!("{name} by {q} from {}{deeper}", content.bag_text(&r2.inputs)));
                     }
-                    let foe = |fid: &String, o: &Faction| o.hostile.contains(&c.faction) || world.factions.get(&c.faction).is_some_and(|f| f.hostile.contains(fid));
-                    if let Some((o, m)) = world.factions.iter().filter(|(fid, o)| **fid != c.faction && !foe(fid, o) && world.knows_way(&c.id, &o.home))
+                    if let Some((o, m)) = foreign_stores(world, c).filter(|(fid, _)| !world.is_hostile(&c.faction, fid))
                         .filter_map(|(_, o)| Some((o, *o.stockpile.get(k).filter(|m| **m >= *n)?))).max_by_key(|x| x.1) {
                         let at = hours.get(&o.home).map_or(String::new(), |&h| if h == 0 { " (here)".into() } else { format!(" ({h}h away)") });
                         held.push(format!("{} keeps {m} {name} at {}{at}", o.name, world.place_name(&o.home)));
@@ -517,7 +523,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             out.push(format!("{} stockpile at {}{at} has {n}", f.name, world.place_name(&f.home)));
         }
         // The House of Vel starved for bones beside Ashford's 24 and never thought to take them.
-        for (fid, o) in world.factions.iter().filter(|(fid, o)| world.at_odds(&c.faction, fid) && world.knows_way(&c.id, &o.home)) {
+        for (fid, o) in foreign_stores(world, c).filter(|(fid, _)| world.at_odds(&c.faction, fid)) {
             // One held to defence neither steals nor raids: an enemy's store is no source to them.
             if let Some(n) = o.stockpile.get(item).filter(|n| **n > 0 && (actions::can_command(world, c) || !actions::holds_back(world, c))) {
                 let raid = if actions::can_command(world, c) {
@@ -556,8 +562,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         let makes: Vec<_> = content.recipes.values().filter(|r| r.outputs.contains_key(item)).collect();
         let rare = !makes.is_empty() && makes.iter().all(|r| !world.characters.values().any(|o| o.alive && skill_level(o, &r.skill) >= r.min_skill));
         let least = if rare { 1 } else { 20 };
-        let richest = world.factions.iter()
-            .filter(|(fid, o)| **fid != c.faction && !f.hostile.contains(*fid) && !o.hostile.contains(&c.faction) && world.knows_way(&c.id, &o.home))
+        let richest = foreign_stores(world, c).filter(|(fid, _)| !world.is_hostile(&c.faction, fid))
             .filter_map(|(fid, o)| Some((fid, o, *o.stockpile.get(item).filter(|n| **n >= least)?)))
             .max_by_key(|x| x.2);
         if let Some((fid, o, n)) = richest {
@@ -3159,7 +3164,6 @@ pub fn chain_lines(world: &World, content: &Content, c: &Character) -> String {
     let makes = |o: &Character, k: &str| content.recipes.values().filter(|r| r.outputs.contains_key(k) && may(o, r)).map(|r| (skill_level(o, &r.skill), r.skill.as_str())).max();
     // Those one knows: one's own people, and whoever one has a word on.
     let known: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id && (o.faction == c.faction || c.mind.relations.contains_key(&o.id))).collect();
-    let foe = |fid: &str| world.is_hostile(fid, &c.faction);
     // "Seraphine Voss [seraphine_]", not her title too: the line stays short.
     let bare = |n: &str| n.split(" — ").next().unwrap_or(n).to_string();
     let best = top.iter().map(|k| skill_level(c, k)).max().unwrap_or(0);
@@ -3182,7 +3186,7 @@ pub fn chain_lines(world: &World, content: &Content, c: &Character) -> String {
                 let mut who: Vec<(u32, String)> = known.iter().filter_map(|o| makes(o, k).map(|(l, sk)| (l, format!("{} [{}] {sk} {l}", bare(&o.name), o.id)))).collect();
                 who.sort_by(|a, b| b.0.cmp(&a.0));
                 let mut by: Vec<String> = who.into_iter().take(2).map(|w| w.1).collect();
-                if let Some((o, m)) = world.factions.iter().filter(|(fid, o)| **fid != c.faction && !foe(fid) && world.knows_way(&c.id, &o.home)).filter_map(|(_, o)| Some((o, *o.stockpile.get(*k).filter(|m| **m >= *n)?))).max_by_key(|x| x.1) {
+                if let Some((o, m)) = foreign_stores(world, c).filter(|(fid, _)| !world.is_hostile(&c.faction, fid)).filter_map(|(_, o)| Some((o, *o.stockpile.get(*k).filter(|m| **m >= *n)?))).max_by_key(|x| x.1) {
                     by.push(format!("{} keeps {m}", o.name));
                 }
                 (by.len(), format!("{n} {} ({})", content.item_name(k), by.join(", ")))
@@ -3194,8 +3198,7 @@ pub fn chain_lines(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "Your best work wanting others' hands: {id} ({} {}) lacks {}. Order it of them or strike a trade in talk; do not go without or fetch it all yourself.", r.skill, r.min_skill, ways.join("; "));
         }
     }
-    // Who wants what one makes: board orders anywhere, and the needs one's own people and those met
-    // lately fell short of today.
+    // Orders are public. A recent conversation does not reveal the other person's failed attempts.
     // What one's trade gathers counts too: the open board orders in w1 were for flax and herbs (Nov 15 2026).
     let can = |k: &str| mine.iter().any(|r| r.outputs.contains_key(k)) || world.places.values().any(|p| p.resources.iter().any(|r| r.def.item == k && top.contains(&&r.def.skill)));
     // Other peoples' store orders, for what one's trade yields or one's people's store holds: filled from
@@ -3211,23 +3214,6 @@ pub fn chain_lines(world: &World, content: &Content, c: &Character) -> String {
     }
     let mut want: Vec<(u32, String)> = world.orders.iter().filter(|o| o.maker.is_empty() && !o.ready && o.by != c.id && o.store.is_empty() && can(&o.item))
         .map(|o| (o.pay, format!("{} [{}] {} {} for {}c (order #{} at {})", bare(&world.char_name(&o.by)), o.by, o.count, content.item_name(&o.item), o.pay, o.id, world.place_name(&o.place)))).collect();
-    let near = |o: &Character| o.faction == c.faction || c.mind.last_talk.get(&o.id).is_some_and(|t| world.tick < t + 24);
-    for o in known.iter().filter(|o| near(o)) {
-        let mut short: BTreeSet<String> = BTreeSet::new();
-        for f in o.thoughts.iter().filter(|t| world.tick < t.tick + 24).filter_map(|t| t.failed.as_deref()) {
-            let Some(rest) = f.split("missing ").nth(1) else { continue };
-            let rest = rest.split(';').next().unwrap_or_default().split(" even counting").next().unwrap_or_default();
-            for part in rest.split(", ") {
-                let Some((n, name)) = part.split_once(' ') else { continue };
-                if let (Ok(n), Some(k)) = (n.parse::<u32>(), content.items.iter().find(|(_, d)| d.name == name).map(|x| x.0)) {
-                    if can(k) && short.insert(k.clone()) {
-                        let p = actions::going_price(world, content, k);
-                        want.push((p * n, format!("{} [{}] lacked {n} {} today (going {p}c each)", bare(&o.name), o.id, content.item_name(k))));
-                    }
-                }
-            }
-        }
-    }
     if !want.is_empty() {
         want.sort_by(|a, b| b.0.cmp(&a.0));
         let list: Vec<String> = want.into_iter().take(3).map(|w| w.1).collect();
@@ -3549,8 +3535,12 @@ pub fn variant<'a>(world: &World, content: &'a Content, id: &str, night: bool) -
     }
     let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty() && v.night == night).collect();
     let day = world.tick.saturating_sub(crate::sim::DAWN_HOUR) / 24;
-    let h = format!("{id}/{}{day}", if night { "n" } else { "" }).bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
-    (!on.is_empty()).then(|| h % (on.len() as u64 + 1)).filter(|k| *k > 0).map(|k| on[k as usize - 1])
+    // Reusing the lineage hash gave all remaining folk the same low bit each day,
+    // leaving half of four arms empty. Deal independently, with one extra slot for plain.
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    (id, day, night).hash(&mut h);
+    on.get((h.finish() % (on.len() as u64 + 1)) as usize).copied()
 }
 
 /// The variant `hollowmark prompt --variant` shows every character, its new view code too.
@@ -3738,7 +3728,7 @@ pub fn with_variant(v: Option<&crate::content::VariantDef>, system: &str, prompt
 
 // "When a deed lacks a good..." was variant ask_who_has: won, with others 40.0% vs 37.6%, failed 9.7% vs 10.3% (session 1954).
 // "Your own people's folk make for you unpaid..." was variant kin_ask_talk: won by lineages (half or more held it, sessions 2340-2390).
-pub const DAY_SYSTEM: &str ="You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. What you carry, stores, positions, orders and buildings are shown accurately: act on them instead of checking, counting or verifying. What people say, write or spread as rumour, and who a masked stranger claims to be, may be lies. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike), with goods you hold or can take where you stand. When a deed lacks a good, do not try it again unchanged: buy or ask it of someone here who has it, or turn to another deed. A site that still wants hundreds of a good is fed by many hands at once, not a few bought at a time: set your minions to gather it, order it for your store in one large lot, ask kin to haul it. Your own people's folk make for you unpaid: to have one of them make or bring a thing, ask them in talk or give them its parts; orders and pay are for other peoples. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
+pub const DAY_SYSTEM: &str = include_str!("prompts/day.txt");
 
 /// Rules and the places this character can reach (other regions are unknown).
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
@@ -4816,7 +4806,7 @@ carry your schemes as threads, bind others with deals struck in talk (goods owed
 /// the character?"): the voice heard in the hour they live, answered from who they are.
 pub const VOICE_SYSTEM: &str = "You are one inhabitant of a living fantasy world, in character. The voice that guides your fate, the one whose whispers you hear and whom you have asked things, now speaks with you. You do not know what it is: a god, a spirit, a demon, your own madness or something your faith names; what you make of it, and of what it says, is yours, as is whether you trust or obey it. Answer as yourself, in your own voice and manner, from what you have lived and what weighs on you now, briefly (one to four sentences). This is only talk: you act on your own turns. Facts you are shown are true; the voice may be wrong or lie. The view speaks to you as your character; it is a role, and if playing something ever feels wrong, you may say so in the aside. Write all text in English. Answer with JSON only.";
 
-pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting as they lie down to sleep and planning what to do on waking. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The view speaks to you as your character; it is a role, and if playing something ever feels wrong, you may decline it and say so in the aside. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. What people say or write, rumours and masked strangers may lie. A thing exists only where your view names it: a paper, object or hiding place only talked of is not in the world until someone makes or finds it, so plan with what is shown. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
+pub const NIGHT_SYSTEM: &str = include_str!("prompts/night.txt");
 
 /// What a people's works make and who works them, so its members see what to build and the
 /// voice's wishes at work (regions, Nov 8 2026): the engine sets its labourers to them.
@@ -5471,6 +5461,23 @@ pub fn clip(text: &str, n: usize) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn knowing_the_road_does_not_reveal_a_foreign_store_to_a_buyer() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let c = w.characters["edda"].clone();
+        let fid = "neighbours";
+        w.factions.insert(fid.into(), Faction {
+            home: "crossroads".into(), stockpile: Bag::from([("stone".into(), 12345)]), ..Default::default()
+        });
+        assert!(w.knows_way(&c.id, "crossroads"));
+        let hinted = |w: &World| sources(w, &content, &c, "stone").iter().any(|s| s.contains("keeps 12345"));
+        assert!(!hinted(&w));
+        w.spies.insert(format!("{}>{fid}", c.faction), (crate::spy::EYES, true));
+        assert!(hinted(&w));
+    }
+
     // Rule (the user, Nov 20 2026: no teleported knowledge): a thief hears of a purse only one of
     // their people saw up close; Rufus was told of every rich purse in the valley as it stood.
     #[test]
@@ -5488,6 +5495,17 @@ mod tests {
         let place = w.characters[&mark].place.clone();
         w.characters.get_mut(&thief).unwrap().sighted.insert(mark.clone(), crate::state::Sighting { tick, place, purse: 5000 });
         assert!(hears(&w), "a purse seen up close is");
+    }
+
+    #[test]
+    fn lineage_selection_does_not_empty_half_the_day_prompt_arms() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let mut content = Content::load(&dir).unwrap();
+        let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        content.variants = ["a", "b", "c"].map(|id| crate::content::VariantDef { id: id.into(), ..Default::default() }).into();
+        let arms: BTreeSet<_> = (0..256).map(|i| format!("folk{i}")).filter(|id| !crate::genes::lineage(id))
+            .map(|id| variant(&w, &content, &id, false).map(|v| v.id.as_str())).collect();
+        assert_eq!(arms, BTreeSet::from([None, Some("a"), Some("b"), Some("c")]));
     }
 
     // Rule: a prompt variant (written by Logos) drops what it names but never the options.

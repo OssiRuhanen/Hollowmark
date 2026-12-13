@@ -385,7 +385,7 @@ fn main() -> anyhow::Result<()> {
                 hs.into_iter().map(|h| h.join().unwrap()).collect()
             });
             println!("{} options, prompt {} chars\n", ch.len(), prompt.len());
-            for r in runs {
+            for (_, r) in runs {
                 match r {
                     Ok((d, _)) => println!("- {} {}\n  \"{}\"", ch[d.choice].label, d.args, d.why),
                     Err(e) => println!("- error: {e}"),

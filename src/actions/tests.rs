@@ -4451,6 +4451,31 @@ fn one_dose_does_not_kill_the_healthy() {
     assert!(v.alive && v.health >= 1.0 && v.activity.is_none());
 }
 
+#[test]
+fn a_new_whisper_opens_unplanned_deeds_once_without_revealing_the_queue() {
+    let (mut w, c) = world();
+    let e = w.characters.get_mut("edda").unwrap();
+    e.mind.plan = "Bake bread.".into();
+    w.clues.push(Clue { tick: w.tick, place: e.place.clone(), thief: "brann".into(), victim: "someone".into(), items: Bag::from([(COINS.into(), 5)]), ..Default::default() });
+    let offered = |w: &World| choices(w, &c, "edda").iter().any(|ch| ch.template["verb"] == "investigate");
+    assert!(!offered(&w));
+    let e = w.characters.get_mut("edda").unwrap();
+    e.hear_whisper(w.tick, "Investigate the missing coins.".into());
+    e.whisper_now(w.tick, "Something is amiss here.".into());
+    assert!(offered(&w));
+    w.characters.get_mut("edda").unwrap().marks.insert("investigation".into(), "down".into());
+    assert!(!offered(&w));
+    let e = w.characters.get_mut("edda").unwrap();
+    e.marks.clear();
+    e.whisper.as_mut().unwrap().did.push(Thought { tick: w.tick, action: "talk".into(), why: String::new(), failed: None });
+    assert!(!offered(&w));
+    w.characters.get_mut("edda").unwrap().set_down_whisper(w.tick, "done");
+    w.characters.get_mut("edda").unwrap().whisper.as_mut().unwrap().answer = "I will.".into();
+    assert!(offered(&w));
+    w.characters.get_mut("edda").unwrap().set_down_whisper(w.tick, "done");
+    assert!(!offered(&w));
+}
+
 // Bug: nobody investigated in 20 w1 sessions; the robbed, no sleuths, were never offered it.
 #[test]
 fn the_robbed_may_investigate_where_it_happened() {

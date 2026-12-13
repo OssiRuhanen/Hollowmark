@@ -175,13 +175,14 @@ whether maps are read and caches dug.
 
 The world tries its prompts on itself: content/variants.json holds
 variants of the day prompt and (`night`: true) of the night's, and each
-game day the folk are dealt anew, evenly among the plain prompt and each
-running variant, days and nights apart. The report's "Day prompt variants"
-and "Night prompt variants" compare them over the last 20 sessions (failed,
-idle, deeds, with others, prompt length); a night variant is judged by the
+game day folk outside the lineages are dealt anew among the plain prompt
+and each running variant, days and nights apart. In the report's "Day prompt
+variants" and "Night prompt variants", compare each arm with the plain row
+directly below it, from sessions both played in over the last 40 sessions
+(failed, idle, deeds, with others, prompt length). A night variant is judged by the
 day decisions its nights planned, so it needs 600 nights where a day one
 needs 3,000 decisions, and it is written into the night prompt
-(src/view.rs night_prompt, NIGHT_SYSTEM) when it wins. Tend them every
+(src/view.rs night_prompt, src/prompts/night.txt) when it wins. Tend them every
 wake; this is not your one change:
 - Never delete a variant: end it. `ended` holds the verdict and its
   numbers ("lost: deeds 31.2% vs plain 33.0%, failed 7.9% vs 6.1%, 3,400
@@ -200,7 +201,7 @@ wake; this is not your one change:
 - One that plays better (2 points more deeds or with others, no more
   failed) ends won; if it is longer than plain, it must play 3 points
   better. A won one is the next fix wake's change: write it into the plain
-  prompt for all (src/view.rs, DAY_SYSTEM, NIGHT_SYSTEM, option labels in
+  prompt for all (src/view.rs, src/prompts/day.txt or night.txt, option labels in
   src/actions/). Say in the commit what it scored.
 - Keep 3 day and 2 night variants running: of the day's one a cut, one a
   show and one free; of the night's one a cut and one a show. A cut: a

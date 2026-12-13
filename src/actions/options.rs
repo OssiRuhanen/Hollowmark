@@ -64,7 +64,7 @@ pub(super) fn work_choices(world: &World, content: &Content, c: &Character, out:
         d.skills.iter().filter(move |k| skill_level(c, k) >= 10 || Some(*k) == best)
     }).collect();
     let top = if c.professions.is_empty() { top_skills(c) } else { top };
-    let aims = aims(c);
+    let aims = aims_with_whisper(c);
     let mut others = vec![];
     let mut drills = vec![];
     let mut full = vec![];
@@ -662,7 +662,7 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
         });
     }
     let top = top_skills(c);
-    let aims = aims(c);
+    let aims = aims_with_whisper(c);
     let others = present(world, cid);
     // A sleeper hears no talk and answers no offer (Slimey Jaimie and Adanneon were offered trades asleep).
     let mut talkable: Vec<&str> = others.iter().filter(|o| !o.asleep && can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
@@ -674,8 +674,8 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
             args: "to, about",
         });
     }
-    // Going with someone, for those whose plan or goals name one of the friendly here; and parting.
-    let said: String = format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
+    // Going with someone named in a plan, goal or whisper, and parting.
+    let said = format!("{} {} {}", c.mind.plan, c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.whisper.as_ref().map_or("", |w| &w.text)).to_lowercase();
     let said: BTreeSet<&str> = said.split(|ch: char| !ch.is_alphanumeric()).collect();
     let named = |o: &Character| o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4).chain([o.id.trim_end_matches('_').to_string()]).any(|w| said.contains(w.as_str()));
     band_choices(world, content, c, out);
@@ -1169,7 +1169,7 @@ pub fn named_foes<'a>(world: &'a World, content: &Content, c: &Character) -> Vec
 pub(super) fn named_foes_and_peoples<'a>(world: &'a World, content: &Content, c: &Character) -> (Vec<&'a Character>, Vec<&'a String>) {
     let f = world.factions.get(&c.faction);
     let aims = f.map_or(String::new(), |f| f.aims.iter().map(|a| a.text.as_str()).chain(f.course.as_ref().map(|l| l.text.as_str())).collect::<Vec<_>>().join(" "));
-    let heard: Vec<&str> = c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.as_str()).chain(c.path.as_ref().map(|p| p.text.as_str())).collect();
+    let heard: Vec<&str> = c.whisper.iter().chain(&c.path).map(|w| w.text.as_str()).collect();
     let raw = format!("{} {} {aims} {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.mind.plan, heard.join(". "));
     let text = raw.to_lowercase();
     let said: BTreeSet<&str> = text.split(|ch: char| !ch.is_alphanumeric()).collect();
@@ -1785,7 +1785,7 @@ pub(super) fn command_choices(world: &World, content: &Content, c: &Character, o
 /// Where to travel, and the wild country to explore.
 pub(super) fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let place = &world.places[&c.place];
-    let aims = aims(c);
+    let aims = aims_with_whisper(c);
     let hours = world.distances(&c.place, &c.id);
     let mut dests: Vec<(u64, String)> = world
         .places

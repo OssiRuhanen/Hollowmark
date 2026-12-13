@@ -14,7 +14,7 @@ a character sees; look at the prompts your change touches, for the characters it
 
 You may not change scripts/, logos/, worker/, .github/, Cargo.toml, Cargo.lock or a build.rs.
 
-When it builds and `scripts/gate.sh {WORLD}` passes, commit it (one commit or a few), the
+When it builds and `scripts/gate.sh {WORLD}` passes, commit it in one commit, the
 message saying what changed and why, beginning "Trial: ". Then write {OUT}/plan.md, at most 15
 lines: what the change should bring about in the world, who it concerns, and what in a session's
 events would show it working or failing (event kinds, which characters or peoples) — the judge

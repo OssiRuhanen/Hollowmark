@@ -97,8 +97,7 @@ pub fn last_ride(content: &Content, c: &Character, item: &str) -> bool {
 pub fn kept_back(world: &World, content: &Content, c: &Character, goods: &Bag) -> BTreeSet<String> {
     let mut lines: Vec<String> = c.mind.goals.iter().map(|g| g.text.clone()).collect();
     lines.extend(c.mind.plan.split('.').map(str::to_string));
-    lines.extend(c.path.iter().map(|p| p.text.clone()));
-    lines.extend(c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.clone()));
+    lines.extend(c.path.iter().chain(&c.whisper).map(|w| w.text.clone()));
     lines.extend(world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction).map(|o| o.mind.ask.clone()));
     let word = |t: &str, w: &str| t.match_indices(w).any(|(i, _)| {
         let after = &t[i + w.len()..];

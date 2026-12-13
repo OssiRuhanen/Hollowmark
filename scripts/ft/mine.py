@@ -30,7 +30,7 @@ a.add_argument("--same-verb", default="no", choices=["no", "prefer", "only"],
 a.add_argument("--parallel", type=int, default=24)
 a.add_argument("--seed", type=int, default=0)
 o = a.parse_args()
-SYSTEM = json.loads('"' + re.search(r'const DAY_SYSTEM: &str = "(.*?)";\n', open(f"{ROOT}/src/view.rs").read(), re.S).group(1) + '"')
+SYSTEM = open(f"{ROOT}/src/prompts/day.txt").read()
 KEY = open(os.path.expanduser("~/.config/hollowmark/openrouter-key")).read().strip()
 TALK = re.compile(r"^You talked (lately|with)")
 

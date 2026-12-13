@@ -8,7 +8,7 @@ Reported, per 100 decisions: failed (refused, or no parseable reply), wait (a "w
 idle (wait + rest + sleep), talk, trade (verbs below) and score = 100 - failed - wait.
 Usage: eval.py <model> [--samples 1] [--parallel 48] [--tag x]   (model as served, e.g. ft1031b-dpo3)
 Rows: worlds/lab/ft/research/evals/<model>[-tag].jsonl (resumes); summary line appended to evals.tsv."""
-import argparse, glob, json, os, re, subprocess, sys, time, urllib.request
+import argparse, glob, json, os, subprocess, sys, time, urllib.request
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -22,7 +22,7 @@ a.add_argument("--parallel", type=int, default=48)
 a.add_argument("--tag", default="")
 a.add_argument("--url", default="http://127.0.0.1:8001/v1/chat/completions")
 o = a.parse_args()
-SYSTEM = json.loads('"' + re.search(r'const DAY_SYSTEM: &str = "(.*?)";\n', open(f"{ROOT}/src/view.rs").read(), re.S).group(1) + '"')
+SYSTEM = open(f"{ROOT}/src/prompts/day.txt").read()
 
 
 def rendered(rows):

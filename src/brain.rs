@@ -28,6 +28,9 @@ pub struct Decision {
     pub ask_voice: Option<String>,
 }
 
+/// Keep the answering model even when its reply fails to parse. Offline brains have none.
+pub type DayReply<'a> = (Option<&'a str>, anyhow::Result<(Decision, String)>);
+
 pub trait Brain: Sync {
     /// Check model availability before a session; offline brains need no check.
     fn check_ready(&self) -> anyhow::Result<()> {
@@ -35,11 +38,7 @@ pub trait Brain: Sync {
     }
     /// Day decision. Returns the decision and the raw model reply. `care`: the moment wants the
     /// better model (sim::care), where the brain has two.
-    fn decide(&self, world: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str, care: bool) -> anyhow::Result<(Decision, String)>;
-    /// The model that answers this character's day decision now, for the trace ("" when there is none to name).
-    fn day_model(&self, _c: &Character, _care: bool) -> String {
-        String::new()
-    }
+    fn decide(&self, world: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str, care: bool) -> DayReply<'_>;
     /// Night reflection: free JSON (see view::night_prompt).
     fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value>;
     /// One line of conversation: {"say": "...", "end": bool}.
@@ -164,31 +163,10 @@ impl Llm {
     fn night(&self) -> &dyn Call {
         self.night.as_deref().unwrap_or(self.transport.as_ref())
     }
-    /// A call on the given transport; when its service is down, the B model takes it and the rest of the session.
-    fn call(&self, t: &dyn Call, model: &str, reasoning: &str, key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
-        // Not a B model that is down itself: w1 stood still on Nov 10 2026 when the day service
-        // failed and every call went to a frozen vLLM.
-        let Some((b, b_model, _)) = self.b.as_ref().filter(|_| !self.b_down.load(Ordering::Relaxed)) else { return t.call(model, reasoning, key, system, prompt) };
-        if !self.fallen.load(Ordering::Relaxed) {
-            match t.call(model, reasoning, key, system, prompt) {
-                Err(e) if service_down(&e) => {
-                    if !self.fallen.swap(true, Ordering::Relaxed) {
-                        eprintln!("{model}: {e:#}; {b_model} takes every call this session");
-                    }
-                }
-                r => return r,
-            }
-        }
-        b.call(b_model, reasoning, key, system, prompt)
-    }
-    /// Whether the B model answers this character now: its folk's plain hours, and every hour once the day service is down.
-    fn on_b(&self, c: &Character, care: bool) -> bool {
-        self.b.as_ref().is_some_and(|b| on_b(&c.id, b.2) && (!care || self.fallen.load(Ordering::Relaxed))) && !self.b_down.load(Ordering::Relaxed)
-    }
     /// A day call: on the B model for its characters, on the pace model while the week runs ahead,
     /// each falling back to the day model when its service fails.
-    fn day(&self, c: &Character, care: bool, system: &str, prompt: &str) -> anyhow::Result<String> {
-        if let Some((t, model, _)) = self.b.as_ref().filter(|_| self.on_b(c, care)) {
+    fn day(&self, c: &Character, care: bool, system: &str, prompt: &str) -> (&str, anyhow::Result<String>) {
+        if let Some((t, model, _)) = self.b.as_ref().filter(|b| on_b(&c.id, b.2) && (!care || self.fallen.load(Ordering::Relaxed)) && !self.b_down.load(Ordering::Relaxed)) {
             let mut r = t.call(model, &self.reasoning_day, &c.id, system, prompt);
             // A down B model is waited for while the watchdog restarts it (vLLM froze 4 times on Dec 7
             // 2026, each back within minutes), not handed to the day model for the rest of the session:
@@ -205,7 +183,7 @@ impl Llm {
                         eprintln!("{model} for {}: {e:#}; {} takes its folk's calls this session", c.id, self.day_model);
                     }
                 }
-                r => return r,
+                r => return (model, r),
             }
         }
         // The week ahead of its pace: the pace model, or with it down (training) the B model, keeps the rest for the nights.
@@ -217,17 +195,30 @@ impl Llm {
                             eprintln!("{model}: {e:#}; out of the session");
                         }
                     }
-                    r => return r,
+                    r => return (model, r),
                 }
             }
             if let Some((t, model, _)) = self.b.as_ref() {
                 match t.call(model, &self.reasoning_day, &c.id, system, prompt) {
                     Err(e) if service_down(&e) => {}
-                    r => return r,
+                    r => return (model, r),
                 }
             }
         }
-        self.call(self.transport.as_ref(), &self.day_model, &self.reasoning_day, &c.id, system, prompt)
+        let primary = || self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt);
+        // Never hand the session to a B model that is itself down (Nov 10 2026).
+        let Some((b, model, _)) = self.b.as_ref().filter(|_| !self.b_down.load(Ordering::Relaxed)) else { return (&self.day_model, primary()) };
+        if !self.fallen.load(Ordering::Relaxed) {
+            match primary() {
+                Err(e) if service_down(&e) => {
+                    if !self.fallen.swap(true, Ordering::Relaxed) {
+                        eprintln!("{}: {e:#}; {model} takes every call this session", self.day_model);
+                    }
+                }
+                r => return (&self.day_model, r),
+            }
+        }
+        (model, b.call(model, &self.reasoning_day, &c.id, system, prompt))
     }
 }
 
@@ -276,13 +267,12 @@ impl Brain for Llm {
         }
         Ok(())
     }
-    fn day_model(&self, c: &Character, care: bool) -> String {
-        if self.on_b(c, care) { self.b.as_ref().unwrap().1.clone() } else { self.day_model.clone() }
-    }
-    fn decide(&self, _w: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str, care: bool) -> anyhow::Result<(Decision, String)> {
-        let raw = self.day(c, care, system, prompt)?;
-        let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
-        Ok((d, raw))
+    fn decide(&self, _w: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str, care: bool) -> DayReply<'_> {
+        let (model, reply) = self.day(c, care, system, prompt);
+        (Some(model), reply.and_then(|raw| {
+            let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
+            Ok((d, raw))
+        }))
     }
     fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
         // One people's nights share their head (view::HEAD_END), so they share a cache.
@@ -304,7 +294,7 @@ impl Brain for Llm {
                 Err(e) => eprintln!("{model} for {}: {e:#}; the day model speaks", c.id),
             }
         }
-        extract_json(&self.day(c, false, system, prompt)?)
+        extract_json(&self.day(c, false, system, prompt).1?)
     }
     fn set_own(&mut self, own: HashMap<String, String>) {
         self.own = own;
@@ -791,7 +781,7 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
 pub struct Scripted;
 
 impl Brain for Scripted {
-    fn decide(&self, w: &World, c: &Character, choices: &[Choice], _s: &str, _p: &str, _care: bool) -> anyhow::Result<(Decision, String)> {
+    fn decide(&self, w: &World, c: &Character, choices: &[Choice], _s: &str, _p: &str, _care: bool) -> DayReply<'_> {
         let mut rng = rand::thread_rng();
         let pick = |verb: &str| choices.iter().position(|c| c.template["verb"] == verb);
         let order = ["work", "build", "craft", "gather"];
@@ -818,7 +808,7 @@ impl Brain for Scripted {
             }
             _ => json!({}),
         };
-        Ok((Decision { choice, args, why: "scripted".into(), plan: None, then: None, ask_voice: None }, String::new()))
+        (None, Ok((Decision { choice, args, why: "scripted".into(), plan: None, then: None, ask_voice: None }, String::new())))
     }
     fn reflect(&self, c: &Character, _s: &str, _p: &str) -> anyhow::Result<Value> {
         Ok(json!({"memories": [format!("{} slept.", c.name)], "plan": "keep working"}))
@@ -857,10 +847,10 @@ impl Replay {
 }
 
 impl Brain for Replay {
-    fn decide(&self, w: &World, c: &Character, choices: &[Choice], s: &str, p: &str, care: bool) -> anyhow::Result<(Decision, String)> {
+    fn decide(&self, w: &World, c: &Character, choices: &[Choice], s: &str, p: &str, care: bool) -> DayReply<'_> {
         let raw = self.day.lock().unwrap().get_mut(&(w.tick, c.id.clone())).and_then(|q| q.pop_front());
         match raw.and_then(|raw| parse_decision(&raw, choices.len()).ok().map(|d| (d, raw))) {
-            Some(r) => Ok(r),
+            Some(r) => (None, Ok(r)),
             None => Scripted.decide(w, c, choices, s, p, care),
         }
     }
@@ -933,12 +923,12 @@ mod tests {
         let (mut brain, calls) = probe_brain("luna", "sol", Some("x"));
         brain.b = Some((Box::new(ProbeCall { calls: calls.clone(), transport: "b", reply: Some("{}") }), "local".into(), 1.0));
         let c = Character::new("edda", "Edda", "", "human", "", "", "");
-        brain.day(&c, false, "", "").unwrap();
-        brain.day(&c, true, "", "").unwrap();
+        brain.day(&c, false, "", "").1.unwrap();
+        brain.day(&c, true, "", "").1.unwrap();
         assert_eq!(calls.lock().unwrap().iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["b", "day"]);
         brain.b_down.store(true, Ordering::Relaxed);
         brain.transport = Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: None });
-        assert!(service_down(&brain.day(&c, false, "", "").unwrap_err()));
+        assert!(service_down(&brain.day(&c, false, "", "").1.unwrap_err()));
         assert_eq!(calls.lock().unwrap().last().unwrap().0, "day");
     }
 
@@ -968,10 +958,25 @@ mod tests {
         brain.night = Some(Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply: Some("{}") }));
         brain.check_ready().unwrap();
         let c = Character::new("a", "A", "", "human", "here", "", "");
-        brain.day(&c, false, "", "").unwrap();
+        let (model, reply) = brain.day(&c, false, "", "");
+        reply.unwrap();
+        assert_eq!(model, "haiku");
         brain.reflect(&c, "", "").unwrap();
         let used: Vec<String> = calls.lock().unwrap().iter().map(|c| c.0.clone()).collect();
         assert_eq!(used, ["day", "b", "night", "b", "night"]);
+    }
+
+    #[test]
+    fn pace_replies_were_counted_as_the_primary_day_model_even_when_malformed() {
+        let (mut brain, calls) = probe_brain("luna", "sol", None);
+        brain.pace = Some((Box::new(ProbeCall { calls, transport: "pace", reply: Some("no JSON") }), "local".into()));
+        brain.fallen.store(true, Ordering::Relaxed);
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (model, reply) = brain.decide(&world, &world.characters["edda"], &[], "", "", false);
+        assert!(reply.is_err());
+        assert_eq!(model, Some("local"));
     }
 
     #[test]

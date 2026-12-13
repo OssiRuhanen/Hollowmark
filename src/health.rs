@@ -194,39 +194,39 @@ fn models(decisions: &[Value], physical: &[&str]) -> String {
 /// the 3,000 decisions its verdict needs, and no trial ended from session 2148 to 2452.
 const TRIAL_SESSIONS: u64 = 40;
 
-/// The prompt variants on trial (content/variants.json) beside the plain prompt, over the last
-/// TRIAL_SESSIONS: the world tries several at once on random folk, and Logos keeps what plays better.
+/// Each trial has its own plain baseline: sessions before it began often played quite differently.
 fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String {
+    let mut reports: Vec<(u64, Value)> = (session.saturating_sub(TRIAL_SESSIONS - 1)..session).filter_map(|n| {
+        let bytes = std::fs::read(dir.join(format!("reports/session-{n}.json"))).ok()?;
+        Some((n, serde_json::from_slice(&bytes).ok()?))
+    }).collect();
+    reports.push((session, now.clone()));
     let mut s = String::new();
     for (night, field) in [(false, "variants"), (true, "night_variants")] {
-        let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty() && v.night == night).collect();
-        if on.is_empty() {
+        let mut on = content.variants.iter().filter(|v| v.ended.is_empty() && v.night == night).peekable();
+        if on.peek().is_none() {
             continue;
         }
-        let mut sum: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
-        let past = (session.saturating_sub(TRIAL_SESSIONS - 1)..session).filter_map(|n| std::fs::read(dir.join(format!("reports/session-{n}.json"))).ok()).filter_map(|b| serde_json::from_slice::<Value>(&b).ok());
-        for v in past.map(|v| v[field].clone()).chain([now[field].clone()]) {
-            for (arm, m) in v.as_object().into_iter().flatten() {
-                for (k, n) in m.as_object().into_iter().flatten() {
-                    *sum.entry(arm.clone()).or_default().entry(k.clone()).or_default() += n.as_u64().unwrap_or(0);
-                }
+        let _ = writeln!(s, "\n## {} prompt variants (last {TRIAL_SESSIONS} sessions, each against plain in the same sessions{})\n", if night { "Night" } else { "Day" }, if night { "; judged by the day decisions their nights planned" } else { "" });
+        let lineage = reports.iter().any(|(_, r)| r[field]["lineage"].is_object()).then_some(("lineage", 0, "folk who keep their genes for good (see Lineages)"));
+        for (arm, born, note) in on.map(|v| (v.id.as_str(), v.born, v.note.as_str())).chain(lineage) {
+            let paired: Vec<_> = reports.iter().filter(|(n, _)| *n >= born).map(|(_, r)| &r[field])
+                .filter(|r| r[arm].is_object() && r["plain"].is_object()).collect();
+            if paired.is_empty() {
+                let _ = writeln!(s, "- {arm}: no sessions with plain yet. {note}");
+                continue;
             }
-        }
-        let _ = writeln!(s, "\n## {} prompt variants (last {TRIAL_SESSIONS} sessions; folk dealt anew each day{})\n", if night { "Night" } else { "Day" }, if night { "; judged by the day decisions their nights planned" } else { "" });
-        // Its own prompt's mean length, the day's or the night's: smaller plays better.
-        let size = |m: &BTreeMap<String, u64>| {
-            let (c, n) = if night { ("night_chars", "nights") } else { ("chars", "n") };
-            m.get(c).copied().unwrap_or(0) / m.get(n).copied().unwrap_or(0).max(1)
-        };
-        let plain = sum.get("plain").map_or(0, size).max(1);
-        let lineage = sum.contains_key("lineage").then_some(("lineage", "folk who keep their genes for good (see Lineages)"));
-        for (arm, note) in [("plain", "the plain prompt")].into_iter().chain(on.iter().map(|v| (v.id.as_str(), v.note.as_str()))).chain(lineage) {
-            let m = sum.remove(arm).unwrap_or_default();
-            let get = |k: &str| m.get(k).copied().unwrap_or(0);
-            let pct = |k: &str| 100.0 * get(k) as f32 / get("n").max(1) as f32;
-            let nights = if night { format!("{} nights, ", get("nights")) } else { String::new() };
-            let vs = if arm == "plain" { String::new() } else { format!(" ({:+.0}% vs plain)", 100.0 * (size(&m) as f32 / plain as f32 - 1.0)) };
-            let _ = writeln!(s, "- {arm}: {nights}{} decisions, failed {:.1}%, idle {:.1}%, deeds {:.1}%, with others {:.1}%, {} prompt {} chars{vs}. {note}", get("n"), pct("failed"), pct("idle"), pct("deeds"), pct("others"), if night { "night" } else { "day" }, size(&m));
+            let sum = |id: &str, key: &str| paired.iter().filter_map(|r| r[id][key].as_u64()).sum::<u64>();
+            let size = |id: &str| if night { sum(id, "night_chars") / sum(id, "nights").max(1) } else { sum(id, "chars") / sum(id, "n").max(1) };
+            let plain = size("plain");
+            for id in [arm, "plain"] {
+                let n = sum(id, "n");
+                let pct = |k: &str| 100.0 * sum(id, k) as f32 / n.max(1) as f32;
+                let nights = if night { format!("{} nights, ", sum(id, "nights")) } else { String::new() };
+                let vs = if id == "plain" || plain == 0 { String::new() } else { format!(" ({:+.0}% vs plain)", 100.0 * (size(id) as f32 / plain as f32 - 1.0)) };
+                let (indent, note) = if id == "plain" { ("  ", "") } else { ("", note) };
+                let _ = writeln!(s, "{indent}- {id}: {nights}{n} decisions, failed {:.1}%, idle {:.1}%, deeds {:.1}%, with others {:.1}%, {} prompt {} chars{vs}. {note}", pct("failed"), pct("idle"), pct("deeds"), pct("others"), if night { "night" } else { "day" }, size(id));
+            }
         }
     }
     s
@@ -909,6 +909,24 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prompt_trials_compare_with_plain_only_in_sessions_they_shared() {
+        let mut content = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("content")).unwrap();
+        content.variants = [("old", 1), ("new", 2)].map(|(id, born)| crate::content::VariantDef {
+            id: id.into(), born, ..Default::default()
+        }).into();
+        let dir = std::env::temp_dir().join(format!("hollowmark-variants-{}", rand::random::<u64>()));
+        std::fs::create_dir_all(dir.join("reports")).unwrap();
+        let old = json!({"variants":{"plain":{"n":10,"failed":10,"chars":3000},"old":{"n":2,"chars":400}}});
+        std::fs::write(dir.join("reports/session-1.json"), old.to_string()).unwrap();
+        let now = json!({"variants":{"plain":{"n":10,"chars":1000},"old":{"n":2,"chars":400},"new":{"n":3,"chars":240}}});
+        let report = variants(&dir, &content, 2, &now);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(report.contains("plain: 20 decisions, failed 50.0%"));
+        let new = report.split_once("- new: ").unwrap().1;
+        assert!(new.contains("80 chars (-20% vs plain)") && new.contains("plain: 10 decisions, failed 0.0%"));
+    }
 
     #[test]
     fn report_counts_consumed_charts_from_current_and_older_events() {
