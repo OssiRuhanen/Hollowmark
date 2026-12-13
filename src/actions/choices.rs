@@ -141,13 +141,13 @@ pub(super) fn choices_free(world: &World, content: &Content, cid: &str, c: &Char
         let thief = if known_thief(world, o) { ", caught stealing" } else { "" };
         match bounty_on(world, &o.id) {
             0 => format!("{} [{}]{thief}", o.name, o.id),
-            n if n < crate::creatures::HUNTED => format!("{} [{}]{thief}, {n} on them, {} more brings a hunter", o.name, o.id, crate::creatures::HUNTED - n),
-            n => format!("{} [{}]{thief}, {n} on them", o.name, o.id),
+            n if n < crate::creatures::HUNTED => format!("{} [{}]{thief}, {n}c, +{} for hunter", o.name, o.id, crate::creatures::HUNTED - n),
+            n => format!("{} [{}]{thief}, {n}c", o.name, o.id),
         }
     }).collect();
     if c.coins >= BOUNTY_MIN && !foes.is_empty() {
         out.push(Choice {
-            label: format!("set a bounty on a foe's head ({}): {BOUNTY_MIN}-{} coins from your purse for whoever kills them in a fight; at {} on one head a bounty hunter rides in after them", foes.join("; "), c.coins, crate::creatures::HUNTED),
+            label: format!("set a bounty on a foe's head ({}): pay {BOUNTY_MIN}-{}c to the slayer, {}c total draws a hunter", foes.join("; "), c.coins, crate::creatures::HUNTED),
             template: json!({"verb":"bounty","target":"","coins":BOUNTY_MIN}),
             args: "target, coins",
         });
@@ -196,7 +196,7 @@ pub(super) fn choices_free(world: &World, content: &Content, cid: &str, c: &Char
     // Hester, Jaquki and Raivo waited 23 times "to sleep" with no sleep offered (session 580).
     // "Not sleep: 2h awake is too few" read as a wait to grow tired enough: Second-hand Mikey waited 17
     // times at 0-17h awake "before tired hands turn work dangerous", and 55 of 87 waits came before 14h (session 678).
-    let awake = if sleepy { String::new() } else { format!("; at {:.0}h awake your hands are fresh: work slows only past {TIRED:.0}h, and you may not sleep yet", c.tired) };
+    let awake = if sleepy { String::new() } else { format!("; {:.0}h awake, fresh until {TIRED:.0}h, too early to sleep", c.tired) };
     let on = match litter(world, content, c).filter(|_| c.fever.is_none() && c.health < crate::state::HURT) {
         Some((who, id, m)) => format!(" (+{m:.0} on {} {})", if who == c.id { "your".to_string() } else { format!("{}'s", world.char_name(&who)) }, content.item_name(id)),
         None => String::new(),
@@ -208,7 +208,7 @@ pub(super) fn choices_free(world: &World, content: &Content, cid: &str, c: &Char
     let waited = if waited >= 2 { format!("; you have waited {waited}h today already, and nothing came of it") } else { String::new() };
     // The Brotherhood rested and waited at Spice Isle as "four sober stockpile hours" for some 70
     // sessions (2330-2400), while any of their folk awake there, at work or not, watches the store.
-    let watch = if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) { "; awake at home you watch the store, working or idle" } else { "" };
+    let watch = if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) { "; you watch the store even while working" } else { "" };
     let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{on}{unfed}{awake}{watch}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}{watch}{waited}") };
     out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     if sleepy {
@@ -297,7 +297,7 @@ pub(super) fn choices_free(world: &World, content: &Content, cid: &str, c: &Char
         out.push(Choice {
             label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here (2h; believers give offerings{}){other}", c.faith, if church(world, content, &c.place).is_some() && [c.faith.as_str(), ""].contains(&church_faith(world, content, &c.place)) { "; this church may win others over" } else if c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside)) { "; your reliquary may win others over" } else { "" }) },
             template: if c.faith.is_empty() { json!({"verb":"preach","faith":"","teaching":"","gift":""}) } else { json!({"verb":"preach","faith":c.faith,"teaching":""}) },
-            args: if c.faith.is_empty() { "faith (its name), teaching (to found a new one), gift (a new one's: work, sated, vigour, mend or fight)" } else { "faith (its name), teaching (your sermon's words, or a new faith's), gift (a new one's: work, sated, vigour, mend or fight)" },
+            args: "faith (name), teaching (sermon or new creed), gift (new faith: work|sated|vigour|mend|fight)",
         });
     }
     // An offering, to a believer in a church of their faith, or one of its people's own that is free.
@@ -364,11 +364,11 @@ pub(super) fn choices_free(world: &World, content: &Content, cid: &str, c: &Char
         });
     }
     if !invented_today {
-    out.push(Choice {
-        label: "invent something the valley lacks, a tool, good, building or rite (not a message, order or plan; the makers may add it)".into(),
-        template: json!({"verb":"invent","text":""}),
-        args: "text",
-    });
+        out.push(Choice {
+            label: "invent something the valley lacks, a tool, good, building or rite (makers may add it)".into(),
+            template: json!({"verb":"invent","text":""}),
+            args: "text",
+        });
     }
     // A model can lock onto one reply: Mara deposited 18 candles she no longer
     // carried 20 times, her "why" each time saying she would stop (session 123).

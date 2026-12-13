@@ -41,14 +41,14 @@ pub(super) fn work_choices(world: &World, content: &Content, c: &Character, out:
         };
         out.push(Choice {
             label: format!(
-                "gather {} from {} ({} left; {} per {h}h{}{})",
+                "gather {} from {} ({} left, {} in {h}h{}{})",
                 content.item_name(&r.def.item), from, r.def.stock.floor(), y, match keeper.map_or(0, |b| b.fee_for(c)) {
                     0 => String::new(),
-                    fee => format!("; {fee} coins to its keeper"),
+                    fee => format!("; fee {fee}c"),
                 },
                 match finds(content, c, &r.def.item, &r.def.skill).map(|(k, _)| content.item_name(k)).collect::<Vec<_>>() {
                     f if f.is_empty() => String::new(),
-                    f => format!("; your hand may turn up {}", f.join(" or ")),
+                    f => format!("; may find {}", f.join(" or ")),
                 }
             ),
             template: json!({"verb":"gather","item":r.def.item,"hours":h,"at":r.building}),
@@ -147,8 +147,8 @@ pub(super) fn work_choices(world: &World, content: &Content, c: &Character, out:
         let out_text = match &r.creature {
             // A hired hand is no guard: told to gather, it fills the store at twice a sellsword's pace.
             Some(k) => match world.creature_kinds.get(k) {
-                Some(d) if d.strength < 6 => format!("a {} (strength {}; you command it{}; ordered to gather, it fills your store all day)", d.name, d.strength, keep_text(world, content, k)),
-                d => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store{})", d.map_or(3, |d| d.strength), keep_text(world, content, k), d.filter(|d| d.watch > 0).map_or(String::new(), |d| format!(", a thief's eye {} where a common guard's is 25", d.watch))),
+                Some(d) if d.strength < 6 => format!("a {} (strength {}; command to gather for your store{})", d.name, d.strength, keep_text(world, content, k)),
+                d => format!("a {k} (strength {}; command to guard home and store{}{})", d.map_or(3, |d| d.strength), d.filter(|d| d.watch > 0).map_or(String::new(), |d| format!(", thief detection {} vs usual 25", d.watch)), keep_text(world, content, k)),
             },
             None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they {}eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, r.drunk, if r.loosens > 0 { format!("; for {}h after, prying into them hardly fails", r.loosens) } else { String::new() }),
             // The Library's open reading loosens tongues, its whole worth, and the label never said so,
@@ -169,7 +169,7 @@ pub(super) fn work_choices(world: &World, content: &Content, c: &Character, out:
                 format!("{} ({who})", r.rite.as_ref().unwrap().text())
             }
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
-            None if r.sows => format!("{} standing in the field here to gather{}", content.bag_text(&r.outputs),
+            None if r.sows => format!("{} to gather here{}", content.bag_text(&r.outputs),
                 r.boost.iter().next().filter(|(k, _)| bag_has(&usable_bag(world, c), &Bag::from([((*k).clone(), 1)])))
                     .map_or(String::new(), |(k, m)| format!(", {m} more for 1 {} at hand", content.item_name(k)))),
             None => content.bag_text(&r.outputs),
@@ -180,7 +180,7 @@ pub(super) fn work_choices(world: &World, content: &Content, c: &Character, out:
         let at = r.station.as_ref().and_then(|st| world.station_for(c, st, content));
         let hours = (10.0 * r.hours as f32 / at.map_or(1.0, |b| b.power())).round() / 10.0;
         let fee = at.map_or(0, |b| b.fee_for(c));
-        let fee = if fee > 0 { format!(", {fee} coins to use the {}", content.building_name(&at.unwrap().kind)) } else { String::new() };
+        let fee = if fee > 0 { format!(", {} fee {fee}c", content.building_name(&at.unwrap().kind)) } else { String::new() };
         // A band's member is told first of what heartens it before the hunt (uptake wake 2259).
         let named = r.outputs.keys().any(|k| planned(k)) || (r.rite.as_ref().is_some_and(|x| x.hearten > 0) && world.band_of(&c.id).is_some());
         // A trade's first work sorted last of what is short (min skill 0) and fell to the ids, so no
@@ -225,7 +225,7 @@ pub(super) fn work_choices(world: &World, content: &Content, c: &Character, out:
         // Naming six of them, what home lacks first, ended even (craft_ids, session 1967: failed 8.6%
         // vs 8.8%, deeds 45.2% vs 44.7%, 3,029 decisions, 1% longer).
         out.push(Choice {
-            label: format!("craft another recipe by its id ({} more can be made here now from what you can reach)", others.len()),
+            label: format!("craft another recipe by its id ({} more possible here)", others.len()),
             template: json!({"verb":"craft","recipe":"","times":1}),
             args: "recipe, times",
         });
@@ -326,7 +326,7 @@ pub(super) fn build_choices(world: &World, content: &Content, c: &Character, out
                     None => Choice {
                         label: format!("build a {} here ({}{x2}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
                         template: json!({"verb":"build","building":bid}),
-                        args: "owner (optional: you or another of your people; else in common)",
+                        args: "owner (you or another member's id, default common)",
                     },
                 });
             }
@@ -346,7 +346,7 @@ pub(super) fn build_choices(world: &World, content: &Content, c: &Character, out
                 // Sessions 577-580: Jaquki laid four wells meant for Bloodbriar, at Ashford, Old Barrow and the Red Hand Warcamp.
                 label: format!("lay the foundations of a building here at {}, though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first{ground}{full})", world.place_name(&c.place)),
                 template: match mine { Some(me) => json!({"verb":"build","building":"","owner":me}), None => json!({"verb":"build","building":""}) },
-                args: if mine.is_some() { "building (a building id)" } else { "building (a building id), owner (optional: you or another of your people; else in common)" },
+                args: if mine.is_some() { "building (id)" } else { "building (id), owner (you or another member's id, default common)" },
             });
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
@@ -359,7 +359,7 @@ pub(super) fn build_choices(world: &World, content: &Content, c: &Character, out
             out.push(Choice {
                 label: format!("upgrade here: {}", ups.join(", ")),
                 template: json!({"verb":"upgrade","building":0}),
-                args: "building (its kind; the lowest level goes first)",
+                args: "building (kind, lowest level first)",
             });
         }
     }
@@ -743,7 +743,7 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
             // Ashford Folk's, and he hunted for it at Bloodbriar after (session 915): a gift says so.
             // "From your own pack": variant own_pack_gift won (deeds 55.0% vs plain 52.0%, failed 8.8%
             // vs 9.0%, 1% shorter, 3,105 decisions, session 2072), as gifts of stone not carried led failures.
-            label: format!("give items or coins from your own pack to someone here ({}{})", whom(&givable, others.len()), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}{}", stockpile_of(&f.name), if *fid == c.faction { ", coins into its treasury" } else { ", a gift: theirs, not your people's" }))),
+            label: format!("give items or coins from your own pack to someone here ({}{})", whom(&givable, others.len()), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: {}{}", stockpile_of(&f.name), if *fid == c.faction { ", coins to treasury" } else { ", gift to them" }))),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: "to, items {\"<item>\": n, \"coins\": n}",
@@ -819,7 +819,7 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
                 out.push(Choice {
                     // Coins deposited go to one's own chest: Aki put 200 meant for the treasury in and out of
                     // the chest 13 times over 80 hours (session 1614), as did some 35 decisions in sessions 1610-1614.
-                    label: format!("deposit items into {the}{} stockpile (any goods you carry{buys}; coins go to your own chest, give them to {} for its treasury{room})", f.name, c.faction),
+                    label: format!("deposit items into {the}{} stockpile (pack goods{buys}; coins to your chest, use give to {} for treasury{room})", f.name, c.faction),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
@@ -970,8 +970,8 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
                 let name = content.item_name(content.sold_as(k));
                 if !cheap.contains(&name) { cheap.push(name); }
             }
-            let why = if cheap.is_empty() { "unsold means too dear".to_string() } else { format!("{} at or under the going price: unsold, none here wants it; a cut sells no more, take it where it is wanted", cheap.join(", ")) };
-            format!("change the prices you cry (now: {}; they stand; {why})", stall_wares(content, &cried))
+            let why = if cheap.is_empty() { "unsold means too dear".to_string() } else { format!("{} at or below going price: try elsewhere before cutting", cheap.join(", ")) };
+            format!("change the prices you cry (still active: {}; {why})", stall_wares(content, &cried))
         };
         out.push(Choice {
             label,
@@ -1256,7 +1256,7 @@ pub(super) fn band_choices(world: &World, content: &Content, c: &Character, out:
                     },
                     // Handyman read "with you 400 vs their 73" while Raivo, leading, saw "win about 0%" against Corvin
                     // among the Brotherhood: eight joined a band that never marched (the bug hunt, Nov 20 2026).
-                    None => format!("with you it wins {} where it would meet them{}", crate::combat::percent(hunt_odds(world, content, b, &[c])), match bounty_on(world, &b.target) { 0 => String::new(), n => format!(", {n} coins on their head shared alike") }),
+                    None => format!("with you it wins {}{}", crate::combat::percent(hunt_odds(world, content, b, &[c])), match bounty_on(world, &b.target) { 0 => String::new(), n => format!(", split {n}c equally") }),
                 };
                 (b.id, format!("#{} {}'s against {} ({} strong; {stake})", b.id, b.leader, b.target, b.members.len() + 1))
             }).collect();
@@ -1749,25 +1749,32 @@ pub(super) fn crime_choices(world: &World, content: &Content, c: &Character, out
 
 /// Orders for the minions one commands.
 pub(super) fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
-    if can_command(world, c) {
-        // Severine re-sent the same hold eight times, Raivo six (sessions 163-165): say what they do now.
-        let mut now: BTreeMap<String, u32> = BTreeMap::new();
-        for m in world.creatures.iter().filter(|m| commands(world, c, m)) {
-            *now.entry(format!("{} {}", world.creature_kinds.get(&m.kind).map_or(&m.kind, |k| &k.name), order_text(world, content, &m.order))).or_default() += 1;
-        }
-        let now: Vec<String> = now.iter().map(|(k, n)| format!("{n} {k}")).collect();
-        let kinds: Vec<_> = world.creatures.iter().filter(|m| commands(world, c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).collect();
+    // Severine re-sent the same hold eight times, Raivo six (sessions 163-165).
+    // Give each standing order once, with the numbers of each kind following it.
+    let mut now = BTreeMap::new();
+    let mut kinds = BTreeSet::new();
+    for m in world.creatures.iter().filter(|m| commands(world, c, m)) {
+        kinds.insert(&m.kind);
+        let name = world.creature_kinds.get(&m.kind).map_or(&m.kind, |k| &k.name);
+        let group = now.entry(order_text(world, content, &m.order)).or_insert_with(BTreeMap::new);
+        *group.entry(name).or_insert(0) += 1;
+    }
+    if !now.is_empty() {
+        let now: Vec<String> = now.iter().map(|(order, group)| {
+            let units = group.iter().map(|(kind, n)| format!("{n} {kind}")).collect::<Vec<_>>().join(", ");
+            format!("{order}: {units}")
+        }).collect();
         // Old Dirty Bastard sent a tamed boar and bear to gather wheat three times (session 726)
         // under "gather (...the wits for: tamed boar )": beasts gather nothing, so gather is not offered.
         // 392 orders failed in sessions 1446-1494, 95 for goods the store held 30 of already and
         // 55 for goods beyond the minions' wits, the option naming their wits but never a target:
         // name the place+item pairs they can gather and the store lacks, as the failure did.
-        let gather = if kinds.iter().all(|k| k.gathers.as_ref().is_some_and(|g| g.is_empty())) {
+        let gather = if kinds.iter().filter_map(|k| world.creature_kinds.get(*k)).all(|k| k.gathers.as_ref().is_some_and(|g| g.is_empty())) {
             String::new()
         } else {
             let wants = minion_wants(world, content, c, "");
             if wants.is_empty() {
-                "gather (place+item; your stores hold enough of all they can gather near), ".into()
+                "gather (place+item, no new targets suggested), ".into()
             } else {
                 format!("gather (place+item; your stores lack {}), ", wants.join(", "))
             }
@@ -1777,7 +1784,7 @@ pub(super) fn command_choices(world: &World, content: &Content, c: &Character, o
             // under "orders stand" 655 of 961 refusals in sessions 2093-2128 restated the very order standing.
             label: format!("command your minions (now: {}; they keep at it unasked: order only to change it): {gather}guard (place), mend, patrol (at war), raid (enemy home), idle, dismiss", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
-            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (minions, 0 = all), kind" } else { "order, place, item, count (minions, 0 = all)" },
+            args: if kinds.len() > 1 { "order, place, item, count (minions, 0 = all), kind" } else { "order, place, item, count (minions, 0 = all)" },
         });
     }
 }
@@ -1866,8 +1873,8 @@ pub(super) fn travel_choices(world: &World, content: &Content, c: &Character, ou
         let store = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place && !f.stockpile.is_empty() && world.tick >= c.barred);
         let stored = store || own_goods(world, c).len() > c.inventory.keys().filter(|k| *k != COINS).count();
         let carry = match (store, stored) {
-            (true, _) => " (carry {good: n} takes more from home and your people's store)",
-            (_, true) => " (carry {good: n} takes more from home)",
+            (true, _) => " (carry {good: n} from home and store)",
+            (_, true) => " (carry {good: n} from home)",
             _ => "",
         };
         out.push(Choice {
@@ -1977,12 +1984,12 @@ pub(super) fn covert_choices(world: &World, content: &Content, c: &Character, ou
             args: "",
         }),
         (None, Some((k, from))) => out.push(Choice {
-            label: format!("put on {} {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it); masked, you may raid any people's store, war or none, or set out to steal in on one by dark (masks hold till you come){}", if from.is_empty() { "your" } else { "a" }, content.item_name(&k) + match from { "store" => " from your people's store", "stall" => " from your stall", _ => "" },
-                if c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.livery)) { "; in your livery, guards and holds of that people and its friends let you be" } else { "" }),
+            label: format!("put on {} {} ({GUISE_HOURS}h under a false name and people, even in reports; sharp eyes may see through it; raid any store even at peace, mask lasts through the approach){}", if from.is_empty() { "your" } else { "a" }, content.item_name(&k) + match from { "store" => " from your people's store", "stall" => " from your stall", _ => "" },
+                if c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.livery)) { "; livery gets you past their guards, holds and allies" } else { "" }),
             template: json!({"verb":"disguise","name":"","people":""}),
             // "any name, even a real one" was read as one's own: 15 masks in sessions 1873-1892 went
             // under the wearer's name (Seraphine Vex as "Lady Vex", Nick as "Nick the Neck") and failed.
-            args: "name (who you pass as, with no word of your own name: a stranger's, or another's to lay the blame on them), people (a faction id, or none for a stranger)",
+            args: "name (stranger or another person, no word of your own name), people (faction id or none)",
         }),
         _ => {}
     }

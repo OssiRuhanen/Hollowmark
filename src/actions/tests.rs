@@ -3603,6 +3603,22 @@ fn a_hired_sellsword_can_be_dismissed() {
     assert!(!w.creatures.iter().any(|m| m.id == id));
 }
 
+#[test]
+fn shared_orders_keep_counts_by_kind_and_the_kind_argument() {
+    let (mut w, c) = world();
+    let edda = &w.characters["edda"];
+    w.creatures.clear();
+    for (id, kind, order) in [(1, "a", Order::Idle), (2, "a", Order::Idle), (3, "b", Order::Idle), (4, "a", Order::Guard)] {
+        let mut m = Creature::new(id, kind, Some(&edda.faction), &edda.place);
+        m.order = order;
+        w.creatures.push(m);
+    }
+    let mut menu = vec![];
+    command_choices(&w, &c, edda, &mut menu);
+    assert!(menu[0].label.contains("idle: 2 a, 1 b") && menu[0].label.contains("guard home: 1 a"));
+    assert!(menu[0].args.contains("kind"));
+}
+
 // Bug: Corvin idled the Pact's council-hired sellswords from afar and no one of the Pact
 // beside them could set them back on guard (session 1002).
 #[test]
