@@ -522,5 +522,6 @@
   "briar_blade": {"look": "#b04a3a", "name": "Bloodbriar-quenched war-blade", "kind": "weapon", "arm": "blades", "value": 3400, "power": 20, "parry": 4, "pierce": 4, "wear": 0.002},
   "valley_reliquary": {"weight": 2, "name": "chrism-sealed reliquary of the valley", "kind": "ward", "value": 1200, "power": 11, "treasure": true, "hallows": true, "wear": 0},
   "unburnt_codex": {"name": "an unburnt codex sealed in fen-pitch", "kind": "material", "value": 600, "weight": 1, "treasure": true},
-  "fen_ash_leaf": {"name": "a scorched folio leaf under the High Archivist's seal", "kind": "material", "value": 40, "weight": 0, "proof": {"against": "vaelith", "deed": "burned the Library's own books in secret and sank their ash in the Whispering Fen", "kind": ""}}
+  "fen_ash_leaf": {"name": "a scorched folio leaf under the High Archivist's seal", "kind": "material", "value": 40, "weight": 0, "proof": {"against": "vaelith", "deed": "burned the Library's own books in secret and sank their ash in the Whispering Fen", "kind": ""}},
+  "bennet_seed_bond": {"name": "a Bloodbriar seed-bond sealed in red wax with a runaway bondsman's likeness that is a younger Bennet", "kind": "material", "value": 50, "weight": 0, "proof": {"against": "bennet", "deed": "ran from his sworn seed-bond on the Pact's fields at Bloodbriar and hid among the Library under a new life", "kind": ""}}
 }
