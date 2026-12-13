@@ -828,6 +828,13 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
                     None => Err(format!("you cannot give to yourself, and you have no home to keep goods only you open (a storehouse is only room for your people's stockpile): {}", home_blocker(world, content, &c).err().unwrap_or("take an empty house of your people's, or lay the foundations of a house with yourself as owner".into()))),
                 };
             }
+            // Ted gave Iven 5 iron hoops in a day "to earn the held payment", unpaid, while Iven ordered
+            // hoops of the Pact at 149c (session 2528): a gift of what the one here has on order,
+            // that the giver may fill, fills the order and is paid.
+            let ordered = world.orders.iter().find(|o| o.by == to && !o.ready && o.store.is_empty() && (o.maker.is_empty() || o.maker == cid || o.maker == c.faction) && wanted.len() == 1 && wanted.contains_key(&o.item)).map(|o| o.id);
+            if let Some(order) = ordered {
+                return begin(world, content, cid, Action::Deliver { order }, why, log);
+            }
             // Jack gave Nick a casualty litter, took a second from the store for him and was told three
             // times he had given it already (session 1320): what was fetched from the store since is a new gift.
             let fetched = |at: u64| asked.keys().all(|k| c.mind.stocked.get(k).is_some_and(|m| !m.1 && m.0 > at));
@@ -841,7 +848,7 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
                     } else {
                         format!("; {} stands at health {:.0}: to mend them yourself, dress their wounds (tend), which uses the bandage from your own pack", p.name, p.health)
                     },
-                    _ => String::new(),
+                    _ => format!("; it was a gift: {} has no order of it open to you, so no pay is held for it", world.char_name(&to)),
                 };
                 return Err(format!("you gave {} {} at {}:00 already, so it is in their hands: giving it again would give it twice{hurt}; do the next thing, or name another amount if you mean to give more", world.char_name(&to), bag_text_coins(content, &asked), hour_of(t.tick)));
             }

@@ -2181,6 +2181,22 @@ fn an_order_pays_on_delivery_and_waits_for_its_buyer() {
     assert!(w.orders.is_empty() && w.characters["edda"].inventory["sword"] == 1);
 }
 
+// Bug seen in session 2528: Ted gave Iven the hoops Iven had on order, unpaid; such a gift fills the order.
+#[test]
+fn a_gift_of_what_is_on_order_is_paid() {
+    let (mut w, c) = world();
+    let mut log = Log::default();
+    w.characters.get_mut("edda").unwrap().coins = 50;
+    w.characters.get_mut("brann").unwrap().inventory.insert("sword".into(), 1);
+    begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into(), store: false }, "", &mut log).unwrap();
+    let home = w.characters["edda"].place.clone();
+    let brann = w.characters.get_mut("brann").unwrap();
+    (brann.place, brann.activity, brann.coins) = (home, None, 0);
+    brann.inventory.insert("sword".into(), 1);
+    begin(&mut w, &c, "brann", Action::Give { to: "edda".into(), items: Bag::from([("sword".into(), 1)]) }, "", &mut log).unwrap();
+    assert_eq!(w.characters["brann"].coins, 40);
+}
+
 // Bug seen in sessions 1484-1503: 33 orders sent with "pay":0 failed; a pay of 0 is the going price.
 #[test]
 fn an_order_with_no_pay_offers_the_going_price() {
