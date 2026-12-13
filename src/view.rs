@@ -3244,16 +3244,24 @@ pub fn secret_line(c: &Character) -> String {
 // robbed_unseen (one's pack robbed unseen, and the trail there) ended even: failed 4.1% vs 5.1%,
 // with others 29.7% vs 28.2%, idle 15.0% vs 13.9%, same length, 3,022 decisions (session 2514).
 
-/// Day show on trial: a claim laid on one's people for one's own theft, waiting on the council.
-/// Alban, Adanneon, Roadman, Thorne and Nick were each named so in session 2514, and only their
-/// nights knew what their council would weigh, and when.
-fn claimed_thief(world: &World, content: &Content, c: &Character) -> String {
-    let lines: Vec<String> = world.wrongs.iter().filter(|w| w.thief == c.id && w.until == 0).filter_map(|w| {
-        let o = world.factions.get(&w.from)?;
-        let gaol = if actions::gaol_at(world, content, &o.home).is_some() { ", or gives you up to their gaol" } else { "" };
-        Some(format!("{} ask {} coins of your people for it; your council answers on Day {}: it pays{gaol}", o.name, w.coins, day_of(actions::claim_due(w.tick))))
-    }).collect();
-    if lines.is_empty() { String::new() } else { format!("A claim names your theft: {}.\n", lines.join("; ")) }
+// claimed_thief (a claim naming one's theft, and the council day) ended lost: idle 16.8% vs 14.8%,
+// deeds 46.0% vs 47.9%, failed 5.5% vs 4.8%, same length, 3,014 decisions (session 2544).
+
+/// Day show on trial: where those today's plan names are, when not here. Mikey talked terms to
+/// Velori at Isola Ardente and Archeon to Jack on the road to the Bee-Oaks (session 2544): the
+/// day learnt they were gone only by failing. What any failed talk would tell, never a hideout.
+fn plan_whereabouts(world: &World, c: &Character) -> String {
+    let plan = &c.mind.plan;
+    let first = |o: &Character| o.name.split(' ').next().unwrap_or_default().to_string();
+    let lines: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && (o.place != c.place || actions::travelling(o)))
+        .filter(|o| plan.contains(&o.name) || plan.split(|ch: char| !ch.is_alphanumeric()).any(|w| w == first(o) && world.characters.values().filter(|x| first(x) == w).count() == 1))
+        .filter(|o| o.faction == c.faction || !world.hideout(&o.faction, &o.place))
+        .filter(|o| world.places.get(&o.place).is_none_or(|p| !p.hidden) || world.knows_way(&c.id, &o.place))
+        .take(3).map(|o| match o.activity.as_ref().filter(|_| actions::travelling(o)) {
+            Some(a) => format!("{} left {}, {}", first(o), world.place_name(&o.place), a.label),
+            None => format!("{} is at {} ({}h)", first(o), world.place_name(&o.place), world.route(&c.place, &o.place, &c.id).map_or(0, |r| r.0)),
+        }).collect();
+    if lines.is_empty() { String::new() } else { format!("Not here, of those your plan names: {}.\n", lines.join("; ")) }
 }
 
 /// Who the character's goals, plan and memories name but who is gone for good.
@@ -3439,8 +3447,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
     s.push_str(&danger_lines(world, content, c));
-    if trying(world, content, c, false, "claimed_thief") {
-        s.push_str(&claimed_thief(world, content, c));
+    if trying(world, content, c, false, "plan_whereabouts") {
+        s.push_str(&plan_whereabouts(world, c));
     }
     s.push_str(&debts_due(world, content, c));
     // A sermon heard today, or a faith in doubt: the day sees its faith only then (the night holds it all,

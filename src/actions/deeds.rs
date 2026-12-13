@@ -461,13 +461,20 @@ pub(super) fn withdraw(world: &mut World, content: &Content, cid: &str, items: B
     let held = |k: &String| f.stockpile.get(k).copied().unwrap_or(0);
     let goods: Bag = items.iter().filter(|(k, _)| *k != COINS && held(k) > 0).map(|(k, v)| (k.clone(), (*v).min(held(k)))).collect();
     let none: Vec<String> = items.iter().filter(|(k, v)| *k != COINS && held(k) < **v).map(|(k, _)| content.item_name(k)).collect();
+    // Corvin twice asked his store for the loaded dice in his own pack, meaning to sell them to it, and its
+    // wagons went out buying dice (session 2544): what one carries is not asked of the store.
+    let carried: Vec<&String> = items.keys().filter(|k| *k != COINS && held(k) == 0 && c.inventory.get(*k).is_some_and(|n| *n > 0)).collect();
     // Its wagons buy what was asked in vain (economy::rules).
-    for (k, v) in items.iter().filter(|(k, v)| *k != COINS && held(k) < **v && content.items.get(*k).is_some_and(|d| d.value > 0) && !unique(content, k)) {
+    for (k, v) in items.iter().filter(|(k, v)| *k != COINS && held(k) < **v && !carried.contains(k) && content.items.get(*k).is_some_and(|d| d.value > 0) && !unique(content, k)) {
         let e = f.asked.entry(k.clone()).or_insert(0);
         *e = (*e).max(*v).min(ASKED_MOST);
     }
     if goods.is_empty() && coins == 0 && mine.is_empty() {
         // Merrin asked an empty store for iron tools four times while Vel held 23 (session 402).
+        if !carried.is_empty() {
+            let had: Bag = carried.iter().map(|k| ((*k).clone(), c.inventory[*k])).collect();
+            return Err(format!("the stockpile holds no {}, and you carry {} yourself: to put them in the store (or sell them to its treasury), deposit them; to use them, they are at hand already", none.join(", no "), content.bag_text(&had)));
+        }
         let c = &world.characters[cid];
         let mut e = format!("the stockpile holds no {}: it must be gathered, made or bought first", none.join(", no "));
         for k in items.keys().filter(|k| *k != COINS) {

@@ -1791,7 +1791,14 @@
     "id": "claimed_thief",
     "born": 2514,
     "show": ["claimed_thief"],
-    "note": "A show (session 2514): five claims named a thief before their own council in one session (Alban for Roadman's Morikhane armour, Adanneon for Garrick's blades, Roadman twice, Thorne twice, Nick), councils pay nearly all of them and take it back from the thief at dawn, and only the night said so. robbed_unseen ended even. One line for a thief named in a claim not yet answered: who asks how much, and the council day, with the gaol if the robbed have one. Do the named hand back, flee, buy friends at council or strike again, and do deeds with others rise?"
+    "note": "A show (session 2514): five claims named a thief before their own council in one session (Alban for Roadman's Morikhane armour, Adanneon for Garrick's blades, Roadman twice, Thorne twice, Nick), councils pay nearly all of them and take it back from the thief at dawn, and only the night said so. robbed_unseen ended even. One line for a thief named in a claim not yet answered: who asks how much, and the council day, with the gaol if the robbed have one. Do the named hand back, flee, buy friends at council or strike again, and do deeds with others rise?",
+    "ended": "lost (session 2544): idle 16.8% vs plain 14.8% (+2.0), deeds 46.0% vs 47.9% (-1.9), failed 5.5% vs 4.8%, with others 28.4% vs 29.9%, +0% length, 3,014 decisions; code taken out"
+  },
+  {
+    "id": "plan_whereabouts",
+    "born": 2544,
+    "show": ["plan_whereabouts"],
+    "note": "A show (session 2544): Mikey talked terms to Velori, who was at Isola Ardente, and Archeon to Jack, on the road to the Bee-Oaks, and Roadman and Bennet were told their talk partner had to wait; the day learns that one its plan turns on is gone only by failing, while the night planned with them in mind. claimed_thief ended lost. One line: up to three that today's plan names who are not here, where they are and how far, or the road they left on (never one hidden at another people's hideout or a place whose way one does not know). Do folk go to whom they mean to deal with, or deal with who is here, and do talk failures fall and deeds with others rise?"
   },
   {
     "id": "owed_favour",
