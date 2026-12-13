@@ -1825,7 +1825,15 @@
     "night": true,
     "born": 2488,
     "show": ["beasts_near"],
-    "note": "A show (session 2488): a pipe basilisk at the Ember Caldera beat Corvin, Stellari twice and Fuocanti in three days, and an unburied knight Seraphine Vex; each learnt what would have turned it only after losing (ratsbane bait, a boarhound). fleet_goods ended even. Two lines at most: fierce beasts within 6h of where one sleeps, their strength, what they give slain and, for beasts, the easiest bane. Do nights plan hunts, baits and bands, and fewer lost fights?"
+    "note": "A show (session 2488): a pipe basilisk at the Ember Caldera beat Corvin, Stellari twice and Fuocanti in three days, and an unburied knight Seraphine Vex; each learnt what would have turned it only after losing (ratsbane bait, a boarhound). fleet_goods ended even. Two lines at most: fierce beasts within 6h of where one sleeps, their strength, what they give slain and, for beasts, the easiest bane. Do nights plan hunts, baits and bands, and fewer lost fights?",
+    "ended": "even (session 2527): deeds 47.9% vs plain 47.1%, with others 28.5% vs 29.8%, failed 4.6% vs 4.2%, idle 15.7% vs 14.6%, 0% shorter, 617 nights, 4,937 decisions; code taken out"
+  },
+  {
+    "id": "kin_held",
+    "night": true,
+    "born": 2527,
+    "show": ["kin_held"],
+    "note": "A show (session 2527): Cain, Jack and Nick of the Pact sat in the Brotherhood's cells at Spice Isle for days, robbed there unseen some eight times, asking each other for file loaves none could bake, while the free Pact built its guildhall at Bloodbriar; only the held one's own prompt says how one gets out. beasts_near ended even. Two lines at most, to the free folk of a people with kin in a gaol: who, where, how far, until when, the bail, and the three ways out (bail, file loaf, lockpicks). Do nights plan rescues, bails and break-outs, and do deeds with others rise?"
   },
   {
     "id": "lean_rolls",
