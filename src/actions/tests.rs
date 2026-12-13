@@ -3824,6 +3824,25 @@ fn a_sealed_offer_flies_to_one_away_and_is_struck_there() {
     assert_eq!(w.characters["edda"].inventory["flour"], 2);
 }
 
+// Bug (session 2552): 9 of 13 failed offers asked one who carried none of the goods, read off
+// another's name beside them in the list; the offer goes to one here who carries it all.
+#[test]
+fn an_offer_to_one_with_none_goes_to_who_here_carries_it() {
+    let (mut w, c) = world();
+    let mut log = Log::default();
+    let place = w.characters["edda"].place.clone();
+    for id in ["brann", "ysolde"] {
+        let o = w.characters.get_mut(id).unwrap();
+        (o.place, o.asleep, o.activity) = (place.clone(), false, None);
+    }
+    w.characters.get_mut("brann").unwrap().inventory.remove("flour");
+    w.characters.get_mut("ysolde").unwrap().inventory.insert("flour".into(), 2);
+    w.characters.get_mut("edda").unwrap().coins = 10;
+    let offer = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 5)]), want: Bag::from([("flour".into(), 2)]), pay_later_hours: 0 };
+    begin(&mut w, &c, "edda", offer, "", &mut log).unwrap();
+    assert_eq!(w.offers.last().unwrap().to, "ysolde");
+}
+
 // Rule: a mask hides its wearer everywhere one names people here (the list, the options, talk)
 // and its alias leads back to them; a sharper eye sees through it, and being caught tears it off.
 #[test]

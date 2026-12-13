@@ -878,7 +878,7 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             hand_over(world, content, cid, &to, &items, log)?;
             start(world, cid, action, "giving".into(), 1, why, Bag::new());
         }
-        Action::Offer { to, mut give, mut want, pay_later_hours } => {
+        Action::Offer { mut to, mut give, mut want, pay_later_hours } => {
             // 448 pleas (an empty give) in sessions 338-348 won 6 gifts: Petra, with 776 coins, begged
             // Edda for flour, Hester for plank and Tobias for 4 coins. Point at what can work instead.
             // Still 15 in session 405, Tilda with 1022 coins asking for one waybread: a plea for goods
@@ -910,6 +910,19 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             }
             if let Some(t) = turned_down(world, &c, &to) {
                 return Err(format!("{} turned down your offer {}h ago and will hear no other from you for {}h; trade with someone else, sell at a stall, or order what you need", world.char_name(&to), world.tick - t, t + REFUSED_HOURS - world.tick));
+            }
+            // Session 2552: 9 of 13 failed offers asked one who carried none of it, the goods listed
+            // beside another here ("Raivo has charcoal" read off "ilyra (24 charcoal), raivo (1 flax
+            // rope)"); 219 so in the 100 sessions before. Asked of one with none, the offer goes to one awake
+            // here who carries it all.
+            let goods: Vec<(&String, &u32)> = want.iter().filter(|(k, _)| *k != COINS).collect();
+            let none = |o: &Character| goods.iter().all(|(k, _)| o.inventory.get(*k).copied().unwrap_or(0) == 0);
+            if !goods.is_empty() && none(&world.characters[&to]) {
+                let holder = beside(world, cid).into_iter().find(|o| o.id != cid && !o.asleep && turned_down(world, &c, &o.id).is_none()
+                    && goods.iter().all(|(k, n)| o.inventory.get(*k).copied().unwrap_or(0) >= **n));
+                if let Some(o) = holder {
+                    to = o.id.clone();
+                }
             }
             // Grist offered Mordekai coins for a bone he did not have 6 times (wild session 57).
             // Session 234: Cerys asked Hester for 11, 23, 50, 5 and 9 plank blind, and Mordekai for 4, 2, 3;
