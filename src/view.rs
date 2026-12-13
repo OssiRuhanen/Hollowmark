@@ -1125,16 +1125,20 @@ fn masters<'a>(world: &'a World, content: &Content, c: &Character) -> BTreeMap<&
 
 /// One's flaw and how it holds one now. Drunk, a visionary sees someone here, living and not of
 /// their people, as one of the risen dead, a new face every few hours.
-fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
+fn flaw_lines(world: &World, content: &Content, c: &Character, day: bool) -> String {
     let mut s = String::new();
     if let Some(v) = actions::virtue_of(content, c) {
-        let _ = writeln!(s, "Your virtue ({}): {}", v.name, v.text);
+        if !day {
+            let _ = writeln!(s, "Your virtue ({}): {}", v.name, v.text);
+        }
         if c.fading {
             let _ = writeln!(s, "It FADES: {} within {} days or lose it.", v.keep, v.fade_days.saturating_sub(c.idle / 24));
         }
     }
     let Some(f) = content.flaws.get(&c.flaw) else { return s };
-    let _ = writeln!(s, "Your flaw: {}", f.text);
+    if !day {
+        let _ = writeln!(s, "Your flaw: {}", f.text);
+    }
     if c.eased {
         let _ = writeln!(s, "Your {} has weakened: its hunger comes half as often and bites less, and its worst is gone.", f.name);
     }
@@ -1163,10 +1167,17 @@ fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
-/// `all_skills`: the night sees every skill; the day and talk only one's trades and best few.
-pub fn status_block(world: &World, content: &Content, c: &Character, all_skills: bool) -> String {
-    let mut s = flaw_lines(world, content, c);
-    s.push_str(&crate::mood::line(world, content, c, &[]));
+pub enum Status<'a> {
+    Day(&'a [Choice]),
+    Talk,
+    Night,
+}
+
+pub fn status_block(world: &World, content: &Content, c: &Character, view: Status<'_>) -> String {
+    let all_skills = matches!(view, Status::Night);
+    let mut s = flaw_lines(world, content, c, matches!(view, Status::Day(_)));
+    let choices = match view { Status::Day(choices) => choices, _ => &[] };
+    s.push_str(&crate::mood::line(world, content, c, choices));
     if let Some(w) = world.characters.get(&c.spouse) {
         let fate = if !w.alive && w.faction != c.faction { " (fallen; while none of their people lives you speak for it)" } else if !w.alive { " (fallen)" } else if w.faction != c.faction { " (if your people dies out, theirs inherits all it held, and yours theirs; while none of yours lives they speak for it)" } else { "" };
         let _ = writeln!(s, "You are wed to {}{}{fate}.", w.name, if c.wed_secret { " in secret" } else { "" });
@@ -2969,10 +2980,12 @@ fn people_creed(world: &World, content: &Content, c: &Character, day: bool) -> S
 /// day and mind (the rules of the world and the lists of places and recipes left out: talk needs
 /// neither), what has passed between them and the voice, and its words.
 pub fn voice_prompt(world: &World, content: &Content, c: &Character, talk: &[(String, String)], said: &str) -> String {
-    let night = night_prompt(world, content, c, false);
-    let from = night.find("Who you are:").unwrap_or(0);
-    let to = night.find("\n== PLACES, BUILDINGS AND RECIPES ==").filter(|t| *t > from).unwrap_or(night.len());
-    let mut s = night[from..to].to_string();
+    let mut s = String::new();
+    if crate::wyrm::is(c) {
+        s = crate::wyrm::night_prompt(world, content, c);
+    } else {
+        write_personal_view(&mut s, world, content, c);
+    }
     let now = if c.asleep { "in your sleep, as a dream" } else { "where you stand, in the hour you live" };
     let _ = writeln!(s, "\n== THE VOICE SPEAKS ==\nThe voice that guides your fate speaks to you {now} ({}).", clock(world.tick));
     if !talk.is_empty() {
@@ -3227,12 +3240,6 @@ pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
 
-// robbed_unseen (one's pack robbed unseen, and the trail there) ended even: failed 4.1% vs 5.1%,
-// with others 29.7% vs 28.2%, idle 15.0% vs 13.9%, same length, 3,022 decisions (session 2514).
-
-// claimed_thief (a claim naming one's theft, and the council day) ended lost: idle 16.8% vs 14.8%,
-// deeds 46.0% vs 47.9%, failed 5.5% vs 4.8%, same length, 3,014 decisions (session 2544).
-
 /// Day show on trial: where those today's plan names are, when not here. Mikey talked terms to
 /// Velori at Isola Ardente and Archeon to Jack on the road to the Bee-Oaks (session 2544): the
 /// day learnt they were gone only by failing. What any failed talk would tell, never a hideout.
@@ -3442,9 +3449,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&faith_line(world, content, c, true));
     // The flaw and virtue are the night's and talk's; by day only how they hold one now (variant
     // no_flaw_text won, with others 26.6% vs 24.1%, failed 7.7% vs 8.7%, 5% shorter, session 1457).
-    let you: String = status_block(world, content, c, false).lines().filter(|l| !l.starts_with("Your virtue (") && !l.starts_with("Your flaw: ")).map(|l| format!("{l}\n")).collect();
-    // By day the mood line points at the options that answer it.
-    let you = you.replacen(&crate::mood::line(world, content, c, &[]), &crate::mood::line(world, content, c, choices), 1);
+    let you = status_block(world, content, c, Status::Day(choices));
     let _ = writeln!(s, "\n== YOU ==\n{you}");
     // What decides the next step sits right above the options: models weigh
     // the end of a prompt most.
@@ -3464,18 +3469,10 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Goods a plan leaning on the store names that it holds none of now (variant plan_store_gone won:
     // deeds 50.8% vs plain 47.8%, failed 8.3% vs 8.2%, 2% shorter, 3,212 decisions, session 2015).
     s.push_str(&plan_store_gone(world, content, c));
-    // Variant minion_finds (a minion never turns up a find) lost: with others 33.7% vs 36.7%,
-    // deeds 43.1% vs 43.4%, 3,006 decisions (session 2148); taken out.
-    // Variant store_moves (one's own store moves of the last hours) ended even: deeds 48.3% vs 46.7%,
-    // failed 7.2% vs 8.3%, 1% longer, 3,280 decisions (session 1788); taken out.
     // An order of a named maker: till when it stands and what the maker's recipe takes (variant
     // order_parts won: deeds 46.6% vs plain 43.0%, failed 8.0% vs 9.4%, idle 11.9% vs 12.0%,
     // with others 32.3% vs 34.4%, 2% longer, 3,088 decisions, session 1801).
     s.push_str(&order_parts(world, content, c));
-    // Variant kin_makers (own folk who make the store's lacks) lost: with others 32.2% vs 35.5%,
-    // failed 7.0% vs 7.7%, 3,247 decisions (session 1815); taken out.
-    // Variant wagon_ahead (laden wagons coming through) ended even: deeds 45.9% vs 45.5%, with others
-    // 31.8% vs 33.0%, failed 7.0% vs 6.6%, 1% longer, 3,213 decisions (session 1831); taken out.
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
     // What each fellow asks is the night's (variant no_asks won: with others 33.1% vs plain 30.9%,
@@ -3583,9 +3580,6 @@ fn order_parts(world: &World, content: &Content, c: &Character) -> String {
     format!("Your orders of makers: {}.\n", os.join("; "))
 }
 
-// on_the_road (who has just set out from here and where to) ended even: failed 8.6% vs 8.8%, deeds
-// 42.2% vs 43.8%, with others 38.8% vs 38.1%, +1% longer, 3,156 decisions (session 1978); code taken out.
-
 /// Who turned down one's offer lately, and the hour they will hear another.
 /// Bob, Mikey, Roadman and Vittoria offered 6 times in session 1978 to folk who had just refused them.
 fn refused_by(world: &World, c: &Character) -> String {
@@ -3594,9 +3588,6 @@ fn refused_by(world: &World, c: &Character) -> String {
     if by.is_empty() { return String::new() }
     format!("Turned down your offer lately, so they hear no other from you till then: {}.\n", by.join("; "))
 }
-
-// sites_nearest (of one's people's sites here, which is nearest done) ended lost: failed 10.3% vs
-// 7.9%, with others 30.6% vs 32.8%, deeds 49.1% vs 48.3%, +4% length, 3,061 decisions (session 2002); code taken out.
 
 /// Goods a plan leaning on the store names that the store holds none of now (won, session 2015).
 /// The League's hands tried 18 times to take bread and ale for its harvest hall from a store that
@@ -3618,86 +3609,6 @@ fn plan_names(plan: &str, n: &str) -> bool {
         edge(plan[..i].chars().last()) && edge(rest.chars().next())
     })
 }
-
-// plan_pack_gone (goods a plan to hand over names that the pack holds none of) ended even: failed
-// 6.8% vs 7.5%, idle 11.8% vs 12.4%, deeds 55.6% vs 54.6%, with others 40.2% vs 41.3%, 1% shorter,
-// 3,191 decisions (session 2090); code taken out.
-
-// wagon_guard (one's people's thin-guarded wagons and what a guard costs) ended lost: deeds 45.7% vs
-// 48.1%, failed 10.3% vs 10.3%, idle 13.3% vs 14.3%, 2% shorter, 3,130 decisions (session 2103); code taken out.
-
-// aim_rank (for a builder whose people aim at a path's rank, the buildings that add one) ended lost:
-// deeds 39.8% vs 42.6%, failed 12.4% vs 11.0%, with others 35.3% vs 34.1%, 1% longer, 3,160
-// decisions (session 2116); code taken out.
-
-// minion_haul (own far buildings get no minion goods, carry them from the store) ended even: failed
-// 10.8% vs 10.8%, idle 15.6% vs 13.7%, deeds 40.8% vs 42.3%, with others 35.0% vs 35.2%, +1% length,
-// 3,132 decisions (session 2129); code taken out.
-
-// found_hands (goods one's sites want that only a gatherer's hands find, and who can) and captive_gaol
-// (the nearest gaol for one's captive) both ended even (session 2452); code taken out.
-
-// store_gone_where (where each gone good of the plan is nearest had) ended even: deeds 49.8% vs
-// 47.7%, failed 7.8% vs 8.6%, with others 32.6% vs 34.5%, +2% length, 3,201 decisions (session 2028); code taken out.
-
-// hands_full (goods half one's people's hands already gather) ended even: failed 8.9% vs 8.6%, idle
-// 12.5% vs 13.8%, deeds 49.7% vs 49.0%, with others 33.1% vs 32.2%, +1% length, 3,090 decisions
-// (session 2040); code taken out.
-
-// order_makers (who one knows can make one's untaken board orders) ended lost: deeds 48.0% vs 50.2%,
-// failed 11.0% vs 10.0%, with others 33.9% vs 32.7%, 2% shorter, 3,111 decisions (session 2051); code taken out.
-
-// root_lack (the raw good at the root of one's open orders, and a known store that keeps it) ended
-// lost: idle 13.6% vs 11.1%, failed 9.8% vs 10.7%, deeds 49.5% vs 49.3%, with others 33.3% vs 34.2%,
-// as long, 3,155 decisions (session 2064); code taken out.
-
-// less_wanted (goods one's own sites want that the voice marks less) ended even: failed 7.9% vs 8.6%,
-// idle 12.1% vs 12.9%, deeds 52.6% vs 54.0%, with others 37.6% vs 37.3%, 1% shorter, 3,096 decisions
-// (session 2076); code taken out.
-
-// board_makes (board orders here one's trade can make) ended lost: failed 11.0% vs 8.7%, deeds 44.2% vs
-// 46.7%, 3,050 decisions (session 1920); code taken out.
-
-// held_here (what grows on another people's land here, and who of them to buy it of) ended lost:
-// with others 33.2% vs 37.1%, failed 10.5% vs 9.6%, 3,207 decisions (session 1933); code taken out.
-
-// carried_here (who here carries what a starved construction here lacks) ended even: failed 12.3% vs
-// 10.8%, idle 11.3% vs 13.1%, deeds 41.4% vs 42.4%, +3% length, 3,089 decisions (session 1944); code taken out.
-
-// fence_where (goods one took this week and where fences' dens stand) ended even: with others
-// 38.1% vs 36.4%, deeds 44.9% vs 44.5%, failed 8.8% vs 9.1%, +1% longer, 624 nights (session 1974); code taken out.
-
-// runner_due (filled orders on the road by runner, and the hour each lands) ended even: failed 8.9%
-// vs 9.4%, idle 11.5% vs 12.1%, deeds 44.2% vs 43.5%, with others 38.8% vs 38.7%, +0% length, 626
-// nights (session 1994); code taken out.
-
-// road_larder (away from home, the days one's pack feeds and quenches) ended even: failed 7.9% vs
-// 7.9%, idle 12.8% vs 13.3%, deeds 48.2% vs 47.9%, with others 34.2% vs 33.8%, +1% longer, 607
-// nights (session 2033); code taken out.
-
-// hideouts_known (the hideouts one knows the way to, unseen there by outsiders) ended even:
-// failed 9.7% vs 10.7%, idle 10.3% vs 10.8%, deeds 49.1% vs 49.0%, with others 35.9% vs 35.2%,
-// +0% length, 608 nights (session 2053); code taken out.
-
-// works_starved (one's people's dawn works held short by an input the store lacks) ended even:
-// failed 9.6% vs 8.3%, idle 13.0% vs 14.0%, deeds 51.2% vs 52.4%, with others 36.2% vs 35.0%,
-// +0% length, 603 nights (session 2072); code taken out.
-
-// crowded_home (at a full home, the kinds stood 4 or more times, a demolish motion frees a plot) ended
-// even: failed 11.5% vs 10.7%, idle 14.4% vs 16.0%, deeds 41.1% vs 40.1%, with others 34.9% vs 34.7%,
-// -0% length, 614 nights (session 2129); code taken out.
-
-// idle_guard (one's own minions idle at home while thieves steal into the store) ended even:
-// failed 11.0% vs 11.9%, idle 14.1% vs 13.6%, deeds 43.4% vs 43.8%, with others 33.7% vs 34.2%,
-// -0% length, 609 nights (session 2111); code taken out.
-
-// minion_wits (the skills each kind of minion one commands gathers by) ended even: failed 7.8%
-// vs 7.1%, idle 12.8% vs 13.6%, deeds 54.5% vs 52.1%, with others 40.8% vs 37.6%, +0% length,
-// 600 nights (session 2091); code taken out.
-
-// grievance_might (the wronging people's home and might beside a grievance) ended even (mixed):
-// with others 36.0% vs 33.9%, failed 8.4% vs 9.0%, but idle 13.4% vs 11.4%, deeds 48.0% vs 49.6%,
-// raids under a grievance still 0, 608 nights (session 2014); code taken out.
 
 /// The system text and prompt as a variant has them.
 pub fn with_variant(v: Option<&crate::content::VariantDef>, system: &str, prompt: String) -> (String, String) {
@@ -4425,16 +4336,9 @@ fn kin_held(world: &World, content: &Content, c: &Character) -> String {
     held.concat()
 }
 
-pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bool) -> String {
-    if crate::wyrm::is(c) {
-        return crate::wyrm::night_prompt(world, content, c);
-    }
-    let mut s = format!("== HOW THE WORLD WORKS ==\n{}\n== YOUR ANSWER ==\n{NIGHT_REPLY}\n{}{HEAD_END}", rules(content), people_creed(world, content, c, false));
-    if morning {
-        let _ = writeln!(s, "It is early morning ({}), before your day begins. You are {} [{}], thinking over your life and making a plan.", clock(world.tick), c.name, c.id);
-    } else {
-        let _ = writeln!(s, "It is {}. You are {} [{}], lying down to sleep {} at {}.", clock(world.tick), c.name, c.id, actions::bed(world, content, c).1, world.place_name(&c.place));
-    }
+/// The part shared by night planning and a conversation with the player.
+/// Returns whether the character has council motions to vote on.
+fn write_personal_view(s: &mut String, world: &World, content: &Content, c: &Character) -> bool {
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
     if let Some(p) = &c.path {
@@ -4468,7 +4372,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, false));
     s.push_str(&patrol_line(world, content, c, false));
-    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
+    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, Status::Night));
     s.push_str(&crate::mood::kin_line(world, content, c));
     s.push_str(&crate::wyrm::line(world, content, c, false));
     // Gear that does more than speed a trade, said once at night: an eel trap, lure and spyglass
@@ -4718,6 +4622,20 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if let Some((b, why)) = build.filter(|_| own.is_some()).and_then(|b| Some((b, crate::actions::build_blocker_for(world, content, c, &c.place, b, own)?))) {
         let _ = writeln!(s, "Your goal's {} will not rise by your hands as your own: {why}; else drop the goal.", content.buildings[b].name);
     }
+    !motions.is_empty()
+}
+
+pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bool) -> String {
+    if crate::wyrm::is(c) {
+        return crate::wyrm::night_prompt(world, content, c);
+    }
+    let mut s = format!("== HOW THE WORLD WORKS ==\n{}\n== YOUR ANSWER ==\n{NIGHT_REPLY}\n{}{HEAD_END}", rules(content), people_creed(world, content, c, false));
+    if morning {
+        let _ = writeln!(s, "It is early morning ({}), before your day begins. You are {} [{}], thinking over your life and making a plan.", clock(world.tick), c.name, c.id);
+    } else {
+        let _ = writeln!(s, "It is {}. You are {} [{}], lying down to sleep {} at {}.", clock(world.tick), c.name, c.id, actions::bed(world, content, c).1, world.place_name(&c.place));
+    }
+    let has_motions = write_personal_view(&mut s, world, content, c);
     let _ = writeln!(s, "\n== PLACES, BUILDINGS AND RECIPES ==\n{}", catalog(world, content, c));
     // A secret can outlive its point: Malachias's end was set for Day 950, by Day 1800, and
     // Mordekai's informant Wren was dead. The one who keeps it may set a new one.
@@ -4733,7 +4651,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let path = if c.path.is_none() { "" } else {
         ",\n  \"path_done\": \"only when your path is at its end: done: what you achieved; or let go: why it can no longer be walked (its end gone, or it would betray who you are); else leave this out\""
     };
-    let votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { String::new() } else {
+    let votes = format!("{}{}", if !has_motions { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { String::new() } else {
         let how = if world.rules(c) { "it stands as your decree" } else { "it goes to your council as your motion" };
         format!(",\n  \"people_aim\": \"your people have room for an aim: one deed first, then why in a sentence (\\\"hall:forge: ...\\\"); one of {}; {how}\"", actions::AIM_KINDS.replace('"', "'"))
     });
@@ -5619,7 +5537,7 @@ mod tests {
         (c.place, c.hunger, c.thirst) = ("fields".into(), 95.0, 0.0);
         c.inventory.clear();
         let c = c.clone();
-        let s = status_block(&w, &content, &c, false);
+        let s = status_block(&w, &content, &c, Status::Talk);
         let ways: Vec<&str> = s.lines().skip_while(|l| !l.starts_with("HUNGRY AND NO FOOD")).skip(1).take_while(|l| l.starts_with("  - ")).collect();
         assert!(!ways.is_empty() && !ways[0].contains(": hunt ") && !ways[0].contains("explore "), "{s}");
     }
@@ -5640,7 +5558,7 @@ mod tests {
         c.inventory.insert("water".into(), 5);
         c.inventory.insert("wood".into(), 2);
         let c = c.clone();
-        let s = status_block(&w, &content, &c, false);
+        let s = status_block(&w, &content, &c, Status::Talk);
         let ways: Vec<&str> = s.lines().skip_while(|l| !l.starts_with("HUNGRY AND NO FOOD")).skip(1).take_while(|l| l.starts_with("  - ")).collect();
         assert!(!ways.is_empty() && !ways[0].contains("wheat"), "{s}");
     }
@@ -5675,7 +5593,7 @@ mod tests {
         (c.place, c.hunger, c.thirst, c.coins, c.faction) = ("fields".into(), 95.0, 0.0, 100, "vel".into());
         c.inventory.clear();
         let c = c.clone();
-        let s = status_block(&w, &content, &c, false);
+        let s = status_block(&w, &content, &c, Status::Talk);
         assert!(s.contains("buy at the market at Ashford (2h away; salt meat 5 at"), "{s}");
     }
 

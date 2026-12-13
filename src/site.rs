@@ -97,7 +97,7 @@ impl Site {
         std::io::Read::read_to_string(&mut f, &mut text)?;
         // A line still being written waits for the next push.
         let whole = text.rfind('\n').map_or(0, |i| i + 1);
-        let mut world = World::load(dir)?;
+        let (mut world, state) = load_view(dir, content)?;
         world.read_hiding(content);
         let eyes: BTreeMap<String, Eyes> = world.factions.keys().map(|f| (f.clone(), Eyes::of(&world, Some(f)))).collect();
         let lines: Vec<String> = text[..whole].lines().map(|l| mirror_line(&eyes, l)).collect();
@@ -108,7 +108,6 @@ impl Site {
         self.pushed = Some((from, offset + whole as u64));
         // Each people's view, whole and lean, a visitor's, and the whole valley under "all" for the
         // keeper's codes (the worker's GOD_CODES).
-        let state = public_value(dir, content)?;
         let members: Map<String, Value> = world.characters.iter().map(|(id, c)| (id.clone(), json!({"faction": c.faction, "alive": c.alive, "voice": (!c.voice_of.is_empty()).then_some(&c.voice_of)}))).collect();
         let mut views = vec![];
         let (day, upto) = match visitor_view(dir, &state, from) {
@@ -138,7 +137,7 @@ impl Site {
             self.put_all(vec![("fog:all".to_string(), serde_json::to_vec(&state)?)])?;
         }
         if force {
-            self.push_reports(dir)?;
+            self.push_reports(dir, &world, &eyes)?;
         }
         Ok(())
     }
@@ -166,19 +165,18 @@ impl Site {
     }
 
     /// Send the reports and lives.
-    pub fn push_reports(&self, dir: &Path) -> anyhow::Result<()> {
+    fn push_reports(&self, dir: &Path, world: &World, eyes: &BTreeMap<String, Eyes>) -> anyhow::Result<()> {
         // Logos's reports only: a session's health report tells of every people.
-        let reports: Vec<Value> = crate::server::reports(dir).into_iter().filter(|r| !r["name"].as_str().is_some_and(|n| n.starts_with("session-"))).collect();
+        let reports = crate::server::reports(dir, false);
         self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&reports)?)?;
         // The visitors' showcase alone, so a view too big for the mirror (lives:all past D1's row, Dec 2026) holds it not back.
-        let world = World::load(dir)?;
-        self.put_all(vec![("show".to_string(), serde_json::to_vec(&crate::show::build(dir, &world))?)])?;
+        self.put_all(vec![("show".to_string(), serde_json::to_vec(&crate::show::build(dir, world))?)])?;
         // Lives as each people knows them, and a visitor.
         let all = mirror_lives(serde_json::from_slice(&crate::server::lives(dir))?);
         if !all.is_null() {
-            let mut views = vec![("lives:all".to_string(), serde_json::to_vec(&all)?), ("lives".to_string(), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?)];
-            for f in world.factions.keys() {
-                views.push((format!("lives:{f}"), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, Some(f))))?));
+            let mut views = vec![("lives:all".to_string(), serde_json::to_vec(&all)?), ("lives".to_string(), serde_json::to_vec(&fog::lives(&all, &Eyes::of(world, None)))?)];
+            for (f, e) in eyes {
+                views.push((format!("lives:{f}"), serde_json::to_vec(&fog::lives(&all, e))?));
             }
             self.put_all(views)?;
         }
@@ -357,14 +355,15 @@ pub fn verdict(result: &anyhow::Result<Vec<String>>) -> Value {
 /// regions and undelivered verdicts are keyed by them), with each place's
 /// plots in use and in all, which the viewer cannot work out without the content.
 pub fn public_state(dir: &Path, content: &crate::content::Content) -> anyhow::Result<Vec<u8>> {
-    Ok(serde_json::to_vec(&public_value(dir, content)?)?)
+    let (_, state) = load_view(dir, content)?;
+    Ok(serde_json::to_vec(&state)?)
 }
 
 /// The world as a people knows it (a visitor's with None), as the mirror serves it.
 pub fn fog_state(dir: &Path, content: &crate::content::Content, people: Option<&str>) -> anyhow::Result<Vec<u8>> {
-    let mut world = World::load(dir)?;
+    let (mut world, state) = load_view(dir, content)?;
     world.read_hiding(content);
-    Ok(serde_json::to_vec(&fog::view(&world, &public_value(dir, content)?, &Eyes::of(&world, people)))?)
+    Ok(serde_json::to_vec(&fog::view(&world, &state, &Eyes::of(&world, people)))?)
 }
 
 /// The lives as the mirror holds them: within D1's row of about 2 MB (lives:all, 9.9 MB, failed every
@@ -458,7 +457,8 @@ fn lean_state(v: &Value) -> anyhow::Result<Vec<u8>> {
     Ok(serde_json::to_vec(&v)?)
 }
 
-fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result<Value> {
+/// Build the public fields before loading sight and hiding rules for the fog, from the same snapshot.
+fn load_view(dir: &Path, content: &crate::content::Content) -> anyhow::Result<(World, Value)> {
     let world = World::load(dir)?;
     let mut v = serde_json::to_value(&world)?;
     if let Some(o) = v.as_object_mut() {
@@ -589,7 +589,7 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
             v["characters"][id]["flaw_does"] = json!(f.effect);
         }
     }
-    Ok(v)
+    Ok((world, v))
 }
 
 /// A people gone from the valley rises again at its home with the one who joins it, and takes back
@@ -709,7 +709,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("hollowmark-seals-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         world.save(&dir).unwrap();
-        let v = public_value(&dir, &content).unwrap();
+        let (_, v) = load_view(&dir, &content).unwrap();
         std::fs::remove_dir_all(&dir).ok();
         assert!(v["wyrm"].get("seals").is_none() && v["wyrm"].get("bane").is_none());
     }
@@ -738,7 +738,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("reports")).unwrap();
         world.save(&dir).unwrap();
         std::fs::write(dir.join(format!("reports/session-{}.json", world.session)), json!({"course_deeds": {"ashford": {"raid": 0, "build": 3}}}).to_string()).unwrap();
-        let v = public_value(&dir, &content).unwrap();
+        let (_, v) = load_view(&dir, &content).unwrap();
         std::fs::remove_dir_all(&dir).ok();
         assert!(v["factions"]["ashford"]["course_deeds"].as_str().unwrap().contains("build 3, raid 0"));
         let other = world.factions.keys().find(|f| *f != "ashford").unwrap();

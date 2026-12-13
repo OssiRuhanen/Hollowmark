@@ -85,7 +85,7 @@ pub(super) fn work_choices(world: &World, content: &Content, c: &Character, out:
         // As with gathering, what feeds one stays offered under a mark down: Velora and Alban, fishing
         // marked ▼, were told by their hunger "craft hang_stockfish (all at hand here)" with 7 fish
         // in the pack and no such option, and gave the fish to themselves 3 times (session 1744).
-        if (marked_down(c, &r.skill) && !meets_need) || craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
+        if (marked_down(c, &r.skill) && !meets_need) || !can_craft(world, content, c, rid) || struck(world, c, &format!("craft {rid}")) {
             continue;
         }
         let table;

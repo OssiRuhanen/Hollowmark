@@ -640,7 +640,7 @@ pub fn can_craft(world: &World, content: &Content, c: &Character, rid: &str) -> 
     blocker(world, content, c, rid, false).is_none()
 }
 
-pub(super) fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bool) -> Option<String> {
+fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bool) -> Option<String> {
     // Elspeth tried to craft "pick_lock" 11 times and Adanneon "cliff_hideout" twice (sessions 470-473).
     let Some(r) = content.recipes.get(rid) else {
         let building = content.buildings.iter().find(|(k, d)| *k == rid || d.name.replace(' ', "_") == rid);
@@ -793,14 +793,18 @@ pub(super) fn blocker(world: &World, content: &Content, c: &Character, rid: &str
     };
     // A camp kettle carried serves as a hearth where none stands open: Brother Malachias failed
     // griddle_bread three times at St. Aud's for want of one (session 640).
-    let serves: Vec<_> = content.items.iter().filter(|(_, d)| d.serves.is_some() && d.serves == r.station).collect();
     if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none() && !carries_kit(c, content, st) && store_kit(world, content, c, st).is_none() && mate_kit(world, content, c, st).is_none()) {
+        // A menu tests every recipe. Only a refused deed needs directions to an alternative kit.
+        if !notes {
+            return Some(String::new());
+        }
+        let serves: Vec<_> = content.items.iter().filter(|(_, d)| d.serves.as_ref() == Some(st)).collect();
         // One stands here but its owner keeps it, or asks more than one has.
         let shut: Vec<String> = world.places[&c.place].buildings.iter().filter(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st.as_str())).map(|b| keeper_terms(world, b)).collect();
         let mut kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried, or whole in your home, chest or people's store here, serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
         // Velora, Rufus and Corvin drilled stealing "with the working dummy I carry" 21 times in sessions
         // 1075-1077, carrying only broken ones: say a broken one serves for none, and what mending it takes.
-        for (k, _) in serves.iter().filter(|_| notes) {
+        for (k, _) in serves {
             kit.push_str(&broken_note(world, content, c, k));
         }
         return Some(if shut.is_empty() { format!("{rid} needs a {st}, and there is none here{kit}") } else { format!("{rid} needs a {st}; the one here is {}{kit}", shut.join("; ")) });

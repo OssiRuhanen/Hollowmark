@@ -336,7 +336,7 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             let recipe = match content.items.iter().filter(|(k, i)| !content.recipes.contains_key(&recipe) && named(k, i)).max_by_key(|(_, i)| slug(i).len()) {
                 Some((k, _)) => {
                     let makers: Vec<&String> = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(k)).map(|(id, _)| id).collect();
-                    makers.iter().find(|id| craft_blocker(world, content, &c, id).is_none()).or(makers.first()).map_or(recipe, |id| id.to_string())
+                    makers.iter().find(|id| can_craft(world, content, &c, id)).or(makers.first()).map_or(recipe, |id| id.to_string())
                 }
                 None => recipe,
             };
