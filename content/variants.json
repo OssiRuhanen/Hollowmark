@@ -1817,7 +1817,14 @@
     "id": "rival_named",
     "born": 2516,
     "system": "You have a rival in another people, one you mean to outdo, outwit or bring low this season; name them in your plan, and when they stand near, act on it.",
-    "note": "Free (session 2516): 0 raids and 0 betrayals of one's own this session, 26 trades between people against 269 gathers; friction comes from the game master's beats, not from the folk themselves. owed_favour (debts between two) ended even. Does a day that keeps a rival in mind make more thefts, deals, challenges and claims with others?"
+    "note": "Free (session 2516): 0 raids and 0 betrayals of one's own this session, 26 trades between people against 269 gathers; friction comes from the game master's beats, not from the folk themselves. owed_favour (debts between two) ended even. Does a day that keeps a rival in mind make more thefts, deals, challenges and claims with others?",
+    "ended": "even: failed 4.2% vs plain 4.8%, idle 15.1% vs 14.9%, deeds 49.4% vs 47.9% (+1.5), with others 28.5% vs 29.9% (-1.4), +1% longer, 3,000 decisions (session 2545)"
+  },
+  {
+    "id": "word_as_coin",
+    "born": 2545,
+    "system": "Your given word is a thing you spend: keep it where the trust it buys will pay you later, break it where breaking pays more, and know which you are doing.",
+    "note": "Free (session 2545): 7 words broken against 13 repaid this session, but each break was a lapse (a debt let run past its hour), never a choice; betrayals of one's own 0, schemes 5 in 873 decisions. rival_named (a rival in mind) ended even, deeds +1.5 but with others -1.4; scheme and owed_favour ended even. Not 'be honest' nor 'betray': does a day that weighs its promises make more deals, oaths and debts with others, and more of them broken on purpose?"
   },
   {
     "id": "fleet_goods",
