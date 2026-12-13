@@ -520,5 +520,7 @@
   "damask_blade": {"look": "#a9bccf", "name": "damask war-blade", "kind": "weapon", "arm": "blades", "value": 2400, "power": 20, "parry": 4, "pierce": 2, "wear": 0.004},
   "briar_water": {"name": "briar-red quench water", "weight": 1, "kind": "material", "value": 40},
   "briar_blade": {"look": "#b04a3a", "name": "Bloodbriar-quenched war-blade", "kind": "weapon", "arm": "blades", "value": 3400, "power": 20, "parry": 4, "pierce": 4, "wear": 0.002},
-  "valley_reliquary": {"weight": 2, "name": "chrism-sealed reliquary of the valley", "kind": "ward", "value": 1200, "power": 11, "treasure": true, "hallows": true, "wear": 0}
+  "valley_reliquary": {"weight": 2, "name": "chrism-sealed reliquary of the valley", "kind": "ward", "value": 1200, "power": 11, "treasure": true, "hallows": true, "wear": 0},
+  "unburnt_codex": {"name": "an unburnt codex sealed in fen-pitch", "kind": "material", "value": 600, "weight": 1, "treasure": true},
+  "fen_ash_leaf": {"name": "a scorched folio leaf under the High Archivist's seal", "kind": "material", "value": 40, "weight": 0, "proof": {"against": "vaelith", "deed": "burned the Library's own books in secret and sank their ash in the Whispering Fen", "kind": ""}}
 }
