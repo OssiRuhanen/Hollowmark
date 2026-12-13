@@ -813,5 +813,7 @@
   "turnkey_tally": "parchment",
   "saw_slip": "parchment",
   "night_thirst_chit": "parchment",
-  "purser_silver_slate": "parchment"
+  "purser_silver_slate": "parchment",
+  "admirer_ledger": "parchment",
+  "cain_cell_slate": "parchment"
 }
