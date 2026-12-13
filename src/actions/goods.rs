@@ -404,8 +404,13 @@ pub fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) ->
 }
 
 pub(super) fn lacking(world: &World, content: &Content, c: &Character, items: &Bag) -> String {
-    let have: Bag = items.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
-    format!("you don't have {}; you carry {}{}", bag_text_coins(content, items), bag_text_coins(content, &have), gone_from_pack(world, content, c, items))
+    // Only what falls short is named: Archeon's drop of 14 goods listed all 14 as lacking beside the 4
+    // bones and 21 charcoal he carried (session 2536).
+    let held = |k: &String| if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) };
+    let short: Bag = items.iter().filter(|(k, n)| held(k) < **n).map(|(k, n)| (k.clone(), *n)).collect();
+    let short = if short.is_empty() { items.clone() } else { short };
+    let have: Bag = short.keys().map(|k| (k.clone(), held(k))).collect();
+    format!("you don't have {}; you carry {}{}", bag_text_coins(content, &short), bag_text_coins(content, &have), gone_from_pack(world, content, c, &short))
 }
 
 /// Pete gave Jaquki his bone broth, then tried 9 times in 7 hours to store, stash or give it on a plan

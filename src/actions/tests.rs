@@ -8791,6 +8791,9 @@ fn made_gear_rolls_by_its_makers_skill_and_food_stays_plain() {
     w.stalls.get_mut("edda").unwrap().goods = Bag::from([(first, 1)]);
     w.characters.get_mut("edda").unwrap().inventory = Bag::from([(other.clone(), 1)]);
     let Action::Sell { items } = own_works(&w, &c, "edda", normalize(&w, &c, Action::Sell { items: Bag::from([(name.clone(), 1)]) })) else { panic!() };
+    assert_eq!(items, Bag::from([(other.clone(), 1)]));
+    // Bug (session 2536): Jack's drop of his loaded dice of Endurance read as the world's first and failed.
+    let Action::Drop { items } = own_works(&w, &c, "edda", normalize(&w, &c, Action::Drop { items: Bag::from([(name.clone(), 1)]) })) else { panic!() };
     assert_eq!(items, Bag::from([(other, 1)]));
     // Bug (the same hunt): ammo is spent, yet Nick's edge wax came out as 26 works no drill took.
     let ammo = c.items.iter().find(|(_, d)| d.kind == "ammo").unwrap().0.clone();

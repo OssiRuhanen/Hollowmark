@@ -531,6 +531,9 @@ pub(super) fn own_works(world: &World, content: &Content, cid: &str, a: Action) 
         Action::Market { sell, buy } => Action::Market { sell: mine(sell), buy },
         Action::Stash { put, take } => Action::Stash { put: mine(put), take },
         Action::Move { to, carry } => Action::Move { to, carry: mine(carry) },
+        // Jack's drop of his loaded dice of Endurance (@6676) read as the world's first of that name and
+        // failed his whole pack (session 2536).
+        Action::Drop { items } => Action::Drop { items: mine(norm_bag(content, &items)) },
         a => a,
     }
 }
