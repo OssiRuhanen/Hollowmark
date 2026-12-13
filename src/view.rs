@@ -4327,19 +4327,25 @@ fn named_for_sale(world: &World, content: &Content, c: &Character) -> String {
     format!("A master's hand beats yours: {}.\n", lines.join("; "))
 }
 
-/// Night show on trial: kin of one's own people held in a gaol, and the three ways to free them.
-/// Cain, Jack and Nick of the Pact sat in the Spice Isle cells for days (sessions 2526-27), asking
-/// each other for file loaves, while the Pact's free folk at Bloodbriar built their guildhall.
-fn kin_held(world: &World, content: &Content, c: &Character) -> String {
-    let hours = world.distances(&c.place, &c.id);
-    let held: Vec<String> = world.characters.values()
-        .filter(|o| o.alive && o.id != c.id && o.faction == c.faction && o.gaoled > world.tick && c.gaoled <= world.tick)
-        .take(2).map(|o| {
-            let gaol = actions::gaol_at(world, content, &o.place).map_or("gaol".to_string(), |(_, d)| d.name.clone());
-            let far = hours.get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)"));
-            format!("{} of your people sits in the {gaol} at {}{far} until {} (bail {}c): go there and pay it, hand them a file loaf (baked at an oven) or break them out with lockpicks.\n", o.name, world.place_name(&o.place), clock(o.gaoled), o.bail)
+/// Night show on trial: named works an unseen hand took from one's people, not yet traced, and
+/// where their owners would know them. Mara took 113,832 coins and 16 of the Pact's named works
+/// from Bloodbriar unseen (session 2563); the Pact's nights knew only that the store was robbed.
+fn named_taken(world: &World, content: &Content, c: &Character) -> String {
+    let lines: Vec<String> = world.clues.iter()
+        .filter(|k| k.marked && k.people == c.faction && k.thief != c.id && world.tick < k.until())
+        .filter(|k| !k.solved_by.iter().any(|s| world.characters.get(s).is_some_and(|o| o.faction == c.faction)))
+        .take(2).map(|k| {
+            let mut what: BTreeMap<String, u32> = BTreeMap::new();
+            for m in k.items.keys().filter(|m| actions::marked(content, m) && !k.hot.contains_key(*m)) {
+                *what.entry(content.item_name(m)).or_default() += 1;
+            }
+            let what: Vec<String> = what.into_iter().take(5).map(|(n, x)| if x > 1 { format!("{x} {n}") } else { n }).collect();
+            format!("Taken unseen from your people at {} on Day {}, not yet traced: {}.", world.place_name(&k.place), day_of(k.tick), what.join(", "))
         }).collect();
-    held.concat()
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!("{} Your folk know such works on sight: borne as gear by one who fights where you stand, or lying in another people's store at its home while your trust with that people runs deep.\n", lines.join(" "))
 }
 
 /// The part shared by night planning and a conversation with the player.
@@ -4394,8 +4400,8 @@ fn write_personal_view(s: &mut String, world: &World, content: &Content, c: &Cha
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&crate::loot::night_lines(world, content, c));
-    if trying(world, content, c, true, "kin_held") {
-        s.push_str(&kin_held(world, content, c));
+    if trying(world, content, c, true, "named_taken") {
+        s.push_str(&named_taken(world, content, c));
     }
     s.push_str(&actions::hoard_lines(world, content, c, true));
     s.push_str(&salvage_line(world, content, c));

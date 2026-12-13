@@ -1859,7 +1859,15 @@
     "night": true,
     "born": 2527,
     "show": ["kin_held"],
-    "note": "A show (session 2527): Cain, Jack and Nick of the Pact sat in the Brotherhood's cells at Spice Isle for days, robbed there unseen some eight times, asking each other for file loaves none could bake, while the free Pact built its guildhall at Bloodbriar; only the held one's own prompt says how one gets out. beasts_near ended even. Two lines at most, to the free folk of a people with kin in a gaol: who, where, how far, until when, the bail, and the three ways out (bail, file loaf, lockpicks). Do nights plan rescues, bails and break-outs, and do deeds with others rise?"
+    "note": "A show (session 2527): Cain, Jack and Nick of the Pact sat in the Brotherhood's cells at Spice Isle for days, robbed there unseen some eight times, asking each other for file loaves none could bake, while the free Pact built its guildhall at Bloodbriar; only the held one's own prompt says how one gets out. beasts_near ended even. Two lines at most, to the free folk of a people with kin in a gaol: who, where, how far, until when, the bail, and the three ways out (bail, file loaf, lockpicks). Do nights plan rescues, bails and break-outs, and do deeds with others rise?",
+    "ended": "even (session 2563): deeds 49.1% vs plain 49.0%, with others 30.4% vs 29.9%, failed 4.8% vs 4.3%, idle 14.6% vs 15.1%, +0% longer, 609 nights, 5,265 decisions; code taken out"
+  },
+  {
+    "id": "named_taken",
+    "night": true,
+    "born": 2563,
+    "show": ["named_taken"],
+    "note": "A show (session 2563): a masked hand took 113,832 coins and 16 of the Pact's named works (Cain's house chronicles, Roadman's diadems, Will's plough) from Bloodbriar unseen; the engine knows owners recognise such works worn in a fight or lying in a trusting people's store (actions::recognise), but no night ever said so or listed what was taken. kin_held ended even. One line to the folk of a people robbed of named works not yet traced: what, where, when, and where they would be known. Do nights plan to hunt their stolen goods, and do claims, recoveries and deeds with others rise?"
   },
   {
     "id": "lean_rolls",
