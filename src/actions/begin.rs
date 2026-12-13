@@ -1323,6 +1323,10 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             return begin(world, content, cid, Action::Buy { items, from }, why, log);
         }
         Action::Buy { items, from } if !from.is_empty() => {
+            // Mikey asked Ted for a mason's maul as {"coins":10,"mason's maul":1}, the price beside the good,
+            // told only "Ted's pack has only mason's maul 10c" (9 such buys, sessions 2380-2548): coins named
+            // beside goods are the price, paid at the seller's.
+            let items: Bag = if items.len() > 1 { items.into_iter().filter(|(k, _)| k != COINS).collect() } else { items };
             bag_parse_check(content, &items)?;
             // A stall by a word of its name: 18 buys from Petra's "Lucky the" as "lucky" failed (session 260).
             let here_now = stalls_here(world, &c);

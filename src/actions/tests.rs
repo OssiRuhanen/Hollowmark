@@ -5817,7 +5817,8 @@ fn cried_wares_sell_from_the_pack() {
     let edda = w.characters.get_mut("edda").unwrap();
     (edda.activity, edda.coins) = (None, 20);
     edda.inventory.remove("flour");
-    begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 5)]), from: "brann".into() }, "", &mut log).unwrap();
+    // Bug: Mikey named the price beside the maul ({"coins":10,...}) and the buy failed (session 2548).
+    begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 5), ("coins".into(), 20)]), from: "brann".into() }, "", &mut log).unwrap();
     assert_eq!((w.characters["edda"].inventory["flour"], w.characters["edda"].coins, w.characters["brann"].coins), (3, 8, 12));
     assert!(!w.characters["brann"].inventory.contains_key("flour"));
 }
