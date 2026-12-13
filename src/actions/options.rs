@@ -234,8 +234,10 @@ pub(super) fn work_choices(world: &World, content: &Content, c: &Character, out:
 
 /// A warning for a building whose yield a place already has as freely: Bloodbriar's well stood
 /// beside a spring as good, everyone drew from the spring, and the well fell to ruin unused (chat note 4.1).
+/// Not one that works the store's goods too: the wax-house (candles) beside the Athenaeum's apiary, the
+/// great maltings (ale) beside any water, were never offered, and Ilyra planned hers two nights in vain (fix wake 2540).
 pub fn spare_yield(world: &World, content: &Content, place: &str, kind: &str) -> String {
-    let Some((d, r)) = content.buildings.get(kind).and_then(|d| Some((d, d.resource.as_ref()?))) else { return String::new() };
+    let Some((d, r)) = content.buildings.get(kind).filter(|d| d.cures.is_empty()).and_then(|d| Some((d, d.resource.as_ref()?))) else { return String::new() };
     match world.places[place].resources.iter().find(|x| x.def.item == r.item && x.def.regen_per_day >= r.regen_per_day) {
         Some(x) => format!(" - NOTE: {} here already gives {} ({} a day); a {} beside it would stand unused and fall to ruin", if x.def.source.is_empty() { "a source".to_string() } else { x.def.source.clone() }, content.item_name(&r.item), x.def.regen_per_day, d.name),
         None => String::new(),
