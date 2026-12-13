@@ -812,5 +812,6 @@
   "bennet_tasking": "parchment",
   "turnkey_tally": "parchment",
   "saw_slip": "parchment",
-  "night_thirst_chit": "parchment"
+  "night_thirst_chit": "parchment",
+  "purser_silver_slate": "parchment"
 }
