@@ -59,6 +59,9 @@ enum Cmd {
         /// Day effort: low answers at once, higher thinks first (a local or OpenRouter teacher).
         #[arg(long, default_value = "low")]
         day_reasoning: String,
+        /// Reasoning effort for night planning, including the second night model.
+        #[arg(long, default_value = "medium")]
+        night_reasoning: String,
         #[arg(long, default_value_t = 16)]
         parallel: usize,
         /// A second day model for a share of the characters (by id, the same each session),
@@ -265,7 +268,7 @@ fn main() -> anyhow::Result<()> {
             w.save(&world)?;
             println!("Created {} at {}", w.name, world.display());
         }
-        Cmd::Run { world, ticks, brain, day_model, night_model, day_reasoning, day_model_b, b_share, day_model_pace, night_model_b, night_b_share, parallel, tier, publish } => {
+        Cmd::Run { world, ticks, brain, day_model, night_model, day_reasoning, night_reasoning, day_model_b, b_share, day_model_pace, night_model_b, night_b_share, parallel, tier, publish } => {
             let _ = codex::LIMITS.set(world.join("limits.jsonl"));
             // Nights on the Claude plan only while it has room: Logos and the user's own sessions share it.
             let plan = if night_model_b.starts_with("claude-") { brain::claude_plan() } else { None };
@@ -274,13 +277,15 @@ fn main() -> anyhow::Result<()> {
                 eprintln!("{night_model_b} for nights: {}", if room { "yes" } else { "no room" });
             }
             let night_b = Some((night_model_b.as_str(), if room || !night_model_b.starts_with("claude-") { night_b_share } else { 0.0 }));
-            let mut b = brain::make(&brain, &day_model, &night_model, &day_reasoning, "medium", tier.clone(), Some((&day_model_b, b_share)), &day_model_pace, night_b)?;
+            let mut b = brain::make(&brain, &day_model, &night_model, &day_reasoning, &night_reasoning, tier.clone(), Some((&day_model_b, b_share)), &day_model_pace, night_b)?;
             if let Ok(own) = std::fs::read_to_string(world.join("adapters.json")) {
                 b.set_own(serde_json::from_str(&own)?);
             }
             let mut w = state::World::load(&world)?;
             // Check both models before intake, session bookkeeping, or any saved changes.
             b.check_ready()?;
+            // The account gauge can move between sessions, when limits.jsonl sees no step.
+            let week_start = codex::weekly_usage();
             let paused = world.join("MODEL_PAUSED");
             if paused.exists() {
                 std::fs::remove_file(&paused)?;
@@ -325,7 +330,11 @@ fn main() -> anyhow::Result<()> {
                 eprintln!("tokens: {usage}");
                 let mut f = std::fs::OpenOptions::new().create(true).append(true).open(world.join("usage.jsonl"))?;
                 let b = if on_b.is_empty() { serde_json::Value::Null } else { serde_json::json!({"model": day_model_b, "characters": on_b}) };
-                writeln!(f, "{}", serde_json::json!({"session": session, "ticks": ticks, "tier": tier, "tokens": usage, "b": b, "claude_plan": plan}))?;
+                writeln!(f, "{}", serde_json::json!({
+                    "session": session, "ticks": ticks, "tier": tier, "tokens": usage, "b": b, "claude_plan": plan,
+                    "night_model": night_model, "night_reasoning": night_reasoning,
+                    "codex_week_start": week_start, "codex_week_last": codex::weekly_usage()
+                }))?;
             }
             let report = health::report(&world, &content, Some(session))?;
             println!("{report}");

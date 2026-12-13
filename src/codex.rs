@@ -170,6 +170,12 @@ pub static LIMITS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 /// The weekly limit as last told: used percent, when it resets (unix seconds) and its window in seconds.
 pub static WEEK: Mutex<Option<(f64, u64, u64)>> = Mutex::new(None);
 
+/// Last account reading before a request. Some plans have a shorter primary window.
+pub fn weekly_usage() -> Option<Value> {
+    let (used, reset_at, window) = (*WEEK.lock().unwrap())?;
+    (window == 7 * 86400).then(|| json!({"used_percent": used, "reset_at": reset_at}))
+}
+
 /// Whether a limit is spent faster than its window passes: more used than the share of the window gone.
 pub fn ahead(used: f64, reset_at: u64, window: u64, now: u64) -> bool {
     window > 0 && used > 100.0 * (1.0 - reset_at.saturating_sub(now) as f64 / window as f64)
@@ -211,20 +217,13 @@ impl Codex {
         Ok(t)
     }
 
-    fn post(&self, body: &Value) -> Result<String, (bool, String)> {
+    fn post(&self, body: &Value, timeout: Duration) -> Result<String, (bool, String)> {
         let token = self.access_token().map_err(|e| (false, e.to_string()))?;
         let auth = &claims(&token)["https://api.openai.com/auth"];
-        // Day calls take seconds; a stream that keeps a low-effort call open
-        // longer has stalled server-side.
-        let limit = match body["reasoning"]["effort"].as_str() {
-            Some("low") => 45,
-            Some("high") => 900,
-            _ => 150,
-        };
         let mut req = self
             .agent
             .post(RESPONSES)
-            .timeout(Duration::from_secs(limit))
+            .timeout(timeout)
             .set("Authorization", &format!("Bearer {token}"))
             .set("Accept", "text/event-stream")
             .set("originator", "hollowmark")
@@ -309,9 +308,11 @@ impl crate::brain::Call for Codex {
             body["service_tier"] = json!(t);
         }
         let mut last = String::new();
-        // Retries stop once the call has taken twice its own limit: a stuck
-        // service should not hold a whole tick for minutes.
-        let budget = Duration::from_secs(if reasoning == "low" { 90 } else { 300 });
+        // Even at low effort a full night took 40s in the lab. Keep the short
+        // timeout for day calls so a stalled stream doesn't hold up the tick.
+        let quick = reasoning == "low" && !system.starts_with(crate::view::NIGHT_SYSTEM);
+        let timeout = Duration::from_secs(if quick { 45 } else if reasoning == "high" { 900 } else { 150 });
+        let budget = Duration::from_secs(if quick { 90 } else { 300 });
         let t0 = std::time::Instant::now();
         for attempt in 0..4u32 {
             if attempt > 0 && t0.elapsed() > budget {
@@ -323,7 +324,7 @@ impl crate::brain::Call for Codex {
                 let base = if last.starts_with("HTTP 429") { 15 } else { 1 };
                 std::thread::sleep(Duration::from_secs(base * 2u64.pow(attempt)));
             }
-            match self.post(&body) {
+            match self.post(&body, timeout) {
                 Ok(text) => return Ok(text),
                 Err((retry, e)) => {
                     // One character's turn lost, not the service down.
