@@ -2,13 +2,16 @@ use super::*;
 
 fn world() -> (World, Content) {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-    let mut content = Content::load(&dir).unwrap();
-    // The caravan's rules are tested on its old round, though the regions world sends it no more.
-    if content.caravan.route.is_empty() {
-        content.caravan.route = ["ashford", "crossroads", "necropolis", "smugglers", "the_obsidian_athenaeum", "bloodbriar"].map(String::from).to_vec();
-    }
+    let content = Content::load(&dir).unwrap();
     let def = crate::content::load_world_def(&dir, &content).unwrap();
     (World::from_def(&def, &content), content)
+}
+
+// Only tests of the travelling caravan need a land route. The valley now trades by boat.
+fn world_with_caravan() -> (World, Content) {
+    let (w, mut content) = world();
+    content.caravan.route = vec!["ashford".into(), "crossroads".into(), "necropolis".into()];
+    (w, content)
 }
 
 // Rule (trial, Nov 21 2026): the angry see first what they can do to the one they are angry with
@@ -369,7 +372,7 @@ fn the_held_work_for_their_keepers() {
 // Rule: the caravan visits its route's places in turn.
 #[test]
 fn the_caravan_takes_turns_along_its_route() {
-    let (_, c) = world();
+    let (_, c) = world_with_caravan();
     let d = &c.caravan;
     let first = 24 * (d.day - 1) + d.arrive_hour;
     let at: Vec<&str> = (0..d.route.len() as u64 + 1).map(|v| d.place_at(first + v * 24 * d.every_days + 1)).collect();
@@ -4451,6 +4454,31 @@ fn one_dose_does_not_kill_the_healthy() {
     assert!(v.alive && v.health >= 1.0 && v.activity.is_none());
 }
 
+#[test]
+fn a_new_whisper_opens_unplanned_deeds_once_without_revealing_the_queue() {
+    let (mut w, c) = world();
+    let e = w.characters.get_mut("edda").unwrap();
+    e.mind.plan = "Bake bread.".into();
+    w.clues.push(Clue { tick: w.tick, place: e.place.clone(), thief: "brann".into(), victim: "someone".into(), items: Bag::from([(COINS.into(), 5)]), ..Default::default() });
+    let offered = |w: &World| choices(w, &c, "edda").iter().any(|ch| ch.template["verb"] == "investigate");
+    assert!(!offered(&w));
+    let e = w.characters.get_mut("edda").unwrap();
+    e.hear_whisper(w.tick, "Investigate the missing coins.".into());
+    e.whisper_now(w.tick, "Something is amiss here.".into());
+    assert!(offered(&w));
+    w.characters.get_mut("edda").unwrap().marks.insert("investigation".into(), "down".into());
+    assert!(!offered(&w));
+    let e = w.characters.get_mut("edda").unwrap();
+    e.marks.clear();
+    e.whisper.as_mut().unwrap().did.push(Thought { tick: w.tick, action: "talk".into(), why: String::new(), failed: None });
+    assert!(!offered(&w));
+    w.characters.get_mut("edda").unwrap().set_down_whisper(w.tick, "done");
+    w.characters.get_mut("edda").unwrap().whisper.as_mut().unwrap().answer = "I will.".into();
+    assert!(offered(&w));
+    w.characters.get_mut("edda").unwrap().set_down_whisper(w.tick, "done");
+    assert!(!offered(&w));
+}
+
 // Bug: nobody investigated in 20 w1 sessions; the robbed, no sleuths, were never offered it.
 #[test]
 fn the_robbed_may_investigate_where_it_happened() {
@@ -6400,7 +6428,7 @@ fn a_lord_of_the_wild_comes_once() {
 // Rule: relics stay in the valley; three left it in the caravan's wagons (the user, Oct 27 2026).
 #[test]
 fn the_caravan_buys_no_relic() {
-    let (mut w, c) = world();
+    let (mut w, c) = world_with_caravan();
     let d = c.caravan.clone();
     w.tick = d.next(w.tick);
     let relic = c.explore.relics[0].item.clone();
@@ -6415,7 +6443,7 @@ fn the_caravan_buys_no_relic() {
 // Bug: Beard sold the greataxe the Pact's armoury lent him to the caravan (chat note 332.1).
 #[test]
 fn the_caravan_buys_nothing_the_armoury_lent() {
-    let (mut w, c) = world();
+    let (mut w, c) = world_with_caravan();
     let d = c.caravan.clone();
     w.tick = d.next(w.tick);
     let edda = w.characters.get_mut("edda").unwrap();
@@ -6432,7 +6460,7 @@ fn the_caravan_buys_nothing_the_armoury_lent() {
 // purse, sells only what it brought, and only while it is here.
 #[test]
 fn caravan_prices_fall_and_purse_limits() {
-    let (mut w, c) = world();
+    let (mut w, c) = world_with_caravan();
     for f in w.factions.values_mut() {
         f.tax = 0;
     }

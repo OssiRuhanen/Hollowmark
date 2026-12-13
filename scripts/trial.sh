@@ -202,6 +202,13 @@ while [ ! -e "$T/STOP" ]; do
     record "$id" "not built" "$(head -c 400 "$o/declined.md" 2>/dev/null || echo 'no commit')"; continue
   fi
   if leashed "$before"; then record "$id" "not built" "touched scripts/, logos/, worker/ or Cargo"; continue; fi
+  # watch_live reverts one commit. Give the gate, shadows and publication the same whole trial.
+  if [ "$(git rev-parse HEAD^)" != "$before" ]; then
+    if ! (git log --reverse --format=%B "$before"..HEAD > "$run/message" &&
+          git reset -q --soft "$before" && git commit -q -F "$run/message"); then
+      record "$id" "not built" "could not combine the trial into one commit"; continue
+    fi
+  fi
   if ! scripts/gate.sh "$world" > "$run/gate.txt" 2>&1; then record "$id" "not built" "failed the gate"; continue; fi
   git log --format='%h %s%n%n%b' "$before"..HEAD > "$run/commits.txt"; git diff "$before" HEAD > "$run/change.diff"
 

@@ -172,7 +172,7 @@ pub(super) fn choices_free(world: &World, content: &Content, cid: &str, c: &Char
             let mut goods: Vec<(u32, &String, u32)> = f.stockpile.iter().filter(|(k, n)| **n > 0 && lendable(content, k) && own.is_none_or(|s| s.get(*k).copied().unwrap_or(0) < 5))
                 .map(|(k, n)| (going_price(world, content, k).max(1), k, *n)).filter(|(p, _, _)| *p <= limit).collect();
             // What one's plan and goals name first (Raivo paid 100-270 coins for valley steel), then the dearest.
-            let aims = aims(c);
+            let aims = aims_with_whisper(c);
             let named = |k: &str| aims.contains(&k.replace('_', " ")) || aims.contains(k) || aims.contains(&content.item_name(k).to_lowercase());
             goods.sort_by_key(|(p, k, _)| (!named(k), std::cmp::Reverse(*p)));
             // How many one's word covers: "12 amberheart log (200c)" read as the twelve's price, Velora asked 5, 257, then 12 of them on a 257 word (session 2372).
@@ -414,15 +414,18 @@ pub(super) fn choices_free(world: &World, content: &Content, cid: &str, c: &Char
     // razing 0 in 895, setting terms 8 in 2,577, repairs 5 in 1,506 and upgrades 5 in 1,492, and
     // only the sleuth investigated. The night's plan names the rest. Teaching stays, which a lab
     // without it lost (13 to 0).
-    let aims = aims(c);
+    // The first decision after a whisper may need a deed the night's plan never named.
+    // Keep the rules above. Only skip the relevance filter, until the first reply in w.did.
+    let fresh = c.whisper.as_ref().is_some_and(|w| w.answer.is_empty() && w.did.is_empty() && world.tick < w.tick + 24);
+    let aims = aims_with_whisper(c);
     let means = |words: &[&str]| words.iter().any(|w| aims.contains(w));
-    // The hard deeds open also to what the voice asks (path, course, whispers); the rest stays the plan's.
+    // Some deeds also open to one's path and people's course.
     let will = will(world, c);
     let wills = |words: &[&str]| words.iter().any(|w| will.contains(w));
     let skilled = |k: &str| top_skills(c).iter().any(|s| *s == k);
     let council_day = day_of(world.tick) % COUNCIL_EVERY == 0;
     let mender = trade_does(content, c, "repair");
-    out.retain(|ch| match ch.template["verb"].as_str().unwrap_or("") {
+    out.retain(|ch| fresh || match ch.template["verb"].as_str().unwrap_or("") {
         // The stage is the minstrel's, or theirs whom the plan or the voice sends to it: the Brotherhood's
         // players asked that only Velora and Seraphine perform, "they are thieves, not stage performers",
         // while all six stood at performing 73-91 and four played at the Stair with no plan saying so
@@ -603,18 +606,27 @@ pub fn aims(c: &Character) -> String {
     format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| format!("{} {}", g.text, json!(g.targets))).collect::<String>()).to_lowercase()
 }
 
+/// Only for one's own choices. Other people may infer one's aims, never a private whisper.
+pub(super) fn aims_with_whisper(c: &Character) -> String {
+    let mut text = aims(c);
+    if let Some(w) = &c.whisper {
+        text.push_str(". ");
+        text.push_str(&w.text.to_lowercase());
+    }
+    text
+}
+
 /// Words by which a plan, course, path or whisper asks for mending.
 pub const MEND_WORDS: [&str; 4] = ["repair", "mend", "dilapid", "delapid"];
 
 /// The plan and goals, and beside them what the voice asks: one's path, one's people's course and
-/// the whispers still heard. The Pact's course asked group raids on the Brotherhood for 20 sessions,
+/// the whisper still heard. The Pact's course asked group raids on the Brotherhood for 20 sessions,
 /// the Brotherhood's to take everything of value, and none of it opened a day's option, as only the
 /// plan and goals did: 0 bands and 0 raids (sessions 1207-1228).
 pub fn will(world: &World, c: &Character) -> String {
     let course = world.factions.get(&c.faction).and_then(|f| f.course.as_ref()).map_or("", |l| l.text.as_str());
     let path = c.path.as_ref().map_or("", |p| p.text.as_str());
-    let heard: Vec<&str> = c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.as_str()).collect();
-    format!("{} {path} {course} {}", aims(c), heard.join(". ")).to_lowercase()
+    format!("{} {path} {course}", aims_with_whisper(c)).to_lowercase()
 }
 
 /// Whom the plan, goals or a whisper mean to fight though their people is at peace with one's own:
@@ -626,7 +638,7 @@ pub fn peace_foe(world: &World, c: &Character) -> Option<(String, String)> {
         return None;
     }
     // The foe and the blow in one sentence: Raivo's goals named Beard, his band's own, beside a fight.
-    let all = format!("{} {}", aims(c), c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.to_lowercase()).collect::<Vec<_>>().join(". "));
+    let all = aims_with_whisper(c);
     let fights: Vec<&str> = all.split(['.', ';', '!', '?', '\n']).filter(|s| ["attack", "raid", "kill", "slay", "fight", "assault", "ambush", "strike", "march on"].iter().any(|w| s.contains(w))).collect();
     let at_peace = |fid: &str| fid != c.faction && world.factions.contains_key(fid) && !world.is_hostile(fid, &c.faction);
     let named = |n: &str| n.len() >= 4 && fights.iter().any(|s| s.contains(&n.to_lowercase()));

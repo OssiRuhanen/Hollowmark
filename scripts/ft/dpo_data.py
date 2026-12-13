@@ -27,11 +27,7 @@ o = a.parse_args()
 KEY = open(os.path.expanduser("~/.config/hollowmark/openrouter-key")).read().strip()
 
 
-def const(path, name):
-    return json.loads('"' + re.search(rf'const {name}: &str = "(.*?)";\n', open(path).read(), re.S).group(1) + '"')
-
-
-SYSTEM = const(f"{ROOT}/src/view.rs", "DAY_SYSTEM")
+SYSTEM = open(f"{ROOT}/src/prompts/day.txt").read()
 HINT = "\n\n== NOTE ==\nThe move {move} was already tried in exactly this situation and the world refused it: \"{why}\". Choose the move you would make knowing that (another move, or the same verb with args that will work)."
 WAIT = "\n\n== NOTE ==\nYou are about to wait ({move}), which does no work. Look again at your plan, goals, needs and options and choose the move that does the most good this hour. Wait only if nothing useful can be done here meanwhile."
 TALK = re.compile(r"^You talked (lately|with)")

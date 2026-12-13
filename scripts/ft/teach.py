@@ -51,11 +51,8 @@ def chat(messages, reasoning):
             time.sleep(wait)
 
 
-def const(path, name):
-    return json.loads('"' + re.search(rf'const {name}: &str = "(.*?)";\n', open(path).read(), re.S).group(1) + '"')
-
-
-systems = {"day": const("src/view.rs", "DAY_SYSTEM"), "talk": const("src/sim.rs", "TALK_SYSTEM")}
+root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+systems = {name: open(f"{root}/src/prompts/{name}.txt").read() for name in ("day", "talk")}
 
 by, talk = defaultdict(list), []
 for f in sorted(glob.glob(f"{o.world}/decisions-*.jsonl")):

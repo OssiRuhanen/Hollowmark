@@ -4,7 +4,7 @@ candidate model and by the night model, judged unseen (A/B in random order) by o
 Usage: scripts/nightblind.py <out.jsonl> [--model api:claude-opus-5-5] [--base gpt-6.1-sol]
        [--judges gpt-6.1-sol,api:claude-opus-5-5] [--n 24] [--sessions 2136-2140] [--world worlds/w1]
 Answers and verdicts are kept in out.jsonl, so a run resumes where it stopped."""
-import argparse, json, os, random, re, subprocess, tempfile
+import argparse, json, os, random, subprocess, tempfile
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -20,11 +20,6 @@ Weigh, in this order:
 Do not prefer the longer answer for its length.
 
 Reply with only JSON: {"better": "A" | "B" | "tie", "grounded": {"A": 1-5, "B": 1-5}, "in_character": {"A": 1-5, "B": 1-5}, "lively": {"A": 1-5, "B": 1-5}, "why": "<one or two sentences>"}"""
-
-
-def night_system():
-    src = open(os.path.join(ROOT, "src", "view.rs")).read()
-    return json.loads(re.search(r'pub const NIGHT_SYSTEM: &str = (".*?");\n', src, re.S).group(1))
 
 
 def ask(model, system, prompt, reasoning="medium"):
@@ -63,7 +58,7 @@ def main():
         for line in open(a.out):
             r = json.loads(line)
             done[(r["night"], r["tick"])] = r
-    system = night_system()
+    system = open(os.path.join(ROOT, "src", "prompts", "night.txt")).read()
 
     def one(r):
         key = (r["night"], r["tick"])

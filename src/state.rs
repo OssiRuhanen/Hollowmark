@@ -926,6 +926,17 @@ pub struct Ledger {
 }
 
 impl Faction {
+    fn new(name: &str, home: &str, governance: &str, hostile: &[String]) -> Self {
+        Self {
+            name: name.into(),
+            home: home.into(),
+            governance: governance.into(),
+            hostile: hostile.to_vec(),
+            tax: default_tax(),
+            ..Self::default()
+        }
+    }
+
     /// Coin into (or out of) the treasury, named by its cause in the day's book.
     pub fn flow(&mut self, what: &str, n: i64) {
         if n != 0 {
@@ -2871,55 +2882,10 @@ impl World {
                 (
                     k.clone(),
                     Faction {
-                        name: f.name.clone(),
-                        home: f.home.clone(),
-                        governance: f.governance.clone(),
                         governance_note: f.governance_note.clone(),
-                        hostile: f.hostile.clone(),
-                        allies: vec![],
-                        kept: vec![],
-                        bolted: vec![],
-                        secret: vec![],
-                        stance: BTreeMap::new(),
-                        wish: BTreeMap::new(),
-                        toward: BTreeMap::new(),
-                    produce: BTreeMap::new(),
-                    hold: BTreeMap::new(),
-                    build: vec![],
-                    wagons: vec![],
-                    trade: BTreeMap::new(),
-                    wagon_given: false,
-                    expand: None,
-                    war_plan: String::new(),
-                    seat: None,
-                    asked: Bag::new(),
-                    ledger: Default::default(),
-                    drawn: Default::default(),
-                        broken: 0,
-                        truces: BTreeMap::new(),
-                        besieged: false,
-                        keep_cut: 0,
-                        drills: 0,
-                        besieges: false,
-                        exiled: false,
-                        shelter: 0,
-                        takings: vec![],
-                        guarantees: vec![],
-                        tax: default_tax(),
-                        toll: 0,
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
-                        tally: BTreeMap::new(),
-                        glory: BTreeMap::new(),
-                        newcomers: 0,
-                        proposals: vec![],
-                        laws: vec![],
-                        aims: vec![],
-                        course: None,
-                        creed: String::new(),
-                        sigil: String::new(),
-                        taken: vec![],
-                        thief_debts: BTreeMap::new(),
+                        ..Faction::new(&f.name, &f.home, &f.governance, &f.hostile)
                     },
                 )
             })
@@ -4710,55 +4676,11 @@ impl World {
             self.factions.insert(
                 fid.clone(),
                 Faction {
-                    name: g.name.clone(),
-                    home: g.home.clone(),
-                    governance: g.governance.clone(),
                     governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws, aims and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, the tax on sales at home, hiring guards, laws, aims, their creed, war and peace.".into() },
-                    hostile: g.hostile.clone(),
-                    allies: vec![],
-                    kept: vec![],
-                    bolted: vec![],
-                    secret: vec![],
-                    stance: BTreeMap::new(),
-                    wish: BTreeMap::new(),
-                    toward: BTreeMap::new(),
-                    produce: BTreeMap::new(),
-                    hold: BTreeMap::new(),
-                    build: vec![],
-                    wagons: vec![],
-                    trade: BTreeMap::new(),
-                    wagon_given: false,
-                    expand: None,
-                    war_plan: String::new(),
-                    seat: None,
-                    asked: Bag::new(),
-                    ledger: Default::default(),
-                    drawn: Default::default(),
-                    broken: 0,
-                    truces: BTreeMap::new(),
-                    besieged: false,
-                    keep_cut: 0,
-                    drills: 0,
-                    besieges: false,
-                    exiled: false,
-                    shelter: 0,
-                    takings: vec![],
-                    guarantees: vec![],
-                    tax: default_tax(),
-                    toll: 0,
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
-                    tally: BTreeMap::new(),
-                    glory: BTreeMap::new(),
-                    newcomers: 0,
-                    proposals: vec![],
-                    laws: vec![],
-                    aims: vec![],
-                    course: None,
-                    creed: String::new(),
                     sigil: g.sigil.chars().take(4).collect(),
-                    taken: vec![],
-                    thief_debts: BTreeMap::new(),
+                    ..Faction::new(&g.name, &g.home, &g.governance, &g.hostile)
                 },
             );
         }
@@ -4797,7 +4719,7 @@ impl World {
     /// The non-player character who got least done lately (talk, travel,
     /// notices and rest do not count); ties go to the largest faction.
     fn least_busy_npc(&self) -> Option<String> {
-        const IDLE: [&str; 7] = ["talk", "travel", "post", "rest", "sleep", "try to", "take"];
+        const IDLE: [&str; 8] = ["talk", "travel", "post", "rest", "wait:", "sleep", "try to", "take"];
         let members = |f: &str| self.characters.values().filter(|c| c.alive && c.faction == f).count();
         self.characters
             .values()
@@ -5082,6 +5004,18 @@ fn is_plain(p: &Clauses) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waiting_does_not_make_an_npc_busier_than_working() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let mut world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        world.characters.retain(|id, _| id == "edda" || id == "brann");
+        let thought = |s: &str| Thought { tick: 1, action: s.into(), why: String::new(), failed: None };
+        world.characters.get_mut("brann").unwrap().thoughts.push_back(thought("gather iron"));
+        world.characters.get_mut("edda").unwrap().thoughts.extend([thought("wait: does no work"), thought("wait: does no work")]);
+        assert_eq!(world.least_busy_npc().as_deref(), Some("edda"));
+    }
 
     // Bug: the swarm pot folded into the wax firepot, which never lies broken; "broken_firepot" in the
     // stores panicked every session (Nov 6, 2026).

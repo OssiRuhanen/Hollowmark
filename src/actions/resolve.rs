@@ -262,7 +262,7 @@ pub(super) fn hoard_named(world: &World, content: &Content, s: &str) -> Option<S
 }
 
 /// Letters to add, drop or change to turn `a` into `b`.
-pub(super) fn edits(a: &str, b: &str) -> usize {
+fn edits(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, x) in a.chars().enumerate() {
@@ -364,7 +364,7 @@ pub fn find_item(content: &Content, s: &str) -> String {
                 return None;
             }
             let near: Vec<(usize, &String)> = content.items.iter().filter(|(k, _)| !k.starts_with("broken_") && !k.contains('@'))
-                .map(|(k, d)| (slips(&b, &k.replace('_', "")).min(slips(&b, &clean(&d.name).replace('_', ""))), k)).filter(|(d, _)| *d <= most).collect();
+                .map(|(k, d)| (edits(&b, &k.replace('_', "")).min(edits(&b, &clean(&d.name).replace('_', ""))), k)).filter(|(d, _)| *d <= most).collect();
             let best = near.iter().map(|(d, _)| *d).min()?;
             match near.iter().filter(|(d, _)| *d == best).collect::<Vec<_>>().as_slice() {
                 [(_, k)] => Some((*k).clone()),
@@ -372,22 +372,6 @@ pub fn find_item(content: &Content, s: &str) -> String {
             }
         })
         .unwrap_or(n)
-}
-
-/// Letters to add, drop or change to turn one word into the other.
-fn slips(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, x) in a.chars().enumerate() {
-        let mut prev = row[0];
-        row[0] = i + 1;
-        for j in 0..b.len() {
-            let cur = row[j + 1];
-            row[j + 1] = (prev + usize::from(x != b[j])).min(row[j] + 1).min(cur + 1);
-            prev = cur;
-        }
-    }
-    row[b.len()]
 }
 
 /// A recipe by its id, or by the goods only it makes: Severine crafted "grave_rot_powder"

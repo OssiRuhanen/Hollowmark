@@ -62,7 +62,7 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
             // what they send waits in mail.jsonl for the next hour played (site::local_mail).
             p if p.starts_with("/api/groups/") => Some((serde_json::to_vec(&local_group(world, &p[12..]))?, "application/json")),
             "/api/messages" if posted.is_some() => Some((serde_json::to_vec(&local_message(world, posted.as_deref().unwrap_or("")))?, "application/json")),
-            "/api/reports" => Some((serde_json::to_vec(&reports(world))?, "application/json")),
+            "/api/reports" => Some((serde_json::to_vec(&reports(world, true))?, "application/json")),
             "/api/lives" => Some((lives(world), "application/json")),
             "/api/show" => crate::state::World::load(world).ok().map(|w| (serde_json::to_vec(&crate::show::build(world, &w)).unwrap_or_default(), "application/json")),
             _ => {
@@ -113,32 +113,24 @@ fn local_message(world: &Path, body: &str) -> serde_json::Value {
     }
 }
 
-/// Sessions a book of chapters spans: 1,550 chapters (4.3 MB) in the reports filled most of the mirror's blob.
-/// Session and Logos reports (the chronicler's old chapters stay on disk, unread).
-fn report_files(world: &Path) -> Vec<serde_json::Value> {
-    let mut out = vec![];
-    if let Ok(rd) = std::fs::read_dir(world.join("reports")) {
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().to_string();
-            if name.ends_with(".md") && !name.starts_with("chronicle-") {
-                out.push(serde_json::json!({"name": name, "text": std::fs::read_to_string(e.path()).unwrap_or_default()}));
-            }
+/// The mirror gets only Logos reports. Local views also get the last 20 session reports.
+/// Choose by name before opening any files, since the archive grows every session.
+pub fn reports(world: &Path, include_sessions: bool) -> Vec<serde_json::Value> {
+    let Ok(rd) = std::fs::read_dir(world.join("reports")) else { return vec![] };
+    let mut files = vec![];
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".md") && !name.starts_with("chronicle-") && (include_sessions || !name.starts_with("session-")) {
+            files.push((name, e.path()));
         }
     }
-    out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-    out
-}
-
-pub fn reports(world: &Path) -> Vec<serde_json::Value> {
-    let mut out = report_files(world);
-    // The last 20 session reports only: with all 267 (6.3 MB) the reports passed the mirror's 8 MiB
-    // a blob, and from session 270 on the viewer showed day 1001's.
-    let num = |v: &serde_json::Value| v["name"].as_str().and_then(|n| n.strip_prefix("session-")?.strip_suffix(".md")?.parse::<u64>().ok());
-    let mut sessions: Vec<u64> = out.iter().filter_map(num).collect();
+    let num = |name: &str| name.strip_prefix("session-")?.strip_suffix(".md")?.parse::<u64>().ok();
+    let mut sessions: Vec<u64> = files.iter().filter_map(|(name, _)| num(name)).collect();
     sessions.sort_unstable();
     let from = sessions.iter().rev().nth(19).copied().unwrap_or(0);
-    out.retain(|v| num(v).is_none_or(|n| n >= from));
-    out
+    files.retain(|(name, _)| num(name).is_none_or(|n| n >= from));
+    files.sort_unstable();
+    files.into_iter().map(|(name, path)| serde_json::json!({"name": name, "text": std::fs::read_to_string(path).unwrap_or_default()})).collect()
 }
 
 /// Every life counted after the last session (lives.rs), or null before the first.
@@ -161,7 +153,24 @@ pub fn export(world: &Path, viewer: &Path, content_dir: &Path, out: &Path, conte
     let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
     std::fs::write(out.join("api/log"), format!("{{\"from\":0,\"total\":{},\"events\":[{}]}}", lines.len(), lines.join(",")))?;
-    std::fs::write(out.join("api/reports"), serde_json::to_vec(&reports(world))?)?;
+    std::fs::write(out.join("api/reports"), serde_json::to_vec(&reports(world, true))?)?;
     std::fs::write(out.join("api/lives"), lives(world))?;
     Ok(())
+}
+
+#[test]
+fn session_reports_stay_local_and_the_last_twenty_are_chosen_by_number() {
+    let dir = std::env::temp_dir().join(format!("hollowmark-reports-{}", std::process::id()));
+    let path = dir.join("reports");
+    std::fs::create_dir_all(&path).unwrap();
+    std::fs::write(path.join("logos.md"), "public").unwrap();
+    for n in 9..=29 {
+        std::fs::write(path.join(format!("session-{n}.md")), "local").unwrap();
+    }
+    let local = reports(&dir, true);
+    let public = reports(&dir, false);
+    std::fs::remove_dir_all(dir).ok();
+    assert_eq!(public, vec![serde_json::json!({"name": "logos.md", "text": "public"})]);
+    assert_eq!(local.len(), 21);
+    assert!(local.iter().all(|r| r["name"] != "session-9.md"));
 }

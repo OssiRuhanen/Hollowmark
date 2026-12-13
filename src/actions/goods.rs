@@ -338,7 +338,7 @@ pub fn rite_ways(world: &World, content: &Content, c: &Character, r: &RecipeDef,
     // A store abroad that holds what is short, though less than the 20 a need's sources ask: the League's
     // 16 salves went unnamed while the Pact bid 100 coins a salve among its own (session 1978).
     let hours = world.distances(&c.place, &c.id);
-    let near = world.factions.iter().filter(|(fid, o)| **fid != c.faction && !world.is_hostile(fid, &c.faction) && world.knows_way(&c.id, &o.home))
+    let near = crate::view::foreign_stores(world, c).filter(|(fid, _)| !world.is_hostile(fid, &c.faction))
         .filter_map(|(fid, o)| Some((*hours.get(&o.home)?, fid, o, *o.stockpile.get(item).filter(|n| **n >= short)?)))
         .filter(|x| x.0 <= 12 && !src.iter().any(|s| s.contains(&format!("[{}] keeps", x.1)))).min_by_key(|x| x.0);
     if let Some((h, fid, o, n)) = near {
