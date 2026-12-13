@@ -799,5 +799,18 @@
   "velora_ledger": "parchment",
   "bob_bowl": "parchment",
   "ilyra_cipher": "parchment",
-  "raivo_chit": "parchment"
+  "raivo_chit": "parchment",
+  "vaelith_ashes": "parchment",
+  "thorne_tally": "parchment",
+  "cell_slate": "parchment",
+  "quay_watch_tally": "parchment",
+  "skep_leaf": "parchment",
+  "ted_purse_string": "parchment",
+  "tun_song_sheet": "parchment",
+  "tun_buy_slip": "parchment",
+  "bob_tally_stick": "parchment",
+  "bennet_tasking": "parchment",
+  "turnkey_tally": "parchment",
+  "saw_slip": "parchment",
+  "night_thirst_chit": "parchment"
 }
