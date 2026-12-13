@@ -2992,7 +2992,20 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
                 }
             }
             if got.is_empty() {
-                return Err(if want.iter().any(|(k, _)| ground.get(k).is_some_and(|n| *n > 0)) { content.full(&c.inventory) } else { "nothing of that lies on the ground here".into() });
+                if want.iter().any(|(k, _)| ground.get(k).is_some_and(|n| *n > 0)) {
+                    return Err(content.full(&c.inventory));
+                }
+                // Two who see the same goods in one hour race for them, and the slower was told only
+                // "nothing of that lies here": Corvin Thorne lifted the 1144 coins Velori reached for, Mikey
+                // Ted's 27 plank, Alban Iven's 335 coins (most of 24 such failures, sessions 2516-2556).
+                let quicker = world.characters.values().find(|o| {
+                    o.id != *cid && o.place == here && matches!(&o.activity, Some(a) if a.started == tick && matches!(a.action, Action::Pickup { .. }))
+                        && want.keys().any(|k| if k == COINS { o.coins > 0 } else { o.inventory.get(k).is_some_and(|n| *n > 0) })
+                });
+                return Err(match quicker {
+                    Some(o) => format!("{} was quicker and lifted it from the ground this hour: they carry it now; offer them a trade, steal it, or let it go", o.name),
+                    None => "nothing of that lies on the ground here".into(),
+                });
             }
             // A trap left out springs on the hand that lifts it: Rufus and Corvin spent 12 ideas over
             // sessions 694-695 on a coffer that curses whoever opens it, not one who reaches into a store.

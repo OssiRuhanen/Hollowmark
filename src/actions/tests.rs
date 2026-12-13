@@ -8022,6 +8022,21 @@ fn a_shortened_name_picks_up_what_lies_there() {
     assert_eq!(w.places[&here].ground.len(), 2);
 }
 
+// Session 2537: Mikey lifted the 27 plank Ted reached for in the same hour, and Ted was told only
+// "nothing of that lies on the ground here": the slower hand is told who was quicker.
+#[test]
+fn the_slower_hand_at_the_ground_is_told_who_was_quicker() {
+    let (mut w, c) = world();
+    let mut log = Log::default();
+    let here = w.characters["edda"].place.clone();
+    let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+    w.characters.get_mut(&other).unwrap().place = here.clone();
+    w.places.get_mut(&here).unwrap().ground = Bag::from([("plank".into(), 5)]);
+    begin(&mut w, &c, &other, Action::Pickup { items: Bag::from([("plank".into(), 5)]) }, "", &mut log).unwrap();
+    let e = begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([("plank".into(), 5)]) }, "", &mut log).unwrap_err();
+    assert!(e.contains(&w.characters[&other].name), "{e}");
+}
+
 // Seraphine Voss failed three crafts under 52 water no store would take (session 930):
 // a full pack pours out water past a road's share where it can be drawn again.
 #[test]
