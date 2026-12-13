@@ -1811,7 +1811,19 @@
     "id": "no_home_guards",
     "born": 2516,
     "cut": ["Creatures here: "],
-    "note": "A cut (session 2516, day median 16,156, past the 15,000 warning): at a people's home 'Creatures here' is a roll of its guards (Thorne at Isola Ardente: archers, oarsmen, 8 hounds, lamellar guards, men-at-arms, lances, some 400 chars), which no day choice there turns on; beasts to fight and hunt still show on travel, hunt and tame options. no_here_roll cut it with Reputation and ended even (mixed) at 0% shorter, when rosters were small. Does the day play as well without it, and shorter?"
+    "note": "A cut (session 2516, day median 16,156, past the 15,000 warning): at a people's home 'Creatures here' is a roll of its guards (Thorne at Isola Ardente: archers, oarsmen, 8 hounds, lamellar guards, men-at-arms, lances, some 400 chars), which no day choice there turns on; beasts to fight and hunt still show on travel, hunt and tame options. no_here_roll cut it with Reputation and ended even (mixed) at 0% shorter, when rosters were small. Does the day play as well without it, and shorter?",
+    "ended": "even (session 2547): failed 3.9% vs plain 4.7%, idle 16.2% vs 15.0%, deeds 46.9% vs 47.7%, with others 29.3% vs 30.0% (all within 2), +1% length (15,408 vs 15,313: the roll it cut is now small), 3,116 decisions"
+  },
+  {
+    "id": "bare_glosses",
+    "born": 2547,
+    "replace": [
+      [", though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first", " (free now"],
+      ["; they keep at it unasked: order only to change it", ""],
+      ["; at home they are spent as if carried", ""],
+      ["(2h; believers give offerings", "(2h"]
+    ],
+    "note": "A cut (session 2547, day median 17,256, past the 15,000 warning; WHAT YOU CAN DO NOW 10,605 chars): four glosses that explain how a verb works, read every day by all who can lay a foundation, keep minions, keep a chest or preach (Stellari at Isola Ardente: some 260 chars), none of them a target or an arg: the foundation's 'though its materials are not at hand... go there first', the minions' 'they keep at it unasked', the chest's 'spent as if carried', the sermon's 'believers give offerings'. The failure messages still say it. Does the day play as well without them?"
   },
   {
     "id": "rival_named",
