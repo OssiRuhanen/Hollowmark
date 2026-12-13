@@ -26,7 +26,7 @@ pub(super) fn order_choices(world: &World, content: &Content, c: &Character, out
         // 22,583 for 6 hoops (25 orders of 1,000 coins or more since tick 231500).
         out.push(Choice {
             // Shorter since lean_day won (session 2484): "from a maker, or on the board here with no maker", "held until delivered".
-            label: format!("order goods (pay 0 asks the going price, of your {} coins){standing}", c.coins),
+            label: format!("order goods (you have {}c, pay 0 for going price){standing}", c.coins),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":""}),
             args: "item, count, pay, maker (optional)",
         });
@@ -55,7 +55,7 @@ pub(super) fn order_choices(world: &World, content: &Content, c: &Character, out
         // stood unfilled at that pay: a lack already on order names the order and its pay instead.
         let lack = if lack.is_empty() { String::new() } else { format!("; it lacks {}", lack.iter().take(3).map(|(n, k)| {
             if let Some(o) = world.orders.iter().find(|o| o.store == c.faction && o.item == *k && !o.ready) {
-                return format!("{n} {} (on order #{} at {}c, unfilled: only a higher pay replaces it)", content.item_name(k), o.id, o.pay);
+                return format!("{n} {} (open #{} at {}c, raise pay to replace)", content.item_name(k), o.id, o.pay);
             }
             let m = (*n).min(50);
             let tag = if rare(k) { ", rare: few can fill" } else { "" };
@@ -66,12 +66,12 @@ pub(super) fn order_choices(world: &World, content: &Content, c: &Character, out
         let kinds: Vec<String> = kinds.iter().take(3).map(|(k, _)| content.item_name(k)).collect();
         let whose = if treasury > 0 { "its treasury" } else { "your purse" };
         let pays = match (cap, kinds.is_empty()) {
-            (0, _) => format!("its spare goods pay ({}…), up to {KIND_PAY} worth", kinds.join(", ")),
-            (_, true) => format!("{whose} pays up to {cap}"),
-            _ => format!("{whose} pays up to {cap}, its spare goods ({}…) up to {KIND_PAY} worth more", kinds.join(", ")),
+            (0, _) => format!("up to {KIND_PAY}c in spare goods ({}…)", kinds.join(", ")),
+            (_, true) => format!("{whose} up to {cap}c"),
+            _ => format!("{whose} up to {cap}c + {KIND_PAY}c in spare goods ({}…)", kinds.join(", ")),
         };
         out.push(Choice {
-            label: format!("order goods for your people's store ({pays}; board here, or a maker of another people; one open each){lack}"),
+            label: format!("order goods for your people's store ({pays}; local board or foreign maker, one open each){lack}"),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":"","store":true}),
             args: "item, count, pay, maker (optional)",
         });

@@ -1526,7 +1526,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character, view: Statu
         // 146 in store, twelve days' keep, told only the dawn's cost (w1, Oct 30 2026).
         let days = keep.iter().filter(|(k, _)| k.as_str() != COINS).map(|(k, v)| (c.inventory.get(k).copied().unwrap_or(0) + store.and_then(|s| s.get(k)).copied().unwrap_or(0)) / v.max(&1)).min();
         let days = days.filter(|d| *d > 0).map_or(String::new(), |d| format!(" (what you and your stores hold keeps them {d} days)"));
-        let _ = writeln!(s, "Your {n} hired or sworn minions take {}{alts} each dawn{days}, from you or else your people's stores; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep.", actions::bag_text_coins(content, &keep));
+        if matches!(view, Status::Day(_)) {
+            let _ = writeln!(s, "Your {n} minions cost {}{alts} each dawn from you then your stores{days}. Unpaid, the newest leaves.", actions::bag_text_coins(content, &keep));
+        } else {
+            let _ = writeln!(s, "Your {n} hired or sworn minions take {}{alts} each dawn{days}, from you or else your people's stores; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep.", actions::bag_text_coins(content, &keep));
+        }
         if !short.is_empty() {
             let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
             for m in world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str()) && !matches!(m.order, Order::Gather { .. }))
@@ -1932,17 +1936,19 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // What one believes stands only in the night's view (variant evens_together won by day, session 1446).
     // Wild beasts are named by the hunt and fight options. One entry per kind and owner:
     // 33 skeletons took 1,400 characters (test world, session 77).
-    let mut groups: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    let mut groups = BTreeMap::new();
     for m in world.creatures.iter().filter(|m| m.place == c.place && m.busy_until <= world.tick && !(m.faction.is_none() && content.wild.contains_key(&m.kind))) {
-        let owner = m.faction.as_deref().map_or("wild".into(), |f| world.factions.get(f).map_or(f.to_string(), |x| x.name.clone()));
-        groups.entry(format!("{} ({owner})", m.kind)).or_default().push(m.id);
+        let owner = m.faction.as_deref().map_or("wild", |f| world.factions.get(f).map_or(f, |x| x.name.as_str()));
+        let kinds = groups.entry(owner).or_insert_with(BTreeMap::new);
+        kinds.entry(&m.kind).or_insert((0, m.id)).0 += 1;
     }
-    let minions: Vec<String> = groups.iter().map(|(what, ids)| match ids.len() {
-        1 => format!("{what} #{}", ids[0]),
-        n => format!("{n} {what} #{} and {} more", ids[0], n - 1),
-    }).collect();
-    if !minions.is_empty() {
-        let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));
+    if !groups.is_empty() {
+        let mut owners = vec![];
+        for (owner, kinds) in groups {
+            let units = kinds.into_iter().map(|(kind, (n, id))| format!("{n} {kind} #{id}")).collect::<Vec<_>>();
+            owners.push(format!("{owner}: {}", units.join(", ")));
+        }
+        let _ = writeln!(s, "Creatures here: {}.", owners.join("; "));
     }
     // Sherlock stayed at the Barge and a drowned one felled him nine times in two days (w1, session 174).
     let fierce: Vec<&crate::state::Creature> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick).filter(|m| content.wild.get(&m.kind).is_some_and(|d| d.aggressive && !d.bounty && d.species != c.species)).collect();
@@ -3457,7 +3463,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !c.mind.plan.is_empty() {
         // A plan made at bedtime begins "sleep fully, then...": read again on waking, it kept the rested
         // waiting for rest, 489 of 671 waits at full health in w1 sessions 740-746, most at 0-4h awake.
-        let woke = if world.has_needs(c) && c.tired < 4.0 && c.health >= 100.0 { " (you have slept and are fresh: any sleep or rest it begins with is done; start on what follows)" } else { "" };
+        let woke = if world.has_needs(c) && c.tired < 4.0 && c.health >= 100.0 { " (rested, skip any initial sleep or rest)" } else { "" };
         let _ = writeln!(s, "Your plan for today{woke}: {}{}", clip(&c.mind.plan, 400), plan_hour(world, &c.mind.plan));
     }
     // Goods moved today stay: one line, and withdraw is the most failed store verb.
@@ -3495,7 +3501,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // Variant site_goods won: deeds 48.0% vs 44.7%, idle 12.0% vs 13.6%, failed even (session 1444);
     // said here only to those whose people laid a site where they stand.
     if world.places[&c.place].sites.iter().any(|x| x.faction.as_deref() == Some(c.faction.as_str())) {
-        let _ = writeln!(s, "A site your people laid here is finished by the goods carried into it: work on it with what you hold of what it lacks before you gather for anything else.");
+        let _ = writeln!(s, "Before gathering more, work on your people's site here with any missing goods you carry.");
     }
     let _ = writeln!(s, "\n== WHAT YOU CAN DO NOW ==");
     // Variant no_professions_line won: the professions line cut, deeds 43.3% vs 38.2%, failed 7.8% vs 7.7%,
@@ -3509,7 +3515,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     let _ = writeln!(
         s,
-        "\nChoose ONE action. Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args], if any}}, \"why\": \"<one or two sentences, in character>\", \"plan\": \"<only if it changes: the rest of today's plan, short>\", \"then\": {{\"choice\": <number>, \"args\": {{...}}}} <optional: your next deed from this list, done when this one ends without asking you, unless something happens>{}}}",
+        "\nChoose ONE action. JSON only: {{\"choice\": <number>, \"args\": {{...from [args], if any}}, \"why\": \"<1-2 sentences in character>\", \"plan\": \"<rest of today, briefly, only if changed>\", \"then\": {{\"choice\": <number>, \"args\": {{...}}}} <optional next action from this list, automatic unless interrupted>{}}}",
         c.may_ask(world.tick, "day").map_or(String::new(), |_| ", \"ask_voice\": \"<your question to the voice>\"".into())
     );
     // The model of the day passed an optional field by (Nov 20 2026): the voice's nearness is its own line.
