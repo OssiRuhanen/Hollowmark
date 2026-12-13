@@ -91,5 +91,5 @@
   "lead_reiver": {"name": "lead-reiver","strength": 13, "aggressive": true, "roams": true, "plunders": true, "craves": ["drink"], "pillage": 40, "haunts": [], "loot": {"coins": 6, "galena": 3}, "drops": {"veined_marble": 30, "star_iron": 30, "galena": 50, "brigand_map": 4}},
   "ash_wraith": {"name": "fen ash-wraith", "strength": 15, "aggressive": true, "haunts": [], "loot": {"bones": 2, "unburnt_codex": 1, "fen_ash_leaf": 1}, "drops": {"parchment": 60}},
   "hive_mother": {"name": "wild hive-mother", "strength": 40, "aggressive": true, "beast": true, "glory": 20, "haunts": [], "loot": {"swarm_queen": 3, "royal_jelly": 4, "honeycomb": 8, "coins": 15}, "drops": {"hornet_skep": 50}},
-  "rat_queen": {"name": "Rat Queen of the Sunk Meadow", "strength": 38, "aggressive": true, "beast": true, "carrion": true, "glory": 20, "haunts": [], "loot": {"green_sickle": 1, "wheat": 80, "hide": 4, "coins": 30}}
+  "rat_queen": {"name": "Rat Queen of the Sunk Meadow", "strength": 38, "aggressive": true, "beast": true, "carrion": true, "glory": 20, "haunts": [], "loot": {"green_sickle": 1, "oak_bole": 4, "wheat": 80, "hide": 4, "coins": 30}}
 }
