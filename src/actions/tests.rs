@@ -8152,6 +8152,9 @@ fn ids_sent_as_strings_are_numbers() {
     let ch = Choice { label: String::new(), template: json!({"verb":"unorder","order":86513}), args: "order (#id)" };
     let Ok(Action::Unorder { order }) = resolve(&ch, &json!({})) else { panic!() };
     assert_eq!(order, 86513);
+    // Sessions 2290-2560: a refused field is tried in other shapes; Vaelith's two ids failed a call-off.
+    let Ok(Action::Unorder { order }) = resolve(&ch, &json!({"order":["#159959","#159968"]})) else { panic!() };
+    assert_eq!(order, 159959);
 }
 
 // Bug found in review: "vel" (the faction) resolved to Lord Mordekai Vel.

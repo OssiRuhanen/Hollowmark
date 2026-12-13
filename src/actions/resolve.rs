@@ -127,7 +127,45 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
             items.insert(COINS.into(), Value::from(had + n));
         }
     }
-    serde_json::from_value(v.clone()).map_err(|e| no_building.unwrap_or_else(|| format!("could not understand the arguments: {e}")))
+    let e = match serde_json::from_value(v.clone()) {
+        Ok(a) => return Ok(a),
+        Err(e) => e,
+    };
+    // A refused field is tried in the shapes it could mean, one field at a time: some 45 choices failed so in
+    // sessions 2290-2560, each key patched above one by one ("200" or "5c" for a number, two order ids in a list,
+    // 1108 for bail's yes, {"arrack": 1} for Corvin's item, 0 for a carry bag, a building's number for its kind).
+    if let (None, Some(obj)) = (&no_building, v.as_object()) {
+        for (k, val) in obj.iter().filter(|(k, _)| *k != "verb") {
+            for s in shapes(val) {
+                let mut w = v.clone();
+                w[k.as_str()] = s;
+                if let Ok(a) = serde_json::from_value(w) {
+                    return Ok(a);
+                }
+            }
+        }
+    }
+    Err(no_building.unwrap_or_else(|| format!("could not understand the arguments: {e}")))
+}
+
+/// What a value of the wrong shape may have meant, likeliest first.
+fn shapes(val: &Value) -> Vec<Value> {
+    let one = |k: &str| Value::Object([(k.to_string(), Value::from(1))].into_iter().collect());
+    match val {
+        Value::String(s) => {
+            let t = s.trim().trim_start_matches('#').trim_end_matches("coins").trim_end_matches('c').trim();
+            let mut out: Vec<Value> = t.parse::<u64>().ok().map(Value::from).into_iter().collect();
+            out.push(if s.trim().is_empty() { Value::from(0) } else { one(s.trim()) });
+            out
+        }
+        Value::Number(n) => {
+            let f = n.as_f64().unwrap_or(0.0);
+            vec![Value::from(f.round().max(0.0) as u64), Value::from(n.to_string()), Value::Bool(f > 0.0), json!({})]
+        }
+        Value::Array(a) => a.first().map(|f| [vec![f.clone()], shapes(f)].concat()).unwrap_or_default(),
+        Value::Object(m) if m.len() == 1 => m.iter().map(|(k, x)| vec![Value::from(k.clone()), x.clone()]).next().unwrap_or_default(),
+        _ => vec![],
+    }
 }
 
 pub fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64, why: &str, pending: Bag) {
