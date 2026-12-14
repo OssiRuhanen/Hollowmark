@@ -1798,7 +1798,14 @@
     "id": "plan_whereabouts",
     "born": 2544,
     "show": ["plan_whereabouts"],
-    "note": "A show (session 2544): Mikey talked terms to Velori, who was at Isola Ardente, and Archeon to Jack, on the road to the Bee-Oaks, and Roadman and Bennet were told their talk partner had to wait; the day learns that one its plan turns on is gone only by failing, while the night planned with them in mind. claimed_thief ended lost. One line: up to three that today's plan names who are not here, where they are and how far, or the road they left on (never one hidden at another people's hideout or a place whose way one does not know). Do folk go to whom they mean to deal with, or deal with who is here, and do talk failures fall and deeds with others rise?"
+    "note": "A show (session 2544): Mikey talked terms to Velori, who was at Isola Ardente, and Archeon to Jack, on the road to the Bee-Oaks, and Roadman and Bennet were told their talk partner had to wait; the day learns that one its plan turns on is gone only by failing, while the night planned with them in mind. claimed_thief ended lost. One line: up to three that today's plan names who are not here, where they are and how far, or the road they left on (never one hidden at another people's hideout or a place whose way one does not know). Do folk go to whom they mean to deal with, or deal with who is here, and do talk failures fall and deeds with others rise?",
+    "ended": "even (mixed, session 2574): deeds 50.3% vs plain 48.0% (+2.3) but with others 27.7% vs 31.1% (-3.4), failed 4.6% vs 4.7%, idle 13.8% vs 13.5%, +2% longer, 3,083 decisions; code taken out"
+  },
+  {
+    "id": "works_wait",
+    "born": 2574,
+    "show": ["works_wait"],
+    "note": "A show (session 2574): eight works on the Library's Arcade of Masters and assart terraces failed 'Ilyra (Bennet, Vaelith) already does all the work its materials allow', while the Arcade still wanted 370-767 plank and folk wrote 'I'll put the guildhall first, I've got enough to work six hours'; the day sees a work option, never that the site waits on goods, not hands. plan_whereabouts ended even (mixed). One line to the folk of a people whose common works at home stand at the limit their goods allow: up to two, what each still wants, and where the good it lacks most is had. Do folk fetch, buy and order the lacking goods (trades across peoples) instead of queuing at the site, and do failures fall?"
   },
   {
     "id": "owed_favour",

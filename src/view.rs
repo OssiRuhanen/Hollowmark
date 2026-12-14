@@ -3253,21 +3253,18 @@ pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
 
-/// Day show on trial: where those today's plan names are, when not here. Mikey talked terms to
-/// Velori at Isola Ardente and Archeon to Jack on the road to the Bee-Oaks (session 2544): the
-/// day learnt they were gone only by failing. What any failed talk would tell, never a hideout.
-fn plan_whereabouts(world: &World, c: &Character) -> String {
-    let plan = &c.mind.plan;
-    let first = |o: &Character| o.name.split(' ').next().unwrap_or_default().to_string();
-    let lines: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && (o.place != c.place || actions::travelling(o)))
-        .filter(|o| plan.contains(&o.name) || plan.split(|ch: char| !ch.is_alphanumeric()).any(|w| w == first(o) && world.characters.values().filter(|x| first(x) == w).count() == 1))
-        .filter(|o| o.faction == c.faction || !world.hideout(&o.faction, &o.place))
-        .filter(|o| world.places.get(&o.place).is_none_or(|p| !p.hidden) || world.knows_way(&c.id, &o.place))
-        .take(3).map(|o| match o.activity.as_ref().filter(|_| actions::travelling(o)) {
-            Some(a) => format!("{} left {}, {}", first(o), world.place_name(&o.place), a.label),
-            None => format!("{} is at {} ({}h)", first(o), world.place_name(&o.place), world.route(&c.place, &o.place, &c.id).map_or(0, |r| r.0)),
+/// Day show on trial: a people's common works at home that wait on goods, not hands, and where the
+/// good they lack most is had. Eight works on the Library's Arcade and terraces failed "Ilyra already
+/// does all the work its materials allow" while the day read only the work option (session 2574).
+fn works_wait(world: &World, content: &Content, c: &Character) -> String {
+    let Some(home) = world.factions.get(&c.faction).map(|f| &f.home) else { return String::new() };
+    let lines: Vec<String> = world.places.get(home).map(|p| &p.sites[..]).unwrap_or_default().iter()
+        .filter(|s| s.owner.is_none() && !s.needed.is_empty() && s.work_done + 0.01 >= s.work_allowed())
+        .take(2).map(|s| {
+            let (item, _) = s.needed.iter().max_by_key(|(_, n)| **n).unwrap();
+            format!("the {} #{} still wants {}{}", content.building_name(&s.kind), s.id, content.bag_text(&s.needed), actions::where_to_get(world, content, c, item, true))
         }).collect();
-    if lines.is_empty() { String::new() } else { format!("Not here, of those your plan names: {}.\n", lines.join("; ")) }
+    if lines.is_empty() { String::new() } else { format!("Your people's works at home wait on goods, not hands (more work adds nothing till they come): {}.\n", lines.join("; ")) }
 }
 
 /// Who the character's goals, plan and memories name but who is gone for good.
@@ -3453,8 +3450,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
     s.push_str(&danger_lines(world, content, c));
-    if trying(world, content, c, false, "plan_whereabouts") {
-        s.push_str(&plan_whereabouts(world, c));
+    if trying(world, content, c, false, "works_wait") {
+        s.push_str(&works_wait(world, content, c));
     }
     s.push_str(&debts_due(world, content, c));
     // A sermon heard today, or a faith in doubt: the day sees its faith only then (the night holds it all,
