@@ -57,6 +57,8 @@ pub struct Sim<'a> {
     dreams_in: Option<std::sync::mpsc::Receiver<(String, String, anyhow::Result<Value>)>>,
     /// Who is dreaming: since when, the last of the day's lines the dream was told, and the whisper it saw.
     dreaming: std::collections::BTreeMap<String, (u64, Option<String>, Option<u64>)>,
+    /// The tick since which every night came back with the service down (none: the last came back).
+    nights_down: Option<u64>,
     /// Public mirror to push to after ticks (run --publish).
     pub site: Option<crate::site::Site>,
 }
@@ -246,7 +248,7 @@ fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) 
 
 impl<'a> Sim<'a> {
     pub fn new(world: World, content: &'a Content, dir: &Path, brain: &'a dyn Brain, parallel: usize) -> Self {
-        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], dreams_out: None, dreams_in: None, dreaming: Default::default(), site: None }
+        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], dreams_out: None, dreams_in: None, dreaming: Default::default(), nights_down: None, site: None }
     }
 
     pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
@@ -2373,10 +2375,19 @@ impl<'a> Sim<'a> {
         let tick = self.world.tick;
         for (id, prompt, reply) in came {
             let (since, last, heard) = self.dreaming.remove(&id).unwrap();
-            if let Err(e) = &reply {
-                if crate::brain::service_down(e) {
-                    return Err(crate::brain::ServiceDown(e.to_string()).into());
+            // One overloaded night is sent again while they sleep; the session stops only when no
+            // night has come back for 12 ticks. One night each ended sessions 2576-2579 at ticks 17,
+            // 71, 6 and 1 (OpenAI "server_is_overloaded"), the days all played on the local model.
+            match &reply {
+                Err(e) if crate::brain::service_down(e) => {
+                    if tick >= *self.nights_down.get_or_insert(tick) + 12 {
+                        return Err(crate::brain::ServiceDown(e.to_string()).into());
+                    }
+                    eprintln!("night lost for {id}, sent again: {e}");
+                    continue;
                 }
+                Ok(_) => self.nights_down = None,
+                Err(_) => {}
             }
             let Some(c) = self.world.characters.get_mut(&id) else { continue };
             c.reflected = since;
