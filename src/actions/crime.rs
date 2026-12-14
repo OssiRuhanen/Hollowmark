@@ -1085,6 +1085,12 @@ pub(super) fn labour(world: &mut World, content: &Content, cid: &str, act: &Acti
         complete_work(world, content, cid, act.clone(), log);
         let x = world.characters.get_mut(cid).unwrap();
         (x.faction, x.chest) = (own, chest);
+        // So are the hands they hired: Jack, gaoled at Spice Isle, swore five lances the Brotherhood
+        // could not order, nor he (session 2600).
+        for m in world.creatures.iter_mut().filter(|m| m.owner.as_deref() == Some(cid) && m.faction.as_deref() == Some(k.as_str())) {
+            m.owner = None;
+        }
+        let x = world.characters.get_mut(cid).unwrap();
         // What came into the pack is the keepers'.
         let gained: Bag = x.inventory.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(inv.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
         char_take(x, &gained);

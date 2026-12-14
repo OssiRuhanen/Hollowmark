@@ -3439,6 +3439,12 @@ impl World {
         for c in world.characters.values_mut().filter(|c| c.coins > u32::MAX / 2) {
             c.coins = 0;
         }
+        // Minions hired by one held in another people's gaol were the keepers' but answered to the
+        // prisoner, so no one could order them (48 in w1, session 2600): they answer to their people.
+        let chars = &world.characters;
+        for m in world.creatures.iter_mut().filter(|m| m.owner.as_ref().and_then(|o| chars.get(o)).is_some_and(|o| Some(&o.faction) != m.faction.as_ref())) {
+            m.owner = None;
+        }
         Ok(world)
     }
 
