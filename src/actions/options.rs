@@ -839,7 +839,10 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
         // A relic no market deals in was named to the fence: Adanneon, told the den's fence takes their
         // stolen Colossus's Binding-Heart, offered it there twice and was refused as one of a kind,
         // and tried 4 times to buy a 135c black pearl with the coin it never fetched (session 1848).
-        let (hot_goods, unsold): (Vec<&String>, Vec<&String>) = c.inventory.keys().filter(|k| hot(world, &c.id, k) > 0).partition(|k| crate::economy::price_at(content, 0, k) > 0);
+        let hot_goods: Vec<&String> = c.inventory.keys().filter(|k| hot(world, &c.id, k) > 0 && crate::economy::price_at(content, 0, k) > 0).collect();
+        // Any relic, stolen or not: Velora offered an abbey's mazer she held unflagged here 3 times,
+        // and 360 relic sales failed "no market deals in" since tick 200000 (session 2580).
+        let unsold: Vec<&String> = c.inventory.keys().filter(|k| crate::economy::price_at(content, 0, k) == 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).collect();
         let names = |v: &[&String]| v.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
         // Told the fence takes his stolen 4,499c bow saw at full worth, Bob offered it 4 times to a purse
         // of 8-120 coins (session 2164): what the purse cannot pay half of is named apart.
@@ -852,7 +855,7 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
             label += &format!("; your {} are stolen: {}", names(&hot_goods), if den { "the fence here takes them at full worth, a fifth to its people" } else { "this market pays half for them and onlookers learn whose they were; a fence's shop here would pay full" });
         }
         if sells && !unsold.is_empty() {
-            label += &format!("; your stolen {} no market or fence takes, being one of a kind: sell it to folk (offer) or keep it", names(&unsold));
+            label += &format!("; no market or fence takes your relic {}: sell it to folk (offer), or store it at home for your people's renown", names(&unsold));
         }
         out.push(if sells { Choice { label, template: json!({"verb":"market","sell":{},"buy":{}}), args: "sell {\"<item>\": n}, buy {\"<item>\": n}" } } else { Choice { label, template: json!({"verb":"market","buy":{}}), args: "buy {\"<item>\": n}" } });
     }
