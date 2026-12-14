@@ -1843,7 +1843,14 @@
     "id": "word_as_coin",
     "born": 2545,
     "system": "Your given word is a thing you spend: keep it where the trust it buys will pay you later, break it where breaking pays more, and know which you are doing.",
-    "note": "Free (session 2545): 7 words broken against 13 repaid this session, but each break was a lapse (a debt let run past its hour), never a choice; betrayals of one's own 0, schemes 5 in 873 decisions. rival_named (a rival in mind) ended even, deeds +1.5 but with others -1.4; scheme and owed_favour ended even. Not 'be honest' nor 'betray': does a day that weighs its promises make more deals, oaths and debts with others, and more of them broken on purpose?"
+    "note": "Free (session 2545): 7 words broken against 13 repaid this session, but each break was a lapse (a debt let run past its hour), never a choice; betrayals of one's own 0, schemes 5 in 873 decisions. rival_named (a rival in mind) ended even, deeds +1.5 but with others -1.4; scheme and owed_favour ended even. Not 'be honest' nor 'betray': does a day that weighs its promises make more deals, oaths and debts with others, and more of them broken on purpose?",
+    "ended": "even: failed 5.4% vs plain 4.8%, idle 13.3% vs 13.3%, deeds 50.4% vs 48.2% (+2.2), with others 29.5% vs 31.0% (-1.5), +1% longer, 3,095 decisions (session 2575)"
+  },
+  {
+    "id": "stand_together",
+    "born": 2575,
+    "system": "A hoard-beast, an outlaw or a store too strong for one falls to several: when such a fight lies near, raise a band or join one, of your people or another's, before you go at it alone.",
+    "note": "Free (session 2575): a Red Hand warlord on Ashford Fields was slain by Raivo alone at 7 rounds while five Brotherhood folk stood in Ashford's square; at the Saltglass hulk Vittoria and Velori fought corsairs one by one for two sessions and nobody joined; 12 treasure caches lie still guarded; 1 band raised in 1012 decisions. word_as_coin ended even. Does a day that weighs fighting together raise more bands, across peoples, and take more guarded prizes?"
   },
   {
     "id": "fleet_goods",
