@@ -73,6 +73,13 @@ pub(super) fn build(world: &mut World, content: &Content, cid: &str, building: S
     // Ansel tried to found a 'table' and a 'ledger_table' five times, told to pick from a
     // night list his day view never showed (session 396).
     let Some(b) = content.buildings.get(&building).cloned() else {
+        // A standing building's number: Jack's "#140820" (the Pact's great granary) and "#109102" (its thieves'
+        // guild), Mikey's harvest hall at 70% and four more were told "no building type ''" in sessions 2560-2588.
+        if let Ok(id) = building.trim_start_matches('#').parse::<u64>() {
+            let s = building_here(world, content, &here, id)?;
+            let mend = if s.condition < 80.0 && s.faction.as_deref() == Some(c.faction.as_str()) { "mend it with \"repair a building here\"" } else { "it wants no mending" };
+            return Err(format!("the {} #{id} stands ({:.0}%): {mend}, or raise it with upgrade; a foundation names a kind, laid anew", content.building_name(&s.kind), s.condition));
+        }
         // Velora, no builder, planned her own house three nights and guessed 'pleasure_house' and
         // 'private_house', told she could found none here, as the list asked for a builder's (session 1581);
         // one who is no builder lays their own, and the id the guess holds says why it does not rise here.

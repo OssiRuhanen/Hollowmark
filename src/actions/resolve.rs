@@ -33,7 +33,8 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
             if k != "verb" && !val.is_null() && !fixed {
                 // A foundation names a kind, not a number: Garrick's "counting_house #171720" and Archeon's
                 // "barracks #90045" failed as "invalid type: integer" (session 2500).
-                let kind = val.as_str().filter(|_| k == "building" && obj.get(k).is_some_and(Value::is_string)).map(|s| Value::from(s.split('#').next().unwrap_or("").trim()));
+                // A bare "#140820" stays whole, for build to say what stands there (session 2588).
+                let kind = val.as_str().filter(|s| k == "building" && !s.trim().starts_with('#') && obj.get(k).is_some_and(Value::is_string)).map(|s| Value::from(s.split('#').next().unwrap_or("").trim()));
                 let val = kind.as_ref().unwrap_or(val);
                 // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers,
                 // and a label's "#43106 nick's against ilyra" its number (session 888: Jack's band join failed twice).
