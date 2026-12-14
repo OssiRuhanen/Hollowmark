@@ -41,6 +41,17 @@ fn the_market_and_a_stockpile_are_no_one() {
     assert!(matches!(normalize(&w, &c, Action::Steal { from: stockpile_of(&name), items: Bag::new() }), Action::Steal { ref from, .. } if *from == fid));
 }
 
+// Bug (session 2584): own_works dropped amounts of 0, so Ilyra's {"coins": 0} for a guildhall's
+// purse was told "no items named" (21 so, sessions 2485-2584), not that 0 moves nothing.
+#[test]
+fn an_amount_of_zero_is_named() {
+    let (w, c) = world();
+    let zero = Bag::from([(COINS.to_string(), 0)]);
+    let a = own_works(&w, &c, "edda", Action::Give { to: "#1".into(), items: zero.clone() });
+    assert!(matches!(a, Action::Give { ref items, .. } if *items == zero));
+    assert!(bag_parse_check(&c, &zero).unwrap_err().contains("amount of 0"));
+}
+
 // Rule (the user, Nov 17 2026): a spy learns only what a people's trust lets it near, and one caught
 // with its own face loses that trust; a mask in the name of one of a people's own fools none of them.
 #[test]

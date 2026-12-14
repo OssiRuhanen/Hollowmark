@@ -525,6 +525,10 @@ pub(super) fn own_works(world: &World, content: &Content, cid: &str, a: Action) 
         out
     };
     let mine = |b: Bag| from(b, &have);
+    // Amounts all 0 stay for validation to name (session 180), here too: Ilyra put "a token" of
+    // {"coins": 0} in a guildhall's purse 4 times, Bennet sold {"bones": 0, "fish": 0} to the caravan,
+    // and 21 such gifts, sales and deposits were told only "no items named" (sessions 2485-2584).
+    let named = |b: Bag| if !b.is_empty() && b.values().all(|n| *n == 0) { b } else { mine(b) };
     // A price named by a work's name prices each piece of that name one holds: Pete's shield@11 was
     // asked 84c as shield@1 and never priced (session 1724).
     let priced = |b: Bag| -> Bag {
@@ -550,9 +554,9 @@ pub(super) fn own_works(world: &World, content: &Content, cid: &str, a: Action) 
         Action::Stall { put, prices, take, name } => Action::Stall { put: mine(put), prices: priced(prices), take: from(take, goods_of(cid)), name },
         Action::Hawk { prices } => Action::Hawk { prices: priced(prices) },
         Action::Buy { items, from: who } if !who.is_empty() => Action::Buy { items: from(items, goods_of(&who)), from: who },
-        Action::Give { to, items } => Action::Give { to, items: mine(items) },
-        Action::Sell { items } => Action::Sell { items: mine(items) },
-        Action::Deposit { items } => Action::Deposit { items: mine(items) },
+        Action::Give { to, items } => Action::Give { to, items: named(items) },
+        Action::Sell { items } => Action::Sell { items: named(items) },
+        Action::Deposit { items } => Action::Deposit { items: named(items) },
         Action::Tribute { coins, items } => Action::Tribute { coins, items: mine(items) },
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to, give: mine(give), want, pay_later_hours },
         Action::Market { sell, buy } => Action::Market { sell: mine(sell), buy },
