@@ -61,6 +61,11 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 if (val.is_number() && matches!(k.as_str(), "kind" | "item" | "place")) || (k == "kind" && matches!(val.as_str(), Some("all" | "any"))) {
                     continue;
                 }
+                // An option's own goods sent back as the args' placeholder: Mara's "take 9 plank from your
+                // people's stores for the crafts guildhall" came as {"<item>": 9} and failed twice (session 2572).
+                if val.as_object().is_some_and(|o| o.keys().any(|i| i.starts_with('<'))) && obj.get(k).and_then(Value::as_object).is_some_and(|t| !t.is_empty()) {
+                    continue;
+                }
                 let val = match val.as_u64() {
                     Some(n) if matches!(k.as_str(), "put" | "take") => json!({ COINS: n }),
                     _ => val.as_object().filter(|o| o.len() == 1 && matches!(k.as_str(), "coins" | "back" | "count" | "pay")).and_then(|o| o.get(COINS)).filter(|n| n.is_u64()).cloned().unwrap_or_else(|| val.clone()),
