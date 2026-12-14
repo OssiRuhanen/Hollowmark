@@ -4331,9 +4331,10 @@ fn named_for_sale(world: &World, content: &Content, c: &Character) -> String {
     format!("A master's hand beats yours: {}.\n", lines.join("; "))
 }
 
-/// Night show on trial: named works an unseen hand took from one's people, not yet traced, and
-/// where their owners would know them. Mara took 113,832 coins and 16 of the Pact's named works
-/// from Bloodbriar unseen (session 2563); the Pact's nights knew only that the store was robbed.
+/// Named works an unseen hand took from one's people, not yet traced, and where their owners
+/// would know them. Mara took 113,832 coins and 16 of the Pact's named works from Bloodbriar
+/// unseen (session 2563). Won as a night show (session 2589): deeds 52.6% vs plain 49.9%,
+/// failed 4.9% vs 5.2%, 3,071 decisions, 1% shorter.
 fn named_taken(world: &World, content: &Content, c: &Character) -> String {
     let lines: Vec<String> = world.clues.iter()
         .filter(|k| k.marked && k.people == c.faction && k.thief != c.id && world.tick < k.until())
@@ -4350,6 +4351,35 @@ fn named_taken(world: &World, content: &Content, c: &Character) -> String {
         return String::new();
     }
     format!("{} Your folk know such works on sight: borne as gear by one who fights where you stand, or lying in another people's store at its home while your trust with that people runs deep.\n", lines.join(" "))
+}
+
+/// Night show on trial: where the good of one's own order, unfilled for a day, comes from. Raivo
+/// posted bear fat four times and Velora's lapsed in a week (session 2589) while two bears lived
+/// in the valley; no night said the fat is had only from a bear's kill.
+fn order_source(world: &World, content: &Content, c: &Character) -> String {
+    let items: BTreeSet<&String> = world.orders.iter()
+        .filter(|o| o.by == c.id && o.maker.is_empty() && world.tick >= o.tick + 24).map(|o| &o.item).collect();
+    let lines: Vec<String> = items.into_iter().take(2).map(|item| {
+        let mut from: Vec<String> = Vec::new();
+        let beasts: BTreeSet<&str> = content.wild.iter()
+            .filter(|(k, w)| w.loot.contains_key(item) && (!w.haunts.is_empty() || world.creatures.iter().any(|m| &m.kind == *k)))
+            .map(|(_, w)| w.name.as_str()).take(3).collect();
+        if !beasts.is_empty() {
+            from.push(format!("the kill of a {}", beasts.into_iter().collect::<Vec<_>>().join(" or ")));
+        }
+        let places: Vec<String> = world.places.iter()
+            .filter(|(id, p)| p.resources.iter().any(|r| &r.def.item == item) && world.knows_way(&c.id, id))
+            .map(|(id, _)| world.place_name(id)).take(3).collect();
+        if !places.is_empty() {
+            from.push(format!("gathering at {}", places.join(", ")));
+        }
+        if let Some(r) = content.recipes.values().filter(|r| r.outputs.contains_key(item)).min_by_key(|r| r.min_skill) {
+            from.push(format!("{} at {}", r.skill, r.min_skill));
+        }
+        let from = if from.is_empty() { "nothing you know of".to_string() } else { from.join("; ") };
+        format!("{} (your order stands unfilled) comes from: {from}.", content.item_name(item))
+    }).collect();
+    if lines.is_empty() { String::new() } else { format!("{}\n", lines.join(" ")) }
 }
 
 /// The part shared by night planning and a conversation with the player.
@@ -4404,8 +4434,9 @@ fn write_personal_view(s: &mut String, world: &World, content: &Content, c: &Cha
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&crate::loot::night_lines(world, content, c));
-    if trying(world, content, c, true, "named_taken") {
-        s.push_str(&named_taken(world, content, c));
+    s.push_str(&named_taken(world, content, c));
+    if trying(world, content, c, true, "order_source") {
+        s.push_str(&order_source(world, content, c));
     }
     s.push_str(&actions::hoard_lines(world, content, c, true));
     s.push_str(&salvage_line(world, content, c));

@@ -31,6 +31,7 @@
   "rat_king": { "name": "Rat King", "strength": 22, "beast": true, "aggressive": true, "carrion": true, "haunts": ["abbey", "fields"], "loot": { "wheat": 40, "salt_meat": 4, "hide": 2, "coins": 10 } },
   "unburied": { "mods": { "cold": 4 }, "name": "unburied knight", "species": "undead", "strength": 17, "aggressive": true, "haunts": ["battlefield"], "loot": {"iron_ingot": 2, "bones": 3, "coins": 5}, "drops": {"mail": 10, "sword": 10, "shield": 5, "grave_dust": 50}},
   "honey_bear": {"name": "honey-bear", "strength": 20, "beast": true, "aggressive": true, "game": true, "carrion": true, "haunts": ["grove"], "loot": {"raw_meat": 8, "hide": 4, "honeycomb": 6, "bear_fat": 2}},
+  "moor_sow": {"name": "the Moor-Sow", "strength": 40, "beast": true, "aggressive": true, "game": true, "glory": 20, "haunts": [], "loot": {"raw_meat": 24, "hide": 8, "bear_fat": 14}},
   "bog_sleeper": { "mods": { "poison": 3 }, "name": "bog sleeper", "species": "undead", "strength": 15, "aggressive": true, "haunts": ["bog"], "loot": {"bones": 3, "charcoal": 2, "coins": 5}, "drops": {"jerkin": 10, "grave_dust": 50}},
   "plague_rats": { "mods": { "poison": 2 }, "name": "plague-rat swarm", "strength": 12, "beast": true, "aggressive": true, "carrion": true, "haunts": ["grave"], "loot": { "hide": 1, "bones": 2 } },
   "spider": { "mods": { "poison": 3 }, "name": "thorn spider", "strength": 13, "beast": true, "aggressive": true, "haunts": ["deepwood"], "loot": {"bones": 3, "coins": 7, "spider_silk": 2}, "drops": {"stiletto": 10}},

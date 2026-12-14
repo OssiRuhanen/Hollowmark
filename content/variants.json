@@ -1888,7 +1888,8 @@
     "night": true,
     "born": 2563,
     "show": ["named_taken"],
-    "note": "A show (session 2563): a masked hand took 113,832 coins and 16 of the Pact's named works (Cain's house chronicles, Roadman's diadems, Will's plough) from Bloodbriar unseen; the engine knows owners recognise such works worn in a fight or lying in a trusting people's store (actions::recognise), but no night ever said so or listed what was taken. kin_held ended even. One line to the folk of a people robbed of named works not yet traced: what, where, when, and where they would be known. Do nights plan to hunt their stolen goods, and do claims, recoveries and deeds with others rise?"
+    "note": "A show (session 2563): a masked hand took 113,832 coins and 16 of the Pact's named works (Cain's house chronicles, Roadman's diadems, Will's plough) from Bloodbriar unseen; the engine knows owners recognise such works worn in a fight or lying in a trusting people's store (actions::recognise), but no night ever said so or listed what was taken. kin_held ended even. One line to the folk of a people robbed of named works not yet traced: what, where, when, and where they would be known. Do nights plan to hunt their stolen goods, and do claims, recoveries and deeds with others rise?",
+    "ended": "won (session 2589): deeds 52.6% vs plain 49.9% (+2.7), failed 4.9% vs 5.2%, idle 13.6% vs 13.9%, with others 26.5% vs 27.9% (-1.4, within 2), 349 nights, 3,071 decisions; 1% shorter; written into the night for all"
   },
   {
     "id": "lean_rolls",
@@ -1923,5 +1924,12 @@
     "born": 2573,
     "cut": ["Buildings (cost to your people", "Your people already have (to raise again or upgrade)", "Sleep when you choose"],
     "note": "A cut (session 2573, night median some 97,000 chars; lean_diplomacy ended even at 2% shorter): three lines read every night by all and never tried: the building list's 790-char preamble (plots, walls, quarters, how a foundation fills, crew speed-ups, which the build option and its failures say again by day), the roll of every kind one's people already has (Vittoria's League: some 95 names, 1,450 chars, while the list below names what each kind costs anyway), and the sleep rule (600 chars; the day shows TIRED and offers sleep). The building rows, places and recipes stay. Does the night plan as well, and is it shorter?"
+  },
+  {
+    "id": "order_source",
+    "night": true,
+    "born": 2589,
+    "show": ["order_source"],
+    "note": "A show (session 2589): Raivo posted orders for bear fat four times in a session and Velora's lapsed unfilled in a week, both lanterns waiting on it, while only two bears lived in the valley and nobody hunted one for it; no night ever said where a wanted good comes from. named_taken won. One line to whoever has an order of their own unfilled for a day: for up to two goods, the beasts whose kill yields it, the known places it is gathered, and the trade and level that makes it. Do nights plan to fetch, hunt or make what they wait on, and do failed orders and idle hours fall?"
   }
 ]
