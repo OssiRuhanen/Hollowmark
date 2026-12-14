@@ -1830,6 +1830,7 @@
       ["; at home they are spent as if carried", ""],
       ["(2h; believers give offerings", "(2h"]
     ],
+    "ended": "even (session 2582): deeds 49.8% vs plain 48.3% (+1.5), idle 12.8% vs 14.1%, failed 5.6% vs 4.8% (+0.8), with others 29.1% vs 30.5% (-1.4), all within 2, +2% length (15,608 vs 15,323: the glosses stand in few days), 3,038 decisions; the sixth gloss cut to end even",
     "note": "A cut (session 2547, day median 17,256, past the 15,000 warning; WHAT YOU CAN DO NOW 10,605 chars): four glosses that explain how a verb works, read every day by all who can lay a foundation, keep minions, keep a chest or preach (Stellari at Isola Ardente: some 260 chars), none of them a target or an arg: the foundation's 'though its materials are not at hand... go there first', the minions' 'they keep at it unasked', the chest's 'spent as if carried', the sermon's 'believers give offerings'. The failure messages still say it. Does the day play as well without them?"
   },
   {
@@ -1845,6 +1846,12 @@
     "system": "Your given word is a thing you spend: keep it where the trust it buys will pay you later, break it where breaking pays more, and know which you are doing.",
     "note": "Free (session 2545): 7 words broken against 13 repaid this session, but each break was a lapse (a debt let run past its hour), never a choice; betrayals of one's own 0, schemes 5 in 873 decisions. rival_named (a rival in mind) ended even, deeds +1.5 but with others -1.4; scheme and owed_favour ended even. Not 'be honest' nor 'betray': does a day that weighs its promises make more deals, oaths and debts with others, and more of them broken on purpose?",
     "ended": "even: failed 5.4% vs plain 4.8%, idle 13.3% vs 13.3%, deeds 50.4% vs 48.2% (+2.2), with others 29.5% vs 31.0% (-1.5), +1% longer, 3,095 decisions (session 2575)"
+  },
+  {
+    "id": "no_far_cache",
+    "born": 2582,
+    "cut": ["Your people's map marks", "Talk runs of "],
+    "note": "A cut (session 2582, day median 14,629, HERE 1,255 chars): the armed read each day a line of their people's nearest undug cache within 12h, its guards and every good in it (Aki at Ashford: some 230 chars on a pay-chest at the Burnt Mill 6h away), added at session 1775 when 2 maps were read and 0 dug; now 5 maps read, 1 cache dug and 15 still guarded in a session. The night still names the caches. Gloss cuts end even; does a day without the far cache play as well, and do caches stay as undug?"
   },
   {
     "id": "stand_together",
