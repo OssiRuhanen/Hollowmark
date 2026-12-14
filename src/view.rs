@@ -282,6 +282,13 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 Some((n, t)) => gather.push((dist + if n < 20 { (20 - n as u64) / 2 + 1 } else { 0 }, format!("gather at {} ({dist}h away; {}{})", p.name, left_text(world, n, t), enemy_hold(world, content, c, pid)))),
                 None => gather.push((dist, format!("gather at {} ({dist}h away; amount unseen{})", p.name, enemy_hold(world, content, c, pid)))),
             }
+        } else if let Some(r) = p.resources.iter().find(|r| *pid != c.place && dist <= 12 && r.def.item == item && r.def.stock >= 1.0 && actions::untooled(content, c, r).is_some() && actions::held_from(world, c, pid, r).is_none() && r.building.is_none_or(|id| p.buildings.iter().any(|b| b.id == id && b.open_to(c)))) {
+            // A source worked only with a tool went unnamed away from it: Jaquki and Garrick, carpenters of 83
+            // and 77 with no saw, were sent 10h for plank while their people's race sawmill 2h off held 325 and
+            // three of their works wanted 6,000 (session 2564).
+            if let Some((n, t)) = known_left(world, c, pid, item).filter(|(n, _)| *n > 0) {
+                gather.push((dist + 1, format!("gather at {} ({dist}h away; {}, {})", p.name, left_text(world, n, t), actions::tool_ways(world, content, c, &r.def.skill).replacen("a ", "once you carry a ", 1))));
+            }
         }
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
         // A kiln burns charcoal from woodland, so the land need not be the item it gives.
