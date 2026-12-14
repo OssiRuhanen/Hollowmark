@@ -1483,7 +1483,9 @@ pub(super) fn crime_choices(world: &World, content: &Content, c: &Character, out
     let stockpile_here = !stores.is_empty();
     // A padlocked store is not a target without lockpicks: listed as one, Slimey,
     // Alban and Adanneon tried the Wardens' padlock 12 times (session 252).
-    let from: Vec<String> = others.iter().filter(|o| !spared(world, content, c, o)).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else if purse_cut(c, content, o.coins) > haul(c, content, 1).1 { format!("{} (a heavy purse: up to {} coins)", o.id, purse_cut(c, content, o.coins)) } else { o.id.clone() })
+    // One carrying nothing a hand finds is no mark: Corvin and Seraphine reached 9 times into gaoled
+    // Beard's emptied pack in session 2568 ("find nothing worth taking", 27 since tick 230000).
+    let from: Vec<String> = others.iter().filter(|o| !spared(world, content, c, o) && (o.coins > 0 || exposed(&o.inventory, content).values().any(|n| *n > 0))).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else if purse_cut(c, content, o.coins) > haul(c, content, 1).1 { format!("{} (a heavy purse: up to {} coins)", o.id, purse_cut(c, content, o.coins)) } else { o.id.clone() })
         .chain(stores.iter().filter(|(fid, _)| !locked(fid)).map(|(fid, _)| fid.to_string()))
         .collect();
     let mut padlocked: Vec<String> = stores.iter().filter(|(fid, _)| locked(fid)).map(|(_, f)| stockpile_of(&f.name)).collect();
