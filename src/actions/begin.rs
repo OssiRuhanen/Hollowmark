@@ -674,8 +674,10 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             // Coins into a construction's purse pay whoever works on it and brings what it wants.
             // A site named "#901" reads as "creature:901" by now, as a home's does. Mikey put coins
             // "to quarter" and George bones "to wall_of_skulls" and were told no one by that name
-            // lives (session 1200): a construction here may be named by its kind.
-            let site_named = (!world.characters.contains_key(&to)).then(|| world.places[&here].sites.iter().find(|s| s.kind == to || content.building_name(&s.kind).eq_ignore_ascii_case(&to)).map(|s| s.id)).flatten();
+            // lives (session 1200): a construction here may be named by its kind. Ilyra's "crafts
+            // guildhall" and Mikey's "merchants' guild" came normed to "crafts_guildhall" and never
+            // matched the spaced name (sessions 2583, 2592): both sides are normed.
+            let site_named = (!world.characters.contains_key(&to)).then(|| world.places[&here].sites.iter().find(|s| s.kind == to || norm(&content.building_name(&s.kind)) == norm(&to)).map(|s| s.id)).flatten();
             if let Some(id) = site_named.or_else(|| to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).filter(|id| world.places[&here].sites.iter().any(|s| s.id == *id))) {
                 let coins = items.get(COINS).copied().unwrap_or(0);
                 // George and Jaquki gave bones to the Pact's wall of skulls, 236 bones short, and were
