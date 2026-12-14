@@ -543,5 +543,6 @@
   "bennet_bound_page": {"name": "a scorched bound-roll page telling how a drowned Spice Isle smuggler's boy was taken in pledge for her debt and renamed Bennet with his first name burnt out by the Archivist's hand", "kind": "material", "value": 30, "weight": 0},
   "smuggler_wife_locket": {"name": "a drowned Spice Isle smuggler woman's tarred-cord locket holding a child's lock of hair and a scrap in her hand: my Wren if the sea takes me ask for him at the Library", "kind": "material", "value": 60, "weight": 0},
   "wren_mender_needle": {"weight": 0, "name": "a Spice Isle net-mender's bone needle cut with the name Wren", "kind": "tool", "value": 20, "work": 2.6, "skills": ["fishing", "weaving"], "wear": 0},
-  "fenice_bell": {"weight": 4, "name": "the Fenice's Bell with her drowned crew's names round its lip", "kind": "material", "value": 900, "treasure": true}
+  "fenice_bell": {"weight": 4, "name": "the Fenice's Bell with her drowned crew's names round its lip", "kind": "material", "value": 900, "treasure": true},
+  "fenice_muster_roll": {"weight": 0, "name": "the Fenice's sea-stained muster roll naming Marko the Ashford axeman among her crew with the pilot's last line: the flagship has cut our tow and leaves us to the bar", "kind": "material", "value": 40}
 }
