@@ -377,7 +377,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction && skill_level(o, sk) >= f.min_skill).max_by_key(|o| skill_level(o, sk))
                 .map_or(format!("none of your people stands there (yours {})", skill_level(c, sk)), |o| format!("{} [{}] of your people stands at {}", o.name, o.id, skill_level(o, sk)))
         };
-        out.push(format!("found now and then gathering {} at {sk} {}{tool} ({:.0} in 100 an hour): {who}", f.with.join(" or "), f.min_skill, f.chance * 100.0));
+        // As 1 in N hours: "{:.0} in 100" told Bennet isinglass (0.005) turns up "0 in 100 an hour", never (session 2632).
+        out.push(format!("found now and then gathering {} at {sk} {}{tool} (about 1 in {:.0} hours): {who}", f.with.join(" or "), f.min_skill, 1.0 / f.chance.max(0.001)));
     }
     if let Some(h) = actions::home_holds(world, content, c, item) {
         out.insert(0, h);
