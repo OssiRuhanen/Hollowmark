@@ -349,7 +349,15 @@ pub(super) fn raise_hall(world: &World, content: &Content, c: &Character, bid: &
         return Some(format!("your people's {} #{} at {} is being raised to level {} as #{} ({}/{} work; wants {}): work on #{} or bring its goods, anyone of your people may", b.name, x.id, world.place_name(pid), x.level + 1, s.id, s.work_done as u32, s.work_needed as u32, content.bag_text(&s.needed), s.id));
     }
     let cost = World::priced(content, b, x.level, &world.top_paths(content, fid));
-    Some(format!("your people's {} #{} at {} (level {}) is the one your {} rank counts, the highest of its kind; a second adds nothing: raise that one to level {} (upgrade #{}, costs {}), {who}", b.name, x.id, world.place_name(pid), x.level, b.path.as_deref().unwrap_or_default(), x.level + 1, x.id, content.bag_text(&cost)))
+    // The Pact's aim was its harvest hall at the Eel-Garth, 2h from Bloodbriar: some 55 day choices of
+    // session 2616 heaped stone, bread and ale in chests "for my contribution", each waiting on another
+    // to begin it, while its store held the plank and its wagons haul a far site's wants once begun.
+    let far = if *pid == c.place { String::new() } else {
+        let h = world.distances(&c.place, &c.id).get(pid.as_str()).map_or(String::new(), |h| format!(", {h}h away"));
+        let haul = world.factions.get(fid).filter(|f| !f.wagons.is_empty() && f.home != *pid).map_or("", |_| ", and your wagons haul what it wants from the store at home");
+        format!("; it is begun only there{h}, free{haul}")
+    };
+    Some(format!("your people's {} #{} at {} (level {}) is the one your {} rank counts, the highest of its kind; a second adds nothing: raise that one to level {} (upgrade #{}, costs {}), {who}{far}", b.name, x.id, world.place_name(pid), x.level, b.path.as_deref().unwrap_or_default(), x.level + 1, x.id, content.bag_text(&cost)))
 }
 
 /// What about the place itself stops faction `fid` putting a `bid` up there (one `owner`'s own, if named).
