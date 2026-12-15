@@ -4797,6 +4797,10 @@ fn abandoning_a_kind_finds_ones_foundation() {
     let mut args = json!({"building": "house"});
     name_building(&w, &c, &w.characters["edda"], &choice, &mut args);
     assert_eq!(args["building"], 999);
+    // The label's count, "Great Granary x5", is no part of the name (13 upgrades failed, ticks 226560-249850).
+    let mut args = json!({"building": "house x2"});
+    name_building(&w, &c, &w.characters["edda"], &choice, &mut args);
+    assert_eq!(args["building"], 999);
 }
 
 // Bug: Edric promised for two days to withdraw his motion and could not (session 588).

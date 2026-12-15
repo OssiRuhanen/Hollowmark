@@ -723,6 +723,9 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
     }
     // Apostrophes aside: Mikey's {"building":"smiths_guildhall"} for the smiths' guildhall failed 6 times (sessions 1925-1928).
     let key = |s: &str| norm(s).replace(['\'', '’'], "");
+    // The label's count is no part of the name: "Great Granary x5", "Great Foundry x17" or "wheat farm x2"
+    // failed 13 upgrades by 10 folk (ticks 226560-249850).
+    let s = s.trim().rsplit_once(" x").filter(|(_, k)| !k.is_empty() && k.chars().all(|ch| ch.is_ascii_digit())).map_or(s, |(name, _)| name);
     let n = key(s);
     // To demolish, a foundation one laid comes before a finished building.
     let kind = |k: &str| key(k) == n || content.buildings.get(k).is_some_and(|d| key(&d.name) == n);
