@@ -809,9 +809,15 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
             let at = if *pid == c.place { "here".into() } else { hours.get(pid).map_or("far".into(), |h| format!("{h}h away")) };
             let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them{}{}", content.bag_text(&s.needed), site_store(world, content, c, pid, &s.needed), stand_ins(content, c, &s.needed)) };
             // Fuocanti planned saw pit #72812 4 nights beside Vittoria's standing one (session 1452).
-            let beside = p.buildings.iter().find(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && !def.stacks())
-                .map(|x| format!("; {} #{} already stands there, open to you: use it, and abandon this one if it adds nothing", x.owner.as_deref().map_or("your people's".into(), |o| format!("{}'s", world.char_name(o))), x.id))
-                .unwrap_or_default();
+            // The League's seven hands on Great Lighthouse #180945, the upgrade of #93442 to level 8,
+            // were told to abandon it as #93442 "already stands there", as were the hands of any upgrade
+            // laid beside its hall (14 upgrades open, session 2604): an upgrade raises the hall beside it.
+            let beside = match s.upgrade {
+                Some(u) => format!("; the upgrade of #{u}: finishing it raises that one a level"),
+                None => p.buildings.iter().find(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && !def.stacks())
+                    .map(|x| format!("; {} #{} already stands there, open to you: use it, and abandon this one if it adds nothing", x.owner.as_deref().map_or("your people's".into(), |o| format!("{}'s", world.char_name(o))), x.id))
+                    .unwrap_or_default(),
+            };
             format!("#{} at {} ({at}{wants}{beside})", s.id, p.name)
         })
         .collect();
