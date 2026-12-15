@@ -1858,6 +1858,7 @@
     "id": "no_far_cache",
     "born": 2582,
     "cut": ["Your people's map marks", "Talk runs of "],
+    "ended": "even (session 2614): failed 3.9% vs plain 4.6%, idle 13.3% vs 14.0%, deeds 52.1% vs 53.3%, with others 29.7% vs 28.3% (all within 2), no shorter (-0%), 3,089 decisions; caches as before (2 maps read, 2 dug, 11 guarded in session 2614)",
     "note": "A cut (session 2582, day median 14,629, HERE 1,255 chars): the armed read each day a line of their people's nearest undug cache within 12h, its guards and every good in it (Aki at Ashford: some 230 chars on a pay-chest at the Burnt Mill 6h away), added at session 1775 when 2 maps were read and 0 dug; now 5 maps read, 1 cache dug and 15 still guarded in a session. The night still names the caches. Gloss cuts end even; does a day without the far cache play as well, and do caches stay as undug?"
   },
   {
@@ -1953,5 +1954,12 @@
     "born": 2589,
     "show": ["order_source"],
     "note": "A show (session 2589): Raivo posted orders for bear fat four times in a session and Velora's lapsed unfilled in a week, both lanterns waiting on it, while only two bears lived in the valley and nobody hunted one for it; no night ever said where a wanted good comes from. named_taken won. One line to whoever has an order of their own unfilled for a day: for up to two goods, the beasts whose kill yields it, the known places it is gathered, and the trade and level that makes it. Do nights plan to fetch, hunt or make what they wait on, and do failed orders and idle hours fall?"
+  },
+  {
+    "id": "bare_hands",
+    "born": 2614,
+    "cut": ["Before gathering more, work on your people's site"],
+    "replace": [[" ({} lifts the dearest there, mostly worth far more than coins)", ""], [" (1h; unseen; a hallowed thing or devotion may turn it)", " (1h)"], [" (pack goods; its treasury buys ", " (its treasury buys "]],
+    "note": "A cut (session 2614, day median 16,443; no_far_cache ended even at 0% shorter): three glosses never cut, on options most read every day (Artefici at Isola: steal's '{} lifts the dearest' line, the spell option's 'unseen; a hallowed thing or devotion may turn it', deposit's 'pack goods') and the HERE nudge 'Before gathering more, work on your people's site here'. Why a verb works belongs to the night and the failure message. Do steals, spells and site work hold up without them, and is the day shorter?"
   }
 ]
