@@ -3259,18 +3259,25 @@ pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
 
-/// Day show on trial: a people's common works at home that wait on goods, not hands, and where the
-/// good they lack most is had. Eight works on the Library's Arcade and terraces failed "Ilyra already
-/// does all the work its materials allow" while the day read only the work option (session 2574).
-fn works_wait(world: &World, content: &Content, c: &Character) -> String {
-    let Some(home) = world.factions.get(&c.faction).map(|f| &f.home) else { return String::new() };
-    let lines: Vec<String> = world.places.get(home).map(|p| &p.sites[..]).unwrap_or_default().iter()
-        .filter(|s| s.owner.is_none() && !s.needed.is_empty() && s.work_done + 0.01 >= s.work_allowed())
-        .take(2).map(|s| {
-            let (item, _) = s.needed.iter().max_by_key(|(_, n)| **n).unwrap();
-            format!("the {} #{} still wants {}{}", content.building_name(&s.kind), s.id, content.bag_text(&s.needed), actions::where_to_get(world, content, c, item, true))
-        }).collect();
-    if lines.is_empty() { String::new() } else { format!("Your people's works at home wait on goods, not hands (more work adds nothing till they come): {}.\n", lines.join("; ")) }
+/// Day show on trial: a construction elsewhere whose purse pays well over the going price for a good
+/// one carries. Mara poured 112,616 coins into the Library's crafts guildhall, which then paid some
+/// 37c a plank or stone to any hand, while Pact folk sold plank at 30c on their own stall (session 2607).
+fn purse_far(world: &World, content: &Content, c: &Character) -> String {
+    let reach = world.distances(&c.place, &c.id);
+    let mut best: Vec<(u32, String)> = Vec::new();
+    for (pid, hours) in reach.iter().filter(|(p, _)| **p != c.place) {
+        for s in world.places[pid].sites.iter().filter(|s| s.purse > 0) {
+            for item in s.needed.keys().filter(|k| c.inventory.get(*k).is_some_and(|n| *n > 0)) {
+                let (pays, going) = (actions::site_pays(world, content, s, item), actions::going_price(world, content, item));
+                if pays >= 2 * going.max(1) {
+                    best.push((pays, format!("the {} #{} at {} ({hours}h) pays {pays}c a {} brought to it (going price {going}c)", content.building_name(&s.kind), s.id, world.place_name(pid), content.item_name(item))));
+                }
+            }
+        }
+    }
+    best.sort_by(|a, b| b.0.cmp(&a.0));
+    let lines: Vec<String> = best.into_iter().take(2).map(|(_, t)| t).collect();
+    if lines.is_empty() { String::new() } else { format!("Works paying well for what you carry: {}.\n", lines.join("; ")) }
 }
 
 /// Who the character's goals, plan and memories name but who is gone for good.
@@ -3456,8 +3463,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
     s.push_str(&danger_lines(world, content, c));
-    if trying(world, content, c, false, "works_wait") {
-        s.push_str(&works_wait(world, content, c));
+    if trying(world, content, c, false, "purse_far") {
+        s.push_str(&purse_far(world, content, c));
     }
     s.push_str(&debts_due(world, content, c));
     // A sermon heard today, or a faith in doubt: the day sees its faith only then (the night holds it all,
