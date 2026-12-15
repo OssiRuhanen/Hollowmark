@@ -548,5 +548,6 @@
   "marko_helm_ring": {"weight": 0, "name": "the Fenice axeman's helm-ring stamped Marko of Ashford and scratched inside: ring our names at home", "kind": "material", "value": 300, "treasure": true},
   "redscar_fence_seal": {"weight": 0, "name": "old Grell the Stair fence's lead seal stamped with the Brotherhood's knot: his cut of ten years of the Stair's trade hidden at the Redscar", "kind": "material", "value": 400, "treasure": true},
   "grell_knot_cloak": {"weight": 1, "name": "old Grell the Stair fence's knotted cloak slashed at the throat", "kind": "material", "value": 150, "treasure": true},
-  "marko_kin_brooch": {"weight": 0, "name": "the Marko house brooch the Fenice's helmswoman wore at the tiller: a weir-eel in green bronze crusted with Saltglass salt", "kind": "material", "value": 250, "treasure": true}
+  "marko_kin_brooch": {"weight": 0, "name": "the Marko house brooch the Fenice's helmswoman wore at the tiller: a weir-eel in green bronze crusted with Saltglass salt", "kind": "material", "value": 250, "treasure": true},
+  "roadman_honey_twist": {"name": "a honey-waxed twist of paper stiff with nightshade picked from the ash at the Colliers' Burn where Fuocanti ate the honey-bargain supper", "kind": "material", "value": 30, "weight": 0, "proof": {"against": "roadman", "deed": "slipped nightshade drops into Fuocanti Marelli's food over a honey bargain at the Colliers' Burn and left him too weak to outrun the basilisk there (Day 10291)", "kind": ""}}
 }
