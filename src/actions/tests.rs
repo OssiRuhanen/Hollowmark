@@ -1203,9 +1203,11 @@ fn amends_from_the_thiefs_purse_end_a_grievance() {
     assert_eq!(w.wrongs[0].coins, 200);
     assert!(w.factions[&a].proposals.iter().any(|p| matches!(p.motion, Motion::Redress { coins: 200, .. })));
     assert!(!crate::economy::open_to(&w, &a, &there));
+    w.clues.push(crate::state::Clue { thief: "edda".into(), people: b.clone(), claimed: true, items: Bag::from([(COINS.to_string(), 300)]), tick: w.tick, ..Default::default() });
     w.characters.get_mut("edda").unwrap().coins = 500;
     begin(&mut w, &c, "edda", Action::Amends { people: b.clone(), coins: 500 }, "", &mut log).unwrap();
     assert!(w.wrongs.is_empty() && crate::economy::open_to(&w, &a, &there) && w.characters["edda"].coins == 300);
+    assert!(w.clues.is_empty(), "made amends for, no alarm sends kin after it (Mara, session 2620)");
 }
 
 // Rule: at war with no claim to the foe's land, a web of 60 forges one by itself (no council set the

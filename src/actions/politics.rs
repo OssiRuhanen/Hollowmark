@@ -1122,6 +1122,9 @@ fn lower_claim(world: &mut World, i: usize, left: u32) {
     let w = world.wrongs[i].clone();
     if left == 0 {
         world.wrongs.remove(i);
+        // Settled by amends or seizure, its thefts are no more to answer, as when the council pays:
+        // Adanneon, Vex and Velora answered the alarm on Mara for 15,924 coins she had made amends for (session 2620).
+        world.clues.retain(|k| !(k.claimed && k.people == w.from && k.thief == w.thief));
     } else {
         world.wrongs[i].coins = left;
     }

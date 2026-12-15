@@ -23,7 +23,7 @@ pub fn alarms<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<(&'
     }
     let near = world.neighbors(&c.place, &c.id);
     let mut out: Vec<(&Character, String, String)> = vec![];
-    for k in world.clues.iter().filter(|k| !k.poison && !k.items.is_empty() && k.people == c.faction && k.thief != c.id && world.tick < k.until() && !k.solved_by.contains(&c.id)) {
+    for k in world.clues.iter().filter(|k| !k.poison && !k.items.is_empty() && k.people == c.faction && k.thief != c.id && world.tick < k.until() && !k.solved_by.contains(&c.id) && (!k.claimed || world.wrongs.iter().any(|w| w.from == k.people && w.thief == k.thief))) {
         let Some(by) = k.solved_by.iter().filter(|s| !k.masked.contains(s)).filter_map(|s| world.characters.get(s)).find(|o| o.faction == c.faction) else { continue };
         let Some(t) = world.characters.get(&k.thief).filter(|t| t.alive && t.gaoled <= world.tick && !in_sanctuary(t) && (t.place == c.place || near.contains(&t.place))) else { continue };
         if !out.iter().any(|a| a.0.id == t.id) {
