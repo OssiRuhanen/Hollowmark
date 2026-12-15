@@ -96,5 +96,6 @@
   "fenice_axeman": {"mods": {"cold": 6}, "name": "the Fenice's drowned axeman", "species": "undead", "strength": 40, "aggressive": true, "glory": 20, "haunts": [], "loot": {"greataxe": 1, "marko_helm_ring": 1, "bones": 4, "grave_dust": 2}},
   "grell_cutthroat": {"name": "the cut-throat who killed old Grell", "strength": 30, "aggressive": true, "plunders": true, "glory": 15, "haunts": [], "loot": {"coins": 450, "grell_knot_cloak": 1, "sword": 1, "jerkin": 1}},
   "fenice_helmswoman": {"mods": {"cold": 6}, "name": "the Fenice's drowned helmswoman, a Marko of Ashford", "species": "undead", "strength": 34, "aggressive": true, "glory": 20, "haunts": [], "loot": {"marko_kin_brooch": 1, "coins": 60, "bones": 3, "grave_dust": 2}},
-  "fenice_master": {"mods": {"cold": 6}, "name": "the Fenice's drowned master", "species": "undead", "strength": 38, "aggressive": true, "glory": 25, "haunts": [], "loot": {"fenice_strongbox_chart": 1, "coins": 40, "bones": 4, "grave_dust": 2}}
+  "fenice_master": {"mods": {"cold": 6}, "name": "the Fenice's drowned master", "species": "undead", "strength": 38, "aggressive": true, "glory": 25, "haunts": [], "loot": {"fenice_strongbox_chart": 1, "coins": 40, "bones": 4, "grave_dust": 2}},
+  "unborne_reader": {"mods": {"cold": 6}, "name": "the unborne grave-reader of the far college", "species": "undead", "strength": 36, "aggressive": true, "glory": 25, "haunts": [], "loot": {"reader_last_page": 1, "grave_horn": 1, "coins": 120, "bones": 3, "grave_dust": 2}}
 }
