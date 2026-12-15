@@ -546,5 +546,6 @@
   "fenice_bell": {"weight": 4, "name": "the Fenice's Bell with her drowned crew's names round its lip", "kind": "material", "value": 900, "treasure": true},
   "fenice_muster_roll": {"weight": 0, "name": "the Fenice's sea-stained muster roll naming Marko the Ashford axeman among her crew with the pilot's last line: the flagship has cut our tow and leaves us to the bar", "kind": "material", "value": 40},
   "marko_helm_ring": {"weight": 0, "name": "the Fenice axeman's helm-ring stamped Marko of Ashford and scratched inside: ring our names at home", "kind": "material", "value": 300, "treasure": true},
-  "redscar_fence_seal": {"weight": 0, "name": "old Grell the Stair fence's lead seal stamped with the Brotherhood's knot: his cut of ten years of the Stair's trade hidden at the Redscar", "kind": "material", "value": 400, "treasure": true}
+  "redscar_fence_seal": {"weight": 0, "name": "old Grell the Stair fence's lead seal stamped with the Brotherhood's knot: his cut of ten years of the Stair's trade hidden at the Redscar", "kind": "material", "value": 400, "treasure": true},
+  "grell_knot_cloak": {"weight": 1, "name": "old Grell the Stair fence's knotted cloak slashed at the throat", "kind": "material", "value": 150, "treasure": true}
 }
