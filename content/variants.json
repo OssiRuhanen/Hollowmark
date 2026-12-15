@@ -1953,7 +1953,8 @@
     "night": true,
     "born": 2589,
     "show": ["order_source"],
-    "note": "A show (session 2589): Raivo posted orders for bear fat four times in a session and Velora's lapsed unfilled in a week, both lanterns waiting on it, while only two bears lived in the valley and nobody hunted one for it; no night ever said where a wanted good comes from. named_taken won. One line to whoever has an order of their own unfilled for a day: for up to two goods, the beasts whose kill yields it, the known places it is gathered, and the trade and level that makes it. Do nights plan to fetch, hunt or make what they wait on, and do failed orders and idle hours fall?"
+    "note": "A show (session 2589): Raivo posted orders for bear fat four times in a session and Velora's lapsed unfilled in a week, both lanterns waiting on it, while only two bears lived in the valley and nobody hunted one for it; no night ever said where a wanted good comes from. named_taken won. One line to whoever has an order of their own unfilled for a day: for up to two goods, the beasts whose kill yields it, the known places it is gathered, and the trade and level that makes it. Do nights plan to fetch, hunt or make what they wait on, and do failed orders and idle hours fall?",
+    "ended": "even (session 2628): deeds 49.8% vs plain 50.8%, with others 29.5% vs 29.6%, failed 4.7% vs 4.6%, idle 13.9% vs 13.3% (all within 2), +2% longer, 601 nights, 5,138 decisions; code taken out"
   },
   {
     "id": "bare_hands",
@@ -1961,5 +1962,12 @@
     "cut": ["Before gathering more, work on your people's site"],
     "replace": [[" ({} lifts the dearest there, mostly worth far more than coins)", ""], [" (1h; unseen; a hallowed thing or devotion may turn it)", " (1h)"], [" (pack goods; its treasury buys ", " (its treasury buys "]],
     "note": "A cut (session 2614, day median 16,443; no_far_cache ended even at 0% shorter): three glosses never cut, on options most read every day (Artefici at Isola: steal's '{} lifts the dearest' line, the spell option's 'unseen; a hallowed thing or devotion may turn it', deposit's 'pack goods') and the HERE nudge 'Before gathering more, work on your people's site here'. Why a verb works belongs to the night and the failure message. Do steals, spells and site work hold up without them, and is the day shorter?"
+  },
+  {
+    "id": "far_finish",
+    "night": true,
+    "born": 2628,
+    "show": ["far_finish"],
+    "note": "A show (session 2628; order_source ended even): nights planned the same unfinished work again and again (Velora the merchants' guild 5 nights, Stellari the admiralty 4, Vaelith the grand exchange 3), and Isola's Great Granary wants 1,636 more hours of work and 103 iron hoops for its six hands; the night is told work done of needed but never what that is in days. One line, for up to two sites one has put work or goods into and that want 100 hours or more: the hours left and the days that is if all its hands give 6 hours a day. Do nights set goals that stand within reach, or draw more hands to the long ones, and do deeds and deeds with others rise?"
   }
 ]

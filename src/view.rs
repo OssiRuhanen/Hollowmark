@@ -4389,33 +4389,19 @@ fn named_taken(world: &World, content: &Content, c: &Character) -> String {
     format!("{} Your folk know such works on sight: borne as gear by one who fights where you stand, or lying in another people's store at its home while your trust with that people runs deep.\n", lines.join(" "))
 }
 
-/// Night show on trial: where the good of one's own order, unfilled for a day, comes from. Raivo
-/// posted bear fat four times and Velora's lapsed in a week (session 2589) while two bears lived
-/// in the valley; no night said the fat is had only from a bear's kill.
-fn order_source(world: &World, content: &Content, c: &Character) -> String {
-    let items: BTreeSet<&String> = world.orders.iter()
-        .filter(|o| o.by == c.id && o.maker.is_empty() && world.tick >= o.tick + 24).map(|o| &o.item).collect();
-    let lines: Vec<String> = items.into_iter().take(2).map(|item| {
-        let mut from: Vec<String> = Vec::new();
-        let beasts: BTreeSet<&str> = content.wild.iter()
-            .filter(|(k, w)| w.loot.contains_key(item) && (!w.haunts.is_empty() || world.creatures.iter().any(|m| &m.kind == *k)))
-            .map(|(_, w)| w.name.as_str()).take(3).collect();
-        if !beasts.is_empty() {
-            from.push(format!("the kill of a {}", beasts.into_iter().collect::<Vec<_>>().join(" or ")));
-        }
-        let places: Vec<String> = world.places.iter()
-            .filter(|(id, p)| p.resources.iter().any(|r| &r.def.item == item) && world.knows_way(&c.id, id))
-            .map(|(id, _)| world.place_name(id)).take(3).collect();
-        if !places.is_empty() {
-            from.push(format!("gathering at {}", places.join(", ")));
-        }
-        if let Some(r) = content.recipes.values().filter(|r| r.outputs.contains_key(item)).min_by_key(|r| r.min_skill) {
-            from.push(format!("{} at {}", r.skill, r.min_skill));
-        }
-        let from = if from.is_empty() { "nothing you know of".to_string() } else { from.join("; ") };
-        format!("{} (your order stands unfilled) comes from: {from}.", content.item_name(item))
-    }).collect();
-    if lines.is_empty() { String::new() } else { format!("{}\n", lines.join(" ")) }
+/// Night show on trial: how far off a long work is for those on it. Velora planned the merchants'
+/// guild 5 nights and Stellari the admiralty 4, none finished (session 2628); Isola's Great Granary
+/// wants 1,636 more hours and 103 iron hoops, weeks for its six hands, and no night said so.
+fn far_finish(world: &World, content: &Content, c: &Character) -> String {
+    let lines: Vec<String> = world.places.values().flat_map(|p| &p.sites)
+        .filter(|x| x.hands.contains(&c.id) && x.work_needed - x.work_done >= 100.0)
+        .take(2).map(|x| {
+            let left = x.work_needed - x.work_done;
+            let days = (left / (6.0 * x.hands.len() as f32)).ceil();
+            let wants = if x.needed.is_empty() { String::new() } else { format!(", once its {} are brought", content.bag_text(&x.needed)) };
+            format!("{} #{} wants {left:.0} more hours of work: some {days:.0} days if all {} who worked on it give it 6 hours a day{wants}", x.kind, x.id, x.hands.len())
+        }).collect();
+    if lines.is_empty() { String::new() } else { format!("{}.\n", lines.join("; ")) }
 }
 
 /// The part shared by night planning and a conversation with the player.
@@ -4471,8 +4457,8 @@ fn write_personal_view(s: &mut String, world: &World, content: &Content, c: &Cha
     s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&crate::loot::night_lines(world, content, c));
     s.push_str(&named_taken(world, content, c));
-    if trying(world, content, c, true, "order_source") {
-        s.push_str(&order_source(world, content, c));
+    if trying(world, content, c, true, "far_finish") {
+        s.push_str(&far_finish(world, content, c));
     }
     s.push_str(&actions::hoard_lines(world, content, c, true));
     s.push_str(&salvage_line(world, content, c));
