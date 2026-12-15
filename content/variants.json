@@ -1937,7 +1937,15 @@
     "night": true,
     "born": 2573,
     "cut": ["Buildings (cost to your people", "Your people already have (to raise again or upgrade)", "Sleep when you choose"],
-    "note": "A cut (session 2573, night median some 97,000 chars; lean_diplomacy ended even at 2% shorter): three lines read every night by all and never tried: the building list's 790-char preamble (plots, walls, quarters, how a foundation fills, crew speed-ups, which the build option and its failures say again by day), the roll of every kind one's people already has (Vittoria's League: some 95 names, 1,450 chars, while the list below names what each kind costs anyway), and the sleep rule (600 chars; the day shows TIRED and offers sleep). The building rows, places and recipes stay. Does the night plan as well, and is it shorter?"
+    "note": "A cut (session 2573, night median some 97,000 chars; lean_diplomacy ended even at 2% shorter): three lines read every night by all and never tried: the building list's 790-char preamble (plots, walls, quarters, how a foundation fills, crew speed-ups, which the build option and its failures say again by day), the roll of every kind one's people already has (Vittoria's League: some 95 names, 1,450 chars, while the list below names what each kind costs anyway), and the sleep rule (600 chars; the day shows TIRED and offers sleep). The building rows, places and recipes stay. Does the night plan as well, and is it shorter?",
+    "ended": "even (session 2613): deeds 54.1% vs plain 52.1% (+2.0), failed 4.7% vs 4.6%, idle 14.2% vs 13.4%, with others 27.7% vs 28.6%, 619 nights, 4,939 decisions; 1% shorter, under the 5% a win needs and failed not lower"
+  },
+  {
+    "id": "no_engine_rolls",
+    "night": true,
+    "born": 2613,
+    "cut": ["Your people's works (the engine sets", "Your people's wagons (the engine drives"],
+    "note": "A cut (session 2613, night median some 96,000 chars; lean_build_gloss ended even at 1% shorter): two rolls of what the engine runs by itself and the night cannot steer, never tried: Vittoria's League reads 1,300 chars of which labourers work which arsenal or yard and 1,070 of where each wagon rolls with what, every night. Store, orders, minions and motions stay. Does the night plan as well, and is it shorter?"
   },
   {
     "id": "order_source",
