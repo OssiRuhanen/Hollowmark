@@ -3283,25 +3283,27 @@ pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
 
-/// Day show on trial: a construction elsewhere whose purse pays well over the going price for a good
-/// one carries. Mara poured 112,616 coins into the Library's crafts guildhall, which then paid some
-/// 37c a plank or stone to any hand, while Pact folk sold plank at 30c on their own stall (session 2607).
-fn purse_far(world: &World, content: &Content, c: &Character) -> String {
+/// Day show on trial: where the folk stand whom one's people's aim bids them deal with. Four of five
+/// peoples set an aim of six dealings with another (session 2636; Bob's Pact 0 of 6 with the Library),
+/// and the day names the aim but never where that people's folk are to be met.
+fn aim_partner(world: &World, c: &Character) -> String {
+    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
     let reach = world.distances(&c.place, &c.id);
-    let mut best: Vec<(u32, String)> = Vec::new();
-    for (pid, hours) in reach.iter().filter(|(p, _)| **p != c.place) {
-        for s in world.places[pid].sites.iter().filter(|s| s.purse > 0) {
-            for item in s.needed.keys().filter(|k| c.inventory.get(*k).is_some_and(|n| *n > 0)) {
-                let (pays, going) = (actions::site_pays(world, content, s, item), actions::going_price(world, content, item));
-                if pays >= 2 * going.max(1) {
-                    best.push((pays, format!("the {} #{} at {} ({hours}h) pays {pays}c a {} brought to it (going price {going}c)", content.building_name(&s.kind), s.id, world.place_name(pid), content.item_name(item))));
-                }
-            }
+    let mut out = Vec::new();
+    for a in &f.aims {
+        let Some(fid) = a.deed.strip_prefix("trade:") else { continue };
+        let Some(them) = world.factions.get(fid) else { continue };
+        let mut near: Vec<(u64, String)> = world.characters.values()
+            .filter(|o| o.alive && o.faction == fid && !world.hideout(fid, &o.place))
+            .filter_map(|o| (o.place == c.place).then_some(0).or_else(|| reach.get(&o.place).copied()).map(|h| (h, o)))
+            .map(|(h, o)| (h, if h == 0 { format!("{} [{}] here", o.name, o.id) } else { format!("{} [{}] at {} ({h}h)", o.name, o.id, world.place_name(&o.place)) }))
+            .collect();
+        near.sort();
+        if !near.is_empty() {
+            out.push(format!("your people's aim of dealings with {} ({} done): {}", them.name, a.done, near.into_iter().take(2).map(|n| n.1).collect::<Vec<_>>().join(", ")));
         }
     }
-    best.sort_by(|a, b| b.0.cmp(&a.0));
-    let lines: Vec<String> = best.into_iter().take(2).map(|(_, t)| t).collect();
-    if lines.is_empty() { String::new() } else { format!("Works paying well for what you carry: {}.\n", lines.join("; ")) }
+    if out.is_empty() { String::new() } else { format!("Nearest to deal with for {}.\n", out.join("; ")) }
 }
 
 /// Who the character's goals, plan and memories name but who is gone for good.
@@ -3487,8 +3489,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
     s.push_str(&danger_lines(world, content, c));
-    if trying(world, content, c, false, "purse_far") {
-        s.push_str(&purse_far(world, content, c));
+    if trying(world, content, c, false, "aim_partner") {
+        s.push_str(&aim_partner(world, c));
     }
     s.push_str(&debts_due(world, content, c));
     // A sermon heard today, or a faith in doubt: the day sees its faith only then (the night holds it all,

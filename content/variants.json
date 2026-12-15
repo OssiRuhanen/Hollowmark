@@ -1812,7 +1812,14 @@
     "id": "purse_far",
     "born": 2607,
     "show": ["purse_far"],
-    "note": "A show (session 2607): Mara poured 112,616 coins into the Library's crafts guildhall purse, which pays some 37c for every plank or stone brought to it by any hand, while Pact folk sold plank on their stall at 30c and Mikey carried hundreds of stone to his own guild; a site's purse is told only to whoever stands at it. works_wait ended even. One line under HERE: up to two constructions elsewhere within reach whose purse pays at least twice the going price for a good one carries, where, how far and how much. Do folk carry goods to other peoples' works for pay, and do deeds with others rise?"
+    "note": "A show (session 2607): Mara poured 112,616 coins into the Library's crafts guildhall purse, which pays some 37c for every plank or stone brought to it by any hand, while Pact folk sold plank on their stall at 30c and Mikey carried hundreds of stone to his own guild; a site's purse is told only to whoever stands at it. works_wait ended even. One line under HERE: up to two constructions elsewhere within reach whose purse pays at least twice the going price for a good one carries, where, how far and how much. Do folk carry goods to other peoples' works for pay, and do deeds with others rise?",
+    "ended": "lost (session 2636): with others 27.5% vs plain 29.6% (-2.1), deeds 51.3% vs 52.2%, failed 4.6% vs 4.9%, idle 13.0% vs 13.2% (nothing 2 better), +1% longer, 3,064 decisions; code taken out"
+  },
+  {
+    "id": "aim_partner",
+    "born": 2636,
+    "show": ["aim_partner"],
+    "note": "A show (session 2636): four of five peoples hold an aim of six dealings with another (the Pact 0 of 6 with the Library, the Brotherhood 2 of 6 with Ashford, the Library 2 of 6 with the Brotherhood), and the day names the aim in YOUR GOALS but never where that people's folk are to be met; across-people deals were 10 of 22 stall buys. purse_far ended lost. One line under HERE: for each such aim, the two nearest of that people one could reach (never one in their hideout), where and how far. Do folk go to, or deal with, the people their aim names, and do deeds with others rise?"
   },
   {
     "id": "owed_favour",

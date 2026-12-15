@@ -563,8 +563,13 @@ pub(super) fn unknown_item(content: &Content, k: &str) -> String {
     }).collect();
     // Aki took "sea_silk" three times, told of six silk goods but not the bolt of sea-silk (session 852).
     let tail = key.trim_end_matches('_').to_string();
-    let close = |id: &String, d: &crate::content::ItemDef| !(words.contains(id) || format!("_{}", d.name.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), "_")).ends_with(&tail));
-    like.sort_by(|a, b| close(a.0, a.1).cmp(&close(b.0, b.1)).then(a.1.spoils.total_cmp(&b.1.spoils)).then(b.1.value.cmp(&a.1.value)));
+    // Fuocanti asked Raivo for "iron" (session 2636) and was told of coffers and lances, not iron ore
+    // or ingot: an item whose id begins with the word is as close as one whose name ends with it,
+    // and of the close ones the plainest name (fewest words) comes first.
+    let close = |id: &String, d: &crate::content::ItemDef| !(words.contains(id) || format!("_{id}_").starts_with(&key)
+        || format!("_{}", d.name.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), "_")).ends_with(&tail));
+    let plain = |d: &crate::content::ItemDef| d.name.split(|ch: char| !ch.is_alphanumeric()).filter(|w| !w.is_empty()).count();
+    like.sort_by(|a, b| close(a.0, a.1).cmp(&close(b.0, b.1)).then(a.1.spoils.total_cmp(&b.1.spoils)).then(plain(a.1).cmp(&plain(b.1))).then(b.1.value.cmp(&a.1.value)));
     let like: Vec<&str> = like.iter().take(6).map(|(id, _)| id.as_str()).collect();
     if like.is_empty() {
         format!("'{k}' is not a known item: name the goods themselves, e.g. {{\"plank\": 1}}")

@@ -1926,6 +1926,9 @@ fn an_unknown_item_names_goods_by_its_word() {
     let e = unknown_item(&c, "keeping_food");
     assert!(e.contains("ration"), "{e}");
     assert!(unknown_item(&c, "horn").contains("horn"));
+    // Session 2636: "iron" named coffers and lances but not iron ore or ingot.
+    let e = unknown_item(&c, "iron");
+    assert!(e.contains("iron_ingot") && e.contains("iron_ore"), "{e}");
 }
 
 // Bug (sessions 1162-1167): "bell_hung_cutpurse_dummy" fit the dummy and its broken twin and was unknown.
