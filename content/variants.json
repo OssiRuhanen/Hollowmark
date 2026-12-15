@@ -1864,7 +1864,14 @@
     "id": "stand_together",
     "born": 2575,
     "system": "A hoard-beast, an outlaw or a store too strong for one falls to several: when such a fight lies near, raise a band or join one, of your people or another's, before you go at it alone.",
-    "note": "Free (session 2575): a Red Hand warlord on Ashford Fields was slain by Raivo alone at 7 rounds while five Brotherhood folk stood in Ashford's square; at the Saltglass hulk Vittoria and Velori fought corsairs one by one for two sessions and nobody joined; 12 treasure caches lie still guarded; 1 band raised in 1012 decisions. word_as_coin ended even. Does a day that weighs fighting together raise more bands, across peoples, and take more guarded prizes?"
+    "note": "Free (session 2575): a Red Hand warlord on Ashford Fields was slain by Raivo alone at 7 rounds while five Brotherhood folk stood in Ashford's square; at the Saltglass hulk Vittoria and Velori fought corsairs one by one for two sessions and nobody joined; 12 treasure caches lie still guarded; 1 band raised in 1012 decisions. word_as_coin ended even. Does a day that weighs fighting together raise more bands, across peoples, and take more guarded prizes?",
+    "ended": "even (session 2612): failed 4.2% vs plain 4.5%, idle 14.5% vs 14.4%, deeds 53.9% vs 53.3%, with others 26.6% vs 27.7% (all within 2), -0% shorter, 3,012 decisions"
+  },
+  {
+    "id": "know_is_leverage",
+    "born": 2612,
+    "system": "What you know of others is worth something: a theft you saw, a debt unpaid, a secret heard, a proof in your store. Ask a price for your silence or your help, or spend it where it hurts a rival most.",
+    "note": "Free (session 2612): the honey proof that Roadman poisoned Fuocanti was lifted by Velori and kept by Artefici 'for silence and equal shares' (2611), then sat in the League store a session unused; Rufus poisoned Father Cain twice in the Spice Isle gaol unseen; betrayals of one's own 0, grudges called out 0 of 1. stand_together ended even. Does a day that weighs what one knows bring more deals, threats, proclaims and schemes with others?"
   },
   {
     "id": "fleet_goods",

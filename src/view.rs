@@ -755,6 +755,29 @@ fn site_store(world: &World, content: &Content, c: &Character, site: &str, neede
     format!("; your people's store here holds {}: travel there with carry {{{}}}", content.bag_text(&held), carry.join(", "))
 }
 
+/// Who makes what a site still wants and nobody gathers: the League's counting house #181588 waited
+/// on 4 iron-bound coffers while Aurelia, Fuocanti, Stellari and Vittoria planned "the coffers" 2-3
+/// nights each, told only "bring them", and none ordered or made one (session 2612).
+fn site_makers(world: &World, content: &Content, c: &Character, needed: &Bag, usable: &Bag) -> String {
+    let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
+    let wild = |k: &String| world.places.values().any(|p| p.resources.iter().any(|r| &r.def.item == k));
+    let ways: Vec<String> = needed.iter()
+        .filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) + store.and_then(|s| s.get(*k)).copied().unwrap_or(0) < **n && !wild(k))
+        .filter_map(|(k, _)| {
+            let mut rs: Vec<_> = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(k)).collect();
+            rs.sort_by_key(|(_, r)| skill_level(c, &r.skill) < r.min_skill);
+            let (rid, r) = rs.first()?;
+            Some(if skill_level(c, &r.skill) >= r.min_skill {
+                format!("{} by {rid} from {}", content.item_name(k), content.bag_text(&r.inputs))
+            } else {
+                format!("{}: {}", content.item_name(k), makers(world, content, c, rid))
+            })
+        })
+        .take(2)
+        .collect();
+    if ways.is_empty() { String::new() } else { format!("; {}", ways.join("; ")) }
+}
+
 /// The plan for a goal to build `b`: where it stands or is begun, what it costs and where
 /// that is to be had. True when that is all this target needs said.
 fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usable: &Bag, hours: &BTreeMap<String, u64>, out: &mut String) -> bool {
@@ -792,7 +815,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         // The Brotherhood's guild upgrade #105527 (Adanneon's own) stood at 23.6 of 24 work wanting 2 plank
         // for sessions while every brother was told "upgrade #104996 to level 2", called the site a
         // duplicate and swore off it, their people's aim a guild level unmet (session 1876).
-        let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: bring them and work on it", content.bag_text(&s.needed)) };
+        let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: bring them and work on it{}", content.bag_text(&s.needed), site_makers(world, content, c, &s.needed, usable)) };
         match s.upgrade {
             Some(u) => { let _ = writeln!(out, "  - {}: #{} at {} is the upgrade of your people's #{u} ({owner}'s own){wants}; finishing it raises the hall a level and meets this goal (no second upgrade can be laid till it stands).", def.name, s.id, p.name); }
             None => { let _ = writeln!(out, "  - {}: #{} rises at {}, {owner}'s own{wants}; done, it serves all your people, so helping finish it meets this goal (another adds nothing but its owner's name).", def.name, s.id, p.name); }
@@ -807,7 +830,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         .filter(|(_, _, s)| ours(s))
         .map(|(pid, p, s)| {
             let at = if *pid == c.place { "here".into() } else { hours.get(pid).map_or("far".into(), |h| format!("{h}h away")) };
-            let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them{}{}", content.bag_text(&s.needed), site_store(world, content, c, pid, &s.needed), stand_ins(content, c, &s.needed)) };
+            let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them{}{}{}", content.bag_text(&s.needed), site_store(world, content, c, pid, &s.needed), stand_ins(content, c, &s.needed), site_makers(world, content, c, &s.needed, usable)) };
             // Fuocanti planned saw pit #72812 4 nights beside Vittoria's standing one (session 1452).
             // The League's seven hands on Great Lighthouse #180945, the upgrade of #93442 to level 8,
             // were told to abandon it as #93442 "already stands there", as were the hands of any upgrade
