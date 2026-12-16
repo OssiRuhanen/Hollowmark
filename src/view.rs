@@ -1107,6 +1107,18 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     let worn = actions::worn_here(world, content, c);
     let plans: Vec<String> = [c.mind.plan.as_str()].into_iter().chain(c.mind.goals.iter().map(|g| g.text.as_str())).map(|t| t.to_lowercase()).collect();
     let mending = plans.iter().any(|t| ["repair", "mend", "mainten"].iter().any(|w| t.contains(w)));
+    // Velori, explorer and mariner at building 87, walked Isola Ardente-Cinder Wood 16 times in session 2660
+    // with stone and plank to mend its stone wall, never offered repair (a builder's verb) nor told why.
+    let mending = mending && match actions::set_aside(content, c, "repair") {
+        Some(why) => {
+            let mut by: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction && !o.professions.is_empty() && actions::set_aside(content, o, "repair").is_none()).collect();
+            by.sort_by_key(|o| o.place != c.place);
+            let by: Vec<String> = by.iter().take(3).map(|o| format!("{} [{}] at {}", o.name, o.id, world.place_name(&o.place))).collect();
+            let _ = writeln!(out, "  - repairing: {why}; give what it takes to a builder of your people ({}) and ask them in talk", by.join(", "));
+            false
+        }
+        None => true,
+    };
     if mending && worn.first().is_some_and(|w| !w.2) {
         let (b, need, _) = &worn[0];
         // Fuocanti carried plank to Cinder Wood's market court without stone, never told which was short (session 1996).
