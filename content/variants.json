@@ -1819,7 +1819,14 @@
     "id": "aim_partner",
     "born": 2636,
     "show": ["aim_partner"],
-    "note": "A show (session 2636): four of five peoples hold an aim of six dealings with another (the Pact 0 of 6 with the Library, the Brotherhood 2 of 6 with Ashford, the Library 2 of 6 with the Brotherhood), and the day names the aim in YOUR GOALS but never where that people's folk are to be met; across-people deals were 10 of 22 stall buys. purse_far ended lost. One line under HERE: for each such aim, the two nearest of that people one could reach (never one in their hideout), where and how far. Do folk go to, or deal with, the people their aim names, and do deeds with others rise?"
+    "note": "A show (session 2636): four of five peoples hold an aim of six dealings with another (the Pact 0 of 6 with the Library, the Brotherhood 2 of 6 with Ashford, the Library 2 of 6 with the Brotherhood), and the day names the aim in YOUR GOALS but never where that people's folk are to be met; across-people deals were 10 of 22 stall buys. purse_far ended lost. One line under HERE: for each such aim, the two nearest of that people one could reach (never one in their hideout), where and how far. Do folk go to, or deal with, the people their aim names, and do deeds with others rise?",
+    "ended": "lost (session 2669): with others 27.1% vs plain 29.5% (-2.4), deeds 49.6% vs 50.7%, failed 4.5% vs 3.7%, idle 15.6% vs 15.3%, +1% length, 3,112 decisions; code taken out"
+  },
+  {
+    "id": "day_tally",
+    "born": 2669,
+    "show": ["day_tally"],
+    "note": "A show (session 2669; aim_partner ended lost): idle 15.3% in plain and 45 travel bounces (Raivo walked Ashford Fields-Hollow Altar three times in a day); the day sees its plan and the hour but never how its own day has gone. One line under NOW, once a day holds two or more journeys, waits or sleeps: how many journeys, waits or sleeps and other deeds one has chosen today. Does a day that sees its own tally walk and wait less and make, trade and build more?"
   },
   {
     "id": "owed_favour",

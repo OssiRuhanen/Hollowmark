@@ -3300,27 +3300,22 @@ pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
 
-/// Day show on trial: where the folk stand whom one's people's aim bids them deal with. Four of five
-/// peoples set an aim of six dealings with another (session 2636; Bob's Pact 0 of 6 with the Library),
-/// and the day names the aim but never where that people's folk are to be met.
-fn aim_partner(world: &World, c: &Character) -> String {
-    let Some(f) = world.factions.get(&c.faction) else { return String::new() };
-    let reach = world.distances(&c.place, &c.id);
-    let mut out = Vec::new();
-    for a in &f.aims {
-        let Some(fid) = a.deed.strip_prefix("trade:") else { continue };
-        let Some(them) = world.factions.get(fid) else { continue };
-        let mut near: Vec<(u64, String)> = world.characters.values()
-            .filter(|o| o.alive && o.faction == fid && !world.hideout(fid, &o.place))
-            .filter_map(|o| (o.place == c.place).then_some(0).or_else(|| reach.get(&o.place).copied()).map(|h| (h, o)))
-            .map(|(h, o)| (h, if h == 0 { format!("{} [{}] here", o.name, o.id) } else { format!("{} [{}] at {} ({h}h)", o.name, o.id, world.place_name(&o.place)) }))
-            .collect();
-        near.sort();
-        if !near.is_empty() {
-            out.push(format!("your people's aim of dealings with {} ({} done): {}", them.name, a.done, near.into_iter().take(2).map(|n| n.1).collect::<Vec<_>>().join(", ")));
+/// Day show on trial: one's own day so far, counted from one's choices since dawn. Raivo walked
+/// Ashford Fields-Hollow Altar three times and picked up ground three times in session 2669, idle
+/// 15.3% in plain; the day sees its plan and the hour, never how its own day has gone.
+fn day_tally(world: &World, c: &Character) -> String {
+    let dawn = world.tick - hour_of(world.tick);
+    let (mut roads, mut idle, mut deeds) = (0, 0, 0);
+    for t in c.thoughts.iter().filter(|t| t.tick >= dawn && t.failed.is_none()) {
+        match t.action.split(' ').next().unwrap_or_default() {
+            "travel" => roads += 1,
+            "wait" | "rest" | "sleep" => idle += 1,
+            "talk" | "pick" => {}
+            _ => deeds += 1,
         }
     }
-    if out.is_empty() { String::new() } else { format!("Nearest to deal with for {}.\n", out.join("; ")) }
+    if roads + idle < 2 { return String::new() }
+    format!("Today you chose {roads} journeys, {idle} waits or sleeps and {deeds} other deeds.\n")
 }
 
 /// Who the character's goals, plan and memories name but who is gone for good.
@@ -3506,9 +3501,6 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // No deals and people by day, but what a war takes: the night plans with debts, orders, aims
     // and minions (variant no_deals won, deeds 47.4% vs 44.6%, failed even, 7% shorter, session 1443).
     s.push_str(&danger_lines(world, content, c));
-    if trying(world, content, c, false, "aim_partner") {
-        s.push_str(&aim_partner(world, c));
-    }
     s.push_str(&debts_due(world, content, c));
     // A sermon heard today, or a faith in doubt: the day sees its faith only then (the night holds it all,
     // and the sermon's words).
@@ -3528,6 +3520,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     // Goods moved today stay: one line, and withdraw is the most failed store verb.
     s.push_str(&moved_today(world, content, c));
+    if trying(world, content, c, false, "day_tally") {
+        s.push_str(&day_tally(world, c));
+    }
     s.push_str(&named_away(world, c));
     // Who turned down one's offer lately (variant refused_by won: deeds 45.9% vs plain 42.2%, failed
     // 7.9% vs 9.2%, with others 37.6% vs 38.7%, as long, 3,197 decisions, session 1990).
