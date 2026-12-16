@@ -1119,12 +1119,17 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
         }
         None => true,
     };
-    if mending && worn.first().is_some_and(|w| !w.2) {
-        let (b, need, _) = &worn[0];
+    // Vittoria stood at Cinder Wood with stone and plank to mend its stone wall #167530 (53%), her plan naming it;
+    // the hour's iron ingot was not at hand, so the wall left the repair option, and the market court beside it,
+    // ready to mend, hid this line: she went Isola-Cinder Wood 16 times in session 2664 and mended it once.
+    let planned = |b: &Building| plans.iter().any(|t| t.contains(&format!("#{}", b.id)) || t.contains(&content.building_name(&b.kind).to_lowercase()));
+    let stuck = worn.iter().find(|w| !w.2 && planned(w.0)).or(worn.first().filter(|w| !w.2));
+    if let Some((b, need, _)) = stuck.filter(|_| mending) {
         // Fuocanti carried plank to Cinder Wood's market court without stone, never told which was short (session 1996).
         let short = bag_missing(&actions::cover(content, &actions::mend_stores(world, c, b), need).1, need);
         let ways: String = short.keys().map(|k| actions::where_to_get(world, content, c, k, true)).collect();
-        let _ = writeln!(out, "  - repairing: nothing worn here can be mended from what you and your store hold; an hour on the {} #{} takes {}; you lack {}{ways}.", content.building_name(&b.kind), b.id, content.bag_text(need), content.bag_text(&short));
+        let none = if worn[0].2 { "" } else { "nothing worn here can be mended from what you and your store hold; " };
+        let _ = writeln!(out, "  - repairing: {none}an hour on the {} #{} here takes {}; you lack {}{ways}.", content.building_name(&b.kind), b.id, content.bag_text(need), content.bag_text(&short));
     } else if mending {
         // Handyman Pete walked Bloodbriar-Ashford Fields four times (56h) in session 1032 to mend the Pact's
         // war shrine, told what an hour takes only once there, never at home where the store was.
