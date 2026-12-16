@@ -1879,7 +1879,14 @@
     "id": "know_is_leverage",
     "born": 2612,
     "system": "What you know of others is worth something: a theft you saw, a debt unpaid, a secret heard, a proof in your store. Ask a price for your silence or your help, or spend it where it hurts a rival most.",
-    "note": "Free (session 2612): the honey proof that Roadman poisoned Fuocanti was lifted by Velori and kept by Artefici 'for silence and equal shares' (2611), then sat in the League store a session unused; Rufus poisoned Father Cain twice in the Spice Isle gaol unseen; betrayals of one's own 0, grudges called out 0 of 1. stand_together ended even. Does a day that weighs what one knows bring more deals, threats, proclaims and schemes with others?"
+    "note": "Free (session 2612): the honey proof that Roadman poisoned Fuocanti was lifted by Velori and kept by Artefici 'for silence and equal shares' (2611), then sat in the League store a session unused; Rufus poisoned Father Cain twice in the Spice Isle gaol unseen; betrayals of one's own 0, grudges called out 0 of 1. stand_together ended even. Does a day that weighs what one knows bring more deals, threats, proclaims and schemes with others?",
+    "ended": "lost (session 2641): deeds 48.6% vs plain 50.9% (-2.3), idle 15.6% vs 14.3%, failed 5.2% vs 4.8%, with others 29.4% vs 29.6%, -2% shorter, 3,005 decisions"
+  },
+  {
+    "id": "race_for_it",
+    "born": 2641,
+    "system": "Every people in the valley races yours for the same renown, treasures, trade and land: what you leave undone today a rival does tomorrow, and it is theirs.",
+    "note": "Free (session 2641): know_is_leverage ended lost (deeds -2.3). Raids 0, raids under a grievance 0, grudges called out 0 of 3, idle 15.6%; four of five peoples hold aims of six dealings with another, councils pay every claim. Never tried: the day told it is a race between peoples (dare, rival_named and strike_first were about one deed or one foe). Does a day that weighs rivals' gains bring more deeds, deeds with others, raids and trade, or only more idle worry?"
   },
   {
     "id": "fleet_goods",
