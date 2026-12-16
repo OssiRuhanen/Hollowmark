@@ -1960,7 +1960,15 @@
     "night": true,
     "born": 2613,
     "cut": ["Your people's works (the engine sets", "Your people's wagons (the engine drives"],
-    "note": "A cut (session 2613, night median some 96,000 chars; lean_build_gloss ended even at 1% shorter): two rolls of what the engine runs by itself and the night cannot steer, never tried: Vittoria's League reads 1,300 chars of which labourers work which arsenal or yard and 1,070 of where each wagon rolls with what, every night. Store, orders, minions and motions stay. Does the night plan as well, and is it shorter?"
+    "note": "A cut (session 2613, night median some 96,000 chars; lean_build_gloss ended even at 1% shorter): two rolls of what the engine runs by itself and the night cannot steer, never tried: Vittoria's League reads 1,300 chars of which labourers work which arsenal or yard and 1,070 of where each wagon rolls with what, every night. Store, orders, minions and motions stay. Does the night plan as well, and is it shorter?",
+    "ended": "even (session 2652): failed 4.6% vs plain 4.8%, idle 14.7% vs 15.5%, deeds 49.2% vs 49.6%, with others 29.1% vs 28.5% (all within 2), 1% shorter (93,997 vs 94,902 chars, not 5%), 607 nights, 4,937 decisions"
+  },
+  {
+    "id": "lean_reach",
+    "night": true,
+    "born": 2652,
+    "cut": ["Master work beyond your hand yet", "Beyond your building skill or your people's path rank yet", "Rare finds of your gathering", "Your people's watch posts and troops see"],
+    "note": "A cut (session 2652, night some 88,000-95,000 chars; no_engine_rolls ended even at 1% shorter, as most single-roll cuts have since 2033): four rolls of what lies out of reach, never cut together: Vittoria reads master work beyond her hand (740 chars), buildings beyond her skill or rank (1,000), rare finds past her level (1,300) and what far watch posts see (1,930), some 5,000 chars a night. Cut one or two at a time they ended even at 1-4%; together they pass 5%. What one can make, build and gather stays. Does the night plan as well without the far and the not-yet, and is it 5% shorter?"
   },
   {
     "id": "order_source",

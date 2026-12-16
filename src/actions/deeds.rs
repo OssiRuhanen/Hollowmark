@@ -798,6 +798,16 @@ pub(super) fn command(world: &mut World, content: &Content, cid: &str, order: St
     // sessions 801-810, each refused, which dropped the deed planned next: a restated order stands, and says how to add.
     // Artefici's "gather wood, count 20" with his one quarryman on it was refused 3 times in session 1569, Ted's
     // "count 100" stone too: some 50 refusals since tick 140000, nearly all a goods amount put in count.
+    // Beard's "10 to gather wood" with 30 on it and Corvin's "7 to guard home" with 12 there were refused as
+    // restated, some 20 such since session 2610: a count below those on the order sends the rest to other work.
+    if count != 0 && have > count as usize {
+        let back: Vec<u64> = world.creatures.iter().filter(|m| commands(world, &c, m) && on(&m.order) && (kind.is_empty() || m.kind == kind)).map(|m| m.id).take(have - count as usize).collect();
+        for m in world.creatures.iter_mut().filter(|m| back.contains(&m.id)) {
+            m.order = Order::Idle;
+        }
+        log.push(tick, "command", Some(&here), &[cid], format!("{me} keeps {count} minions {} and sends {} to other work{moved}.", order_text(world, content, &new), back.len()));
+        return Ok(());
+    }
     if have > 0 && (ids.is_empty() || count != 0 && have >= count as usize) {
         let more = if !ids.is_empty() {
             format!(" (count is the total: count {} adds one)", have + 1)
