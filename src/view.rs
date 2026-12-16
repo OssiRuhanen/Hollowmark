@@ -4409,19 +4409,13 @@ fn named_taken(world: &World, content: &Content, c: &Character) -> String {
     format!("{} Your folk know such works on sight: borne as gear by one who fights where you stand, or lying in another people's store at its home while your trust with that people runs deep.\n", lines.join(" "))
 }
 
-/// Night show on trial: how far off a long work is for those on it. Velora planned the merchants'
-/// guild 5 nights and Stellari the admiralty 4, none finished (session 2628); Isola's Great Granary
-/// wants 1,636 more hours and 103 iron hoops, weeks for its six hands, and no night said so.
-fn far_finish(world: &World, content: &Content, c: &Character) -> String {
-    let lines: Vec<String> = world.places.values().flat_map(|p| &p.sites)
-        .filter(|x| x.hands.contains(&c.id) && x.work_needed - x.work_done >= 100.0)
-        .take(2).map(|x| {
-            let left = x.work_needed - x.work_done;
-            let days = (left / (6.0 * x.hands.len() as f32)).ceil();
-            let wants = if x.needed.is_empty() { String::new() } else { format!(", once its {} are brought", content.bag_text(&x.needed)) };
-            format!("{} #{} wants {left:.0} more hours of work: some {days:.0} days if all {} who worked on it give it 6 hours a day{wants}", x.kind, x.id, x.hands.len())
-        }).collect();
-    if lines.is_empty() { String::new() } else { format!("{}.\n", lines.join("; ")) }
+/// Night show on trial: where one last saw the one one's feeling is aimed at. Grudges were called
+/// out 0 of 3 in session 2666 (Nick angry at Roadman, Roadman ashamed before Beard), and the night
+/// names the feeling but not where its target was last seen.
+fn mood_seen(world: &World, content: &Content, c: &Character) -> String {
+    let Some((_, m)) = crate::mood::felt(content, c) else { return String::new() };
+    let (Some(t), Some(s)) = (world.characters.get(&m.target), c.sighted.get(&m.target)) else { return String::new() };
+    format!("You last saw {}, whom your {} is aimed at, at {} ({}).\n", t.name, m.kind, world.place_name(&s.place), clock(s.tick))
 }
 
 /// The part shared by night planning and a conversation with the player.
@@ -4477,8 +4471,8 @@ fn write_personal_view(s: &mut String, world: &World, content: &Content, c: &Cha
     s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&crate::loot::night_lines(world, content, c));
     s.push_str(&named_taken(world, content, c));
-    if trying(world, content, c, true, "far_finish") {
-        s.push_str(&far_finish(world, content, c));
+    if trying(world, content, c, true, "mood_seen") {
+        s.push_str(&mood_seen(world, content, c));
     }
     s.push_str(&actions::hoard_lines(world, content, c, true));
     s.push_str(&salvage_line(world, content, c));

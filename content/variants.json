@@ -1997,6 +1997,14 @@
     "night": true,
     "born": 2628,
     "show": ["far_finish"],
-    "note": "A show (session 2628; order_source ended even): nights planned the same unfinished work again and again (Velora the merchants' guild 5 nights, Stellari the admiralty 4, Vaelith the grand exchange 3), and Isola's Great Granary wants 1,636 more hours of work and 103 iron hoops for its six hands; the night is told work done of needed but never what that is in days. One line, for up to two sites one has put work or goods into and that want 100 hours or more: the hours left and the days that is if all its hands give 6 hours a day. Do nights set goals that stand within reach, or draw more hands to the long ones, and do deeds and deeds with others rise?"
+    "note": "A show (session 2628; order_source ended even): nights planned the same unfinished work again and again (Velora the merchants' guild 5 nights, Stellari the admiralty 4, Vaelith the grand exchange 3), and Isola's Great Granary wants 1,636 more hours of work and 103 iron hoops for its six hands; the night is told work done of needed but never what that is in days. One line, for up to two sites one has put work or goods into and that want 100 hours or more: the hours left and the days that is if all its hands give 6 hours a day. Do nights set goals that stand within reach, or draw more hands to the long ones, and do deeds and deeds with others rise?",
+    "ended": "even (session 2666): deeds 49.9% vs plain 50.9%, with others 29.0% vs 27.5%, failed 4.3% vs 4.4%, idle 15.4% vs 16.3% (all within 2), +0% length (94,928 vs 94,754 chars), 610 nights, 4,885 decisions; code taken out"
+  },
+  {
+    "id": "mood_seen",
+    "night": true,
+    "born": 2666,
+    "show": ["mood_seen"],
+    "note": "A show (session 2666; far_finish ended even): grudges were called out 0 of 3 and raids under a grievance 0, while Nick sat angry at Roadman, Roadman ashamed before Beard and Aki afraid of a highwayman; the night names one's ruling feeling and its target but never where one last saw them. One line, when a felt mood is aimed at a character one has sighted: where and when one last saw them. Do nights plan to seek out, call out, make up with or avoid the one they feel for, and do deeds with others rise?"
   }
 ]
