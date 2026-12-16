@@ -8092,6 +8092,11 @@ fn coins_beside_items_go_into_the_bag() {
     assert_eq!((items["Bob's gloves"], items["quiver"]), (1, 1));
     let Ok(Action::Pickup { items }) = resolve(&pickup, &json!({"items":{"28 bread":true,"2 water":""}})) else { panic!() };
     assert_eq!((items["bread"], items["water"]), (28, 2));
+    // Sessions 2380-2620: {"13": "charcoal"} crossed, and {"all": true} for all there is.
+    let Ok(Action::Pickup { items }) = resolve(&pickup, &json!({"items":{"13":"charcoal","2":"stone"}})) else { panic!() };
+    assert_eq!((items["charcoal"], items["stone"]), (13, 2));
+    let Ok(Action::Pickup { items }) = resolve(&pickup, &json!({"items":{"all":true}})) else { panic!() };
+    assert!(items.is_empty());
     // Session 888: Jaquki's and Seraphine's offers sent goods as a list of bags.
     let offer = Choice { label: String::new(), template: json!({"verb":"offer","to":"","give":{},"want":{}}), args: "" };
     let Ok(Action::Offer { give, .. }) = resolve(&offer, &json!({"to":"ilyra","give":[{"coins":30},{"sword":1}],"want":[{"iron hoops":2}]})) else { panic!() };

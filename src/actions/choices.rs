@@ -766,7 +766,13 @@ pub(super) fn one_bag(val: &Value) -> Value {
         return Value::Object(list.iter().filter_map(Value::as_str).map(|s| counted(s, None)).collect());
     }
     if let Some(o) = val.as_object().filter(|o| o.values().any(|n| n.is_boolean() || n.is_string())) {
-        return Value::Object(o.iter().filter(|(_, n)| n.as_bool() != Some(false)).map(|(k, n)| match n {
+        // "All" in a bag is no good but every one: {"all": true} and {"<item>": "all"} failed 6 pickups as
+        // "nothing of that lies on the ground" (sessions 2380-2620); an empty bag lifts all there is.
+        let every = |k: &str, n: &Value| matches!(k.trim(), "all" | "everything" | "<item>") && !n.is_u64();
+        return Value::Object(o.iter().filter(|(k, n)| n.as_bool() != Some(false) && !every(k, n)).map(|(k, n)| match n {
+            // The count and the name crossed, {"13": "charcoal", "2": "stone"}: Bennet's pickups, Velora's and
+            // Ilyra's gifts, some 10 failures in sessions 2380-2620.
+            Value::String(s) if k.trim().parse::<u64>().is_ok() && s.trim().parse::<u64>().is_err() => counted(&format!("{k} {s}"), None),
             Value::Bool(_) | Value::String(_) => counted(k, n.as_str().and_then(|s| s.trim().split(|ch: char| !ch.is_ascii_digit()).next()?.parse().ok())),
             _ => (k.clone(), n.clone()),
         }).collect());
