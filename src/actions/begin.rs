@@ -50,8 +50,11 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
     // when the Plague-Bearer's wind fell on the Athenaeum, tended "self" and was told no one by
     // that name lives (session 1110); 5 such tends and 11 gifts to "self" failed so in w1.
     let me = |s: &str| matches!(s.trim().to_lowercase().as_str(), "self" | "me" | "myself" | "yourself" | "you");
+    // A fevered one's tend with no one named is their own: the option read "tend a fever: yourself",
+    // and Vittoria (twice, with royal jelly) and Jack sent it bare and were told to name whom (sessions 2664-2668).
+    let own_fever = world.characters.get(cid).is_some_and(|c| c.fever.is_some());
     let action = match action {
-        Action::Tend { who, wake } if me(&who) => Action::Tend { who: cid.to_string(), wake },
+        Action::Tend { who, wake } if me(&who) || (who.trim().is_empty() && own_fever && !wake) => Action::Tend { who: cid.to_string(), wake },
         Action::Give { to, items } if me(&to) => Action::Give { to: cid.to_string(), items },
         other => other,
     };
