@@ -1541,6 +1541,8 @@ pub(super) fn complete_work(world: &mut World, content: &Content, cid: &str, act
                         let Some(b) = place.buildings.iter_mut().find(|b| b.id == bid) else { return };
                         let scale = (b.level + 1) as f32 / b.level as f32;
                         b.level += 1;
+                        // Cinder Wood's wall took 484 stone and 49 iron ingot to level 3 and stood at 23% after; three League folk spent session 2656 chasing its mend.
+                        b.condition = b.condition.max(100.0);
                         let lvl = b.level;
                         if let Some(r) = place.resources.iter_mut().find(|r| r.building == Some(bid)) {
                             r.def.max *= scale;
