@@ -1975,7 +1975,14 @@
     "born": 2614,
     "cut": ["Before gathering more, work on your people's site"],
     "replace": [[" ({} lifts the dearest there, mostly worth far more than coins)", ""], [" (1h; unseen; a hallowed thing or devotion may turn it)", " (1h)"], [" (pack goods; its treasury buys ", " (its treasury buys "]],
-    "note": "A cut (session 2614, day median 16,443; no_far_cache ended even at 0% shorter): three glosses never cut, on options most read every day (Artefici at Isola: steal's '{} lifts the dearest' line, the spell option's 'unseen; a hallowed thing or devotion may turn it', deposit's 'pack goods') and the HERE nudge 'Before gathering more, work on your people's site here'. Why a verb works belongs to the night and the failure message. Do steals, spells and site work hold up without them, and is the day shorter?"
+    "note": "A cut (session 2614, day median 16,443; no_far_cache ended even at 0% shorter): three glosses never cut, on options most read every day (Artefici at Isola: steal's '{} lifts the dearest' line, the spell option's 'unseen; a hallowed thing or devotion may turn it', deposit's 'pack goods') and the HERE nudge 'Before gathering more, work on your people's site here'. Why a verb works belongs to the night and the failure message. Do steals, spells and site work hold up without them, and is the day shorter?",
+    "ended": "lost (session 2644): deeds 46.8% vs plain 51.1% (-4.3), idle 15.8% vs 14.2%, failed 4.4% vs 4.8%, with others 30.4% vs 29.1%, 2% shorter (14,946 vs 15,225 chars), 3,022 decisions; the site nudge and the glosses stay"
+  },
+  {
+    "id": "no_trust_why",
+    "born": 2644,
+    "show": ["no_trust_why"],
+    "note": "A cut by code (session 2644, day median 15,277, past the 15,000 warning; HERE 1,406 chars a prompt; bare_hands ended lost): since session 2086 HERE gives, after a neighbour's trust and feeling, the night's own words why (up to 90 chars) for anyone mistrusted at -3 or less or named in the plan; Will at Bloodbriar reads three such ('He burned a thief's brand into me while I was helpless...'). Never tried without. The trust number and the feeling stay. Do deeds with others, steals and grudges hold up on the number and feeling alone, and is the day shorter?"
   },
   {
     "id": "far_finish",

@@ -4801,6 +4801,10 @@ fn abandoning_a_kind_finds_ones_foundation() {
     let mut args = json!({"building": "house x2"});
     name_building(&w, &c, &w.characters["edda"], &choice, &mut args);
     assert_eq!(args["building"], 999);
+    // Nor is it when sent as a list, ["Great Granary", 5] (7 upgrades failed, sessions 2619-2635).
+    let mut args = json!({"building": ["house", 2]});
+    name_building(&w, &c, &w.characters["edda"], &choice, &mut args);
+    assert_eq!(args["building"], 999);
 }
 
 // Bug: Edric promised for two days to withdraw his motion and could not (session 588).

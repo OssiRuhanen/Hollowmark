@@ -717,6 +717,11 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
     if !matches!(choice.template["verb"].as_str(), Some("upgrade" | "demolish" | "propose" | "manage")) {
         return;
     }
+    // Named with its count as a list, ["Great Granary", 5]: 7 upgrades by Aurelia, Vittoria, Mikey and
+    // Archeon failed as "expected u64" (sessions 2619-2635).
+    if let Some(first) = args.get("building").and_then(Value::as_array).and_then(|a| a.first()).filter(|f| f.is_string()).cloned() {
+        args["building"] = first;
+    }
     let Some(s) = args.get("building").and_then(Value::as_str) else { return };
     if s.rsplit('#').next().is_some_and(|n| n.trim().parse::<u64>().is_ok()) {
         return;
