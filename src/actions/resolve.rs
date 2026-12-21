@@ -555,6 +555,9 @@ pub(super) fn own_works(world: &World, content: &Content, cid: &str, a: Action) 
         Action::Stall { put, prices, take, name } => Action::Stall { put: mine(put), prices: priced(prices), take: from(take, goods_of(cid)), name },
         Action::Hawk { prices } => Action::Hawk { prices: priced(prices) },
         Action::Buy { items, from: who } if !who.is_empty() => Action::Buy { items: from(items, goods_of(&who)), from: who },
+        // On credit, the piece in their store: Ashford's "Tireless plain plank altar of Endurance" and cups "of the
+        // Mule" read as namesakes elsewhere, and Vittoria and Aurelia were told it held 0 six times (sessions 2669-2670).
+        Action::Credit { people, items } => Action::Credit { items: from(items, world.factions.get(&people).map_or(&none, |f| &f.stockpile)), people },
         Action::Give { to, items } => Action::Give { to, items: named(items) },
         Action::Sell { items } => Action::Sell { items: named(items) },
         Action::Deposit { items } => Action::Deposit { items: named(items) },
