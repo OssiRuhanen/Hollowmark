@@ -1106,7 +1106,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     // Repair offers only what can be mended now; one who planned mending is told what an hour takes and where to get it.
     let worn = actions::worn_here(world, content, c);
     let plans: Vec<String> = [c.mind.plan.as_str()].into_iter().chain(c.mind.goals.iter().map(|g| g.text.as_str())).map(|t| t.to_lowercase()).collect();
-    let mending = plans.iter().any(|t| ["repair", "mend", "mainten"].iter().any(|w| t.contains(w)));
+    let mending = plans.iter().any(|t| ["repair", "mend", "mainten", " worn"].iter().any(|w| t.contains(w)));
     // Velori, explorer and mariner at building 87, walked Isola Ardente-Cinder Wood 16 times in session 2660
     // with stone and plank to mend its stone wall, never offered repair (a builder's verb) nor told why.
     let mending = mending && match actions::set_aside(content, c, "repair") {
@@ -1123,7 +1123,14 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     // the hour's iron ingot was not at hand, so the wall left the repair option, and the market court beside it,
     // ready to mend, hid this line: she went Isola-Cinder Wood 16 times in session 2664 and mended it once.
     let planned = |b: &Building| plans.iter().any(|t| t.contains(&format!("#{}", b.id)) || t.contains(&content.building_name(&b.kind).to_lowercase()));
-    let stuck = worn.iter().find(|w| !w.2 && planned(w.0)).or(worn.first().filter(|w| !w.2));
+    // Fuocanti fetched goods for bonded warehouse #144091 and was told twice only on mending that it is sound (session 2684).
+    for (p, b) in world.places.iter().flat_map(|(p, x)| x.buildings.iter().map(move |b| (p, b))).filter(|(_, b)| mending && b.condition > 99.0 && b.faction.as_deref() == Some(c.faction.as_str()) && actions::names_building(c, b)) {
+        let _ = writeln!(out, "  - the {} #{} at {} is sound: nothing on it to mend.", content.building_name(&b.kind), b.id, world.place_name(p));
+    }
+    // A place holding a worn building the plan names by number.
+    let holds = |p: &str| p != c.place && actions::worn_at(world, content, c, p).iter().any(|w| actions::names_building(c, w.0));
+    let away = mending && world.places.keys().any(|p| holds(p));
+    let stuck = worn.iter().find(|w| !w.2 && planned(w.0)).or(worn.first().filter(|w| !w.2 && !away));
     if let Some((b, need, _)) = stuck.filter(|_| mending) {
         // Fuocanti carried plank to Cinder Wood's market court without stone, never told which was short (session 1996).
         let short = bag_missing(&actions::cover(content, &actions::mend_stores(world, content, c, b), need).1, need);
@@ -1135,16 +1142,17 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
         // war shrine, told what an hour takes only once there, never at home where the store was.
         // Ted reached the Hollow Altar some 60 times in sessions 1240-1293 and mended there 4: at Bloodbriar,
         // where 43 Pact buildings stood below 80%, the line never showed, so he set off carrying no plank.
-        let named = |p: &str| plans.iter().any(|t| t.contains(&world.place_name(p).to_lowercase()));
+        let named = |p: &str| if away { holds(p) } else { plans.iter().any(|t| t.contains(&world.place_name(p).to_lowercase())) };
         let dist = world.distances(&c.place, &c.id);
         // The place the plan names first, else the nearest; with work here, only a named place.
         let far = dist.iter().filter(|(p, _)| **p != c.place && world.places.contains_key(*p) && (worn.is_empty() || named(p)) && !actions::worn_at(world, content, c, p).is_empty())
             .min_by_key(|(p, h)| (!named(p), **h, (*p).clone()));
         if let Some((p, h)) = far {
-            let (b, need, _) = &actions::worn_at(world, content, c, p)[0];
+            let there = actions::worn_at(world, content, c, p);
+            let (b, need, _) = there.iter().find(|w| actions::names_building(c, w.0)).unwrap_or(&there[0]);
             let missing = bag_missing(&c.inventory, need);
             if worn.is_empty() || !missing.is_empty() {
-                let _ = writeln!(out, "  - repairing: the {} #{} at {} ({h}h away) is worn; an hour there takes {}: carry it from here", content.building_name(&b.kind), b.id, world.place_name(p), content.bag_text(need));
+                let _ = writeln!(out, "  - repairing: the {} #{} at {} ({h}h away) is worn ({:.0}%); an hour there takes {}: carry it from here", content.building_name(&b.kind), b.id, world.place_name(p), b.condition, content.bag_text(need));
             }
         }
     }
@@ -5715,6 +5723,13 @@ mod tests {
         c.mind.plan = format!("repair the inn at {}", w.place_name(&far));
         let hints = goal_hints(&w, &content, &c);
         assert!(hints.contains("#998") && hints.contains("carry it from here"), "{hints}");
+        // Bug: Artefici walked 19 sessions to a wall at 83%, above the 80% repair is offered from, and was told nothing.
+        w.places.get_mut(&far).unwrap().buildings.last_mut().unwrap().condition = 83.0;
+        c.mind.plan = "see to the worn inn #998".into();
+        let hints = goal_hints(&w, &content, &c);
+        assert!(hints.contains("#998") && hints.contains("83%"), "{hints}");
+        c.place = far.clone();
+        assert!(actions::worn_here(&w, &content, &c).iter().any(|x| x.0.id == 998));
     }
 }
 

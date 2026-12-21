@@ -906,11 +906,20 @@ pub fn worn_here<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<
     worn_at(world, content, c, &c.place)
 }
 
-/// One's people's buildings at `place` worn below 80%, as `worn_here`.
+/// Whether one's plan or goals name this building by its number.
+pub fn names_building(c: &Character, b: &Building) -> bool {
+    let id = b.id.to_string();
+    c.mind.goals.iter().map(|g| g.text.as_str()).chain([c.mind.plan.as_str()]).any(|t| t.split('#').skip(1).any(|s| s.split(|x: char| !x.is_ascii_digit()).next() == Some(id.as_str())))
+}
+
+/// One's people's buildings at `place` worn below 80%, as `worn_here`, and any one names by number until it is sound:
+/// Artefici walked to Cinder Wood for stone wall #167530, mended to 83%, night after night for 19 sessions
+/// (2666-2684), never offered its repair nor told why.
 pub fn worn_at<'a>(world: &'a World, content: &Content, c: &Character, place: &str) -> Vec<(&'a Building, Bag, bool)> {
     let hour = REPAIR_PER_HOUR * skill_mult(c, "building") * tool_mult(c, content, "building");
-    let mut worn: Vec<(&Building, Bag, bool)> = world.places[place].buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).map(|b| {
-        let need = mend_need(content, b, hour);
+    let mut worn: Vec<(&Building, Bag, bool)> = world.places[place].buildings.iter().filter(|b| b.faction.as_deref() == Some(c.faction.as_str()) && (b.condition < 80.0 || b.condition <= 99.0 && names_building(c, b))).map(|b| {
+        // What is left to mend, as repair asks: the wall at 79% asked an hour's goods for 38 points.
+        let need = mend_need(content, b, hour.min(100.0 - b.condition));
         let ready = covers(content, &mend_stores(world, content, c, b), &need);
         (b, need, ready)
     }).collect();
@@ -918,7 +927,7 @@ pub fn worn_at<'a>(world: &'a World, content: &Content, c: &Character, place: &s
     // at 0% behind idle sheds also at 0%, the option showed five by id, and Spice Isle saw 1-5 mendings
     // in ten sessions while 59 of its buildings worked at half (session 2320).
     let lost = |b: &Building| (80.0 - b.condition) * b.level.max(1) as f32;
-    worn.sort_by(|a, b| b.2.cmp(&a.2).then(lost(b.0).total_cmp(&lost(a.0))));
+    worn.sort_by(|a, b| b.2.cmp(&a.2).then(names_building(c, b.0).cmp(&names_building(c, a.0))).then(lost(b.0).total_cmp(&lost(a.0))));
     worn
 }
 
