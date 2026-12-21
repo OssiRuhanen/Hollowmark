@@ -1964,7 +1964,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let (name, id, faction) = g.map_or((&o.name, &o.id, &o.faction), |g| (&g.name, &g.alias, &g.faction));
         let rel = c.mind.relations.get(&o.id).filter(|_| g.is_none()).map(|r| {
             let feel = if r.feeling.is_empty() { String::new() } else { format!(", {}", r.feeling) };
-            let why = if !r.note.is_empty() && !trying(world, content, c, false, "no_trust_why") && (r.trust <= -3 || words(o).iter().any(|w| plan.contains(w.as_str()))) { format!(" ({})", clip(&r.note, 90)) } else { String::new() };
+            let why = if !r.note.is_empty() && (r.trust <= -3 || words(o).iter().any(|w| plan.contains(w.as_str()))) { format!(" ({})", clip(&r.note, 90)) } else { String::new() };
             format!("; trust {}{feel}{why}", r.trust)
         }).unwrap_or_default();
         let enemy = if world.is_hostile(faction, &c.faction) { " ENEMY" } else { "" };

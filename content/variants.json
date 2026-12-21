@@ -2004,7 +2004,15 @@
     "id": "no_trust_why",
     "born": 2644,
     "show": ["no_trust_why"],
-    "note": "A cut by code (session 2644, day median 15,277, past the 15,000 warning; HERE 1,406 chars a prompt; bare_hands ended lost): since session 2086 HERE gives, after a neighbour's trust and feeling, the night's own words why (up to 90 chars) for anyone mistrusted at -3 or less or named in the plan; Will at Bloodbriar reads three such ('He burned a thief's brand into me while I was helpless...'). Never tried without. The trust number and the feeling stay. Do deeds with others, steals and grudges hold up on the number and feeling alone, and is the day shorter?"
+    "note": "A cut by code (session 2644, day median 15,277, past the 15,000 warning; HERE 1,406 chars a prompt; bare_hands ended lost): since session 2086 HERE gives, after a neighbour's trust and feeling, the night's own words why (up to 90 chars) for anyone mistrusted at -3 or less or named in the plan; Will at Bloodbriar reads three such ('He burned a thief's brand into me while I was helpless...'). Never tried without. The trust number and the feeling stay. Do deeds with others, steals and grudges hold up on the number and feeling alone, and is the day shorter?",
+    "ended": "even (session 2677): failed 4.7% vs plain 3.7% (+1.0), idle 15.3% vs 14.8%, deeds 51.2% vs 51.7%, with others 28.5% vs 29.9% (-1.4), all within 2, 2% shorter (14,544 vs 14,905 chars, not 5%), 3,086 decisions; the words why stay, code taken out"
+  },
+  {
+    "id": "lean_day_2",
+    "born": 2677,
+    "cut": ["News: ", "Your people's map marks", "Talk runs of ", "Your stall \"", "Creatures here: ", "WINTER until"],
+    "replace": [["; your people's own market pays its folk half (its coin is your people's), a foreign market pays in full", ""], ["; they keep at it unasked: order only to change it", ""], [", though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first)", " (free now)"]],
+    "note": "A cut (session 2677, day median 15,852, past the 15,000 warning; no_trust_why ended even at 2% shorter): single cuts end even at 0-2%, while evens gathered together won three times (evens_together 1446, evens_again, lean_day 2484). This gathers no_news (held by 9 of 18 lineage folk), no_far_cache, no_own_stall, no_home_guards, no_season, bare_own_market and two glosses of bare_glosses, each even alone. Does the day play as well without them, and is it 5% shorter?"
   },
   {
     "id": "far_finish",
