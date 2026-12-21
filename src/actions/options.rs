@@ -1835,10 +1835,19 @@ pub(super) fn travel_choices(world: &World, content: &Content, c: &Character, ou
             }
             b
         };
+        // Alban, health 17 and 60h awake, read "The King's Saw-Mill 1h (1 corsair, 2 drowned one to
+        // fight)" by his strength unhurt, walked back from the Crowfield eight times in a day and was
+        // beaten each time (session 2696): say when one's odds as one is now, wounds and weariness told, are poor.
+        let me = crate::combat::person(c, content, 0, "steady", "");
+        let beaten = |p: &str| world.creatures.iter().filter(|m| m.place == p && m.faction.is_none())
+            .filter(|m| content.wild.get(&m.kind).is_some_and(|d| d.aggressive && !d.bounty && d.species != c.species))
+            .any(|m| crate::combat::chance(&[me.clone(), crate::combat::creature(world, content, m, 1)]) < 0.3);
         let fight = |p: &str| {
             let all = beasts(p);
             let list = |kin: bool, game: bool| all.iter().filter(|((k, g, _), _)| *k == kin && *g == game).map(|((_, _, w), n)| format!("{n} {w}")).collect::<Vec<_>>().join(", ");
-            let parts: Vec<String> = [(list(false, false), " to fight"), (list(false, true), " to hunt"), (list(true, false), ": your kind, they leave you be")]
+            let foes = list(false, false);
+            let to_fight = if !foes.is_empty() && beaten(p) { " to fight, too strong for you now" } else { " to fight" };
+            let parts: Vec<String> = [(foes, to_fight), (list(false, true), " to hunt"), (list(true, false), ": your kind, they leave you be")]
                 .into_iter()
                 .filter(|(l, _)| !l.is_empty())
                 .map(|(l, t)| format!("{l}{t}"))
