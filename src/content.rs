@@ -267,6 +267,9 @@ pub struct ItemDef {
     /// so whoever takes Nagash's from him takes his fame (the user, Oct 29 2026).
     #[serde(default)]
     pub renown: u32,
+    /// A relic there are many of, won at a far lord's contest or gift: a people's store buys it of its folk.
+    #[serde(default)]
+    pub prize: bool,
     /// How it shows on its bearer on the site's map: a style (cloth, leather, mail, scale, plate)
     /// and colours, "plate #18151b #8a1c1c"; a weapon only its colour (the user, Oct 30 2026:
     /// Raivo should wear Nagash's black armour).

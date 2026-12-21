@@ -989,7 +989,7 @@ pub(super) fn store_buys(world: &mut World, content: &Content, cid: &str, fid: &
         if back > 0 {
             bag_take(&mut c.drawn, k, back);
         }
-        let price = going_price(world, content, k);
+        let price = store_price(world, content, k);
         let f = &world.factions[fid];
         let before = f.stockpile.get(k).copied().unwrap_or(0).saturating_sub(*n);
         let m = (n - back).min(STORE_WANTS.saturating_sub(before)).min((f.treasury - paid).checked_div(price).unwrap_or(0));
@@ -1017,7 +1017,7 @@ pub(super) fn store_sells(world: &mut World, content: &Content, cid: &str, goods
         if !store_buys_kind(content, k) || world.drawn_at_home(&fid, k, content) || world.factions[&fid].stockpile.get(k).copied().unwrap_or(0) >= STORE_WANTS {
             continue;
         }
-        let price = going_price(world, content, k);
+        let price = store_price(world, content, k);
         let m = (*n).min(purse.checked_div(price).unwrap_or(0));
         if m > 0 {
             purse -= m * price;
@@ -1070,9 +1070,27 @@ pub(super) fn refund_paid(world: &mut World, cid: &str, goods: &Bag) -> u32 {
     back
 }
 
-/// Working goods only: no coins, treasures, relics or one-of-a-kind things.
+/// Working goods and far prizes only: no coins, treasures, other relics or one-of-a-kind things.
 pub fn store_buys_kind(content: &Content, k: &str) -> bool {
-    k != COINS && !unique(content, k) && content.items.get(k).is_some_and(|d| !d.treasure)
+    k != COINS && content.items.get(k).is_some_and(|d| d.prize || !d.treasure && !unique(content, k))
+}
+
+/// What a store pays and asks for one of a good: its going price, a far prize its worth (one stall
+/// asking 500c for a chaplet worth 150 would have set what every treasury paid).
+pub fn store_price(world: &World, content: &Content, k: &str) -> u32 {
+    content.items.get(k).filter(|d| d.prize).map_or_else(|| going_price(world, content, k), |d| d.value)
+}
+
+/// What one's people's treasury pays, at home, for one far prize (`prize`) of one's own; 0 if it does not
+/// buy it. No market takes a relic, and 22 of 26 such sales in sessions 2645-2680 were tried at the
+/// seller's own home, whatever the label said.
+pub fn prize_price(world: &World, content: &Content, c: &Character, k: &str) -> u32 {
+    let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place && world.tick >= c.barred) else { return 0 };
+    let own = own_goods(world, c).get(k).copied().unwrap_or(0);
+    let theirs = c.drawn.get(k).copied().unwrap_or(0) + c.lent.get(k).copied().unwrap_or(0);
+    let price = store_price(world, content, k);
+    let buys = content.items.get(k).is_some_and(|d| d.prize) && own > theirs && f.stockpile.get(k).copied().unwrap_or(0) < STORE_WANTS && f.treasury >= price;
+    if buys { price } else { 0 }
 }
 
 /// Drop a plan's first step if it was to store something: it is done.

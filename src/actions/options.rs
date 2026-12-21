@@ -842,6 +842,7 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
         // Any relic, stolen or not: Velora offered an abbey's mazer she held unflagged here 3 times,
         // and 360 relic sales failed "no market deals in" since tick 200000 (session 2580).
         let unsold: Vec<&String> = c.inventory.keys().filter(|k| crate::economy::price_at(content, 0, k) == 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).collect();
+        let (prizes, unsold): (Vec<&String>, Vec<&String>) = unsold.into_iter().partition(|k| prize_price(world, content, c, k) > 0);
         let names = |v: &[&String]| v.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
         // Told the fence takes his stolen 4,499c bow saw at full worth, Bob offered it 4 times to a purse
         // of 8-120 coins (session 2164): what the purse cannot pay half of is named apart.
@@ -852,6 +853,10 @@ pub(super) fn trade_choices(world: &World, content: &Content, c: &Character, out
         if sells && !hot_goods.is_empty() {
             let den = world.places[&c.place].buildings.iter().any(|b| content.buildings.get(&b.kind).is_some_and(|d| d.fence));
             label += &format!("; your {} are stolen: {}", names(&hot_goods), if den { "the fence here takes them at full worth, a fifth to its people" } else { "this market pays half for them and onlookers learn whose they were; a fence's shop here would pay full" });
+        }
+        if sells && !prizes.is_empty() {
+            let each: Vec<String> = prizes.iter().map(|k| format!("{} {}c", content.item_name(k), prize_price(world, content, c, k))).collect();
+            label += &format!("; your people's treasury buys for its store, sold here by themselves: {}", each.join(", "));
         }
         if sells && !unsold.is_empty() {
             label += &format!("; no market or fence takes your relic {}: sell it to folk (offer), or store it at home for your people's renown", names(&unsold));

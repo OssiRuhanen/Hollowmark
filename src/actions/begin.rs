@@ -1470,6 +1470,12 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
             world.aim_trade(&c.faction, &seller);
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
         }
+        // A far prize sold at one's own home goes to one's people's store, its treasury paying.
+        Action::Market { sell, buy } if buy.is_empty() && !sell.is_empty() && sell.keys().all(|k| prize_price(world, content, &c, k) > 0) => {
+            let held = |k: &str| world.factions[&c.faction].stockpile.get(k).copied().unwrap_or(0);
+            let items = sell.into_iter().map(|(k, n)| { let m = n.min(STORE_WANTS - held(&k)); (k, m) }).collect();
+            return begin(world, content, cid, Action::Deposit { items }, why, log);
+        }
         Action::Market { sell, buy } => {
             crate::economy::trade(world, content, cid, &sell, &buy, log)?;
             start(world, cid, action, "trading at the market".into(), 1, why, Bag::new());

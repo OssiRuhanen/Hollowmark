@@ -3421,6 +3421,25 @@ fn the_store_sells_what_it_holds_few_of() {
     assert_eq!(w.characters["edda"].coins, 1000, "plenty goes free");
 }
 
+// Bug seen in sessions 2645-2680: 22 far prizes offered at the seller's own home market failed "no market
+// deals in": the treasury buys them for the store, but never the store's own back.
+#[test]
+fn a_far_prize_sold_at_home_goes_to_the_store_for_coin() {
+    let (mut w, c) = world();
+    let mut log = Log::default();
+    let home = w.factions["ashford"].home.clone();
+    w.factions.get_mut("ashford").unwrap().treasury = 1000;
+    let e = w.characters.get_mut("edda").unwrap();
+    (e.place, e.activity, e.coins, e.inventory) = (home, None, 0, Bag::from([("queens_harp".into(), 1)]));
+    let sell = || Action::Market { sell: Bag::from([("queens_harp".into(), 1)]), buy: Bag::new() };
+    begin(&mut w, &c, "edda", sell(), "", &mut log).unwrap();
+    let price = c.items["queens_harp"].value;
+    assert_eq!((w.characters["edda"].coins, w.factions["ashford"].treasury, w.factions["ashford"].stockpile["queens_harp"]), (price, 1000 - price, 1));
+    let e = w.characters.get_mut("edda").unwrap();
+    (e.activity, e.inventory, e.drawn) = (None, Bag::from([("queens_harp".into(), 1)]), Bag::from([("queens_harp".into(), 1)]));
+    assert!(begin(&mut w, &c, "edda", sell(), "", &mut log).is_err());
+}
+
 // Bug seen in session 1056: Iven was told to leave a stored arch in the store after a
 // building had used it, and gave it to the store three times more.
 #[test]

@@ -1353,6 +1353,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, view: Statu
         // far guilds' laurels and synods' censers failed "no market deals in" (sessions 2290-2376).
         let relic = |k: &String| match content.items.get(k).map_or(0, |d| d.renown) {
             0 => String::new(),
+            _ if actions::prize_price(world, content, c, k) > 0 => format!(" (a relic: your people's treasury buys it here at {}c)", actions::prize_price(world, content, c, k)),
             _ => match content.loot.fleets.iter().find(|f| f.wants.contains(k)) {
                 Some(f) => format!(" (a relic: no market buys it; the {} does, when it puts in)", f.name),
                 None => " (a relic: no market buys it; folk may)".into(),
@@ -2284,7 +2285,7 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
             .filter(|(k, n)| *n < actions::STORE_WANTS && actions::store_buys_kind(content, k) && !world.drawn_at_home(fid, k, content) && actions::going_price(world, content, k) > 0).collect();
         // What one's plan names, then what one gathers; what it holds a little of is in use, so before what it never held.
         low.sort_by_key(|(k, n)| (!named(k), !gathers.contains(k), *n == 0, *n));
-        let low: Vec<String> = low.iter().take(6).map(|(k, n)| format!("{} ({n}, {}c)", content.item_name(k), actions::going_price(world, content, k))).collect();
+        let low: Vec<String> = low.iter().take(6).map(|(k, n)| format!("{} ({n}, {}c)", content.item_name(k), actions::store_price(world, content, k))).collect();
         // And sells it back so (store_sells): the taker pays as it goes out.
         let pays = if f.treasury == 0 { "the taker pays as it goes out" } else { "the treasury pays as it comes in, the taker as it goes out" };
         if low.is_empty() { String::new() } else { format!(" What the store holds under {} of goes at the going price, {pays}: {}.", actions::STORE_WANTS, low.join(", ")) }
