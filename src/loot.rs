@@ -161,6 +161,45 @@ pub struct Fallen {
     /// The foes holding the field guard this id (Creature.guards); 0: none.
     #[serde(default)]
     pub held: u64,
+    /// How many died unborne, and who bore the others to which infirmary (place, bearers), told to
+    /// those who still mean to come for them, till TOLD hours past their hour.
+    #[serde(default)]
+    pub died: u32,
+    #[serde(default)]
+    pub brought: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// Two nights, to replan by.
+const TOLD: u64 = 48;
+
+/// Whether one's plan or a goal means to carry the wounded home from this place.
+fn means_to_carry(world: &World, c: &Character, place: &str) -> bool {
+    let name = world.place_name(place).to_lowercase();
+    let words = |t: &str| t.to_lowercase().split(|x: char| !x.is_alphanumeric()).map(String::from).collect::<Vec<_>>();
+    let named: Vec<String> = words(&name).into_iter().filter(|w| w.len() >= 5).collect();
+    c.mind.goals.iter().map(|g| g.text.as_str()).chain([c.mind.plan.as_str()]).any(|t| {
+        let t = words(t);
+        t.iter().any(|w| named.contains(w)) && t.iter().any(|w| ["wounded", "litter", "litters", "infirmary", "carry", "rescue"].contains(&w.as_str()))
+    })
+}
+
+/// A field with none left on it, to one who still means to go there and could know: standing there,
+/// at the infirmary they were brought to, or past their hour. Jack Sparrow, sworn never to leave the
+/// wounded, stood 16h at the Swarm-Elm with four litters after Iven had borne all three away, was told
+/// nothing, and planned the next day to go back (session 2688).
+fn emptied_line(world: &World, c: &Character, f: &Fallen, called: &str) -> String {
+    let ward = f.brought.get(&c.place);
+    if f.left > 0 || f.borne.contains_key(&c.id) || f.place != c.place && ward.is_none() && world.tick < f.until || !means_to_carry(world, c, &f.place) {
+        return String::new();
+    }
+    let who = ward.map_or(String::new(), |v| format!(" {} bore them into the infirmary here.", v.iter().map(|b| if *b == c.id { "You".to_string() } else { world.char_name(b) }).collect::<Vec<_>>().join(" and ")));
+    let fate = match f.died {
+        n if n > 0 && f.place == c.place => format!("the last {n} died where they lay"),
+        _ if f.place == c.place => "litters bore them off".to_string(),
+        _ if world.tick >= f.until => format!("their hour passed on {}", clock(f.until)),
+        _ => "none was left behind".to_string(),
+    };
+    format!("None of {called} lie at {} any more: {fate}.{who} There is no one there to carry: that part of your plan is over.\n", world.place_name(&f.place))
 }
 
 /// How many foes still hold the field over the wounded.
@@ -387,7 +426,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
         let text = d.news.replace("{n}", &n.to_string()).replace("{place}", &world.place_name(&place)).replace("{when}", &clock(until)).replace("{pay}", &pay.to_string()).replace("{gives}", &content.item_name(&d.gives)).replace("{foes}", &foes.to_string());
         log.push(tick, "world_event", Some(&place), &[], text);
-        world.fallen.push(Fallen { kind: d.id.clone(), place, left: n, until, pay, borne: Default::default(), held });
+        world.fallen.push(Fallen { kind: d.id.clone(), place, left: n, until, pay, borne: Default::default(), held, died: 0, brought: Default::default() });
     }
     let ports: Vec<String> = peopled_homes(world).into_iter().map(|(_, h)| h).filter(|h| coast(world, h)).collect();
     let gates: u32 = ports.iter().map(|h| berths(world, content, h)).sum();
@@ -819,7 +858,7 @@ pub fn hour(world: &mut World, content: &Content, log: &mut Log) {
     for fi in 0..world.fallen.len() {
         rescue(world, content, fi, log);
     }
-    world.fallen.retain(|f| f.left > 0 || !f.borne.is_empty());
+    world.fallen.retain(|f| f.left > 0 || !f.borne.is_empty() || tick < f.until + TOLD);
 }
 
 /// An hour of the far skirmish's wounded: lifted onto litters where they lie, tended and paid
@@ -846,7 +885,7 @@ fn rescue(world: &mut World, content: &Content, fi: usize, log: &mut Log) {
         log.push(tick, "rescue", Some(&place), &[&cid], format!("{} lifts {n} of {} onto a litter at {}; {left}.", world.char_name(&cid), d.called, world.place_name(&place)));
     }
     if world.fallen[fi].left > 0 && world.fallen[fi].until <= tick {
-        world.fallen[fi].left = 0;
+        world.fallen[fi].died = std::mem::take(&mut world.fallen[fi].left);
         log.push(tick, "world_event", Some(&place), &[], d.gone.replace("{place}", &world.place_name(&place)));
     }
     let borne: Vec<(String, u32)> = world.fallen[fi].borne.iter().map(|(k, v)| (k.clone(), *v)).collect();
@@ -858,6 +897,10 @@ fn rescue(world: &mut World, content: &Content, fi: usize, log: &mut Log) {
         world.fallen[fi].borne.remove(&cid);
         if !c.alive {
             continue;
+        }
+        let bearers = world.fallen[fi].brought.entry(c.place.clone()).or_default();
+        if !bearers.contains(&cid) {
+            bearers.push(cid.clone());
         }
         let pay = world.fallen[fi].pay * n;
         let at = world.place_name(&c.place);
@@ -1038,6 +1081,7 @@ fn fallen_lines(world: &World, content: &Content, c: &Character, night: bool) ->
     let mut s = String::new();
     for f in &world.fallen {
         let Some(d) = content.loot.fallen.iter().find(|d| d.id == f.kind) else { continue };
+        s += &emptied_line(world, c, f, &d.called);
         let foes = holding(world, f);
         let foes = d.foes.as_ref().filter(|_| foes > 0).and_then(|(k, _)| content.wild.get(k)).map_or(String::new(), |w| format!("; {foes} {} hold the field over them: none is lifted while one stands, so slay them there first", crate::combat::many(&w.name)));
         let pays = format!("at an infirmary ({}) each is tended and pays {} coins and {}{foes}", infirmary(world, content, c), f.pay, content.item_name(&d.gives));
@@ -1289,7 +1333,7 @@ mod tests {
         let spot = w.places.keys().next().unwrap().clone();
         let ward = w.places.keys().nth(1).unwrap().clone();
         w.places.get_mut(&ward).unwrap().buildings.push(crate::state::Building { id: 995, kind: "infirmary".into(), level: 1, ..Default::default() });
-        w.fallen.push(Fallen { kind: "march_wounded".into(), place: spot.clone(), left: 3, until: w.tick + 72, pay: 40, borne: Default::default(), held: 7 });
+        w.fallen.push(Fallen { kind: "march_wounded".into(), place: spot.clone(), left: 3, until: w.tick + 72, pay: 40, borne: Default::default(), held: 7, died: 0, brought: Default::default() });
         w.creatures.push(Creature { guards: 7, ..Creature::new(9999, "reaver", None, &spot) });
         let folk: Vec<String> = w.characters.keys().take(2).cloned().collect();
         for (i, id) in folk.iter().enumerate() {
@@ -1312,6 +1356,23 @@ mod tests {
         let c = &w.characters[&folk[0]];
         assert_eq!((c.coins, c.inventory.get("lance_bond").copied()), (40, Some(1)));
         assert!(w.fallen[0].borne.is_empty());
+        // Bug (session 2688): Jack stood 16h with four litters on a field Iven had emptied, told nothing.
+        // Rule: one learns it there, at the infirmary, or past their hour, not from afar.
+        w.fallen[0].left = 0;
+        hour(&mut w, &content, &mut Log::default());
+        let goal = format!("Bring the wounded home from {}", w.place_name(&spot));
+        let (ward, far) = (w.characters[&folk[0]].place.clone(), w.places.keys().nth(2).unwrap().clone());
+        let until = w.fallen[0].until;
+        let mut told = |place: &str, tick: u64| {
+            let c = w.characters.get_mut(&folk[1]).unwrap();
+            (c.place, c.mind.goals) = (place.to_string(), vec![crate::state::Goal { text: goal.clone(), targets: vec![] }]);
+            w.tick = tick;
+            fallen_lines(&w, &content, &w.characters[&folk[1]], false)
+        };
+        assert!(told(&spot, until - 9).contains("any more") && told(&ward, until - 9).contains("infirmary here"));
+        assert!(told(&far, until - 9).is_empty() && told(&far, until + 9).contains("their hour passed"));
+        w.fallen[0].borne.insert(folk[1].clone(), 1);
+        assert!(!fallen_lines(&w, &content, &w.characters[&folk[1]], false).contains("any more"), "one still bearing the last is not done");
     }
 
     // Rule: a Free Company rides on the fattest treasury whose wagons go bare, and on none below its floor.
