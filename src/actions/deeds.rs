@@ -897,8 +897,8 @@ pub fn mend_need(content: &Content, b: &Building, mended: f32) -> Bag {
 }
 
 /// Where a mending's materials come from: an owned building's from the pack, a common one's from the pack and the people's store here.
-pub fn mend_stores(world: &World, c: &Character, b: &Building) -> Bag {
-    if b.owner.is_some() { own_goods(world, c) } else { usable_bag(world, c) }
+pub fn mend_stores(world: &World, content: &Content, c: &Character, b: &Building) -> Bag {
+    if b.owner.is_some() { own_goods(world, c) } else { unclaimed(world, content, &c.faction, usable_bag(world, c), &content.buildings[&b.kind].cost) }
 }
 
 /// One's people's buildings here worn below 80%, with what an hour's mending takes and whether it is at hand, those ready first.
@@ -911,7 +911,7 @@ pub fn worn_at<'a>(world: &'a World, content: &Content, c: &Character, place: &s
     let hour = REPAIR_PER_HOUR * skill_mult(c, "building") * tool_mult(c, content, "building");
     let mut worn: Vec<(&Building, Bag, bool)> = world.places[place].buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).map(|b| {
         let need = mend_need(content, b, hour);
-        let ready = covers(content, &mend_stores(world, c, b), &need);
+        let ready = covers(content, &mend_stores(world, content, c, b), &need);
         (b, need, ready)
     }).collect();
     // The dearest wear first, by level: the Brotherhood's thieves' guild (level 9) and admiralty (4) stood
@@ -1089,7 +1089,7 @@ pub(super) fn repair(world: &mut World, content: &Content, cid: &str, building: 
         return Err(format!("the {} #{building} is sound", def.name));
     }
     let speed = skill_mult(&c, "building") * tool_mult(&c, content, "building");
-    let held = mend_stores(world, &c, &b);
+    let held = mend_stores(world, content, &c, &b);
     let usable = stood_for(content, &held);
     // Corvin Slate asked three times to mend his well 36 points with the 2 stone he had (session 417): mend what the materials at hand cover.
     let mut mended = (REPAIR_PER_HOUR * hours.clamp(1, 6) as f32 * speed).min(100.0 - b.condition);

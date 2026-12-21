@@ -1520,17 +1520,18 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     // What the store covers first, the most worn of those; only when it covers none do they
                     // fetch: the Pact's 12 waited at spent Mirelake for the clay of one house while some 30 of
                     // its buildings stood at 26-30% (w1, session 2200).
-                    let store = &world.factions[&f].stockpile;
-                    let ready = |b: &Building| actions::covers(content, store, &actions::mend_need(content, b, pts.min(100.0 - b.condition)));
+                    let free = |b: &Building| actions::unclaimed(world, content, &f, world.factions[&f].stockpile.clone(), &content.buildings[&b.kind].cost);
+                    let ready = |b: &Building| actions::covers(content, &free(b), &actions::mend_need(content, b, pts.min(100.0 - b.condition)));
                     let worn = world.places[h].buildings.iter().filter(|b| b.faction.as_deref() == Some(f.as_str()) && b.condition < 100.0).min_by(|a, b| ready(b).cmp(&ready(a)).then(a.condition.total_cmp(&b.condition))).map(|b| (b.id, b.clone()));
                     let why = match worn {
                         None => Some(("every building at home is sound".to_string(), Bag::new())),
                         Some((bid, b)) => {
                             let pts = pts.min(100.0 - b.condition);
                             let need = actions::mend_need(content, &b, pts);
+                            let held = free(&b);
                             let store = &mut world.factions.get_mut(&f).unwrap().stockpile;
-                            if actions::covers(content, store, &need) {
-                                let (give, spare) = actions::mend_spend(content, store, &need);
+                            if actions::covers(content, &held, &need) {
+                                let (give, spare) = actions::mend_spend(content, &held, &need);
                                 for (k, v) in &give {
                                     crate::state::bag_take(store, k, *v);
                                 }
@@ -1541,7 +1542,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                                 (x.condition, x.used) = ((x.condition + pts).min(100.0), tick);
                                 None
                             } else {
-                                let short = crate::state::bag_missing(&actions::cover(content, store, &need).1, &need);
+                                let short = crate::state::bag_missing(&actions::cover(content, &held, &need).1, &need);
                                 Some((format!("the stockpile lacks {} to mend the {}", content.bag_text(&short), content.building_name(&b.kind)), short))
                             }
                         }

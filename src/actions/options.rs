@@ -591,11 +591,10 @@ pub(super) fn build_choices(world: &World, content: &Content, c: &Character, out
         if !s.needed.is_empty() {
             // A building of one's own takes only what one carries, as `bring` does: Mordekai's
             // ossuary was offered the House's 166 ashlar and nine works failed (session 246).
-            let own = own_goods(world, c);
-            let have = cover(content, if own_site(content, s) { &own } else { &usable }, &s.needed).0;
+            let have = cover(content, &site_goods(world, content, c, s), &s.needed).0;
             // Not to one shut out of the store: Velori and Artefici, barred for robbing each other,
             // were offered the store's 3 stone for their reeve's office and failed 3 times (session 1808).
-            let mut stored = if own_site(content, s) && have.is_empty() && world.tick >= c.barred { cover(content, &usable, &s.needed).0 } else { Bag::new() };
+            let mut stored = if own_site(content, s) && have.is_empty() && world.tick >= c.barred { cover(content, &unclaimed(world, content, &c.faction, usable.clone(), &s.needed), &s.needed).0 } else { Bag::new() };
             // Only what the pack has room for: offered 108 plank or 84 stone into full packs, some 20
             // takes for buildings failed "your pack is full" (sessions 2150-2276).
             let mut room = content.room(&c.inventory);

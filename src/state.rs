@@ -503,7 +503,7 @@ impl Building {
 /// Highest level a building can be upgraded to.
 pub const MAX_LEVEL: u32 = 3;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Site {
     pub id: u64,
     pub kind: String,

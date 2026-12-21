@@ -6,7 +6,8 @@ use super::*;
 /// rest comes as people work on it. With packs of weight 100 a new quarter's 1600 stone can
 /// only come a load at a time, and building must not become carrying goods about (the user, session 150).
 pub(super) fn lay(world: &mut World, content: &Content, cid: &str, cost: &Bag, private: bool, common: bool) -> Bag {
-    let usable = if private { own_goods(world, &world.characters[cid]) } else { usable_bag(world, &world.characters[cid]) };
+    let c = &world.characters[cid];
+    let usable = if private { own_goods(world, c) } else { unclaimed(world, content, &c.faction, usable_bag(world, c), cost) };
     let (give, covered) = cover(content, &usable, cost);
     let packed = in_pack(&world.characters[cid], &give);
     consume(world, cid, &give);
@@ -58,6 +59,27 @@ pub(super) fn cover_over(content: &Content, usable: &Bag, needs: &Bag) -> (Bag, 
     covered.retain(|_, n| *n > 0);
     over.retain(|_, n| *n > 0);
     (give, covered, over)
+}
+
+/// `usable` without the worked pieces another site of `fid` still wants by name, unless `needs`
+/// names them too: over 20 vaulted arches went into the Library's guildhall as plank, 60 to an arch,
+/// while its great building stood at 198 of 200 work wanting 24 arches and nothing else (sessions 2673-2675).
+/// What stands for one (plank for wood) is no loss and goes in as before.
+pub fn unclaimed(world: &World, content: &Content, fid: &str, mut usable: Bag, needs: &Bag) -> Bag {
+    for s in world.places.values().flat_map(|p| &p.sites).filter(|s| s.faction.as_deref() == Some(fid)) {
+        for (k, n) in s.needed.iter().filter(|(k, _)| !needs.contains_key(*k)) {
+            if content.items.get(k).is_some_and(|d| d.stands_for.values().any(|m| *m > 1)) {
+                let n = usable.get(k).map_or(0, |have| (*have).min(*n));
+                bag_take(&mut usable, k, n);
+            }
+        }
+    }
+    usable
+}
+
+/// What `c` can put into site `s`: their own goods for a building of one's own, else the store's too, less what another site is owed.
+pub(super) fn site_goods(world: &World, content: &Content, c: &Character, s: &Site) -> Bag {
+    if own_site(content, s) { own_goods(world, c) } else { unclaimed(world, content, &c.faction, usable_bag(world, c), &s.needed) }
 }
 
 /// Whether `usable` covers all of `need`, each piece counted once.
@@ -157,8 +179,7 @@ pub fn own_site(content: &Content, s: &Site) -> bool {
 pub(super) fn stalled_upgrade(world: &World, content: &Content, c: &Character, b: &Building) -> bool {
     let joins = content.buildings.get(&b.kind).is_some_and(|d| d.stash == 0);
     world.places[&c.place].sites.iter().any(|s| (s.upgrade == Some(b.id) || joins && s.upgrade.is_some() && s.kind == b.kind && s.faction.as_deref() == Some(c.faction.as_str())) && !s.needed.is_empty() && s.work_done + 0.01 >= s.work_allowed() && {
-        let usable = if own_site(content, s) { own_goods(world, c) } else { usable_bag(world, c) };
-        cover(content, &usable, &s.needed).1.is_empty()
+        cover(content, &site_goods(world, content, c, s), &s.needed).1.is_empty()
     })
 }
 
@@ -176,9 +197,11 @@ pub(super) fn bring(world: &mut World, content: &Content, cid: &str, here: &str,
         from_host = give;
     }
     let Some(s) = world.places[here].sites.iter().find(|s| s.id == site) else { return Bag::new() };
-    let mut usable = if own_site(content, s) { own_goods(world, &world.characters[cid]) } else { usable_bag(world, &world.characters[cid]) };
+    let mut usable = site_goods(world, content, &world.characters[cid], s);
+    // Goods given by name go in, another site's or not.
     if let Some(only) = only {
-        usable = usable.into_iter().filter_map(|(k, v)| only.get(&k).map(|n| (k, v.min(*n)))).collect();
+        let c = &world.characters[cid];
+        usable = if own_site(content, s) { usable } else { usable_bag(world, c) }.into_iter().filter_map(|(k, v)| only.get(&k).map(|n| (k, v.min(*n)))).collect();
     }
     let (got, covered) = cover(content, &usable, &s.needed);
     // The purse pays for what comes out of one's own pack or home, not the common store.

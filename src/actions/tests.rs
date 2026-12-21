@@ -1995,6 +1995,18 @@ fn a_stand_in_is_given_once() {
     assert_eq!((give, spare), (Bag::from([("ashlar".into(), 2)]), Bag::from([("stone".into(), 10)])));
 }
 
+// Bug (sessions 2673-2675): the Library's arches went into its guildhall as plank while its great building wanted them by name.
+#[test]
+fn a_piece_wanted_by_name_is_not_spent_as_plank() {
+    let (mut w, c) = world();
+    let edda = w.characters["edda"].clone();
+    w.places.get_mut("crossroads").unwrap().sites.push(Site { id: 997, kind: "cathedral".into(), faction: Some(edda.faction.clone()), needed: Bag::from([("vault_arch".into(), 2)]), ..Default::default() });
+    let have = Bag::from([("vault_arch".into(), 3), ("plank".into(), 5)]);
+    let free = |needs: &str| unclaimed(&w, &c, &edda.faction, have.clone(), &Bag::from([(needs.to_string(), 9)]));
+    assert_eq!(free("plank"), Bag::from([("vault_arch".into(), 1), ("plank".into(), 5)]));
+    assert_eq!(free("vault_arch"), have);
+}
+
 // Bug (session 2352): the Pact's war college wanted 13 shields beside 12 rolled ones in its store.
 #[test]
 fn rolled_pieces_go_into_a_building() {

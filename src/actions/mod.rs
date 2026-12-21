@@ -454,8 +454,9 @@ fn for_host(c: Character, host: &Option<String>) -> Character {
 
 /// What a host people's store at home gives toward `needs` here, taken out of it: what it covers.
 fn host_draw(world: &mut World, content: &Content, fid: &str, here: &str, needs: &Bag) -> (Bag, Bag) {
-    let Some(f) = world.factions.get_mut(fid).filter(|f| f.home == here) else { return (Bag::new(), Bag::new()) };
-    let (give, covered) = cover(content, &f.stockpile, needs);
+    let Some(store) = world.factions.get(fid).filter(|f| f.home == here).map(|f| f.stockpile.clone()) else { return (Bag::new(), Bag::new()) };
+    let (give, covered) = cover(content, &unclaimed(world, content, fid, store, needs), needs);
+    let f = world.factions.get_mut(fid).unwrap();
     for (k, v) in &give {
         bag_take(&mut f.stockpile, k, *v);
     }
