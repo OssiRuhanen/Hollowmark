@@ -1163,7 +1163,11 @@ pub(super) fn repair(world: &mut World, content: &Content, cid: &str, building: 
 pub(super) fn manage(world: &mut World, content: &Content, cid: &str, building: u64, rule: Option<String>, fee: Option<u32>, wage: Option<u32>, price: Option<u32>, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
     let ruler = world.rules(&c);
-    let Some(b) = world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).find(|b| b.id == building) else { return Err(format!("there is no building #{building}")) };
+    // Archeon set the barracks #188656 he was raising "open" and was told there was no such building (session 2688).
+    if !world.places.values().any(|p| p.buildings.iter().any(|b| b.id == building)) {
+        return building_here(world, content, &c.place, building).map(|_| ());
+    }
+    let b = world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).find(|b| b.id == building).unwrap();
     let name = content.building_name(&b.kind);
     let mine = b.owner.as_deref() == Some(cid) || b.owner.is_none() && ruler && b.faction.as_deref() == Some(c.faction.as_str());
     if !mine {

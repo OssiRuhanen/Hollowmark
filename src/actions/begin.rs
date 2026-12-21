@@ -1594,7 +1594,13 @@ pub(super) fn begin_here(world: &mut World, content: &Content, cid: &str, action
                 // Ten asked it for bread, ale, charcoal or a sold-out ingot in session 600, told only
                 // its wares: name where else the missing goods are to be had.
                 let short: Vec<&String> = items.keys().filter(|k| *k != COINS && stock.get(*k).copied().unwrap_or(0) < items[*k]).collect();
-                let ways: String = short.iter().map(|k| where_to_get(world, content, &c, k, true)).collect();
+                let mut ways: String = short.iter().map(|k| where_to_get(world, content, &c, k, true)).collect();
+                // Shadeblade, offered Alban's kilju, bought it the hour Alban lay down and was told only
+                // "the caravan has no kilju" (session 2688): a sleeper's cried pack is shut till they wake.
+                let shut: Vec<String> = present(world, cid).into_iter().filter(|o| o.asleep && { let g = tray(world, o).goods; short.iter().any(|k| g.contains_key(&stall_key(content, &g, k))) }).map(|o| o.name.clone()).collect();
+                if !shut.is_empty() {
+                    ways = format!("; {} here cries it but has lain down: buy from them once they wake{ways}", shut.join(", "));
+                }
                 if items.contains_key(COINS) {
                     return Err(format!("the caravan has only {} for sale{ways}", caravan_wares(content, &stock)));
                 }

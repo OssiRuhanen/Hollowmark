@@ -1982,7 +1982,15 @@
     "night": true,
     "born": 2652,
     "cut": ["Master work beyond your hand yet", "Beyond your building skill or your people's path rank yet", "Rare finds of your gathering", "Your people's watch posts and troops see"],
-    "note": "A cut (session 2652, night some 88,000-95,000 chars; no_engine_rolls ended even at 1% shorter, as most single-roll cuts have since 2033): four rolls of what lies out of reach, never cut together: Vittoria reads master work beyond her hand (740 chars), buildings beyond her skill or rank (1,000), rare finds past her level (1,300) and what far watch posts see (1,930), some 5,000 chars a night. Cut one or two at a time they ended even at 1-4%; together they pass 5%. What one can make, build and gather stays. Does the night plan as well without the far and the not-yet, and is it 5% shorter?"
+    "note": "A cut (session 2652, night some 88,000-95,000 chars; no_engine_rolls ended even at 1% shorter, as most single-roll cuts have since 2033): four rolls of what lies out of reach, never cut together: Vittoria reads master work beyond her hand (740 chars), buildings beyond her skill or rank (1,000), rare finds past her level (1,300) and what far watch posts see (1,930), some 5,000 chars a night. Cut one or two at a time they ended even at 1-4%; together they pass 5%. What one can make, build and gather stays. Does the night plan as well without the far and the not-yet, and is it 5% shorter?",
+    "ended": "lost (session 2692): deeds 51.8% vs plain 54.0% (-2.2), failed 4.1% vs 4.1%, idle 14.4% vs 14.7%, with others 29.0% vs 28.4%, 608 nights, 4,866 decisions, 4% shorter: the far and the not-yet are worth their length to a night that plans the day's deeds"
+  },
+  {
+    "id": "lean_people",
+    "night": true,
+    "born": 2692,
+    "cut": ["Your people's great work of", "Your people's laws, for them and their land", "Best hands in the valley"],
+    "note": "A cut (session 2692; lean_reach ended lost, -2.2 deeds without the far rolls): three lines never cut together, of what one's people hold rather than what one's own hands may do: Garrick reads his people's great works of court and trade (1,810 chars), their laws, which the engine keeps none of (1,095), and the valley's best hands (790), some 3,700 chars a night. Laws stay in the council's motions and the day; great works in the day's options. Does the night plan as many deeds without them, and is it shorter?"
   },
   {
     "id": "order_source",
