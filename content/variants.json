@@ -1893,7 +1893,14 @@
     "id": "race_for_it",
     "born": 2641,
     "system": "Every people in the valley races yours for the same renown, treasures, trade and land: what you leave undone today a rival does tomorrow, and it is theirs.",
-    "note": "Free (session 2641): know_is_leverage ended lost (deeds -2.3). Raids 0, raids under a grievance 0, grudges called out 0 of 3, idle 15.6%; four of five peoples hold aims of six dealings with another, councils pay every claim. Never tried: the day told it is a race between peoples (dare, rival_named and strike_first were about one deed or one foe). Does a day that weighs rivals' gains bring more deeds, deeds with others, raids and trade, or only more idle worry?"
+    "note": "Free (session 2641): know_is_leverage ended lost (deeds -2.3). Raids 0, raids under a grievance 0, grudges called out 0 of 3, idle 15.6%; four of five peoples hold aims of six dealings with another, councils pay every claim. Never tried: the day told it is a race between peoples (dare, rival_named and strike_first were about one deed or one foe). Does a day that weighs rivals' gains bring more deeds, deeds with others, raids and trade, or only more idle worry?",
+    "ended": "even (session 2673): failed 4.6% vs plain 3.7%, idle 15.3% vs 15.3%, deeds 49.8% vs 50.9%, with others 28.9% vs 29.7%, 2% shorter (not 5%), 3,025 decisions"
+  },
+  {
+    "id": "only_you",
+    "born": 2673,
+    "system": "Of two deeds that serve you equally, do the one only you would do: let your secret, your grudges and your craft choose, not what anyone in your place would do.",
+    "note": "Free (session 2673): race_for_it ended even. Of 792 decisions 222 were gathers and 143 moves, grudges were called out 1 of 3 and raids 0; Thorne, a seller of secrets, spent his days on planks and eggs, and Shadeblade, a kleptomaniac, lifted four purses. scheme (ask what another holds) and spoken_of (do what others will speak of) ended even; never tried: one's own secret and grudges as the tie-breaker. Do deeds, thefts, schemes and deeds with others rise, or only failures?"
   },
   {
     "id": "fleet_goods",
